@@ -148,7 +148,6 @@ object GlShaders {
             vec3 dPdy = dFdy(vWorldPos);
             float dLdx = dFdx(luma);
             float dLdy = dFdy(luma);
-            vec3 surfGrad = normalize(cross(dPdx, dPdy) + vec3(0.0, 0.0001, 0.0));
             vec3 bump = (dPdx * dLdx + dPdy * dLdy) * (1.8 + cliffFactor * 2.4);
             vec3 N = normalize(Ngeom - bump * 0.45);
 

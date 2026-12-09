@@ -18,7 +18,7 @@ class AtomStrikeGlView(
 
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        setEGLConfigChooser(8, 8, 8, 0, 16, 0)
         preserveEGLContextOnPause = true
         renderer = AtomStrikeRenderer(context, simulation)
         setRenderer(renderer)

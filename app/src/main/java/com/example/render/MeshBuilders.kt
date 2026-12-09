@@ -70,31 +70,57 @@ object MeshBuilders {
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
 
-    fun createTerrainMesh(cols: Int = 92, rows: Int = 96): GlMesh {
-        val verts = FloatArray((cols + 1) * (rows + 1) * 8)
-        val normal = FloatArray(3)
+    fun createTerrainMesh(cols: Int = 64, rows: Int = 68): GlMesh {
+        val stride = cols + 1
+        val heights = FloatArray(stride * (rows + 1))
+        val stepX = (TerrainHeightfield.MAX_X - TerrainHeightfield.MIN_X) / cols
+        val stepZ = (TerrainHeightfield.MAX_Z - TerrainHeightfield.MIN_Z) / rows
+
+        for (r in 0..rows) {
+            val z = TerrainHeightfield.MIN_Z + r * stepZ
+            val rowOff = r * stride
+            for (c in 0..cols) {
+                val x = TerrainHeightfield.MIN_X + c * stepX
+                heights[rowOff + c] = TerrainHeightfield.getHeight(x, z)
+            }
+        }
+
+        val verts = FloatArray(stride * (rows + 1) * 8)
         var vIdx = 0
         for (r in 0..rows) {
             val tz = r.toFloat() / rows
-            val z = TerrainHeightfield.MIN_Z + tz * (TerrainHeightfield.MAX_Z - TerrainHeightfield.MIN_Z)
+            val z = TerrainHeightfield.MIN_Z + r * stepZ
+            val rPrev = (r - 1).coerceAtLeast(0)
+            val rNext = (r + 1).coerceAtMost(rows)
             for (c in 0..cols) {
                 val tx = c.toFloat() / cols
-                val x = TerrainHeightfield.MIN_X + tx * (TerrainHeightfield.MAX_X - TerrainHeightfield.MIN_X)
-                val y = TerrainHeightfield.getHeight(x, z)
-                TerrainHeightfield.getNormal(x, z, normal)
+                val x = TerrainHeightfield.MIN_X + c * stepX
+                val y = heights[r * stride + c]
+                val cPrev = (c - 1).coerceAtLeast(0)
+                val cNext = (c + 1).coerceAtMost(cols)
+
+                val hL = heights[r * stride + cPrev]
+                val hR = heights[r * stride + cNext]
+                val hD = heights[rPrev * stride + c]
+                val hU = heights[rNext * stride + c]
+
+                val nx = (hL - hR) / ((cNext - cPrev).coerceAtLeast(1) * stepX)
+                val ny = 1f
+                val nz = (hD - hU) / ((rNext - rPrev).coerceAtLeast(1) * stepZ)
+                val invLen = 1f / sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.0001f)
+
                 verts[vIdx++] = x
                 verts[vIdx++] = y
                 verts[vIdx++] = z
-                verts[vIdx++] = normal[0]
-                verts[vIdx++] = normal[1]
-                verts[vIdx++] = normal[2]
+                verts[vIdx++] = nx * invLen
+                verts[vIdx++] = ny * invLen
+                verts[vIdx++] = nz * invLen
                 verts[vIdx++] = tx * 8f
                 verts[vIdx++] = tz * 8f
             }
         }
         val indices = IntArray(cols * rows * 6)
         var iIdx = 0
-        val stride = cols + 1
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 val i0 = r * stride + c
