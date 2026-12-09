@@ -56,12 +56,16 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            configureImmersiveLandscape()
+            hideSystemBars()
         }
     }
 
     private fun configureImmersiveLandscape() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -90,10 +94,17 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
 
     // Lifecycle binding for GLSurfaceView & auto-pause on background
     DisposableEffect(lifecycleOwner, glView) {
+        var wasPaused = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glView.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    if (wasPaused) {
+                        glView.onResume()
+                        wasPaused = false
+                    }
+                }
                 Lifecycle.Event.ON_PAUSE -> {
+                    wasPaused = true
                     viewModel.pauseIfPlaying()
                     glView.onPause()
                 }
@@ -169,7 +180,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     sfxEnabled = profile.sfxEnabled,
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
-                    onFireSuperweapon = viewModel::fireSuperweapon
+                    onFireSuperweapon = viewModel::fireSuperweapon,
+                    onSelectWarhead = viewModel::selectWarhead
                 )
             }
 
@@ -179,7 +191,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     sfxEnabled = profile.sfxEnabled,
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
-                    onFireSuperweapon = viewModel::fireSuperweapon
+                    onFireSuperweapon = viewModel::fireSuperweapon,
+                    onSelectWarhead = viewModel::selectWarhead
                 )
                 PauseOverlay(
                     sfxEnabled = profile.sfxEnabled,

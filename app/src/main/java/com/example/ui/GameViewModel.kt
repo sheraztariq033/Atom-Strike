@@ -13,6 +13,7 @@ import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
+import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
@@ -178,6 +179,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     fun fireSuperweapon(type: SuperweaponType) {
         simulation.activateSuperweapon(type)
+    }
+
+    fun selectWarhead(mode: WarheadMode) {
+        simulation.selectWarheadMode(mode)
     }
 
     override fun onCleared() {

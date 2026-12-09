@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -738,36 +739,66 @@ fun GameOverOverlay(
             border = BorderStroke(1.5.dp, SignalCrimson.copy(alpha = 0.85f))
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // Cinematic Mission Debrief key-art banner
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.mission_failed),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = SignalCrimson
+                    AsyncHeroArtImage(
+                        resId = R.drawable.img_hero_keyart_1796818482314,
+                        contentDescription = "Atom Strike battlefield debrief artwork",
+                        modifier = Modifier.fillMaxSize()
                     )
-                    if (hud.isNewHighScore) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(PrototypeGold.copy(alpha = 0.22f))
-                                .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.new_high_score),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = PrototypeGold,
-                                fontWeight = FontWeight.Bold
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to ObsidianBackdrop.copy(alpha = 0.30f),
+                                    0.65f to ObsidianBackdrop.copy(alpha = 0.72f),
+                                    1.0f to CarbonSurface
+                                )
                             )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.mission_failed),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = SignalCrimson
+                        )
+                        if (hud.isNewHighScore) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(PrototypeGold.copy(alpha = 0.26f))
+                                    .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.new_high_score),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrototypeGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
+
+                Column(
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 Row(
                     modifier = Modifier
@@ -824,6 +855,7 @@ fun GameOverOverlay(
                     ) {
                         Text(stringResource(R.string.return_command), style = MaterialTheme.typography.labelLarge)
                     }
+                }
                 }
             }
         }

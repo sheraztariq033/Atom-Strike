@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -32,8 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Flare
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Whatshot
@@ -46,31 +51,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.SuperweaponType
+import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
+import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonGlass
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.HudTextMuted
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
+
+private val RailViolet = Color(0xFFB388FF)
 
 @Composable
 fun CombatHud(
@@ -78,316 +97,542 @@ fun CombatHud(
     sfxEnabled: Boolean,
     onPause: () -> Unit,
     onToggleSfx: () -> Unit,
-    onFireSuperweapon: (SuperweaponType) -> Unit
+    onFireSuperweapon: (SuperweaponType) -> Unit,
+    onSelectWarhead: (WarheadMode) -> Unit
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val density = LocalDensity.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
-        Surface(
-            modifier = Modifier.align(Alignment.TopStart),
-            color = CarbonGlass,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.8f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .width(214.dp)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.wave_format, hud.wave),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = OrdnanceAmber,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${hud.weatherPhase.displayName} • ${hud.waveEnemiesRemaining} LEFT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HudTextSecondary
-                    )
+    val feverTransition = rememberInfiniteTransition(label = "overdrive_fever_pulse")
+    val feverPulse by feverTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+        label = "fever_pulse"
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // =========================================================================
+        // LAYER 1: 3D-to-2D WORLD-PROJECTED HEALTH BARS & FLOATING DAMAGE POPUPS
+        // =========================================================================
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val viewW = constraints.maxWidth.toFloat()
+            val viewH = constraints.maxHeight.toFloat()
+
+            // World-projected compact enemy health bars
+            for (bar in hud.projectedBars) {
+                val barWidthDp = if (bar.isBoss) 62.dp else 36.dp
+                val barHeightDp = if (bar.isBoss) 6.dp else 4.dp
+                val halfWpx = with(density) { (barWidthDp / 2).toPx() }
+                val halfHpx = with(density) { (barHeightDp / 2).toPx() }
+                val xPx = (bar.screenX * viewW - halfWpx).roundToInt()
+                val yPx = (bar.screenY * viewH - halfHpx).roundToInt()
+
+                val fillColor = when {
+                    bar.isFrozen -> AegisCyan
+                    bar.isBoss -> SignalCrimson
+                    bar.hpFraction < 0.35f -> SignalCrimson
+                    else -> OrdnanceAmber
                 }
 
-                TacticalStatusBar(
-                    label = stringResource(R.string.shield_label),
-                    value = hud.shield,
-                    maxValue = hud.maxShield,
-                    barColor = AegisCyan
-                )
-                TacticalStatusBar(
-                    label = stringResource(R.string.hull_label),
-                    value = hud.hull,
-                    maxValue = hud.maxHull,
-                    barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(xPx, yPx) }
+                        .width(barWidthDp)
+                        .height(barHeightDp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xC80A0D12))
+                        .border(
+                            width = 0.75.dp,
+                            color = if (bar.isFrozen) AegisCyan else Color(0x88FFFFFF),
+                            shape = RoundedCornerShape(3.dp)
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(bar.hpFraction.coerceIn(0f, 1f))
+                            .height(barHeightDp)
+                            .background(fillColor)
+                    )
+                }
+            }
+
+            // World-projected floating damage, crit, shatter, and chain-explosion popups
+            for (pop in hud.projectedPopups) {
+                val estHalfW = with(density) { (if (pop.isLarge) 64.dp else 28.dp).toPx() }
+                val xPx = (pop.screenX * viewW - estHalfW).roundToInt()
+                val yPx = (pop.screenY * viewH).roundToInt()
+                val baseColor = Color(pop.colorHex.toInt())
+
+                Text(
+                    text = pop.text,
+                    modifier = Modifier
+                        .offset { IntOffset(xPx, yPx) }
+                        .alpha(pop.alpha.coerceIn(0f, 1f)),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = if (pop.isLarge) 16.sp else 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = if (pop.isLarge) 0.9.sp else 0.3.sp,
+                        shadow = Shadow(
+                            color = Color(0xEE05070B),
+                            offset = Offset(1.5f, 2f),
+                            blurRadius = 4f
+                        )
+                    ),
+                    color = baseColor
                 )
             }
         }
 
-        // === TOP-CENTER: Score, Combo, Boss Health Bar & Alerts ===
-        Column(
-            modifier = Modifier.align(Alignment.TopCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        // =========================================================================
+        // LAYER 2: GOLDEN OVERDRIVE FEVER SCREEN-EDGE PULSE FRAME
+        // =========================================================================
+        if (hud.overdriveActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = 3.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                PrototypeGold.copy(alpha = 0.85f * feverPulse),
+                                WarheadOrange.copy(alpha = 0.75f * feverPulse),
+                                PrototypeGold.copy(alpha = 0.85f * feverPulse)
+                            )
+                        ),
+                        shape = RectangleShape
+                    )
+            )
+        }
+
+        // =========================================================================
+        // LAYER 3: TACTICAL INSTRUMENTATION HUD (SAFE-DRAWING INSET)
+        // =========================================================================
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
+            Surface(
+                modifier = Modifier.align(Alignment.TopStart),
+                color = CarbonGlass,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(214.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wave_format, hud.wave),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OrdnanceAmber,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${hud.weatherPhase.displayName} • ${hud.waveEnemiesRemaining} LEFT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextSecondary
+                        )
+                    }
+
+                    TacticalStatusBar(
+                        label = stringResource(R.string.shield_label),
+                        value = hud.shield,
+                        maxValue = hud.maxShield,
+                        barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
+                    )
+                    TacticalStatusBar(
+                        label = stringResource(R.string.hull_label),
+                        value = hud.hull,
+                        maxValue = hud.maxHull,
+                        barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber
+                    )
+                }
+            }
+
+            // === TOP-CENTER: Score, Combo / Overdrive Fever Bar, Boss Health & Alerts ===
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Surface(
                     color = CarbonGlass,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.8f))
+                    border = BorderStroke(
+                        width = if (hud.overdriveActive) 1.5.dp else 1.dp,
+                        color = if (hud.overdriveActive) PrototypeGold else CarbonBorder.copy(alpha = 0.8f)
+                    )
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(
-                            text = fmt.format(hud.score),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = HudTextPrimary
-                        )
-                        if (hud.combo >= 2) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = fmt.format(hud.score),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = if (hud.overdriveActive) PrototypeGold else HudTextPrimary
+                            )
+                            if (hud.overdriveActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f))
+                                        .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "OVERDRIVE 2X",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PrototypeGold,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            } else if (hud.combo >= 2) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(WarheadOrange.copy(alpha = 0.25f))
+                                        .border(1.dp, OrdnanceAmber, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.combo_format, hud.combo),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OrdnanceAmber,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        // Combo-to-Overdrive progress bar or active Overdrive drain meter
+                        if (hud.overdriveActive || hud.combo >= 2) {
+                            val meterFrac = if (hud.overdriveActive) {
+                                hud.overdriveFraction.coerceIn(0f, 1f)
+                            } else {
+                                (hud.combo / 8f).coerceIn(0f, 1f)
+                            }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(WarheadOrange.copy(alpha = 0.25f))
-                                    .border(1.dp, OrdnanceAmber, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .width(146.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(CarbonSurface)
                             ) {
-                                Text(
-                                    text = stringResource(R.string.combo_format, hud.combo),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OrdnanceAmber,
-                                    fontWeight = FontWeight.Bold
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(meterFrac)
+                                        .height(4.dp)
+                                        .background(if (hud.overdriveActive) PrototypeGold else WarheadOrange)
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            // Colossus Boss Health Bar
-            AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
-                Surface(
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, SignalCrimson)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .width(260.dp)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                // Colossus Boss Health Bar
+                AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
+                    Surface(
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, SignalCrimson)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SignalCrimson,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${(hud.activeBossHpFraction * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HudTextPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(CarbonSurface)
+                                .width(260.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SignalCrimson,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${(hud.activeBossHpFraction * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HudTextPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(hud.activeBossHpFraction)
+                                    .fillMaxWidth()
                                     .height(7.dp)
-                                    .background(SignalCrimson)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(CarbonSurface)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(hud.activeBossHpFraction)
+                                        .height(7.dp)
+                                        .background(SignalCrimson)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Meteor Storm Alert / Wave Banner / Tactical Callout
+                val alertText = when {
+                    hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
+                    hud.meteorStormActive -> stringResource(R.string.meteor_warning)
+                    hud.waveBannerText != null -> hud.waveBannerText
+                    hud.calloutBanner != null -> hud.calloutBanner
+                    else -> null
+                }
+                val alertColor = when {
+                    hud.orbitalLaserActive -> AegisCyan
+                    hud.meteorStormActive -> SignalCrimson
+                    hud.waveBannerText != null -> OrdnanceAmber
+                    hud.overdriveActive -> PrototypeGold
+                    else -> SupplyEmerald
+                }
+
+                AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
+                    Surface(
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (hud.meteorStormActive) {
+                                Icon(
+                                    Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = SignalCrimson,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Text(
+                                text = alertText.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = alertColor,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
 
-            // Meteor Storm Alert / Wave Banner / Tactical Callout
-            val alertText = when {
-                hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
-                hud.meteorStormActive -> stringResource(R.string.meteor_warning)
-                hud.waveBannerText != null -> hud.waveBannerText
-                hud.calloutBanner != null -> hud.calloutBanner
-                else -> null
-            }
-            val alertColor = when {
-                hud.orbitalLaserActive -> AegisCyan
-                hud.meteorStormActive -> SignalCrimson
-                hud.waveBannerText != null -> OrdnanceAmber
-                else -> SupplyEmerald
-            }
-
-            AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
+            // === TOP-RIGHT: Audio Toggle & Pause ===
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Surface(
                     color = CarbonGlass,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CarbonBorder)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    IconButton(
+                        onClick = onToggleSfx,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("hud_sfx_toggle")
                     ) {
-                        if (hud.meteorStormActive) {
-                            Icon(
-                                Icons.Filled.Warning,
-                                contentDescription = null,
-                                tint = SignalCrimson,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Text(
-                            text = alertText.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = alertColor,
-                            fontWeight = FontWeight.Bold
+                        Icon(
+                            imageVector = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                            contentDescription = stringResource(R.string.sfx_label),
+                            tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted
+                        )
+                    }
+                }
+                Surface(
+                    color = CarbonGlass,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CarbonBorder)
+                ) {
+                    IconButton(
+                        onClick = onPause,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("pause_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Pause,
+                            contentDescription = stringResource(R.string.pause_title),
+                            tint = HudTextPrimary
                         )
                     }
                 }
             }
-        }
 
-        // === TOP-RIGHT: Audio Toggle & Pause ===
-        Row(
-            modifier = Modifier.align(Alignment.TopEnd),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+            // === BOTTOM-LEFT: 3-WARHEAD TACTICAL SELECTOR DOCK + RELOAD BAR ===
             Surface(
+                modifier = Modifier.align(Alignment.BottomStart),
                 color = CarbonGlass,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, CarbonBorder)
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
             ) {
-                IconButton(
-                    onClick = onToggleSfx,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("hud_sfx_toggle")
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = stringResource(R.string.sfx_label),
-                        tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WarheadModeButton(
+                            mode = WarheadMode.THERMOBARIC,
+                            selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                            accent = OrdnanceAmber,
+                            icon = Icons.Filled.LocalFireDepartment,
+                            onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                        )
+                        WarheadModeButton(
+                            mode = WarheadMode.CRYO_SHATTER,
+                            selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                            accent = AegisCyan,
+                            icon = Icons.Filled.AcUnit,
+                            onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                        )
+                        WarheadModeButton(
+                            mode = WarheadMode.RAIL_LANCE,
+                            selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                            accent = RailViolet,
+                            icon = Icons.Filled.GpsFixed,
+                            onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                        )
+                    }
+
+                    // Integrated Silo Tube Reload Strip
+                    val activeAccent = when (hud.warheadMode) {
+                        WarheadMode.THERMOBARIC -> OrdnanceAmber
+                        WarheadMode.CRYO_SHATTER -> AegisCyan
+                        WarheadMode.RAIL_LANCE -> RailViolet
+                    }
+                    Row(
+                        modifier = Modifier.width(236.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = hud.warheadMode.tagline.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = activeAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(CarbonSurface)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(hud.reloadProgress.coerceIn(0f, 1f))
+                                    .height(5.dp)
+                                    .background(
+                                        if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f)
+                                    )
+                            )
+                        }
+                    }
                 }
             }
-            Surface(
-                color = CarbonGlass,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, CarbonBorder)
+
+            // === BOTTOM-RIGHT: 3 Tactical Superweapon Charge Pads ===
+            Row(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onPause,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("pause_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Pause,
-                        contentDescription = stringResource(R.string.pause_title),
-                        tint = HudTextPrimary
-                    )
-                }
+                SuperweaponPad(
+                    type = SuperweaponType.EMP_PULSE,
+                    charge = hud.empCharge,
+                    icon = Icons.Filled.Bolt,
+                    accentColor = AegisCyan,
+                    isActive = false,
+                    onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
+                )
+                SuperweaponPad(
+                    type = SuperweaponType.ORBITAL_LASER,
+                    charge = hud.laserCharge,
+                    icon = Icons.Filled.Flare,
+                    accentColor = SupplyEmerald,
+                    isActive = hud.orbitalLaserActive,
+                    onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
+                )
+                SuperweaponPad(
+                    type = SuperweaponType.ATOM_STRIKE,
+                    charge = hud.nukeCharge,
+                    icon = Icons.Filled.Whatshot,
+                    accentColor = WarheadOrange,
+                    isActive = false,
+                    onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
+                )
             }
         }
+    }
+}
 
-        // === BOTTOM-LEFT: Salvo Tube Readiness ===
-        Surface(
-            modifier = Modifier.align(Alignment.BottomStart),
-            color = CarbonGlass,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.7f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .width(150.dp)
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "SILO TUBE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HudTextMuted
-                    )
-                    Text(
-                        text = if (hud.reloadProgress >= 0.98f) "READY" else "CYCLING",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hud.reloadProgress >= 0.98f) SupplyEmerald else OrdnanceAmber
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(CarbonSurface)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(hud.reloadProgress)
-                            .height(5.dp)
-                            .background(if (hud.reloadProgress >= 0.98f) SupplyEmerald else OrdnanceAmber)
-                    )
-                }
-            }
-        }
-
-        // === BOTTOM-RIGHT: 3 Tactical Superweapon Charge Pads ===
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SuperweaponPad(
-                type = SuperweaponType.EMP_PULSE,
-                charge = hud.empCharge,
-                icon = Icons.Filled.Bolt,
-                accentColor = AegisCyan,
-                isActive = false,
-                onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
+@Composable
+private fun WarheadModeButton(
+    mode: WarheadMode,
+    selected: Boolean,
+    accent: Color,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .width(74.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) accent.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) accent else CarbonBorder,
+                shape = RoundedCornerShape(8.dp)
             )
-            SuperweaponPad(
-                type = SuperweaponType.ORBITAL_LASER,
-                charge = hud.laserCharge,
-                icon = Icons.Filled.Flare,
-                accentColor = SupplyEmerald,
-                isActive = hud.orbitalLaserActive,
-                onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
+            .clickable(onClick = onClick)
+            .testTag("warhead_${mode.name.lowercase()}"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = mode.label,
+                tint = if (selected) accent else HudTextMuted,
+                modifier = Modifier.size(18.dp)
             )
-            SuperweaponPad(
-                type = SuperweaponType.ATOM_STRIKE,
-                charge = hud.nukeCharge,
-                icon = Icons.Filled.Whatshot,
-                accentColor = WarheadOrange,
-                isActive = false,
-                onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
+            Text(
+                text = mode.shortName,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) HudTextPrimary else HudTextMuted,
+                fontWeight = FontWeight.Bold
             )
         }
     }

@@ -5,6 +5,7 @@ import com.example.data.EnemyArchetype
 import com.example.data.SiloSkin
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
+import com.example.data.WarheadMode
 import com.example.data.WeatherPhase
 
 enum class GamePhase {
@@ -15,6 +16,37 @@ enum class GamePhase {
     GAME_OVER
 }
 
+data class ProjectedEnemyBar(
+    val id: Int,
+    val screenX: Float,
+    val screenY: Float,
+    val hpFraction: Float,
+    val isFrozen: Boolean,
+    val isBoss: Boolean
+)
+
+data class FloatingTextEvent(
+    val id: Int,
+    val text: String,
+    val worldX: Float,
+    val worldY: Float,
+    val worldZ: Float,
+    val colorHex: Long,
+    val isLarge: Boolean = false,
+    var elapsed: Float = 0f,
+    val duration: Float = 1.05f
+)
+
+data class ProjectedFloatingText(
+    val id: Int,
+    val text: String,
+    val screenX: Float,
+    val screenY: Float,
+    val alpha: Float,
+    val colorHex: Long,
+    val isLarge: Boolean
+)
+
 data class GameHudState(
     val phase: GamePhase = GamePhase.TITLE,
     val wave: Int = 1,
@@ -23,6 +55,9 @@ data class GameHudState(
     val bossesDefeated: Int = 0,
     val combo: Int = 0,
     val comboTimerFraction: Float = 0f,
+    val overdriveActive: Boolean = false,
+    val overdriveFraction: Float = 0f,
+    val warheadMode: WarheadMode = WarheadMode.THERMOBARIC,
     val hull: Float = 100f,
     val maxHull: Float = 100f,
     val shield: Float = 100f,
@@ -46,7 +81,9 @@ data class GameHudState(
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
     val calloutBanner: String? = null,
-    val nukeFlashAlpha: Float = 0f
+    val nukeFlashAlpha: Float = 0f,
+    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
+    val projectedPopups: List<ProjectedFloatingText> = emptyList()
 )
 
 class EnemyUnit(
@@ -63,12 +100,16 @@ class EnemyUnit(
     var animPhase: Float = 0f,
     var attackCooldown: Float = 1.0f,
     var stunTimer: Float = 0f,
+    var freezeTimer: Float = 0f,
     var hitFlash: Float = 0f,
-    var strafeSign: Float = 1f
+    var strafeSign: Float = 1f,
+    var telegraphTimer: Float = 0f
 )
 
 enum class WarheadKind {
     STANDARD,
+    CRYO,
+    RAIL,
     CLUSTER_CHILD,
     NUKE
 }
@@ -118,8 +159,27 @@ class SupplyPod(
     var z: Float,
     val groundY: Float,
     var landed: Boolean = false,
-    var lifetime: Float = 18f,
+    var lifetime: Float = 20f,
     var pulsePhase: Float = 0f
+)
+
+class FuelDepot(
+    val id: Int,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    var pulsePhase: Float = 0f
+)
+
+class CanyonProp(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val scaleX: Float,
+    val scaleY: Float,
+    val scaleZ: Float,
+    val yawDeg: Float,
+    val isTower: Boolean
 )
 
 class MeteorStrike(
@@ -213,6 +273,10 @@ class TargetReticle(
     var x: Float,
     var y: Float,
     var z: Float,
+    val r: Float = 1.0f,
+    val g: Float = 0.72f,
+    val b: Float = 0.18f,
+    val radius: Float = 3.2f,
     var elapsed: Float = 0f,
     val duration: Float = 0.55f
 )

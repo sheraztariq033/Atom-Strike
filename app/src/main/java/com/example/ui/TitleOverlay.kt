@@ -99,43 +99,70 @@ fun TitleOverlay(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center
         ) {
-            // Subtle sector badge
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Framed cinematic key art banner with title overlaid
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, OrdnanceAmber.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
             ) {
+                AsyncHeroArtImage(
+                    resId = R.drawable.img_hero_keyart_1796818482314,
+                    contentDescription = "Atom Strike desert canyon silo battle artwork",
+                    modifier = Modifier.fillMaxSize()
+                )
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(AegisCyan)
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to ObsidianBackdrop.copy(alpha = 0.25f),
+                                0.55f to ObsidianBackdrop.copy(alpha = 0.52f),
+                                1.0f to ObsidianBackdrop.copy(alpha = 0.92f)
+                            )
+                        )
                 )
-                Text(
-                    text = "SECTOR 07 • NUCLEAR SILO DEFENSE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AegisCyan
-                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(AegisCyan)
+                        )
+                        Text(
+                            text = "SECTOR 07 • NUCLEAR SILO DEFENSE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AegisCyan
+                        )
+                    }
+                    Text(
+                        text = "ATOM STRIKE",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = HudTextPrimary
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "ATOM STRIKE",
-                style = MaterialTheme.typography.displayLarge,
-                color = HudTextPrimary
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = stringResource(R.string.tagline),
                 style = MaterialTheme.typography.bodyMedium,
                 color = HudTextSecondary,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Compact career telemetry bar
             val fmt = NumberFormat.getIntegerInstance(Locale.US)
@@ -340,7 +367,7 @@ fun TitleOverlay(
             border = BorderStroke(1.dp, WarheadOrange.copy(alpha = 0.4f))
         ) {
             Text(
-                text = "TAP OR DRAG BATTLEFIELD TO LAUNCH MISSILES • CIWS AUTO-TURRETS ACTIVE",
+                text = "TAP OR DRAG TO AIM • SWITCH HE / CRYO / RAIL WARHEADS • DETONATE FUEL DEPOTS",
                 style = MaterialTheme.typography.labelSmall,
                 color = HudTextSecondary,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

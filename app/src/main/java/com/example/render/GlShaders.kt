@@ -481,6 +481,39 @@ object GlShaders {
         }
     """
 
+    // =========================================================================
+    // 6. SOFT GROUND CONTACT SHADOW SHADER
+    // =========================================================================
+    const val SHADOW_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+
+        out vec2 vUv;
+
+        void main() {
+            vUv = aUv;
+            gl_Position = uViewProj * (uModel * vec4(aPos, 1.0));
+        }
+    """
+
+    const val SHADOW_FRAGMENT = """#version 300 es
+        precision mediump float;
+        in vec2 vUv;
+        uniform float uOpacity;
+        out vec4 fragColor;
+
+        void main() {
+            float d = length((vUv - vec2(0.5)) * 2.0);
+            float alpha = (1.0 - smoothstep(0.15, 1.0, d)) * uOpacity;
+            if (alpha < 0.01) discard;
+            fragColor = vec4(0.03, 0.02, 0.02, alpha);
+        }
+    """
+
     fun createProgram(vertexSrc: String, fragmentSrc: String): Int {
         val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
         val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)

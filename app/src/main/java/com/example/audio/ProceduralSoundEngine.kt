@@ -78,7 +78,7 @@ class ProceduralSoundEngine(private val context: Context) {
             .build()
 
         scope.launch {
-            kotlinx.coroutines.delay(300L)
+            kotlinx.coroutines.delay(900L)
             generateAndLoadAll()
             isReady = true
         }

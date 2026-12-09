@@ -181,25 +181,90 @@ object MeshBuilders {
         return uploadMesh(v, idx)
     }
 
+    /** Tapered armored hexagonal/octagonal chassis hull for realistic military vehicles & mechs. */
+    fun createArmoredHull(segments: Int = 8, topScale: Float = 0.72f): GlMesh {
+        val verts = ArrayList<Float>()
+        val indices = ArrayList<Int>()
+        for (i in 0..segments) {
+            val u = i.toFloat() / segments
+            val ang = u * (2.0 * PI) + PI / segments
+            val c = cos(ang).toFloat()
+            val s = sin(ang).toFloat()
+            val ny = 0.28f
+            val len = sqrt(c * c + ny * ny + s * s)
+            verts.addAll(listOf(c * 0.5f, -0.5f, s * 0.5f, c / len, ny / len, s / len, u * 2f, 0f))
+            verts.addAll(listOf(c * 0.5f * topScale, 0.5f, s * 0.5f * topScale, c / len, ny / len, s / len, u * 2f, 1f))
+        }
+        for (i in 0 until segments) {
+            val b = i * 2
+            indices.addAll(listOf(b, b + 1, b + 2, b + 1, b + 3, b + 2))
+        }
+        val topCenter = verts.size / 8
+        verts.addAll(listOf(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
+        for (i in 0..segments) {
+            val ang = (i.toFloat() / segments) * (2.0 * PI) + PI / segments
+            val x = cos(ang).toFloat() * 0.5f * topScale
+            val z = sin(ang).toFloat() * 0.5f * topScale
+            verts.addAll(listOf(x, 0.5f, z, 0f, 1f, 0f, x + 0.5f, z + 0.5f))
+        }
+        for (i in 0 until segments) {
+            indices.addAll(listOf(topCenter, topCenter + 1 + i + 1, topCenter + 1 + i))
+        }
+        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
+    }
+
+    /** Sculpted craggy sandstone canyon boulder mesh. */
+    fun createBoulderMesh(): GlMesh {
+        val rings = 8
+        val sectors = 10
+        val verts = ArrayList<Float>()
+        val indices = ArrayList<Int>()
+        for (r in 0..rings) {
+            val v = r.toFloat() / rings
+            val phi = v * PI
+            val yBase = cos(phi).toFloat()
+            val sinPhi = sin(phi).toFloat()
+            for (s in 0..sectors) {
+                val u = s.toFloat() / sectors
+                val theta = u * 2.0 * PI
+                val xBase = (sinPhi * cos(theta)).toFloat()
+                val zBase = (sinPhi * sin(theta)).toFloat()
+                val crag = 0.78f + 0.24f * sin(xBase * 5.2f + zBase * 3.7f) + 0.14f * cos(yBase * 6.4f - xBase * 4.1f)
+                val px = xBase * crag
+                val py = (yBase * 0.72f + 0.15f) * crag
+                val pz = zBase * crag
+                val len = sqrt(px * px + py * py + pz * pz).coerceAtLeast(0.01f)
+                verts.addAll(listOf(px, py, pz, px / len, py / len, pz / len, u * 2f, v * 2f))
+            }
+        }
+        val stride = sectors + 1
+        for (r in 0 until rings) {
+            for (s in 0 until sectors) {
+                val i0 = r * stride + s
+                val i1 = i0 + 1
+                val i2 = i0 + stride
+                val i3 = i2 + 1
+                indices.addAll(listOf(i0, i2, i1, i1, i2, i3))
+            }
+        }
+        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
+    }
+
     fun createCylinder(segments: Int = 12): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
-        // Side wall
         for (i in 0..segments) {
             val u = i.toFloat() / segments
             val ang = u * (2.0 * PI)
             val x = cos(ang).toFloat()
             val z = sin(ang).toFloat()
-            // Bottom
             verts.addAll(listOf(x * 0.5f, -0.5f, z * 0.5f, x, 0f, z, u, 0f))
-            // Top
             verts.addAll(listOf(x * 0.5f, 0.5f, z * 0.5f, x, 0f, z, u, 1f))
         }
         for (i in 0 until segments) {
             val b = i * 2
             indices.addAll(listOf(b, b + 1, b + 2, b + 1, b + 3, b + 2))
         }
-        // Top cap
         val topCenter = verts.size / 8
         verts.addAll(listOf(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
         for (i in 0..segments) {
@@ -214,7 +279,7 @@ object MeshBuilders {
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
-    fun createCone(segments: Int = 10): GlMesh {
+    fun createCone(segments: Int = 12): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         val tipIdx = 0
@@ -234,7 +299,7 @@ object MeshBuilders {
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
-    fun createSphere(rings: Int = 18, sectors: Int = 28): GlMesh {
+    fun createSphere(rings: Int = 14, sectors: Int = 22): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         for (r in 0..rings) {
@@ -263,7 +328,7 @@ object MeshBuilders {
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
-    fun createFlatRing(innerRatio: Float = 0.78f, segments: Int = 36): GlMesh {
+    fun createFlatRing(innerRatio: Float = 0.78f, segments: Int = 32): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         for (i in 0..segments) {
@@ -277,6 +342,23 @@ object MeshBuilders {
         for (i in 0 until segments) {
             val b = i * 2
             indices.addAll(listOf(b, b + 1, b + 2, b + 1, b + 3, b + 2))
+        }
+        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
+    }
+
+    /** Filled circular disc on XZ plane for realistic soft ground contact shadows. */
+    fun createShadowDisc(segments: Int = 20): GlMesh {
+        val verts = ArrayList<Float>()
+        val indices = ArrayList<Int>()
+        verts.addAll(listOf(0f, 0f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
+        for (i in 0..segments) {
+            val ang = (i.toFloat() / segments) * 2.0 * PI
+            val x = cos(ang).toFloat()
+            val z = sin(ang).toFloat()
+            verts.addAll(listOf(x, 0f, z, 0f, 1f, 0f, x * 0.5f + 0.5f, z * 0.5f + 0.5f))
+        }
+        for (i in 0 until segments) {
+            indices.addAll(listOf(0, 1 + i + 1, 1 + i))
         }
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }

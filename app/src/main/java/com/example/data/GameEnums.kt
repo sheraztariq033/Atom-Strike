@@ -140,6 +140,20 @@ enum class SuperweaponType(val label: String, val shortCode: String, val chargeR
     ATOM_STRIKE("ATOM STRIKE", "NUKE", 220f)
 }
 
+enum class WarheadMode(
+    val label: String,
+    val shortName: String,
+    val tagline: String,
+    val damageMult: Float,
+    val radiusMult: Float,
+    val cooldownMult: Float,
+    val flightSpeedMult: Float
+) {
+    THERMOBARIC("THERMOBARIC HE", "HE", "Heavy Blast", 1.0f, 1.15f, 1.0f, 1.0f),
+    CRYO_SHATTER("CRYO-SHATTER", "CRYO", "Freeze +50% Crit", 0.62f, 1.35f, 1.05f, 1.08f),
+    RAIL_LANCE("RAIL-LANCE", "RAIL", "2.2x Precision", 2.15f, 0.56f, 0.85f, 2.35f)
+}
+
 enum class UpgradeRarity(val label: String) {
     COMMON("STANDARD"),
     RARE("TACTICAL"),
