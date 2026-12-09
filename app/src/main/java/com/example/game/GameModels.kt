@@ -1,0 +1,245 @@
+package com.example.game
+
+import com.example.data.DifficultyMode
+import com.example.data.EnemyArchetype
+import com.example.data.SiloSkin
+import com.example.data.UpgradeDefinition
+import com.example.data.UpgradeId
+import com.example.data.WeatherPhase
+
+enum class GamePhase {
+    TITLE,
+    PLAYING,
+    PAUSED,
+    UPGRADE_DRAFT,
+    GAME_OVER
+}
+
+data class GameHudState(
+    val phase: GamePhase = GamePhase.TITLE,
+    val wave: Int = 1,
+    val score: Int = 0,
+    val kills: Int = 0,
+    val bossesDefeated: Int = 0,
+    val combo: Int = 0,
+    val comboTimerFraction: Float = 0f,
+    val hull: Float = 100f,
+    val maxHull: Float = 100f,
+    val shield: Float = 100f,
+    val maxShield: Float = 100f,
+    val reloadProgress: Float = 1f,
+    val empCharge: Float = 0f,
+    val laserCharge: Float = 0f,
+    val nukeCharge: Float = 0f,
+    val orbitalLaserActive: Boolean = false,
+    val orbitalLaserRemaining: Float = 0f,
+    val activeBossName: String? = null,
+    val activeBossHpFraction: Float = 0f,
+    val meteorStormActive: Boolean = false,
+    val weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON,
+    val waveEnemiesRemaining: Int = 0,
+    val waveBannerText: String? = null,
+    val upgradeChoices: List<UpgradeDefinition> = emptyList(),
+    val activeUpgrades: Map<UpgradeId, Int> = emptyMap(),
+    val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val difficulty: DifficultyMode = DifficultyMode.STANDARD,
+    val isNewHighScore: Boolean = false,
+    val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
+    val calloutBanner: String? = null,
+    val nukeFlashAlpha: Float = 0f
+)
+
+class EnemyUnit(
+    val id: Int,
+    val archetype: EnemyArchetype,
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vx: Float = 0f,
+    var vz: Float = 0f,
+    var yaw: Float = 0f,
+    var hp: Float,
+    val maxHp: Float,
+    var animPhase: Float = 0f,
+    var attackCooldown: Float = 1.0f,
+    var stunTimer: Float = 0f,
+    var hitFlash: Float = 0f,
+    var strafeSign: Float = 1f
+)
+
+enum class WarheadKind {
+    STANDARD,
+    CLUSTER_CHILD,
+    NUKE
+}
+
+class MissileProjectile(
+    val id: Int,
+    val kind: WarheadKind,
+    val startX: Float,
+    val startY: Float,
+    val startZ: Float,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+    val apexHeight: Float,
+    val duration: Float,
+    val damage: Float,
+    val blastRadius: Float,
+    var elapsed: Float = 0f,
+    var x: Float = startX,
+    var y: Float = startY,
+    var z: Float = startZ,
+    var dirX: Float = 0f,
+    var dirY: Float = 1f,
+    var dirZ: Float = 0f
+)
+
+class EnemyShot(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+    val startX: Float,
+    val startY: Float,
+    val startZ: Float,
+    val duration: Float,
+    val damage: Float,
+    val isLaserBolt: Boolean,
+    var elapsed: Float = 0f
+)
+
+class SupplyPod(
+    val id: Int,
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    val groundY: Float,
+    var landed: Boolean = false,
+    var lifetime: Float = 18f,
+    var pulsePhase: Float = 0f
+)
+
+class MeteorStrike(
+    val id: Int,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+    val startX: Float,
+    val startY: Float,
+    val startZ: Float,
+    val duration: Float,
+    var elapsed: Float = 0f,
+    var x: Float = startX,
+    var y: Float = startY,
+    var z: Float = startZ,
+    var hp: Float = 30f
+)
+
+class ExplosionVfx(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val maxRadius: Float,
+    val duration: Float,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val isNuke: Boolean = false,
+    var elapsed: Float = 0f
+)
+
+class ShockwaveRing(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val maxRadius: Float,
+    val duration: Float,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    var elapsed: Float = 0f
+)
+
+class DebrisParticle(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vx: Float,
+    var vy: Float,
+    var vz: Float,
+    var size: Float,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val lifetime: Float,
+    var elapsed: Float = 0f,
+    val affectedByGravity: Boolean = true
+)
+
+class BeamTracer(
+    val x1: Float,
+    val y1: Float,
+    val z1: Float,
+    val x2: Float,
+    val y2: Float,
+    val z2: Float,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val width: Float,
+    val duration: Float,
+    var elapsed: Float = 0f
+)
+
+class ScorchCrater(
+    val x: Float,
+    val z: Float,
+    val radius: Float,
+    var heat: Float = 1f
+)
+
+class ShieldRipple(
+    val dirX: Float,
+    val dirY: Float,
+    val dirZ: Float,
+    var elapsed: Float = 0f,
+    val duration: Float = 0.65f
+)
+
+class TargetReticle(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var elapsed: Float = 0f,
+    val duration: Float = 0.55f
+)
+
+class AtmosphereParams(
+    var sunDirX: Float = 0.45f,
+    var sunDirY: Float = 0.72f,
+    var sunDirZ: Float = 0.52f,
+    var sunR: Float = 1.0f,
+    var sunG: Float = 0.88f,
+    var sunB: Float = 0.72f,
+    var sunIntensity: Float = 3.2f,
+    var skyZenithR: Float = 0.22f,
+    var skyZenithG: Float = 0.34f,
+    var skyZenithB: Float = 0.54f,
+    var skyHorizonR: Float = 0.88f,
+    var skyHorizonG: Float = 0.58f,
+    var skyHorizonB: Float = 0.36f,
+    var fogR: Float = 0.76f,
+    var fogG: Float = 0.46f,
+    var fogB: Float = 0.28f,
+    var fogDensity: Float = 0.014f,
+    var ambientSkyR: Float = 0.36f,
+    var ambientSkyG: Float = 0.38f,
+    var ambientSkyB: Float = 0.46f,
+    var ambientGroundR: Float = 0.34f,
+    var ambientGroundG: Float = 0.18f,
+    var ambientGroundB: Float = 0.10f,
+    var dustIntensity: Float = 0.35f
+)
