@@ -242,7 +242,7 @@ fun CombatHud(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${hud.weatherPhase.displayName} • ${hud.waveEnemiesRemaining} LEFT",
+                            text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
                             style = MaterialTheme.typography.labelSmall,
                             color = HudTextSecondary
                         )
@@ -349,48 +349,61 @@ fun CombatHud(
                     }
                 }
 
-                // Colossus Boss Health Bar
+                // Colossus Boss Health Bar with Dreadnought Boss Dossier Portrait
                 AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
                     Surface(
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, SignalCrimson)
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
-                                .width(260.dp)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .width(296.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SignalCrimson,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${(hud.activeBossHpFraction * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextPrimary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
+                            AsyncHeroArtImage(
+                                resId = R.drawable.img_unit_colossus_1796907683988,
+                                contentDescription = "Colossus Dreadnought boss portrait",
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(CarbonSurface)
-                            ) {
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .border(1.dp, SignalCrimson, RoundedCornerShape(6.dp)),
+                                maxDimensionPx = 160
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SignalCrimson,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${(hud.activeBossHpFraction * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HudTextPrimary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(hud.activeBossHpFraction)
+                                        .fillMaxWidth()
                                         .height(7.dp)
-                                        .background(SignalCrimson)
-                                )
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(CarbonSurface)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(hud.activeBossHpFraction)
+                                            .height(7.dp)
+                                            .background(SignalCrimson)
+                                    )
+                                }
                             }
                         }
                     }

@@ -8,6 +8,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.R
+import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
 import com.example.data.WarheadMode
 import com.example.game.CanyonProp
@@ -128,6 +129,7 @@ class AtomStrikeRenderer(
     private var viewportH = 1
     private var lastFrameNanos = 0L
     private var initStage = 0
+    private var loadedMap: BattleMap? = null
 
     // Camera state & matrices (synchronized under cameraLock for touch raycasting & 3D->2D projection)
     private val cameraLock = Any()
@@ -204,11 +206,13 @@ class AtomStrikeRenderer(
                 initStage = 2
             }
             2 -> {
-                // Stage 2: PBR Terrain shader + canyon heightfield mesh
+                // Stage 2: PBR Terrain shader + active map heightfield mesh
                 terrainProg = GlShaders.createProgram(GlShaders.TERRAIN_VERTEX, GlShaders.TERRAIN_FRAGMENT)
                 cacheStage2Uniforms()
-                texGround = createSolidFallbackTexture(186, 114, 72)
-                texCliff = createSolidFallbackTexture(152, 82, 54)
+                val map = simulation.selectedMap
+                loadedMap = map
+                texGround = createSolidFallbackTexture(map.fallbackGroundR, map.fallbackGroundG, map.fallbackGroundB)
+                texCliff = createSolidFallbackTexture(map.fallbackCliffR, map.fallbackCliffG, map.fallbackCliffB)
                 terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
                 initStage = 3
             }
@@ -222,8 +226,9 @@ class AtomStrikeRenderer(
                 armoredHullMesh = MeshBuilders.createArmoredHull(8, 0.74f)
                 boulderMesh = MeshBuilders.createBoulderMesh()
                 sphereMesh = MeshBuilders.createSphere(12, 18)
-                enqueueAsyncTextureDecode(texGround, R.drawable.img_tex_canyon_rock_1796816561510)
-                enqueueAsyncTextureDecode(texCliff, R.drawable.img_tex_cliff_strata_1796816587200)
+                val map = loadedMap ?: simulation.selectedMap
+                enqueueAsyncTextureDecode(texGround, map.groundTexRes)
+                enqueueAsyncTextureDecode(texCliff, map.cliffTexRes)
                 enqueueAsyncTextureDecode(texArmor, R.drawable.img_tex_armor_metal_1796816560847)
                 enqueueAsyncTextureDecode(texMech, R.drawable.img_tex_mech_chassis_1796818291758)
                 lastFrameNanos = System.nanoTime()
@@ -309,6 +314,15 @@ class AtomStrikeRenderer(
                 }
             }
             return
+        }
+
+        // Live 3D Map / Theater switching: swap terrain geometry & PBR ground/cliff textures cleanly
+        val activeMap = simulation.selectedMap
+        if (loadedMap != activeMap) {
+            loadedMap = activeMap
+            terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
+            enqueueAsyncTextureDecode(texGround, activeMap.groundTexRes)
+            enqueueAsyncTextureDecode(texCliff, activeMap.cliffTexRes)
         }
 
         val nextUpload = pendingTextureUploads.poll()
@@ -582,14 +596,15 @@ class AtomStrikeRenderer(
         GLES30.glUniformMatrix4fv(uEntityViewProj, 1, false, viewProjMatrix, 0)
         bindLightingUniforms(entityLights)
 
-        // 1. Canyon Environmental Dressing (Boulders with sandstone strata + Radar Towers with steel armor)
+        // 1. Theater Environmental Dressing (Boulders tinted per biome + Radar Towers with steel armor)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCliff)
         GLES30.glUniform1i(uEntityArmorTex, 0)
+        val bMap = simulation.selectedMap
         for (prop in simulation.canyonProps) {
             if (!prop.isTower) {
                 setTransform(prop.x, prop.y + prop.scaleY * 0.32f, prop.z, prop.yawDeg, prop.scaleX, prop.scaleY, prop.scaleZ)
-                drawMeshPbr(boulderMesh, 0.76f, 0.44f, 0.28f, 0f, 0f, 0f, 0.05f, 0.88f, 0.92f)
+                drawMeshPbr(boulderMesh, bMap.boulderR, bMap.boulderG, bMap.boulderB, 0f, 0f, 0f, 0.05f, 0.88f, 0.92f)
             }
         }
 

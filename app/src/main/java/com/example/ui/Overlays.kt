@@ -748,8 +748,8 @@ fun GameOverOverlay(
                         .height(92.dp)
                 ) {
                     AsyncHeroArtImage(
-                        resId = R.drawable.img_hero_keyart_1796818482314,
-                        contentDescription = "Atom Strike battlefield debrief artwork",
+                        resId = hud.selectedMap.bannerRes,
+                        contentDescription = "${hud.selectedMap.displayName} debrief artwork",
                         modifier = Modifier.fillMaxSize()
                     )
                     Box(

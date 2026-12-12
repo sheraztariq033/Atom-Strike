@@ -28,10 +28,12 @@ import com.example.game.GamePhase
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.ArmoryOverlay
+import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
 import com.example.ui.LeaderboardOverlay
+import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
@@ -152,19 +154,31 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 when (activeModal) {
                     ActiveModal.NONE -> TitleOverlay(
                         profile = profile,
+                        selectedMap = hud.selectedMap,
                         selectedDifficulty = hud.difficulty,
                         onSelectDifficulty = viewModel::selectDifficulty,
                         onPlayNow = viewModel::startGame,
+                        onOpenMaps = viewModel::openMaps,
                         onOpenArmory = viewModel::openArmory,
+                        onOpenCodex = viewModel::openCodex,
                         onOpenLeaderboard = viewModel::openLeaderboard,
                         onToggleSfx = viewModel::toggleSfx,
                         onToggleHaptics = viewModel::toggleHaptics
+                    )
+                    ActiveModal.MAPS -> MapsOverlay(
+                        selectedMap = hud.selectedMap,
+                        onSelectMap = viewModel::selectMap,
+                        onDeployNow = viewModel::startGame,
+                        onClose = viewModel::closeModal
                     )
                     ActiveModal.ARMORY -> ArmoryOverlay(
                         profile = profile,
                         previewedSkin = hud.selectedSkin,
                         onPreviewSkin = viewModel::previewSkinLive,
                         onEquipSkin = viewModel::equipSkin,
+                        onClose = viewModel::closeModal
+                    )
+                    ActiveModal.CODEX -> CodexOverlay(
                         onClose = viewModel::closeModal
                     )
                     ActiveModal.LEADERBOARD -> LeaderboardOverlay(

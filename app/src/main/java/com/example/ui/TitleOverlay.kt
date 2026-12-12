@@ -28,7 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.ui.theme.AegisCyan
@@ -69,14 +72,18 @@ import java.util.Locale
 @Composable
 fun TitleOverlay(
     profile: CareerProfile,
+    selectedMap: BattleMap,
     selectedDifficulty: DifficultyMode,
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
+    onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
+    onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit
 ) {
+    val mapAccent = Color(selectedMap.accentHex.toInt())
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -99,17 +106,19 @@ fun TitleOverlay(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center
         ) {
-            // Framed cinematic key art banner with title overlaid
+            // Framed cinematic key art banner synced to the selected 3D BattleMap (tap to switch maps!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(104.dp)
+                    .height(106.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, OrdnanceAmber.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .border(1.5.dp, mapAccent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenMaps)
+                    .testTag("title_map_banner")
             ) {
                 AsyncHeroArtImage(
-                    resId = R.drawable.img_hero_keyart_1796818482314,
-                    contentDescription = "Atom Strike desert canyon silo battle artwork",
+                    resId = selectedMap.bannerRes,
+                    contentDescription = "${selectedMap.displayName} theater key artwork",
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -117,12 +126,28 @@ fun TitleOverlay(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to ObsidianBackdrop.copy(alpha = 0.25f),
-                                0.55f to ObsidianBackdrop.copy(alpha = 0.52f),
+                                0.0f to ObsidianBackdrop.copy(alpha = 0.22f),
+                                0.55f to ObsidianBackdrop.copy(alpha = 0.54f),
                                 1.0f to ObsidianBackdrop.copy(alpha = 0.92f)
                             )
                         )
                 )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ObsidianBackdrop.copy(alpha = 0.78f))
+                        .border(1.dp, mapAccent.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "${selectedMap.displayName.uppercase()} ▸",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mapAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -136,12 +161,12 @@ fun TitleOverlay(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(AegisCyan)
+                                .background(mapAccent)
                         )
                         Text(
-                            text = "SECTOR 07 • NUCLEAR SILO DEFENSE",
+                            text = "${selectedMap.sectorCode} • ${selectedMap.biomeLabel}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AegisCyan
+                            color = mapAccent
                         )
                     }
                     Text(
@@ -259,11 +284,35 @@ fun TitleOverlay(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Secondary row: Armory & Leaderboard
+            // Secondary navigation rows: Maps, Armory, Intel Codex, Leaderboard
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedButton(
+                    onClick = onOpenMaps,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("maps_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, mapAccent.copy(alpha = 0.75f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CarbonGlass,
+                        contentColor = mapAccent
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "MAPS (5)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
                 OutlinedButton(
                     onClick = onOpenArmory,
                     modifier = Modifier
@@ -275,13 +324,46 @@ fun TitleOverlay(
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = CarbonGlass,
                         contentColor = AegisCyan
-                    )
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = stringResource(R.string.armory),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenCodex,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("codex_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CarbonBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CarbonGlass,
+                        contentColor = HudTextPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "INTEL",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
@@ -297,13 +379,15 @@ fun TitleOverlay(
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = CarbonGlass,
                         contentColor = HudTextPrimary
-                    )
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = stringResource(R.string.leaderboard),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }

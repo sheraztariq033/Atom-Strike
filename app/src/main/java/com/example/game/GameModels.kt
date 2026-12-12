@@ -1,5 +1,6 @@
 package com.example.game
 
+import com.example.data.BattleMap
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
 import com.example.data.SiloSkin
@@ -77,6 +78,7 @@ data class GameHudState(
     val upgradeChoices: List<UpgradeDefinition> = emptyList(),
     val activeUpgrades: Map<UpgradeId, Int> = emptyMap(),
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val selectedMap: BattleMap = BattleMap.RED_CANYON,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),

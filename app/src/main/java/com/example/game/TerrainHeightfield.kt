@@ -25,44 +25,71 @@ object TerrainHeightfield {
     const val PLAYABLE_MIN_Z = -42f
     const val PLAYABLE_MAX_Z = 16f
 
-    fun getHeight(x: Float, z: Float): Float {
-        // Gentle arid basin rolling dunes & subtle dry wash ripples
-        val dunes = 0.42f * sin(x * 0.14f + 0.5f) * cos(z * 0.11f - 0.3f) +
-            0.22f * sin(x * 0.31f - z * 0.24f) +
-            0.12f * cos(x * 0.55f + z * 0.48f)
+    @Volatile
+    var activeMap: com.example.data.BattleMap = com.example.data.BattleMap.RED_CANYON
 
-        // Iconic right-side stepped desert mesa cliffs (echoing Atom Strike's canyon walls)
+    fun getHeight(x: Float, z: Float): Float {
+        val map = activeMap
+        // Gentle terrain undulations tailored per operational theater
+        val dunes = when (map) {
+            com.example.data.BattleMap.GLACIER_OUTPOST ->
+                0.52f * sin(x * 0.16f + 0.8f) * cos(z * 0.14f) + 0.28f * abs(sin(x * 0.25f - z * 0.20f))
+            com.example.data.BattleMap.OBSIDIAN_CALDERA ->
+                -0.25f * exp(-((x * x) / 38f)) + 0.45f * sin(x * 0.20f) * cos(z * 0.15f) + 0.22f * cos(x * 0.42f + z * 0.38f)
+            com.example.data.BattleMap.NEON_MEGACITY ->
+                0.10f * sin(x * 0.10f) * cos(z * 0.10f) // Flat armored urban tarmac plaza
+            com.example.data.BattleMap.EMERALD_WASTELAND ->
+                0.56f * sin(x * 0.13f - 0.4f) * cos(z * 0.12f + 0.2f) + 0.25f * sin(x * 0.29f + z * 0.26f)
+            else ->
+                0.42f * sin(x * 0.14f + 0.5f) * cos(z * 0.11f - 0.3f) +
+                    0.22f * sin(x * 0.31f - z * 0.24f) +
+                    0.12f * cos(x * 0.55f + z * 0.48f)
+        }
+
+        // Right-side framing cliff / megastructure wall
         val rightEdge = x - (16.0f + 2.2f * sin(z * 0.12f) + 1.1f * cos(z * 0.27f))
         var rightMesa = 0f
         if (rightEdge > 0f) {
-            val t1 = smoothStep(0f, 3.8f, rightEdge)
-            val t2 = smoothStep(6.5f, 11.5f, rightEdge)
-            val rockNoise = 0.55f * sin(z * 0.36f + x * 0.22f) + 0.3f * cos(z * 0.72f)
-            rightMesa = t1 * 5.2f + t2 * 5.4f + t1 * rockNoise
+            val t1 = smoothStep(0f, if (map == com.example.data.BattleMap.NEON_MEGACITY) 1.6f else 3.8f, rightEdge)
+            val t2 = smoothStep(6.5f, if (map == com.example.data.BattleMap.NEON_MEGACITY) 8.2f else 11.5f, rightEdge)
+            val rockNoise = if (map == com.example.data.BattleMap.NEON_MEGACITY) {
+                0.15f * sin(z * 0.5f)
+            } else {
+                0.55f * sin(z * 0.36f + x * 0.22f) + 0.3f * cos(z * 0.72f)
+            }
+            val heightScale = when (map) {
+                com.example.data.BattleMap.OBSIDIAN_CALDERA -> 1.18f
+                com.example.data.BattleMap.GLACIER_OUTPOST -> 1.12f
+                com.example.data.BattleMap.NEON_MEGACITY -> 1.25f
+                else -> 1.0f
+            }
+            rightMesa = (t1 * 5.2f + t2 * 5.4f + t1 * rockNoise) * heightScale
         }
 
-        // Left-side craggy ridge framing the valley
+        // Left-side craggy ridge / structure framing the valley
         val leftEdge = -x - (20.5f + 2.6f * cos(z * 0.10f + 0.7f))
         var leftMesa = 0f
         if (leftEdge > 0f) {
-            val t1 = smoothStep(0f, 4.4f, leftEdge)
-            val t2 = smoothStep(7.5f, 13.0f, leftEdge)
-            val rockNoise = 0.6f * cos(z * 0.33f - x * 0.19f)
+            val t1 = smoothStep(0f, if (map == com.example.data.BattleMap.NEON_MEGACITY) 1.8f else 4.4f, leftEdge)
+            val t2 = smoothStep(7.5f, if (map == com.example.data.BattleMap.NEON_MEGACITY) 9.0f else 13.0f, leftEdge)
+            val rockNoise = if (map == com.example.data.BattleMap.NEON_MEGACITY) 0.12f else 0.6f * cos(z * 0.33f - x * 0.19f)
             leftMesa = t1 * 4.5f + t2 * 4.8f + t1 * rockNoise
         }
 
-        // Far northern monumental mesas along horizon
+        // Far northern monumental horizon ridge / caldera rim
         val northEdge = -z - (43.0f + 3.2f * sin(x * 0.11f))
         var northMesa = 0f
         if (northEdge > 0f) {
             val t = smoothStep(0f, 9.5f, northEdge)
             val canyonPass = 1f - 0.55f * exp(-((x - 1.5f) * (x - 1.5f)) / 95f)
-            northMesa = t * 11.5f * canyonPass + t * 0.8f * sin(x * 0.45f)
+            val peakMult = if (map == com.example.data.BattleMap.OBSIDIAN_CALDERA) 1.28f else 1.0f
+            northMesa = (t * 11.5f * canyonPass + t * 0.8f * sin(x * 0.45f)) * peakMult
         }
 
-        // Scattered canyon rock outcrops in mid-field
-        val outcrop1 = 1.85f * exp(-(((x - 11.5f) * (x - 11.5f) + (z + 6.0f) * (z + 6.0f)) / 9.5f))
-        val outcrop2 = 1.6f * exp(-(((x + 14.5f) * (x + 14.5f) + (z + 18.0f) * (z + 18.0f)) / 11.0f))
+        // Scattered mid-field outcrops (reduced on flat Megacity plaza)
+        val outcropScale = if (map == com.example.data.BattleMap.NEON_MEGACITY) 0.25f else 1.0f
+        val outcrop1 = 1.85f * outcropScale * exp(-(((x - 11.5f) * (x - 11.5f) + (z + 6.0f) * (z + 6.0f)) / 9.5f))
+        val outcrop2 = 1.6f * outcropScale * exp(-(((x + 14.5f) * (x + 14.5f) + (z + 18.0f) * (z + 18.0f)) / 11.0f))
 
         var h = dunes + rightMesa + leftMesa + northMesa + outcrop1 + outcrop2
 

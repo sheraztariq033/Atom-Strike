@@ -3,6 +3,7 @@ package com.example.game
 import com.example.audio.HapticEvent
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
+import com.example.data.BattleMap
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
 import com.example.data.SiloSkin
@@ -40,6 +41,8 @@ class GameSimulation(
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
+    var selectedMap: BattleMap = BattleMap.RED_CANYON
+        private set
     var difficulty: DifficultyMode = DifficultyMode.STANDARD
         private set
     var warheadMode: WarheadMode = WarheadMode.THERMOBARIC
@@ -76,10 +79,11 @@ class GameSimulation(
         private set
 
     val currentPreviewRadius: Float
-        get() = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult
+        get() = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
 
-    // Static scenic desert canyon dressing (boulders + outpost radar towers)
-    val canyonProps: List<CanyonProp> = buildCanyonProps()
+    // Static scenic terrain dressing (boulders + outpost radar towers), refreshed on map switch
+    var canyonProps: List<CanyonProp> = buildCanyonProps()
+        private set
 
     // Active world entities (accessed under lock by GL renderer)
     val enemies = mutableListOf<EnemyUnit>()
@@ -211,6 +215,16 @@ class GameSimulation(
         emitHudNow()
     }
 
+    fun selectMap(map: BattleMap) = synchronized(lock) {
+        selectedMap = map
+        TerrainHeightfield.activeMap = map
+        canyonProps = buildCanyonProps()
+        craters.clear()
+        applyWeatherTarget(weatherPhase, instant = false)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
+        emitHudNow()
+    }
+
     fun setDifficulty(mode: DifficultyMode) = synchronized(lock) {
         difficulty = mode
         emitHudNow()
@@ -254,8 +268,8 @@ class GameSimulation(
         warheadMode = WarheadMode.THERMOBARIC
         maxHull = 100f
         hull = 100f
-        maxShield = 100f
-        shield = 100f
+        maxShield = 100f * selectedMap.shieldMultiplier
+        shield = maxShield
         shieldRegenDelay = 0f
         upgradeStacks.clear()
         currentUpgradeChoices = emptyList()
@@ -433,11 +447,12 @@ class GameSimulation(
             overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
         }
 
-        // Shield regeneration
+        // Shield regeneration (boosted on Emerald Wasteland)
         if (shieldRegenDelay > 0f) {
             shieldRegenDelay -= dt
         } else if (shield < maxShield) {
-            val regenRate = 6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f
+            val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
+            val regenRate = (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) * mapRegen
             shield = (shield + regenRate * dt).coerceAtMost(maxShield)
         }
 
@@ -543,7 +558,7 @@ class GameSimulation(
         }
         waveBannerTimer = 2.8f
         spawnTimer = 0.45f
-        supplyPodTimer = 8.0f
+        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier
 
         if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2)) {
             meteorStormTimer = Random.nextFloat() * 4.5f + 5.5f
@@ -554,12 +569,14 @@ class GameSimulation(
 
     private fun spawnWaveFuelDepots() {
         fuelDepots.clear()
+        val depotCount = (3 + selectedMap.extraFuelDepots).coerceAtMost(5)
         val spots = listOf(
             Pair(-7.5f, -6.5f),
             Pair(7.2f, -10.5f),
             Pair(-2.5f, -19.5f),
-            Pair(9.0f, -24.0f)
-        ).shuffled().take(3)
+            Pair(9.0f, -24.0f),
+            Pair(-9.5f, -25.0f)
+        ).shuffled().take(depotCount)
         for ((bx, bz) in spots) {
             val x = bx + (Random.nextFloat() - 0.5f) * 3.0f
             val z = bz + (Random.nextFloat() - 0.5f) * 3.0f
@@ -613,7 +630,7 @@ class GameSimulation(
     private fun tryFirePlayerSalvo(tx: Float, ty: Float, tz: Float) {
         if (fireCooldown > 0f) return
         val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
-        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult
+        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
         // Smart target assist for fuel depots, supply pods, aerial jets & meteors near tap
@@ -639,8 +656,8 @@ class GameSimulation(
             }
         }
 
-        val baseDamage = 46f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f) * warheadMode.damageMult
-        val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult
+        val baseDamage = 46f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f) * warheadMode.damageMult * selectedMap.damageMultiplier
+        val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
         val salvoCount = 1 + stacks(UpgradeId.TWIN_SALVO)
 
         val kind = when (warheadMode) {
@@ -952,7 +969,8 @@ class GameSimulation(
                 var finalDmg = maxDamage * falloff
                 var isShatterCrit = false
                 if (kind == WarheadKind.CRYO) {
-                    e.freezeTimer = if (e.archetype.isBoss) 3.2f else 5.2f
+                    val baseFreeze = if (e.archetype.isBoss) 3.2f else 5.2f
+                    e.freezeTimer = baseFreeze * selectedMap.cryoBonusMultiplier
                 } else if (e.freezeTimer > 0f) {
                     finalDmg *= 1.55f
                     isShatterCrit = true
@@ -1525,7 +1543,7 @@ class GameSimulation(
     }
 
     private fun gainSuperweaponCharge(amount: Float) {
-        val mult = 1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f
+        val mult = (1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f) * selectedMap.chargeMultiplier
         empCharge = (empCharge + amount * mult).coerceAtMost(SuperweaponType.EMP_PULSE.chargeRequired)
         laserCharge = (laserCharge + amount * mult).coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
         nukeCharge = (nukeCharge + amount * mult).coerceAtMost(SuperweaponType.ATOM_STRIKE.chargeRequired)
@@ -1533,7 +1551,7 @@ class GameSimulation(
 
     private fun addScore(points: Int) {
         val od = if (overdriveTimer > 0f) 2.0f else 1.0f
-        score += (points * difficulty.scoreMultiplier * od).toInt()
+        score += (points * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * od).toInt()
     }
 
     private fun showCallout(text: String) {
@@ -1588,6 +1606,17 @@ class GameSimulation(
                 dst.dustIntensity = 0.22f
             }
         }
+        // Blend biome signature sky/fog tint for each of the 5 operational theaters
+        val m = selectedMap
+        dst.skyZenithR = (dst.skyZenithR * m.skyTintR).coerceIn(0.02f, 1.0f)
+        dst.skyZenithG = (dst.skyZenithG * m.skyTintG).coerceIn(0.02f, 1.0f)
+        dst.skyZenithB = (dst.skyZenithB * m.skyTintB).coerceIn(0.02f, 1.0f)
+        dst.skyHorizonR = (dst.skyHorizonR * m.skyTintR).coerceIn(0.04f, 1.0f)
+        dst.skyHorizonG = (dst.skyHorizonG * m.skyTintG).coerceIn(0.04f, 1.0f)
+        dst.skyHorizonB = (dst.skyHorizonB * m.skyTintB).coerceIn(0.04f, 1.0f)
+        dst.fogR = (dst.fogR * m.fogTintR).coerceIn(0.03f, 0.96f)
+        dst.fogG = (dst.fogG * m.fogTintG).coerceIn(0.03f, 0.96f)
+        dst.fogB = (dst.fogB * m.fogTintB).coerceIn(0.03f, 0.96f)
         if (instant) applyWeatherTarget(phase, instant = false)
     }
 
@@ -1641,7 +1670,7 @@ class GameSimulation(
     fun emitHudNow() {
         val boss = enemies.firstOrNull { it.archetype.isBoss }
         val odMult = if (overdriveTimer > 0f) 1.85f else 1.0f
-        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * odMult
+        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * odMult * selectedMap.fireRateMultiplier
         val maxCd = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
         // Project 3D enemy health bars & floating damage popups into [0..1] screen coords
@@ -1724,6 +1753,7 @@ class GameSimulation(
             upgradeChoices = currentUpgradeChoices,
             activeUpgrades = upgradeStacks.toMap(),
             selectedSkin = selectedSkin,
+            selectedMap = selectedMap,
             difficulty = difficulty,
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,

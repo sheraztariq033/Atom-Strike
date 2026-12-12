@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
@@ -26,7 +27,9 @@ import kotlinx.coroutines.launch
 
 enum class ActiveModal {
     NONE,
+    MAPS,
     ARMORY,
+    CODEX,
     LEADERBOARD
 }
 
@@ -101,14 +104,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         simulation.startNewRun()
     }
 
+    fun openMaps() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _activeModal.value = ActiveModal.MAPS
+    }
+
     fun openArmory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         _activeModal.value = ActiveModal.ARMORY
     }
 
+    fun openCodex() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _activeModal.value = ActiveModal.CODEX
+    }
+
     fun openLeaderboard() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         _activeModal.value = ActiveModal.LEADERBOARD
+    }
+
+    fun selectMap(map: BattleMap) {
+        simulation.selectMap(map)
     }
 
     fun closeModal() {

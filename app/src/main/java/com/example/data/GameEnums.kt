@@ -1,5 +1,8 @@
 package com.example.data
 
+import androidx.annotation.DrawableRes
+import com.example.R
+
 enum class DifficultyMode(
     val displayName: String,
     val subtitle: String,
@@ -116,6 +119,127 @@ enum class WeatherPhase(val displayName: String) {
     TACTICAL_NIGHT("NIGHT OPS")
 }
 
+enum class BattleMap(
+    val sectorCode: String,
+    val displayName: String,
+    val biomeLabel: String,
+    val description: String,
+    val tacticalBonusLabel: String,
+    val accentHex: Long,
+    @DrawableRes val bannerRes: Int,
+    @DrawableRes val groundTexRes: Int,
+    @DrawableRes val cliffTexRes: Int,
+    val fallbackGroundR: Int, val fallbackGroundG: Int, val fallbackGroundB: Int,
+    val fallbackCliffR: Int, val fallbackCliffG: Int, val fallbackCliffB: Int,
+    val boulderR: Float, val boulderG: Float, val boulderB: Float,
+    val skyTintR: Float, val skyTintG: Float, val skyTintB: Float,
+    val fogTintR: Float, val fogTintG: Float, val fogTintB: Float,
+    val damageMultiplier: Float = 1.0f,
+    val blastRadiusMultiplier: Float = 1.0f,
+    val fireRateMultiplier: Float = 1.0f,
+    val cryoBonusMultiplier: Float = 1.0f,
+    val shieldMultiplier: Float = 1.0f,
+    val chargeMultiplier: Float = 1.0f,
+    val extraFuelDepots: Int = 0,
+    val supplyPodRateMultiplier: Float = 1.0f,
+    val scoreMultiplier: Float = 1.0f
+) {
+    RED_CANYON(
+        sectorCode = "SECTOR 07",
+        displayName = "Red Canyon",
+        biomeLabel = "ARID MESA",
+        description = "Stepped sandstone mesas flanking an exposed desert silo basin with extra volatile fuel depots.",
+        tacticalBonusLabel = "+1 Volatile Fuel Depot • Balanced Terrain",
+        accentHex = 0xFFFFB020,
+        bannerRes = R.drawable.img_hero_keyart_1796818482314,
+        groundTexRes = R.drawable.img_tex_canyon_rock_1796816561510,
+        cliffTexRes = R.drawable.img_tex_cliff_strata_1796816587200,
+        fallbackGroundR = 186, fallbackGroundG = 114, fallbackGroundB = 72,
+        fallbackCliffR = 152, fallbackCliffG = 82, fallbackCliffB = 54,
+        boulderR = 0.76f, boulderG = 0.44f, boulderB = 0.28f,
+        skyTintR = 1.0f, skyTintG = 1.0f, skyTintB = 1.0f,
+        fogTintR = 1.0f, fogTintG = 1.0f, fogTintB = 1.0f,
+        extraFuelDepots = 1,
+        scoreMultiplier = 1.0f
+    ),
+    GLACIER_OUTPOST(
+        sectorCode = "SECTOR 12",
+        displayName = "Glacier Outpost",
+        biomeLabel = "ARCTIC AURORA",
+        description = "Sub-zero glacial fortress beneath northern lights. Extreme cold super-cools launch tubes and extends Cryo freeze.",
+        tacticalBonusLabel = "+40% Cryo Freeze • +15% Fire Rate • 1.1x Score",
+        accentHex = 0xFF38E8FF,
+        bannerRes = R.drawable.img_map_arctic_1796905603476,
+        groundTexRes = R.drawable.img_tex_arctic_ground_1796905663350,
+        cliffTexRes = R.drawable.img_tex_arctic_cliff_1796905626352,
+        fallbackGroundR = 195, fallbackGroundG = 216, fallbackGroundB = 232,
+        fallbackCliffR = 110, fallbackCliffG = 148, fallbackCliffB = 178,
+        boulderR = 0.72f, boulderG = 0.86f, boulderB = 0.96f,
+        skyTintR = 0.58f, skyTintG = 1.08f, skyTintB = 1.28f,
+        fogTintR = 0.62f, fogTintG = 0.92f, fogTintB = 1.22f,
+        fireRateMultiplier = 1.15f,
+        cryoBonusMultiplier = 1.40f,
+        scoreMultiplier = 1.1f
+    ),
+    OBSIDIAN_CALDERA(
+        sectorCode = "SECTOR 19",
+        displayName = "Obsidian Caldera",
+        biomeLabel = "VOLCANIC CRATER",
+        description = "Active basalt lava basin with superheated magma vents that amplify every warhead detonation.",
+        tacticalBonusLabel = "+20% Blast DMG • +20% Radius • 1.25x Score",
+        accentHex = 0xFFFF5A1F,
+        bannerRes = R.drawable.img_map_volcano_1796905603780,
+        groundTexRes = R.drawable.img_tex_lava_ground_1796905617597,
+        cliffTexRes = R.drawable.img_tex_lava_cliff_1796906269328,
+        fallbackGroundR = 46, fallbackGroundG = 32, fallbackGroundB = 30,
+        fallbackCliffR = 38, fallbackCliffG = 28, fallbackCliffB = 26,
+        boulderR = 0.28f, boulderG = 0.22f, boulderB = 0.21f,
+        skyTintR = 1.18f, skyTintG = 0.54f, skyTintB = 0.34f,
+        fogTintR = 1.15f, fogTintG = 0.45f, fogTintB = 0.24f,
+        damageMultiplier = 1.20f,
+        blastRadiusMultiplier = 1.20f,
+        extraFuelDepots = 1,
+        scoreMultiplier = 1.25f
+    ),
+    NEON_MEGACITY(
+        sectorCode = "SECTOR 04",
+        displayName = "Neon Megacity",
+        biomeLabel = "CYBER SECTOR",
+        description = "Rain-slicked metropolitan power grid feeding auxiliary plasma straight into your shield dome and superweapons.",
+        tacticalBonusLabel = "+30% Max Shield • +35% Charge • 1.15x Score",
+        accentHex = 0xFFB388FF,
+        bannerRes = R.drawable.img_map_cyber_1796906318820,
+        groundTexRes = R.drawable.img_tex_cyber_ground_1796905936535,
+        cliffTexRes = R.drawable.img_tex_cyber_cliff_1796907520299,
+        fallbackGroundR = 48, fallbackGroundG = 56, fallbackGroundB = 68,
+        fallbackCliffR = 40, fallbackCliffG = 48, fallbackCliffB = 62,
+        boulderR = 0.34f, boulderG = 0.40f, boulderB = 0.50f,
+        skyTintR = 0.36f, skyTintG = 0.56f, skyTintB = 1.12f,
+        fogTintR = 0.30f, fogTintG = 0.52f, fogTintB = 0.96f,
+        shieldMultiplier = 1.30f,
+        chargeMultiplier = 1.35f,
+        scoreMultiplier = 1.15f
+    ),
+    EMERALD_WASTELAND(
+        sectorCode = "SECTOR 23",
+        displayName = "Emerald Wasteland",
+        biomeLabel = "BIO-RUINS",
+        description = "Overgrown mossy canyon ruins with active air-drop corridors delivering rapid supply pods and repair boosts.",
+        tacticalBonusLabel = "+50% Supply Pods • +35% Regen • 1.15x Score",
+        accentHex = 0xFF34E89E,
+        bannerRes = R.drawable.img_map_jungle_1796906329898,
+        groundTexRes = R.drawable.img_tex_jungle_ground_1796907555503,
+        cliffTexRes = R.drawable.img_tex_jungle_cliff_1796907555971,
+        fallbackGroundR = 54, fallbackGroundG = 86, fallbackGroundB = 50,
+        fallbackCliffR = 44, fallbackCliffG = 74, fallbackCliffB = 46,
+        boulderR = 0.42f, boulderG = 0.56f, boulderB = 0.40f,
+        skyTintR = 0.62f, skyTintG = 1.04f, skyTintB = 0.78f,
+        fogTintR = 0.56f, fogTintG = 0.92f, fogTintB = 0.68f,
+        supplyPodRateMultiplier = 1.50f,
+        scoreMultiplier = 1.15f
+    )
+}
+
 enum class EnemyArchetype(
     val label: String,
     val baseHp: Float,
@@ -125,13 +249,35 @@ enum class EnemyArchetype(
     val hitRadius: Float,
     val attackRange: Float,
     val isAerial: Boolean = false,
-    val isBoss: Boolean = false
+    val isBoss: Boolean = false,
+    @DrawableRes val portraitRes: Int,
+    val tacticalTip: String
 ) {
-    ARACHNID("Arachnid Stalker", 38f, 4.6f, 25, 6f, 1.15f, 5.2f),
-    IRONCLAD("Ironclad Walker", 115f, 2.5f, 65, 14f, 1.65f, 8.0f),
-    VIPER("Viper Interceptor", 52f, 7.6f, 55, 9f, 1.35f, 7.2f, isAerial = true),
-    MORTAR("Siege Mortar", 95f, 1.9f, 85, 18f, 1.55f, 18.5f),
-    COLOSSUS("Colossus Dreadnought", 780f, 1.35f, 650, 28f, 3.3f, 12.5f, isBoss = true)
+    ARACHNID(
+        "Arachnid Stalker", 38f, 4.6f, 25, 6f, 1.15f, 5.2f,
+        portraitRes = R.drawable.img_unit_arachnid_1796907602485,
+        tacticalTip = "Fast six-legged swarmers. Sweep groups with Thermobaric HE or chain Fuel Depots."
+    ),
+    IRONCLAD(
+        "Ironclad Walker", 115f, 2.5f, 65, 14f, 1.65f, 8.0f,
+        portraitRes = R.drawable.img_unit_ironclad_1796907636715,
+        tacticalTip = "Heavy armored siege bipedal mech. Freeze with Cryo-Shatter then finish with Rail-Lance."
+    ),
+    VIPER(
+        "Viper Interceptor", 52f, 7.6f, 55, 9f, 1.35f, 7.2f, isAerial = true,
+        portraitRes = R.drawable.img_unit_viper_1796907635410,
+        tacticalTip = "High-speed aerial strike drone. Lead your shots with Rail-Lance or let CIWS turrets shred it."
+    ),
+    MORTAR(
+        "Siege Mortar", 95f, 1.9f, 85, 18f, 1.55f, 18.5f,
+        portraitRes = R.drawable.img_unit_mortar_1796907649690,
+        tacticalTip = "Long-range plasma artillery walker. Snipe immediately from range with Rail-Lance before it sets up."
+    ),
+    COLOSSUS(
+        "Colossus Dreadnought", 780f, 1.35f, 650, 28f, 3.3f, 12.5f, isBoss = true,
+        portraitRes = R.drawable.img_unit_colossus_1796907683988,
+        tacticalTip = "Apex Titan Boss appearing every 5 waves. Freeze with Cryo, interrupt red laser telegraphs with EMP, and unleash Orbital Beam."
+    )
 }
 
 enum class SuperweaponType(val label: String, val shortCode: String, val chargeRequired: Float) {
