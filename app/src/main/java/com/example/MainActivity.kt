@@ -274,7 +274,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::startGame,
-                        onOpenArmory = viewModel::openArmory,
+                        onOpenArmory = viewModel::openArmoryFromGameOver,
                         onReturnMenu = viewModel::returnToMenu
                     )
                 }

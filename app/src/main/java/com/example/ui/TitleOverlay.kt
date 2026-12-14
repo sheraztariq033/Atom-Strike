@@ -438,15 +438,6 @@ fun TitleOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DockActionButton(
-                            label = "CITIES (${BattleMap.entries.size})",
-                            icon = Icons.Filled.LocationCity,
-                            accent = mapAccent,
-                            highlighted = true,
-                            tag = "maps_button",
-                            modifier = Modifier.weight(1.15f),
-                            onClick = onOpenMaps
-                        )
-                        DockActionButton(
                             label = stringResource(R.string.armory),
                             icon = Icons.Filled.Shield,
                             accent = AegisCyan,
@@ -461,7 +452,7 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "codex_button",
-                            modifier = Modifier.weight(0.92f),
+                            modifier = Modifier.weight(1f),
                             onClick = onOpenCodex
                         )
                         DockActionButton(
