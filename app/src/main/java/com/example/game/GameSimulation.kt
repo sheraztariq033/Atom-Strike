@@ -48,6 +48,7 @@ class GameSimulation(
         data object StartNewRun : SimulationCommand
         data object TogglePause : SimulationCommand
         data class SetPaused(val paused: Boolean) : SimulationCommand
+        data class SetReducedMotion(val enabled: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
         data object RerollUpgradeDraft : SimulationCommand
         data object SkipUpgradeDraft : SimulationCommand
@@ -108,8 +109,10 @@ class GameSimulation(
 
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
@@ -127,17 +130,18 @@ class GameSimulation(
 
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
-        var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
-            }
+        if (enabled) {
+            cameraShake = 0f
+            nukeFlashAlpha = 0f
         }
-        if (clearedFlash) {
+        commandQueue.offer(SimulationCommand.SetReducedMotion(enabled))
+    }
+
+    private fun applySetReducedMotion(enabled: Boolean) {
+        reducedMotionEnabled = enabled
+        if (enabled) {
+            cameraShake = 0f
+            nukeFlashAlpha = 0f
             emitHudNow()
         }
     }
@@ -656,6 +660,7 @@ class GameSimulation(
             SimulationCommand.StartNewRun -> applyStartNewRun()
             SimulationCommand.TogglePause -> applyTogglePause()
             is SimulationCommand.SetPaused -> applySetPaused(command.paused)
+            is SimulationCommand.SetReducedMotion -> applySetReducedMotion(command.enabled)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
             SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
             SimulationCommand.SkipUpgradeDraft -> applySkipUpgradeDraft()
