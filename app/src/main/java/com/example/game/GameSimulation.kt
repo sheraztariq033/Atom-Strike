@@ -91,6 +91,7 @@ class GameSimulation(
 
     var phase: GamePhase = GamePhase.TITLE
         private set
+    private var pausedReturnPhase: GamePhase = GamePhase.PLAYING
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
@@ -128,13 +129,11 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -760,6 +759,7 @@ class GameSimulation(
 
     private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
+        pausedReturnPhase = GamePhase.PLAYING
         clearDynamicEntities()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
@@ -804,6 +804,7 @@ class GameSimulation(
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
         defeatSource = null
+        pausedReturnPhase = GamePhase.PLAYING
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
@@ -811,13 +812,14 @@ class GameSimulation(
 
     private fun applyTogglePause() {
         when (phase) {
-            GamePhase.PLAYING -> {
+            GamePhase.PLAYING, GamePhase.UPGRADE_DRAFT -> {
+                pausedReturnPhase = phase
                 phase = GamePhase.PAUSED
                 pointerActive = false
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
-                phase = GamePhase.PLAYING
+                phase = pausedReturnPhase
                 emitHudNow()
             }
             else -> Unit
@@ -825,12 +827,13 @@ class GameSimulation(
     }
 
     private fun applySetPaused(paused: Boolean) {
-        if (paused && phase == GamePhase.PLAYING) {
+        if (paused && (phase == GamePhase.PLAYING || phase == GamePhase.UPGRADE_DRAFT)) {
+            pausedReturnPhase = phase
             phase = GamePhase.PAUSED
             pointerActive = false
             emitHudNow()
         } else if (!paused && phase == GamePhase.PAUSED) {
-            phase = GamePhase.PLAYING
+            phase = pausedReturnPhase
             emitHudNow()
         }
     }
@@ -915,6 +918,39 @@ class GameSimulation(
         } else {
             upgradeStacks[id] = stacks
         }
+        emitHudNow()
+    }
+
+    @VisibleForTesting
+    internal fun setSlowMoTimerForTest(seconds: Float) {
+        slowMoTimer = seconds
+    }
+
+    @VisibleForTesting
+    internal fun getSlowMoTimerForTest(): Float = slowMoTimer
+
+    @VisibleForTesting
+    internal fun setSiloRecoilForTest(value: Float) {
+        siloRecoil = value
+    }
+
+    @VisibleForTesting
+    internal fun setOrbitalLaserStateForTest(active: Boolean, remainingSeconds: Float, currentLaserCharge: Float = 0f) {
+        orbitalLaserActive = active
+        orbitalLaserRemaining = remainingSeconds
+        laserCharge = currentLaserCharge
+        emitHudNow()
+    }
+
+    @VisibleForTesting
+    internal fun getLaserChargeForTest(): Float = laserCharge
+
+    @VisibleForTesting
+    internal fun getOrbitalLaserRemainingForTest(): Float = orbitalLaserRemaining
+
+    @VisibleForTesting
+    internal fun setMeteorStormActiveForTest(active: Boolean) {
+        meteorStormActive = active
         emitHudNow()
     }
 
@@ -1060,6 +1096,21 @@ class GameSimulation(
 
     fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
+
+        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
+            val prevFlash = nukeFlashAlpha
+            nukeFlashAlpha = if (reducedMotionEnabled) {
+                0f
+            } else {
+                (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
+            }
+            if (nukeFlashAlpha != prevFlash) {
+                emitHudNow()
+            }
+            updateShieldRipples(clamped)
+            return
+        }
+
         val timeScale = if (slowMoTimer > 0f) {
             slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
             0.30f
@@ -1085,11 +1136,6 @@ class GameSimulation(
         if (phase == GamePhase.TITLE) {
             stepTitleAttract(dt)
             updateVfx(dt)
-            return
-        }
-
-        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
-            updateShieldRipples(clamped)
             return
         }
 
@@ -1215,6 +1261,8 @@ class GameSimulation(
 
     private fun beginWave(waveNum: Int) {
         pendingSpawns.clear()
+        enemyShots.clear()
+        meteors.clear()
         meteorStormActive = false
         spawnWaveFuelDepots()
 
@@ -2252,7 +2300,16 @@ class GameSimulation(
             draftRerollsRemaining = 1
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
+            if (orbitalLaserActive && orbitalLaserRemaining > 0f) {
+                val refundFraction = (orbitalLaserRemaining / 4.8f).coerceIn(0f, 1f)
+                val refund = refundFraction * SuperweaponType.ORBITAL_LASER.chargeRequired
+                laserCharge = (laserCharge + refund).coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
+            }
             orbitalLaserActive = false
+            orbitalLaserRemaining = 0f
+            enemyShots.clear()
+            meteors.clear()
+            meteorStormActive = false
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
             emitHudNow()
         }

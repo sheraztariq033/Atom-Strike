@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -111,7 +112,8 @@ fun UpgradeDraftOverlay(
     hud: GameHudState,
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    onPause: () -> Unit = {}
 ) {
     val lowHull = hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f
     val shieldBarColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
@@ -137,19 +139,49 @@ fun UpgradeDraftOverlay(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
-                style = MaterialTheme.typography.headlineMedium,
-                color = OrdnanceAmber,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.upgrade_draft_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = HudTextSecondary,
-                textAlign = TextAlign.Center
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 56.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = OrdnanceAmber,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.upgrade_draft_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HudTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Surface(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    color = CarbonSurface.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CarbonBorder)
+                ) {
+                    IconButton(
+                        onClick = onPause,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("draft_pause_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Pause,
+                            contentDescription = stringResource(R.string.pause_title),
+                            tint = HudTextPrimary
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(6.dp))
 
             // Integrated Tactical Telemetry Strip
