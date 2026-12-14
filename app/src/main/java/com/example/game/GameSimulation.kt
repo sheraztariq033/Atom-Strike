@@ -135,6 +135,7 @@ class GameSimulation(
     private var kills: Int = 0
     private var bossesDefeated: Int = 0
     private var combo: Int = 0
+    private var peakCombo: Int = 0
     private var comboTimer: Float = 0f
     var overdriveTimer: Float = 0f
         private set
@@ -175,6 +176,7 @@ class GameSimulation(
     // Debrief extras
     private var isNewHighScore: Boolean = false
     private var newlyUnlockedSkins: List<SiloSkin> = emptyList()
+    private var defeatSource: DefeatSource? = null
 
     private var hudEmitAccumulator: Float = 0f
     private val scratchProj = FloatArray(2)
@@ -427,6 +429,8 @@ class GameSimulation(
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        peakCombo = 0
+        defeatSource = null
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
         emitHudNow()
     }
@@ -438,6 +442,7 @@ class GameSimulation(
         kills = 0
         bossesDefeated = 0
         combo = 0
+        peakCombo = 0
         comboTimer = 0f
         overdriveTimer = 0f
         slowMoTimer = 0f
@@ -458,6 +463,7 @@ class GameSimulation(
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
         phaseBeforePause = GamePhase.PLAYING
+        defeatSource = null
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
@@ -1180,6 +1186,7 @@ class GameSimulation(
     private fun handleEnemyKilled(e: EnemyUnit) {
         kills += 1
         combo += 1
+        if (combo > peakCombo) peakCombo = combo
         comboTimer = 4.0f
 
         // Ignite OVERDRIVE FEVER at 8x combo!
@@ -1235,6 +1242,7 @@ class GameSimulation(
             addCrater(depot.x, depot.z, 6.0f)
             cameraShake = maxOf(cameraShake, 0.85f)
             combo += 3
+            if (combo > peakCombo) peakCombo = combo
             comboTimer = 4.0f
             addScore(250)
             gainSuperweaponCharge(18f)
@@ -1397,7 +1405,7 @@ class GameSimulation(
                     duration = 0.28f
                 )
             )
-            damageSilo(e.archetype.damagePerHit, sx, sy, sz)
+            damageSilo(e.archetype.damagePerHit, sx, sy, sz, DefeatSource.fromArchetype(e.archetype))
         } else {
             enemyShots.add(
                 EnemyShot(
@@ -1406,7 +1414,8 @@ class GameSimulation(
                     targetX = tx, targetY = ty, targetZ = tz,
                     duration = if (e.archetype == EnemyArchetype.MORTAR) 1.35f else 0.55f,
                     damage = e.archetype.damagePerHit,
-                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR
+                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR,
+                    source = DefeatSource.fromArchetype(e.archetype)
                 )
             )
         }
@@ -1423,13 +1432,13 @@ class GameSimulation(
             val arc = if (s.isLaserBolt) 0.8f else 7.5f
             s.y = s.startY + (s.targetY - s.startY) * t + 4f * arc * t * (1f - t)
             if (t >= 1f) {
-                damageSilo(s.damage, s.startX, s.startY, s.startZ)
+                damageSilo(s.damage, s.startX, s.startY, s.startZ, s.source)
                 it.remove()
             }
         }
     }
 
-    private fun damageSilo(amount: Float, fromX: Float, fromY: Float, fromZ: Float) {
+    private fun damageSilo(amount: Float, fromX: Float, fromY: Float, fromZ: Float, source: DefeatSource) {
         if (phase != GamePhase.PLAYING) return
         shieldRegenDelay = 3.0f
 
@@ -1454,6 +1463,7 @@ class GameSimulation(
 
         if (hull <= 0f) {
             hull = 0f
+            defeatSource = source
             triggerGameOver()
         }
     }
@@ -1573,7 +1583,7 @@ class GameSimulation(
                 checkSupplyPodsInRadius(met.targetX, met.targetZ, 6.2f)
                 checkFuelDepotsInRadius(met.targetX, met.targetZ, 6.5f)
                 if (distXZ(met.targetX, met.targetZ, TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z) < 7.8f) {
-                    damageSilo(22f, met.targetX, met.targetY + 2f, met.targetZ)
+                    damageSilo(22f, met.targetX, met.targetY + 2f, met.targetZ, DefeatSource.METEOR_STRIKE)
                 }
                 soundEngine.play(SoundEffect.EXPLOSION, 0.9f, 0.1f)
                 soundEngine.triggerHaptic(HapticEvent.EXPLOSION)
@@ -1909,6 +1919,7 @@ class GameSimulation(
             kills = kills,
             bossesDefeated = bossesDefeated,
             combo = combo,
+            peakCombo = peakCombo,
             comboTimerFraction = (comboTimer / 4.0f).coerceIn(0f, 1f),
             overdriveActive = overdriveTimer > 0f,
             overdriveFraction = (overdriveTimer / overdriveDuration).coerceIn(0f, 1f),
@@ -1936,6 +1947,7 @@ class GameSimulation(
             difficulty = difficulty,
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,
+            defeatSource = defeatSource,
             calloutBanner = calloutBanner,
             nukeFlashAlpha = nukeFlashAlpha,
             projectedBars = bars,
