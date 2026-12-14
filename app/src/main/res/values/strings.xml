@@ -35,4 +35,9 @@
     <string name="close">CLOSE</string>
     <string name="sfx_label">SFX Audio</string>
     <string name="haptics_label">Haptic Blast</string>
+    <string name="reduced_motion_label">Reduced Motion</string>
+    <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
+    <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
 </resources>

@@ -56,6 +56,7 @@ class StaticSceneryBakingTest {
 
         for (map in BattleMap.entries) {
             simulation.setMap(map)
+            simulation.drainPendingCommands()
             val props = simulation.canyonProps.toList()
             val baked = StaticSceneryBaker.bakeMap(props, map)
 
@@ -144,6 +145,7 @@ class StaticSceneryBakingTest {
     @Test
     fun neoTokyo_benchmarkAndDrawCallRegressionGuard() {
         simulation.setMap(BattleMap.NEO_TOKYO)
+        simulation.drainPendingCommands()
         val props = simulation.canyonProps.toList()
         val baked = StaticSceneryBaker.bakeMap(props, BattleMap.NEO_TOKYO)
 
@@ -254,6 +256,7 @@ class StaticSceneryBakingTest {
     fun enemyUnitGroundY_updatesForAerialViperAndGroundedEnemiesDuringSimulationTicks() {
         simulation.setMap(BattleMap.RED_CANYON)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
 
         val viperStartX = -10f
         val viperStartZ = -30f
@@ -278,26 +281,22 @@ class StaticSceneryBakingTest {
             maxHp = 100f
         )
 
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            simulation.enemies.add(viper)
-            simulation.enemies.add(arachnid)
-        }
+        simulation.enemies.clear()
+        simulation.enemies.add(viper)
+        simulation.enemies.add(arachnid)
 
         // Advance simulation ticks so both enemies move across varying canyon terrain
         repeat(20) {
             simulation.step(0.05f)
         }
 
-        synchronized(simulation.lock) {
-            val expectedViperGroundY = TerrainHeightfield.getHeight(viper.x, viper.z)
-            assertEquals("Aerial VIPER groundY must track terrain height beneath it", expectedViperGroundY, viper.groundY, 1e-4f)
-            assertTrue("Aerial VIPER y must remain elevated above its cached groundY", viper.y > viper.groundY + 4.0f)
+        val expectedViperGroundY = TerrainHeightfield.getHeight(viper.x, viper.z)
+        assertEquals("Aerial VIPER groundY must track terrain height beneath it", expectedViperGroundY, viper.groundY, 1e-4f)
+        assertTrue("Aerial VIPER y must remain elevated above its cached groundY", viper.y > viper.groundY + 4.0f)
 
-            val expectedArachnidGroundY = TerrainHeightfield.getHeight(arachnid.x, arachnid.z)
-            assertEquals("Grounded ARACHNID groundY must match terrain height", expectedArachnidGroundY, arachnid.groundY, 1e-4f)
-            assertEquals("Grounded ARACHNID y must equal its cached groundY", arachnid.groundY, arachnid.y, 1e-4f)
-        }
+        val expectedArachnidGroundY = TerrainHeightfield.getHeight(arachnid.x, arachnid.z)
+        assertEquals("Grounded ARACHNID groundY must match terrain height", expectedArachnidGroundY, arachnid.groundY, 1e-4f)
+        assertEquals("Grounded ARACHNID y must equal its cached groundY", arachnid.groundY, arachnid.y, 1e-4f)
     }
 
     @Test
@@ -353,6 +352,7 @@ class StaticSceneryBakingTest {
         summary.appendLine("Map | Before Calls | After Calls | Baked Static | Dynamic Scenery | Static Shadow Height Queries (Before -> After)")
         for (map in BattleMap.entries) {
             simulation.setMap(map)
+            simulation.drainPendingCommands()
             val props = simulation.canyonProps.toList()
             val baked = StaticSceneryBaker.bakeMap(props, map)
 
