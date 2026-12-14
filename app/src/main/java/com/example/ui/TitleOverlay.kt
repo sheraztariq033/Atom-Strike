@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -48,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,7 +145,7 @@ fun TitleOverlay(
                             .background(mapAccent)
                     )
                     Column {
-                        Text(
+                        OverlayHeading(
                             text = "ATOM STRIKE",
                             style = MaterialTheme.typography.headlineMedium,
                             color = HudTextPrimary,
@@ -204,42 +204,22 @@ fun TitleOverlay(
 
                 // Quick SFX & Haptics toggles (48dp touch targets)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        color = CarbonGlass,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CarbonBorder)
-                    ) {
-                        IconButton(
-                            onClick = onToggleSfx,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("title_sfx_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                contentDescription = stringResource(R.string.sfx_label),
-                                tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted
-                            )
-                        }
-                    }
-                    Surface(
-                        color = CarbonGlass,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CarbonBorder)
-                    ) {
-                        IconButton(
-                            onClick = onToggleHaptics,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("title_haptics_toggle")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Vibration,
-                                contentDescription = stringResource(R.string.haptics_label),
-                                tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted
-                            )
-                        }
-                    }
+                    TacticalToggleIconButton(
+                        checked = profile.sfxEnabled,
+                        onCheckedChange = onToggleSfx,
+                        label = stringResource(R.string.sfx_label),
+                        icon = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        iconTint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
+                        testTag = "title_sfx_toggle"
+                    )
+                    TacticalToggleIconButton(
+                        checked = profile.hapticsEnabled,
+                        onCheckedChange = onToggleHaptics,
+                        label = stringResource(R.string.haptics_label),
+                        icon = Icons.Filled.Vibration,
+                        iconTint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
+                        testTag = "title_haptics_toggle"
+                    )
                 }
             }
 
@@ -257,13 +237,14 @@ fun TitleOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Tap-to-switch Active City / Map Preview Card
-                    Surface(
+                    TacticalActionCard(
+                        onClick = onOpenMaps,
+                        onClickLabel = stringResource(R.string.a11y_action_change_battle_map),
                         modifier = Modifier
                             .weight(1.22f)
                             .height(58.dp)
-                            .clickable(onClick = onOpenMaps)
                             .testTag("title_map_banner"),
-                        color = CarbonGlass.copy(alpha = 0.88f),
+                        containerColor = CarbonGlass.copy(alpha = 0.88f),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.5.dp, mapAccent.copy(alpha = 0.78f))
                     ) {
@@ -347,27 +328,28 @@ fun TitleOverlay(
 
                     // Compact 3-button Difficulty selector
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         DifficultyMode.entries.forEach { mode ->
                             val active = mode == selectedDifficulty
-                            Box(
+                            TacticalSelectableItem(
+                                selected = active,
+                                onClick = { onSelectDifficulty(mode) },
+                                role = Role.RadioButton,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(58.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (active) OrdnanceAmber.copy(alpha = 0.22f)
-                                        else CarbonSurface.copy(alpha = 0.86f)
-                                    )
-                                    .border(
-                                        width = if (active) 1.5.dp else 1.dp,
-                                        color = if (active) OrdnanceAmber else CarbonBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { onSelectDifficulty(mode) }
                                     .testTag("difficulty_${mode.name.lowercase()}"),
+                                containerColor = if (active) OrdnanceAmber.copy(alpha = 0.22f)
+                                else CarbonSurface.copy(alpha = 0.86f),
+                                border = BorderStroke(
+                                    width = if (active) 1.5.dp else 1.dp,
+                                    color = if (active) OrdnanceAmber else CarbonBorder
+                                ),
+                                shape = RoundedCornerShape(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

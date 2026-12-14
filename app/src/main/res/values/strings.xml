@@ -31,4 +31,17 @@
     <string name="close">CLOSE</string>
     <string name="sfx_label">SFX Audio</string>
     <string name="haptics_label">Haptic Blast</string>
+    <string name="a11y_state_on">On</string>
+    <string name="a11y_state_off">Off</string>
+    <string name="a11y_action_change_battle_map">Change battle map</string>
+    <string name="a11y_action_install_upgrade">Install %1$s</string>
+    <string name="a11y_action_activate_superweapon">Activate %1$s</string>
+    <string name="a11y_superweapon_ready">Ready</string>
+    <string name="a11y_superweapon_active">Active</string>
+    <string name="a11y_superweapon_charging_format">Charging %1$d%%</string>
+    <string name="a11y_overdrive_energy">Overdrive energy</string>
+    <string name="a11y_overdrive_charge">Overdrive charge</string>
+    <string name="a11y_reload_progress">Reload progress</string>
+    <string name="a11y_unlock_progress">%1$s unlock progress</string>
+    <string name="a11y_percent_format">%1$d%%</string>
 </resources>

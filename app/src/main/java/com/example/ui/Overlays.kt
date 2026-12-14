@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,7 +47,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,7 +114,7 @@ fun UpgradeDraftOverlay(
             modifier = Modifier.widthIn(max = 860.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
+            OverlayHeading(
                 text = "WAVE $waveCleared CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
                 style = MaterialTheme.typography.headlineMedium,
                 color = OrdnanceAmber
@@ -138,12 +138,13 @@ fun UpgradeDraftOverlay(
                         UpgradeRarity.RARE -> OrdnanceAmber
                         UpgradeRarity.EPIC -> PrototypeGold
                     }
-                    Surface(
+                    TacticalActionCard(
+                        onClick = { onPickUpgrade(def) },
+                        onClickLabel = stringResource(R.string.a11y_action_install_upgrade, def.title),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onPickUpgrade(def) }
                             .testTag("upgrade_card_$idx"),
-                        color = CarbonSurface.copy(alpha = 0.96f),
+                        containerColor = CarbonSurface.copy(alpha = 0.96f),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.5.dp, rarityColor.copy(alpha = 0.85f))
                     ) {
@@ -276,7 +277,7 @@ fun ArmoryOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        OverlayHeading(
                             text = stringResource(R.string.armory_title),
                             style = MaterialTheme.typography.headlineMedium,
                             color = AegisCyan
@@ -302,7 +303,8 @@ fun ArmoryOverlay(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SiloSkin.entries.forEach { skin ->
@@ -311,12 +313,14 @@ fun ArmoryOverlay(
                         val selected = previewedSkin == skin
                         val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
 
-                        Surface(
+                        TacticalSelectableItem(
+                            selected = selected,
+                            onClick = { onPreviewSkin(skin) },
+                            role = Role.RadioButton,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onPreviewSkin(skin) }
                                 .testTag("skin_item_${skin.name.lowercase()}"),
-                            color = if (selected) CarbonElevated else CarbonGlass,
+                            containerColor = if (selected) CarbonElevated else CarbonGlass,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
@@ -363,30 +367,29 @@ fun ArmoryOverlay(
                                             profile.totalBossesDefeated,
                                             profile.totalKills
                                         )
+                                        val progressLabel = skin.unlockProgressLabel(
+                                            profile.highestWave,
+                                            profile.totalBossesDefeated,
+                                            profile.totalKills
+                                        )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Box(
+                                            TacticalProgressMeter(
+                                                current = prog.coerceIn(0f, 1f),
+                                                max = 1f,
+                                                barColor = OrdnanceAmber,
+                                                label = stringResource(R.string.a11y_unlock_progress, skin.displayName),
+                                                stateText = progressLabel,
+                                                barHeight = 4.dp,
+                                                cornerRadius = 2.dp,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(CarbonSurface)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(prog)
-                                                        .height(4.dp)
-                                                        .background(OrdnanceAmber)
-                                                )
-                                            }
+                                                    .testTag("skin_unlock_progress_${skin.name.lowercase()}")
+                                            )
                                             Text(
-                                                text = skin.unlockProgressLabel(
-                                                    profile.highestWave,
-                                                    profile.totalBossesDefeated,
-                                                    profile.totalKills
-                                                ),
+                                                text = progressLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = HudTextMuted
                                             )
@@ -467,7 +470,7 @@ fun LeaderboardOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = OrdnanceAmber)
-                        Text(
+                        OverlayHeading(
                             text = "LOCAL LEADERBOARD",
                             style = MaterialTheme.typography.headlineMedium,
                             color = HudTextPrimary
@@ -487,7 +490,8 @@ fun LeaderboardOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 8.dp)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChipBox("ALL", filter == null) { filter = null }
@@ -595,23 +599,14 @@ fun LeaderboardOverlay(
 
 @Composable
 private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) OrdnanceAmber.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) OrdnanceAmber else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) OrdnanceAmber else HudTextSecondary,
-            fontWeight = FontWeight.Bold
-        )
-    }
+    TacticalTabChip(
+        label = label,
+        selected = selected,
+        accent = OrdnanceAmber,
+        onClick = onClick,
+        height = 36.dp,
+        horizontalPadding = 12.dp
+    )
 }
 
 // =========================================================================
@@ -647,29 +642,25 @@ fun PauseOverlay(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
+                OverlayHeading(
                     text = stringResource(R.string.pause_title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = OrdnanceAmber
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.sfx_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = sfxEnabled, onCheckedChange = { onToggleSfx() })
-                }
+                TacticalSwitchRow(
+                    label = stringResource(R.string.sfx_label),
+                    checked = sfxEnabled,
+                    onCheckedChange = onToggleSfx,
+                    testTag = "pause_sfx_switch"
+                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.haptics_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = hapticsEnabled, onCheckedChange = { onToggleHaptics() })
-                }
+                TacticalSwitchRow(
+                    label = stringResource(R.string.haptics_label),
+                    checked = hapticsEnabled,
+                    onCheckedChange = onToggleHaptics,
+                    testTag = "pause_haptics_switch"
+                )
 
                 Button(
                     onClick = onResume,
@@ -770,7 +761,7 @@ fun GameOverOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        OverlayHeading(
                             text = stringResource(R.string.mission_failed),
                             style = MaterialTheme.typography.headlineMedium,
                             color = SignalCrimson

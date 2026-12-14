@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,7 +128,7 @@ fun MapsOverlay(
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
-                            Text(
+                            OverlayHeading(
                                 text = "CITIES & ZONES",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = HudTextPrimary
@@ -153,7 +154,9 @@ fun MapsOverlay(
 
                 // Category filter tabs: ALL / CITIES / WILDS
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     MapFilterTab(
@@ -185,18 +188,22 @@ fun MapsOverlay(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     items(visibleMaps, key = { it.name }) { map ->
                         val active = map == selectedMap
                         val accent = Color(map.accentHex.toInt())
-                        Surface(
+                        TacticalSelectableItem(
+                            selected = active,
+                            onClick = { onSelectMap(map) },
+                            role = Role.RadioButton,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectMap(map) }
                                 .testTag("map_card_${map.name.lowercase()}"),
-                            color = if (active) CarbonElevated else CarbonGlass,
+                            containerColor = if (active) CarbonElevated else CarbonGlass,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 width = if (active) 2.dp else 1.dp,
@@ -367,24 +374,16 @@ private fun MapFilterTab(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
+    TacticalTabChip(
+        label = label,
+        selected = selected,
+        accent = accent,
+        onClick = onClick,
+        modifier = modifier.testTag(tag),
+        height = 48.dp,
+        horizontalPadding = 8.dp,
+        maxLines = 1
+    )
 }
 
 // =========================================================================
@@ -473,7 +472,7 @@ fun CodexOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Filled.MenuBook, contentDescription = null, tint = AegisCyan)
-                        Text(
+                        OverlayHeading(
                             text = "TACTICAL FIELD INTEL",
                             style = MaterialTheme.typography.headlineMedium,
                             color = HudTextPrimary
@@ -483,20 +482,26 @@ fun CodexOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CodexTabPill(
-                            label = "HOSTILES (${EnemyArchetype.entries.size})",
-                            selected = activeTab == 0,
-                            accent = SignalCrimson,
-                            tag = "codex_tab_hostiles",
-                            onClick = { activeTab = 0 }
-                        )
-                        CodexTabPill(
-                            label = "ARSENAL (${arsenalIntelEntries.size})",
-                            selected = activeTab == 1,
-                            accent = OrdnanceAmber,
-                            tag = "codex_tab_arsenal",
-                            onClick = { activeTab = 1 }
-                        )
+                        Row(
+                            modifier = Modifier.selectableGroup(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CodexTabPill(
+                                label = "HOSTILES (${EnemyArchetype.entries.size})",
+                                selected = activeTab == 0,
+                                accent = SignalCrimson,
+                                tag = "codex_tab_hostiles",
+                                onClick = { activeTab = 0 }
+                            )
+                            CodexTabPill(
+                                label = "ARSENAL (${arsenalIntelEntries.size})",
+                                selected = activeTab == 1,
+                                accent = OrdnanceAmber,
+                                tag = "codex_tab_arsenal",
+                                onClick = { activeTab = 1 }
+                            )
+                        }
                         IconButton(
                             onClick = onClose,
                             modifier = Modifier
@@ -677,24 +682,15 @@ private fun CodexTabPill(
     tag: String,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold
-        )
-    }
+    TacticalTabChip(
+        label = label,
+        selected = selected,
+        accent = accent,
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+        height = 40.dp,
+        horizontalPadding = 12.dp
+    )
 }
 
 @Composable
