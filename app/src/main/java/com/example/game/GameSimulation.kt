@@ -475,13 +475,10 @@ class GameSimulation(
         }
     }
 
-    fun setPaused(paused: Boolean) = synchronized(lock) {
-        if (paused && phase == GamePhase.PLAYING) {
+    fun pauseIfPlaying() = synchronized(lock) {
+        if (phase == GamePhase.PLAYING) {
             phase = GamePhase.PAUSED
             pointerActive = false
-            emitHudNow()
-        } else if (!paused && phase == GamePhase.PAUSED) {
-            phase = GamePhase.PLAYING
             emitHudNow()
         }
     }
@@ -983,7 +980,7 @@ class GameSimulation(
 
             val beamRadius = 5.6f
             val beamDmg = 36f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.18f)
-            damageEnemiesInRadius(orbitalLaserX, groundY, orbitalLaserZ, beamRadius, beamDmg, WarheadKind.STANDARD, allowAir = true)
+            damageEnemiesInRadius(orbitalLaserX, groundY, orbitalLaserZ, beamRadius, beamDmg, WarheadKind.STANDARD)
             checkSupplyPodsInRadius(orbitalLaserX, orbitalLaserZ, beamRadius)
             checkFuelDepotsInRadius(orbitalLaserX, orbitalLaserZ, beamRadius)
         }
@@ -1077,7 +1074,7 @@ class GameSimulation(
             shockwaves.add(ShockwaveRing(m.targetX, m.targetY + 0.5f, m.targetZ, 46f, 1.6f, 1.0f, 0.68f, 0.22f))
             addCrater(m.targetX, m.targetZ, 12.0f)
             spawnExplosionDebris(m.targetX, m.targetY, m.targetZ, 34, 16f)
-            damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, WarheadKind.NUKE, allowAir = true)
+            damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, WarheadKind.NUKE)
             checkSupplyPodsInRadius(m.targetX, m.targetZ, 28f)
             checkFuelDepotsInRadius(m.targetX, m.targetZ, 30f)
             meteors.clear()
@@ -1094,7 +1091,7 @@ class GameSimulation(
             addCrater(m.targetX, m.targetZ, m.blastRadius * 0.72f)
         }
         cameraShake = maxOf(cameraShake, if (isCluster) 0.25f else 0.50f)
-        damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, m.kind, allowAir = true)
+        damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, m.kind)
         checkSupplyPodsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.15f)
         checkFuelDepotsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.12f)
         soundEngine.play(if (m.kind == WarheadKind.CRYO) SoundEffect.EMP else SoundEffect.EXPLOSION, if (isCluster) 0.55f else 0.85f, 0.14f)
@@ -1127,12 +1124,12 @@ class GameSimulation(
 
     private fun damageEnemiesInRadius(
         cx: Float, cy: Float, cz: Float,
-        radius: Float, maxDamage: Float, kind: WarheadKind, allowAir: Boolean
+        radius: Float, maxDamage: Float, kind: WarheadKind
     ) {
         val it = enemies.iterator()
         while (it.hasNext()) {
             val e = it.next()
-            val d = if (allowAir && e.archetype.isAerial) {
+            val d = if (e.archetype.isAerial) {
                 minOf(dist3D(cx, cy, cz, e.x, e.y, e.z), distXZ(cx, cz, e.x, e.z) * 1.15f)
             } else {
                 distXZ(cx, cz, e.x, e.z)
@@ -1237,7 +1234,7 @@ class GameSimulation(
             showCallout("FUEL DEPOT DETONATED!")
             soundEngine.play(SoundEffect.EXPLOSION, 1.0f, 0.06f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
-            damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD, allowAir = true)
+            damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD)
             // Chain reaction into any nearby fuel depots or supply pods!
             checkFuelDepotsInRadius(depot.x, depot.z, 9.5f)
             checkSupplyPodsInRadius(depot.x, depot.z, 9.5f)
@@ -1491,7 +1488,7 @@ class GameSimulation(
                 val blastDmg = 105f * bonusMult
                 shockwaves.add(ShockwaveRing(pod.x, pod.y + 0.5f, pod.z, blastR * 1.45f, 0.78f, 0.25f, 1.0f, 0.78f))
                 spawnExplosionVfx(pod.x, pod.y + 0.5f, pod.z, 5.5f, 0.35f, 1.0f, 0.82f)
-                damageEnemiesInRadius(pod.x, pod.y, pod.z, blastR, blastDmg, WarheadKind.CRYO, allowAir = true)
+                damageEnemiesInRadius(pod.x, pod.y, pod.z, blastR, blastDmg, WarheadKind.CRYO)
                 shield = (shield + 32f).coerceAtMost(maxShield)
                 gainSuperweaponCharge(30f * bonusMult)
                 addScore(180)
@@ -1564,7 +1561,7 @@ class GameSimulation(
                 spawnExplosionVfx(met.targetX, met.targetY, met.targetZ, 6.4f, 1.0f, 0.36f, 0.12f)
                 addCrater(met.targetX, met.targetZ, 4.6f)
                 cameraShake = maxOf(cameraShake, 0.72f)
-                damageEnemiesInRadius(met.targetX, met.targetY, met.targetZ, 6.8f, 95f, WarheadKind.STANDARD, allowAir = true)
+                damageEnemiesInRadius(met.targetX, met.targetY, met.targetZ, 6.8f, 95f, WarheadKind.STANDARD)
                 checkSupplyPodsInRadius(met.targetX, met.targetZ, 6.2f)
                 checkFuelDepotsInRadius(met.targetX, met.targetZ, 6.5f)
                 if (distXZ(met.targetX, met.targetZ, TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z) < 7.8f) {
@@ -1904,7 +1901,6 @@ class GameSimulation(
             kills = kills,
             bossesDefeated = bossesDefeated,
             combo = combo,
-            comboTimerFraction = (comboTimer / 4.0f).coerceIn(0f, 1f),
             overdriveActive = overdriveTimer > 0f,
             overdriveFraction = (overdriveTimer / overdriveDuration).coerceIn(0f, 1f),
             warheadMode = warheadMode,
@@ -1917,11 +1913,9 @@ class GameSimulation(
             laserCharge = (laserCharge / SuperweaponType.ORBITAL_LASER.chargeRequired).coerceIn(0f, 1f),
             nukeCharge = (nukeCharge / SuperweaponType.ATOM_STRIKE.chargeRequired).coerceIn(0f, 1f),
             orbitalLaserActive = orbitalLaserActive,
-            orbitalLaserRemaining = orbitalLaserRemaining.coerceAtLeast(0f),
             activeBossName = boss?.archetype?.label,
             activeBossHpFraction = if (boss != null) (boss.hp / boss.maxHp).coerceIn(0f, 1f) else 0f,
             meteorStormActive = meteorStormActive,
-            weatherPhase = weatherPhase,
             waveEnemiesRemaining = enemies.size + pendingSpawns.size,
             waveBannerText = waveBannerText,
             upgradeChoices = currentUpgradeChoices,
