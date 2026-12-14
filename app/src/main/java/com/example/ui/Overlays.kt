@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -102,30 +103,37 @@ fun UpgradeDraftOverlay(
     activeUpgrades: Map<UpgradeId, Int>,
     onPickUpgrade: (UpgradeDefinition) -> Unit
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBackdrop.copy(alpha = 0.78f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
+        val compactHeight = maxHeight < 400.dp
         Column(
-            modifier = Modifier.widthIn(max = 860.dp),
+            modifier = Modifier
+                .widthIn(max = 860.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = "WAVE $waveCleared CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
                 style = MaterialTheme.typography.headlineMedium,
-                color = OrdnanceAmber
+                color = OrdnanceAmber,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(if (compactHeight) 2.dp else 4.dp))
             Text(
                 text = stringResource(R.string.upgrade_draft_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = HudTextSecondary
+                color = HudTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(if (compactHeight) 8.dp else 14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -148,8 +156,8 @@ fun UpgradeDraftOverlay(
                         border = BorderStroke(1.5.dp, rarityColor.copy(alpha = 0.85f))
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(if (compactHeight) 10.dp else 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 5.dp else 8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -189,8 +197,8 @@ fun UpgradeDraftOverlay(
                                 text = def.description,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = HudTextSecondary,
-                                minLines = 3,
-                                maxLines = 3,
+                                minLines = if (compactHeight) 1 else 3,
+                                maxLines = if (compactHeight) 2 else 3,
                                 overflow = TextOverflow.Ellipsis
                             )
 
@@ -199,31 +207,37 @@ fun UpgradeDraftOverlay(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(CarbonElevated)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = 8.dp, vertical = if (compactHeight) 4.dp else 6.dp)
                             ) {
                                 Text(
                                     text = def.statDelta,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = SupplyEmerald,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("upgrade_card_footer_$idx"),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "TIER ${currentStack + 1} / ${def.maxStacks}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextMuted
+                                    color = HudTextMuted,
+                                    maxLines = 1
                                 )
                                 Text(
                                     text = "INSTALL →",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = rarityColor,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -631,7 +645,8 @@ fun PauseOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBackdrop.copy(alpha = 0.74f))
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -647,28 +662,37 @@ fun PauseOverlay(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = stringResource(R.string.pause_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OrdnanceAmber
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(stringResource(R.string.sfx_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = sfxEnabled, onCheckedChange = { onToggleSfx() })
-                }
+                    Text(
+                        text = stringResource(R.string.pause_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = OrdnanceAmber
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.haptics_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = hapticsEnabled, onCheckedChange = { onToggleHaptics() })
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.sfx_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
+                        Switch(checked = sfxEnabled, onCheckedChange = { onToggleSfx() })
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.haptics_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
+                        Switch(checked = hapticsEnabled, onCheckedChange = { onToggleHaptics() })
+                    }
                 }
 
                 Button(
@@ -681,7 +705,12 @@ fun PauseOverlay(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.resume), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = stringResource(R.string.resume),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Row(
@@ -693,18 +722,30 @@ fun PauseOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("pause_restart_button")
+                            .testTag("pause_restart_button"),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
-                        Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.restart),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = onReturnMenu,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("pause_menu_button")
+                            .testTag("pause_menu_button"),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
-                        Text("MENU", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "MENU",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -727,7 +768,7 @@ fun GameOverOverlay(
             .fillMaxSize()
             .background(ObsidianBackdrop.copy(alpha = 0.80f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -741,97 +782,109 @@ fun GameOverOverlay(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Cinematic Mission Debrief key-art banner
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(92.dp)
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    AsyncHeroArtImage(
-                        resId = hud.selectedMap.bannerRes,
-                        contentDescription = "${hud.selectedMap.displayName} debrief artwork",
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    // Cinematic Mission Debrief key-art banner
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to ObsidianBackdrop.copy(alpha = 0.30f),
-                                    0.65f to ObsidianBackdrop.copy(alpha = 0.72f),
-                                    1.0f to CarbonSurface
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .fillMaxWidth()
+                            .height(92.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.mission_failed),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = SignalCrimson
+                        AsyncHeroArtImage(
+                            resId = hud.selectedMap.bannerRes,
+                            contentDescription = "${hud.selectedMap.displayName} debrief artwork",
+                            modifier = Modifier.fillMaxSize()
                         )
-                        if (hud.isNewHighScore) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(PrototypeGold.copy(alpha = 0.26f))
-                                    .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to ObsidianBackdrop.copy(alpha = 0.30f),
+                                        0.65f to ObsidianBackdrop.copy(alpha = 0.72f),
+                                        1.0f to CarbonSurface
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mission_failed),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = SignalCrimson
+                            )
+                            if (hud.isNewHighScore) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(PrototypeGold.copy(alpha = 0.26f))
+                                        .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.new_high_score),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PrototypeGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CarbonElevated)
+                                .padding(vertical = 12.dp, horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            DebriefMetric("FINAL SCORE", fmt.format(hud.score), OrdnanceAmber)
+                            DebriefMetric("WAVE", "${hud.wave}", AegisCyan)
+                            DebriefMetric("KILLS", "${hud.kills}", HudTextPrimary)
+                            DebriefMetric("BOSSES", "${hud.bossesDefeated}", WarheadOrange)
+                        }
+
+                        if (hud.newlyUnlockedSkins.isNotEmpty()) {
+                            Surface(
+                                color = SupplyEmerald.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, SupplyEmerald)
                             ) {
                                 Text(
-                                    text = stringResource(R.string.new_high_score),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PrototypeGold,
-                                    fontWeight = FontWeight.Bold
+                                    text = "SKIN UNLOCKED: ${hud.newlyUnlockedSkins.joinToString { it.displayName }}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SupplyEmerald,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                Column(
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CarbonElevated)
-                        .padding(vertical = 12.dp, horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    DebriefMetric("FINAL SCORE", fmt.format(hud.score), OrdnanceAmber)
-                    DebriefMetric("WAVE", "${hud.wave}", AegisCyan)
-                    DebriefMetric("KILLS", "${hud.kills}", HudTextPrimary)
-                    DebriefMetric("BOSSES", "${hud.bossesDefeated}", WarheadOrange)
-                }
-
-                if (hud.newlyUnlockedSkins.isNotEmpty()) {
-                    Surface(
-                        color = SupplyEmerald.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, SupplyEmerald)
-                    ) {
-                        Text(
-                            text = "SKIN UNLOCKED: ${hud.newlyUnlockedSkins.joinToString { it.displayName }}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SupplyEmerald,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                        .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
@@ -840,22 +893,33 @@ fun GameOverOverlay(
                             .weight(1f)
                             .height(50.dp)
                             .testTag("gameover_redeploy_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop)
+                        colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.restart),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = onReturnMenu,
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
-                            .testTag("gameover_menu_button")
+                            .testTag("gameover_menu_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Text(stringResource(R.string.return_command), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.return_command),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                }
                 }
             }
         }

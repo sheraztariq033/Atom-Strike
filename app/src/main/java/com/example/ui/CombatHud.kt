@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -208,200 +210,283 @@ fun CombatHud(
         // =========================================================================
         // LAYER 3: TACTICAL INSTRUMENTATION HUD (SAFE-DRAWING INSET)
         // =========================================================================
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
-            Surface(
-                modifier = Modifier.align(Alignment.TopStart),
-                color = CarbonGlass,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(214.dp)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.wave_format, hud.wave),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = OrdnanceAmber,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HudTextSecondary
-                        )
-                    }
+            val vitalsPanelWidth = (maxWidth * 0.32f).coerceIn(164.dp, 214.dp)
 
-                    TacticalStatusBar(
-                        label = stringResource(R.string.shield_label),
-                        value = hud.shield,
-                        maxValue = hud.maxShield,
-                        barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
-                    )
-                    TacticalStatusBar(
-                        label = stringResource(R.string.hull_label),
-                        value = hud.hull,
-                        maxValue = hud.maxHull,
-                        barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber
-                    )
-                }
-            }
-
-            // === TOP-CENTER: Score, Combo / Overdrive Fever Bar, Boss Health & Alerts ===
-            Column(
-                modifier = Modifier.align(Alignment.TopCenter),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+            // === TOP ROW: Fluid 3-Slot Instrumentation Bar (Vitals | Score & Boss | Audio & Pause) ===
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
             ) {
+                // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
                 Surface(
+                    modifier = Modifier
+                        .widthIn(min = 164.dp, max = 214.dp)
+                        .width(vitalsPanelWidth)
+                        .testTag("hud_vitals_panel"),
                     color = CarbonGlass,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(
-                        width = if (hud.overdriveActive) 1.5.dp else 1.dp,
-                        color = if (hud.overdriveActive) PrototypeGold else CarbonBorder.copy(alpha = 0.8f)
+                        width = 1.dp,
+                        color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f)
                     )
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = fmt.format(hud.score),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = if (hud.overdriveActive) PrototypeGold else HudTextPrimary
+                                text = stringResource(R.string.wave_format, hud.wave),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = OrdnanceAmber,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
-                            if (hud.overdriveActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f))
-                                        .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "OVERDRIVE 2X",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PrototypeGold,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            } else if (hud.combo >= 2) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(WarheadOrange.copy(alpha = 0.25f))
-                                        .border(1.dp, OrdnanceAmber, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.combo_format, hud.combo),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = OrdnanceAmber,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        // Combo-to-Overdrive progress bar or active Overdrive drain meter
-                        if (hud.overdriveActive || hud.combo >= 2) {
-                            val meterFrac = if (hud.overdriveActive) {
-                                hud.overdriveFraction.coerceIn(0f, 1f)
-                            } else {
-                                (hud.combo / 8f).coerceIn(0f, 1f)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(146.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(CarbonSurface)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(meterFrac)
-                                        .height(4.dp)
-                                        .background(if (hud.overdriveActive) PrototypeGold else WarheadOrange)
-                                )
-                            }
-                        }
+                        TacticalStatusBar(
+                            label = stringResource(R.string.shield_label),
+                            value = hud.shield,
+                            maxValue = hud.maxShield,
+                            barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
+                        )
+                        TacticalStatusBar(
+                            label = stringResource(R.string.hull_label),
+                            value = hud.hull,
+                            maxValue = hud.maxHull,
+                            barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber
+                        )
                     }
                 }
 
-                // Colossus Boss Health Bar with Dreadnought Boss Dossier Portrait
-                AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
-                    Surface(
-                        color = CarbonGlass,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, SignalCrimson)
+                // === TOP-CENTER: Score, Combo / Overdrive Fever Bar, Boss Health & Alerts ===
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Column(
+                        modifier = Modifier.widthIn(max = 296.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .width(296.dp)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AsyncHeroArtImage(
-                                resId = R.drawable.img_unit_colossus_1796907683988,
-                                contentDescription = "Colossus Dreadnought boss portrait",
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .border(1.dp, SignalCrimson, RoundedCornerShape(6.dp)),
-                                maxDimensionPx = 160
+                        Surface(
+                            color = CarbonGlass,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = if (hud.overdriveActive) 1.5.dp else 1.dp,
+                                color = if (hud.overdriveActive) PrototypeGold else CarbonBorder.copy(alpha = 0.8f)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SignalCrimson,
-                                        fontWeight = FontWeight.Bold
+                                        text = fmt.format(hud.score),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = if (hud.overdriveActive) PrototypeGold else HudTextPrimary,
+                                        maxLines = 1
                                     )
-                                    Text(
-                                        text = "${(hud.activeBossHpFraction * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = HudTextPrimary
-                                    )
+                                    if (hud.overdriveActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f))
+                                                .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "OVERDRIVE 2X",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PrototypeGold,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    } else if (hud.combo >= 2) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(WarheadOrange.copy(alpha = 0.25f))
+                                                .border(1.dp, OrdnanceAmber, RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.combo_format, hud.combo),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OrdnanceAmber,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(7.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(CarbonSurface)
-                                ) {
+
+                                // Combo-to-Overdrive progress bar or active Overdrive drain meter
+                                if (hud.overdriveActive || hud.combo >= 2) {
+                                    val meterFrac = if (hud.overdriveActive) {
+                                        hud.overdriveFraction.coerceIn(0f, 1f)
+                                    } else {
+                                        (hud.combo / 8f).coerceIn(0f, 1f)
+                                    }
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(hud.activeBossHpFraction)
-                                            .height(7.dp)
-                                            .background(SignalCrimson)
+                                            .widthIn(max = 146.dp)
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(CarbonSurface)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(meterFrac)
+                                                .height(4.dp)
+                                                .background(if (hud.overdriveActive) PrototypeGold else WarheadOrange)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Colossus Boss Health Bar with Dreadnought Boss Dossier Portrait
+                        AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 296.dp)
+                                    .testTag("hud_boss_bar"),
+                                color = CarbonGlass,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, SignalCrimson)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AsyncHeroArtImage(
+                                        resId = R.drawable.img_unit_colossus_1796907683988,
+                                        contentDescription = "Colossus Dreadnought boss portrait",
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .border(1.dp, SignalCrimson, RoundedCornerShape(6.dp)),
+                                        maxDimensionPx = 160
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SignalCrimson,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${(hud.activeBossHpFraction * 100).toInt()}%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(7.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(CarbonSurface)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(hud.activeBossHpFraction)
+                                                    .height(7.dp)
+                                                    .background(SignalCrimson)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Meteor Storm Alert / Wave Banner / Tactical Callout
+                        val alertText = when {
+                            hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
+                            hud.meteorStormActive -> stringResource(R.string.meteor_warning)
+                            hud.waveBannerText != null -> hud.waveBannerText
+                            hud.calloutBanner != null -> hud.calloutBanner
+                            else -> null
+                        }
+                        val alertColor = when {
+                            hud.orbitalLaserActive -> AegisCyan
+                            hud.meteorStormActive -> SignalCrimson
+                            hud.waveBannerText != null -> OrdnanceAmber
+                            hud.overdriveActive -> PrototypeGold
+                            else -> SupplyEmerald
+                        }
+
+                        AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
+                            Surface(
+                                color = CarbonGlass,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (hud.meteorStormActive) {
+                                        Icon(
+                                            Icons.Filled.Warning,
+                                            contentDescription = null,
+                                            tint = SignalCrimson,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = alertText.orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = alertColor,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -409,91 +494,46 @@ fun CombatHud(
                     }
                 }
 
-                // Meteor Storm Alert / Wave Banner / Tactical Callout
-                val alertText = when {
-                    hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
-                    hud.meteorStormActive -> stringResource(R.string.meteor_warning)
-                    hud.waveBannerText != null -> hud.waveBannerText
-                    hud.calloutBanner != null -> hud.calloutBanner
-                    else -> null
-                }
-                val alertColor = when {
-                    hud.orbitalLaserActive -> AegisCyan
-                    hud.meteorStormActive -> SignalCrimson
-                    hud.waveBannerText != null -> OrdnanceAmber
-                    hud.overdriveActive -> PrototypeGold
-                    else -> SupplyEmerald
-                }
-
-                AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
+                // === TOP-RIGHT: Audio Toggle & Pause ===
+                Row(
+                    modifier = Modifier.testTag("hud_top_right_controls"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Surface(
                         color = CarbonGlass,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CarbonBorder)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        IconButton(
+                            onClick = onToggleSfx,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("hud_sfx_toggle")
                         ) {
-                            if (hud.meteorStormActive) {
-                                Icon(
-                                    Icons.Filled.Warning,
-                                    contentDescription = null,
-                                    tint = SignalCrimson,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Text(
-                                text = alertText.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = alertColor,
-                                fontWeight = FontWeight.Bold
+                            Icon(
+                                imageVector = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                contentDescription = stringResource(R.string.sfx_label),
+                                tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted
                             )
                         }
                     }
-                }
-            }
-
-            // === TOP-RIGHT: Audio Toggle & Pause ===
-            Row(
-                modifier = Modifier.align(Alignment.TopEnd),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder)
-                ) {
-                    IconButton(
-                        onClick = onToggleSfx,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("hud_sfx_toggle")
+                    Surface(
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CarbonBorder)
                     ) {
-                        Icon(
-                            imageVector = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                            contentDescription = stringResource(R.string.sfx_label),
-                            tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted
-                        )
-                    }
-                }
-                Surface(
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder)
-                ) {
-                    IconButton(
-                        onClick = onPause,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pause_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = stringResource(R.string.pause_title),
-                            tint = HudTextPrimary
-                        )
+                        IconButton(
+                            onClick = onPause,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("pause_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Pause,
+                                contentDescription = stringResource(R.string.pause_title),
+                                tint = HudTextPrimary
+                            )
+                        }
                     }
                 }
             }

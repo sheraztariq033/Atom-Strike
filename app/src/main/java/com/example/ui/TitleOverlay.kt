@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -118,12 +119,13 @@ fun TitleOverlay(
                 )
         )
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
+            val compactDock = maxWidth < 700.dp
             // ==================== TOP BAR: BRAND + CAREER STATS + AUDIO ====================
             Row(
                 modifier = Modifier
@@ -393,18 +395,19 @@ fun TitleOverlay(
                 // Row 2: Dock Navigation Buttons (left) + Prominent PLAY NOW CTA (right)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp)
                     ) {
                         DockActionButton(
                             label = "CITIES (${BattleMap.entries.size})",
                             icon = Icons.Filled.LocationCity,
                             accent = mapAccent,
                             highlighted = true,
+                            compact = compactDock,
                             tag = "maps_button",
                             modifier = Modifier.weight(1.15f),
                             onClick = onOpenMaps
@@ -414,6 +417,7 @@ fun TitleOverlay(
                             icon = Icons.Filled.Shield,
                             accent = AegisCyan,
                             highlighted = false,
+                            compact = compactDock,
                             tag = "armory_button",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenArmory
@@ -423,6 +427,7 @@ fun TitleOverlay(
                             icon = Icons.Filled.MenuBook,
                             accent = HudTextPrimary,
                             highlighted = false,
+                            compact = compactDock,
                             tag = "codex_button",
                             modifier = Modifier.weight(0.92f),
                             onClick = onOpenCodex
@@ -432,6 +437,7 @@ fun TitleOverlay(
                             icon = Icons.Filled.EmojiEvents,
                             accent = HudTextPrimary,
                             highlighted = false,
+                            compact = compactDock,
                             tag = "leaderboard_button",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenLeaderboard
@@ -441,7 +447,7 @@ fun TitleOverlay(
                     Button(
                         onClick = onPlayNow,
                         modifier = Modifier
-                            .widthIn(min = 196.dp, max = 236.dp)
+                            .widthIn(min = 148.dp, max = 220.dp)
                             .height(48.dp)
                             .testTag("play_now_button"),
                         shape = RoundedCornerShape(10.dp),
@@ -449,7 +455,7 @@ fun TitleOverlay(
                             containerColor = OrdnanceAmber,
                             contentColor = ObsidianBackdrop
                         ),
-                        contentPadding = PaddingValues(horizontal = 20.dp)
+                        contentPadding = PaddingValues(horizontal = if (compactDock) 12.dp else 20.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
@@ -476,6 +482,7 @@ private fun DockActionButton(
     icon: ImageVector,
     accent: Color,
     highlighted: Boolean,
+    compact: Boolean,
     tag: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -494,17 +501,37 @@ private fun DockActionButton(
             containerColor = if (highlighted) accent.copy(alpha = 0.14f) else CarbonGlass.copy(alpha = 0.86f),
             contentColor = accent
         ),
-        contentPadding = PaddingValues(horizontal = 8.dp)
-    ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(17.dp))
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        contentPadding = PaddingValues(
+            horizontal = if (compact) 4.dp else 8.dp,
+            vertical = if (compact) 4.dp else 0.dp
         )
+    ) {
+        if (compact) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
