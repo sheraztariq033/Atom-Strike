@@ -240,7 +240,10 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             GamePhase.GAME_OVER -> {
                 GameOverOverlay(
                     hud = hud,
+                    profile = profile,
+                    onEquipSkin = viewModel::equipSkin,
                     onRestart = viewModel::startGame,
+                    onOpenArmory = viewModel::openArmory,
                     onReturnMenu = viewModel::returnToMenu
                 )
             }
