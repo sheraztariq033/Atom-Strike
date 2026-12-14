@@ -17,6 +17,7 @@ import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
 import kotlinx.coroutines.CancellationException
@@ -169,6 +170,9 @@ class GameViewModel internal constructor(
 
     fun openArmory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
         _activeModal.value = ActiveModal.ARMORY
     }
 
