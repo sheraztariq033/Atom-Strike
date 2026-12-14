@@ -84,6 +84,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.build_release == true) ||
       startsWith(github.ref, 'refs/tags/v')
@@ -144,11 +146,33 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/my-upload-key.jks"
 
+      - name: Generate Release APK Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd app/build/outputs/apk/release
+          shopt -s nullglob
+          apks=(*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "Error: No release APK files found in app/build/outputs/apk/release." >&2
+            exit 1
+          fi
+          sha256sum "${apks[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest Release APK Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: app/build/outputs/apk/release/*.apk
+
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: atom-strike-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
 
@@ -170,4 +194,6 @@ jobs:
       - name: Attach Release APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: release-apks/*.apk
+          files: |
+            release-apks/*.apk
+            release-apks/SHA256SUMS.txt
