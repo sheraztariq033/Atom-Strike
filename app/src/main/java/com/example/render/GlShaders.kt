@@ -8,6 +8,90 @@ object GlShaders {
     private const val TAG = "GlShaders"
 
     // =========================================================================
+    // SHARED PRIVATE GLSL SNIPPETS & BUILDERS
+    // =========================================================================
+    private const val GLSL_TONEMAP_GAMMA = """
+        vec3 acesFilm(vec3 x) {
+            return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        }
+
+        vec3 toneMapAndGamma(vec3 color) {
+            color = acesFilm(color);
+            return pow(color, vec3(1.0 / 2.2));
+        }
+    """
+
+    private const val GLSL_PBR_LIGHTING_UNIFORMS = """
+        uniform vec3 uCameraPos;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunIntensity;
+        uniform vec3 uAmbientSky;
+        uniform vec3 uAmbientGround;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+
+        uniform int uNumLights;
+        uniform vec4 uLightPosRad[8];
+        uniform vec3 uLightCol[8];
+    """
+
+    private const val GLSL_PBR_MATH = """
+        const float PI = 3.14159265;
+
+        vec3 srgbToLinear(vec3 c) {
+            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
+        }
+
+        float distributionGGX(vec3 N, vec3 H, float roughness) {
+            float a = roughness * roughness;
+            float a2 = a * a;
+            float NdotH = max(dot(N, H), 0.0);
+            float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
+            return a2 / (PI * denom * denom + 0.0001);
+        }
+
+        float pointLightAttenuation(float dist, float radius) {
+            float atten = 1.0 - (dist / radius);
+            return atten * atten;
+        }
+    """
+
+    private fun buildModelVertexShader(
+        includeLocalDir: Boolean,
+        includeUv: Boolean,
+        normalizeNormal: Boolean
+    ): String {
+        val localDirOut = if (includeLocalDir) "\n        out vec3 vLocalDir;" else ""
+        val uvOut = if (includeUv) "\n        out vec2 vUv;" else ""
+        val localDirAssign = if (includeLocalDir) "\n            vLocalDir = normalize(aPos);" else ""
+        val normalExpr = if (normalizeNormal) {
+            "normalize(mat3(uModel) * aNormal)"
+        } else {
+            "mat3(uModel) * aNormal"
+        }
+        val uvAssign = if (includeUv) "\n            vUv = aUv;" else ""
+        return """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+$localDirOut
+        out vec3 vWorldPos;
+        out vec3 vNormal;$uvOut
+
+        void main() {$localDirAssign
+            vec4 wp = uModel * vec4(aPos, 1.0);
+            vWorldPos = wp.xyz;
+            vNormal = $normalExpr;$uvAssign
+            gl_Position = uViewProj * wp;
+        }
+    """
+    }
+
+    // =========================================================================
     // 1. ATMOSPHERIC SKY DOME SHADER
     // =========================================================================
     const val SKY_VERTEX = """#version 300 es
@@ -29,11 +113,7 @@ object GlShaders {
         uniform float uDustIntensity;
         uniform float uTime;
         out vec4 fragColor;
-
-        vec3 acesFilm(vec3 x) {
-            return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-        }
-
+$GLSL_TONEMAP_GAMMA
         void main() {
             float h = clamp(vUv.y, 0.0, 1.0);
             float curve = pow(h, 0.58);
@@ -50,8 +130,7 @@ object GlShaders {
             float halo = exp(-dist * 3.8) * 0.55 + exp(-dist * 18.0) * 1.1;
             sky += uSunColor * halo;
 
-            sky = acesFilm(sky);
-            sky = pow(sky, vec3(1.0 / 2.2));
+            sky = toneMapAndGamma(sky);
             fragColor = vec4(sky, 1.0);
         }
     """
@@ -87,43 +166,13 @@ object GlShaders {
 
         uniform sampler2D uGroundTex;
         uniform sampler2D uCliffTex;
-
-        uniform vec3 uCameraPos;
-        uniform vec3 uSunDir;
-        uniform vec3 uSunColor;
-        uniform float uSunIntensity;
-        uniform vec3 uAmbientSky;
-        uniform vec3 uAmbientGround;
-        uniform vec3 uFogColor;
-        uniform float uFogDensity;
-
-        uniform int uNumLights;
-        uniform vec4 uLightPosRad[8];
-        uniform vec3 uLightCol[8];
-
+$GLSL_PBR_LIGHTING_UNIFORMS
         uniform int uNumCraters;
         uniform vec4 uCraters[14];
 
         out vec4 fragColor;
-
-        const float PI = 3.14159265;
-
-        vec3 acesFilm(vec3 x) {
-            return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-        }
-
-        vec3 srgbToLinear(vec3 c) {
-            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
-        }
-
-        float distributionGGX(vec3 N, vec3 H, float roughness) {
-            float a = roughness * roughness;
-            float a2 = a * a;
-            float NdotH = max(dot(N, H), 0.0);
-            float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
-            return a2 / (PI * denom * denom + 0.0001);
-        }
-
+$GLSL_TONEMAP_GAMMA
+$GLSL_PBR_MATH
         void main() {
             vec3 Ngeom = normalize(vNormal);
 
@@ -205,8 +254,7 @@ object GlShaders {
                 if (dSq < rSq) {
                     float dist = sqrt(dSq);
                     vec3 lDir = toL / max(dist, 0.001);
-                    float atten = 1.0 - (dist / lRad);
-                    atten = atten * atten;
+                    float atten = pointLightAttenuation(dist, lRad);
                     float ndl = max(dot(N, lDir), 0.08);
                     vec3 pH = normalize(V + lDir);
                     float pSpec = distributionGGX(N, pH, roughness) * 0.12;
@@ -222,8 +270,7 @@ object GlShaders {
             float fogFactor = 1.0 - exp(-camDist * uFogDensity * (0.72 + 0.45 * heightFog));
             color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.92));
 
-            color = acesFilm(color);
-            color = pow(color, vec3(1.0 / 2.2));
+            color = toneMapAndGamma(color);
             fragColor = vec4(color, 1.0);
         }
     """
@@ -231,26 +278,11 @@ object GlShaders {
     // =========================================================================
     // 3. METALLIC ENTITY PBR SHADER (SILO, TURRETS, MECHS, BOSS, MISSILES, PODS)
     // =========================================================================
-    const val ENTITY_VERTEX = """#version 300 es
-        layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec3 aNormal;
-        layout(location = 2) in vec2 aUv;
-
-        uniform mat4 uModel;
-        uniform mat4 uViewProj;
-
-        out vec3 vWorldPos;
-        out vec3 vNormal;
-        out vec2 vUv;
-
-        void main() {
-            vec4 wp = uModel * vec4(aPos, 1.0);
-            vWorldPos = wp.xyz;
-            vNormal = mat3(uModel) * aNormal;
-            vUv = aUv;
-            gl_Position = uViewProj * wp;
-        }
-    """
+    val ENTITY_VERTEX = buildModelVertexShader(
+        includeLocalDir = false,
+        includeUv = true,
+        normalizeNormal = false
+    )
 
     const val ENTITY_FRAGMENT = """#version 300 es
         precision highp float;
@@ -265,36 +297,10 @@ object GlShaders {
         uniform float uMetallic;
         uniform float uRoughness;
         uniform float uTexMix;
-
-        uniform vec3 uCameraPos;
-        uniform vec3 uSunDir;
-        uniform vec3 uSunColor;
-        uniform float uSunIntensity;
-        uniform vec3 uAmbientSky;
-        uniform vec3 uAmbientGround;
-        uniform vec3 uFogColor;
-        uniform float uFogDensity;
-
-        uniform int uNumLights;
-        uniform vec4 uLightPosRad[8];
-        uniform vec3 uLightCol[8];
-
+$GLSL_PBR_LIGHTING_UNIFORMS
         out vec4 fragColor;
-
-        const float PI = 3.14159265;
-
-        vec3 acesFilm(vec3 x) {
-            return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-        }
-
-        float distributionGGX(vec3 N, vec3 H, float roughness) {
-            float a = roughness * roughness;
-            float a2 = a * a;
-            float NdotH = max(dot(N, H), 0.0);
-            float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
-            return a2 / (PI * denom * denom + 0.0001);
-        }
-
+$GLSL_TONEMAP_GAMMA
+$GLSL_PBR_MATH
         float geometrySchlickGGX(float NdotV, float roughness) {
             float r = roughness + 1.0;
             float k = (r * r) / 8.0;
@@ -305,10 +311,6 @@ object GlShaders {
             float x = clamp(1.0 - cosTheta, 0.0, 1.0);
             float x2 = x * x;
             return F0 + (1.0 - F0) * (x2 * x2 * x);
-        }
-
-        vec3 srgbToLinear(vec3 c) {
-            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
         }
 
         void main() {
@@ -359,8 +361,7 @@ object GlShaders {
                     vec3 lDir = toL / max(dist, 0.001);
                     float ndl = dot(N, lDir);
                     if (ndl > 0.0) {
-                        float atten = 1.0 - (dist / lRad);
-                        atten = atten * atten;
+                        float atten = pointLightAttenuation(dist, lRad);
                         vec3 pH = normalize(V + lDir);
                         float pD = distributionGGX(N, pH, roughness);
                         vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
@@ -375,8 +376,7 @@ object GlShaders {
             float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
             color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
 
-            color = acesFilm(color);
-            color = pow(color, vec3(1.0 / 2.2));
+            color = toneMapAndGamma(color);
             fragColor = vec4(color, 1.0);
         }
     """
@@ -384,26 +384,11 @@ object GlShaders {
     // =========================================================================
     // 4. GEODESIC FRESNEL ENERGY SHIELD DOME SHADER
     // =========================================================================
-    const val SHIELD_VERTEX = """#version 300 es
-        layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec3 aNormal;
-        layout(location = 2) in vec2 aUv;
-
-        uniform mat4 uModel;
-        uniform mat4 uViewProj;
-
-        out vec3 vLocalDir;
-        out vec3 vWorldPos;
-        out vec3 vNormal;
-
-        void main() {
-            vLocalDir = normalize(aPos);
-            vec4 wp = uModel * vec4(aPos, 1.0);
-            vWorldPos = wp.xyz;
-            vNormal = normalize(mat3(uModel) * aNormal);
-            gl_Position = uViewProj * wp;
-        }
-    """
+    val SHIELD_VERTEX = buildModelVertexShader(
+        includeLocalDir = true,
+        includeUv = false,
+        normalizeNormal = true
+    )
 
     const val SHIELD_FRAGMENT = """#version 300 es
         precision highp float;
@@ -464,26 +449,11 @@ object GlShaders {
     // =========================================================================
     // 5. VOLUMETRIC EMISSIVE VFX SHADER (BLASTS, RINGS, BEAMS, TRAILS, RETICLES)
     // =========================================================================
-    const val VFX_VERTEX = """#version 300 es
-        layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec3 aNormal;
-        layout(location = 2) in vec2 aUv;
-
-        uniform mat4 uModel;
-        uniform mat4 uViewProj;
-
-        out vec3 vNormal;
-        out vec3 vWorldPos;
-        out vec2 vUv;
-
-        void main() {
-            vec4 wp = uModel * vec4(aPos, 1.0);
-            vWorldPos = wp.xyz;
-            vNormal = normalize(mat3(uModel) * aNormal);
-            vUv = aUv;
-            gl_Position = uViewProj * wp;
-        }
-    """
+    val VFX_VERTEX = buildModelVertexShader(
+        includeLocalDir = false,
+        includeUv = true,
+        normalizeNormal = true
+    )
 
     const val VFX_FRAGMENT = """#version 300 es
         precision highp float;
