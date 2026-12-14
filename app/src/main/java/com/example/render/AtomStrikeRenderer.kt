@@ -1036,20 +1036,25 @@ class AtomStrikeRenderer(
         val frozen = e.freezeTimer > 0f
         val stunned = e.stunTimer > 0f
         val yawDeg = Math.toDegrees(e.yaw.toDouble()).toFloat()
+        val trait = e.eliteTrait
+        val eliteScale = if (trait != null && !e.archetype.isBoss) 1.18f else 1.0f
 
         val emR = when {
             frozen -> 0.12f + flash * 1.2f
             stunned -> 0.2f
+            trait != null -> trait.tintR * 0.65f + flash * 1.4f
             else -> flash * 1.8f
         }
         val emG = when {
             frozen -> 0.78f + flash * 0.8f
             stunned -> 0.88f
+            trait != null -> trait.tintG * 0.65f + flash * 0.8f
             else -> flash * 0.95f
         }
         val emB = when {
             frozen -> 1.45f
             stunned -> 1.25f
+            trait != null -> trait.tintB * 0.65f + flash * 0.4f
             else -> flash * 0.4f
         }
 
@@ -1058,11 +1063,11 @@ class AtomStrikeRenderer(
                 val bob = sin(e.animPhase) * 0.10f
                 val c = cos(e.yaw); val s = sin(e.yaw)
                 // Tapered octagonal metallic spider carapace
-                setTransform(e.x, e.y + 0.78f + bob, e.z, yawDeg, 1.25f, 0.62f, 1.38f)
+                setTransform(e.x, e.y + 0.78f * eliteScale + bob, e.z, yawDeg, 1.25f * eliteScale, 0.62f * eliteScale, 1.38f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.35f, emR, emG, emB, 0.84f, 0.30f, 0.96f)
                 // Twin glowing crimson optic eyes
                 for (eyeSide in floatArrayOf(-0.22f, 0.22f)) {
-                    setTransform(e.x + s * 0.60f + c * eyeSide, e.y + 0.84f + bob, e.z + c * 0.60f - s * eyeSide, yawDeg, 0.20f, 0.16f, 0.20f)
+                    setTransform(e.x + s * 0.60f * eliteScale + c * eyeSide * eliteScale, e.y + 0.84f * eliteScale + bob, e.z + c * 0.60f * eliteScale - s * eyeSide * eliteScale, yawDeg, 0.20f * eliteScale, 0.16f * eliteScale, 0.20f * eliteScale)
                     drawMeshPbr(sphereMesh, 1.0f, 0.12f, 0.15f, 2.6f, 0.22f, 0.25f, 0.1f, 0.2f, 0f)
                 }
                 // 6 articulated two-segment bent spider legs (angled upper femur + planted lower tibia)
@@ -1071,21 +1076,21 @@ class AtomStrikeRenderer(
                         val stride = sin(e.animPhase + legIdx * 1.5f + side * 1.6f) * 0.26f
                         val lift = maxOf(0f, cos(e.animPhase + legIdx * 1.5f + side * 1.6f)) * 0.22f
                         // Knee joint outward from carapace
-                        val kx = e.x + c * side * 0.82f + s * (legIdx * 0.38f + stride * 0.6f)
-                        val kz = e.z - s * side * 0.82f + c * (legIdx * 0.38f + stride * 0.6f)
-                        val ky = e.y + 0.96f + lift
+                        val kx = e.x + c * side * 0.82f * eliteScale + s * (legIdx * 0.38f + stride * 0.6f) * eliteScale
+                        val kz = e.z - s * side * 0.82f * eliteScale + c * (legIdx * 0.38f + stride * 0.6f) * eliteScale
+                        val ky = e.y + 0.96f * eliteScale + lift
                         // Upper femur
                         setTransform(
-                            (e.x + kx) * 0.5f, (e.y + 0.82f + ky) * 0.5f, (e.z + kz) * 0.5f,
-                            yawDeg, 0.13f, 0.62f, 0.13f, rollDeg = side * -58f
+                            (e.x + kx) * 0.5f, (e.y + 0.82f * eliteScale + ky) * 0.5f, (e.z + kz) * 0.5f,
+                            yawDeg, 0.13f * eliteScale, 0.62f * eliteScale, 0.13f * eliteScale, rollDeg = side * -58f
                         )
                         drawMeshPbr(boxMesh, 0.20f, 0.22f, 0.26f, emR * 0.35f, emG * 0.35f, emB * 0.35f, 0.85f, 0.36f, 0.6f)
                         // Lower tibia down to ground
-                        val fx = e.x + c * side * 1.24f + s * (legIdx * 0.52f + stride)
-                        val fz = e.z - s * side * 1.24f + c * (legIdx * 0.52f + stride)
+                        val fx = e.x + c * side * 1.24f * eliteScale + s * (legIdx * 0.52f + stride) * eliteScale
+                        val fz = e.z - s * side * 1.24f * eliteScale + c * (legIdx * 0.52f + stride) * eliteScale
                         setTransform(
                             (kx + fx) * 0.5f, (ky + e.y + lift * 0.4f) * 0.5f, (kz + fz) * 0.5f,
-                            yawDeg, 0.11f, 0.98f, 0.11f, rollDeg = side * 24f
+                            yawDeg, 0.11f * eliteScale, 0.98f * eliteScale, 0.11f * eliteScale, rollDeg = side * 24f
                         )
                         drawMeshPbr(boxMesh, 0.15f, 0.16f, 0.20f, emR * 0.25f, emG * 0.25f, emB * 0.25f, 0.82f, 0.40f, 0.5f)
                     }
@@ -1096,25 +1101,25 @@ class AtomStrikeRenderer(
                 val stride = sin(e.animPhase) * 0.35f
                 val c = cos(e.yaw); val s = sin(e.yaw)
                 // Tapered armored mech torso
-                setTransform(e.x, e.y + 1.62f + abs(stride) * 0.2f, e.z, yawDeg, 1.95f, 1.45f, 1.75f)
+                setTransform(e.x, e.y + (1.62f + abs(stride) * 0.2f) * eliteScale, e.z, yawDeg, 1.95f * eliteScale, 1.45f * eliteScale, 1.75f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.34f, 0.36f, 0.42f, emR, emG, emB, 0.86f, 0.30f, 0.96f)
                 // Shoulder armor cap
-                setTransform(e.x, e.y + 2.48f + abs(stride) * 0.2f, e.z, yawDeg, 1.35f, 0.55f, 1.25f)
+                setTransform(e.x, e.y + (2.48f + abs(stride) * 0.2f) * eliteScale, e.z, yawDeg, 1.35f * eliteScale, 0.55f * eliteScale, 1.25f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.26f, 0.29f, 0.34f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.26f, 0.92f)
                 // Blazing crimson front chest core
-                setTransform(e.x + s * 0.85f, e.y + 1.72f, e.z + c * 0.85f, yawDeg, 0.42f, 0.42f, 0.26f)
+                setTransform(e.x + s * 0.85f * eliteScale, e.y + 1.72f * eliteScale, e.z + c * 0.85f * eliteScale, yawDeg, 0.42f * eliteScale, 0.42f * eliteScale, 0.26f * eliteScale)
                 drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.2f, 3.0f, 0.25f, 0.28f, 0.1f, 0.2f, 0f)
                 // Twin arm autocannons & heavy legs
                 for (side in floatArrayOf(-0.98f, 0.98f)) {
                     setTransform(
-                        e.x + c * side + s * 0.55f, e.y + 1.55f, e.z - s * side + c * 0.55f,
-                        yawDeg, 0.26f, 1.35f, 0.26f, pitchDeg = 90f
+                        e.x + (c * side + s * 0.55f) * eliteScale, e.y + 1.55f * eliteScale, e.z + (-s * side + c * 0.55f) * eliteScale,
+                        yawDeg, 0.26f * eliteScale, 1.35f * eliteScale, 0.26f * eliteScale, pitchDeg = 90f
                     )
                     drawMeshPbr(cylMesh, 0.22f, 0.24f, 0.28f, 0.6f, 0.12f, 0.12f, 0.90f, 0.26f, 0.7f)
                 }
                 for (side in floatArrayOf(-0.62f, 0.62f)) {
                     val legZOff = if (side < 0f) stride else -stride
-                    setTransform(e.x + c * side + s * legZOff, e.y + 0.68f, e.z - s * side + c * legZOff, yawDeg, 0.48f, 1.35f, 0.56f)
+                    setTransform(e.x + (c * side + s * legZOff) * eliteScale, e.y + 0.68f * eliteScale, e.z + (-s * side + c * legZOff) * eliteScale, yawDeg, 0.48f * eliteScale, 1.35f * eliteScale, 0.56f * eliteScale)
                     drawMeshPbr(armoredHullMesh, 0.22f, 0.24f, 0.28f, emR * 0.4f, emG * 0.4f, emB * 0.4f, 0.82f, 0.36f, 0.85f)
                 }
             }
@@ -1122,29 +1127,29 @@ class AtomStrikeRenderer(
             EnemyArchetype.VIPER -> {
                 val bank = sin(simulation.worldTime * 2.2f + e.id) * 24f
                 // Sleek fighter fuselage
-                setTransform(e.x, e.y, e.z, yawDeg, 0.75f, 0.42f, 2.45f, rollDeg = bank)
+                setTransform(e.x, e.y, e.z, yawDeg, 0.75f * eliteScale, 0.42f * eliteScale, 2.45f * eliteScale, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.24f, 0.26f, 0.35f, emR, emG, emB, 0.90f, 0.22f, 0.95f)
                 // Swept forward nose cone
                 setTransform(
-                    e.x + sin(e.yaw) * 1.45f, e.y, e.z + cos(e.yaw) * 1.45f,
-                    yawDeg, 0.68f, 1.15f, 0.40f, pitchDeg = 90f
+                    e.x + sin(e.yaw) * 1.45f * eliteScale, e.y, e.z + cos(e.yaw) * 1.45f * eliteScale,
+                    yawDeg, 0.68f * eliteScale, 1.15f * eliteScale, 0.40f * eliteScale, pitchDeg = 90f
                 )
                 drawMeshPbr(coneMesh, 0.30f, 0.32f, 0.42f, emR * 0.5f, emG * 0.5f, emB * 0.5f, 0.9f, 0.22f, 0.8f)
                 // Wide delta wings
-                setTransform(e.x, e.y, e.z, yawDeg, 3.15f, 0.12f, 1.05f, rollDeg = bank)
+                setTransform(e.x, e.y, e.z, yawDeg, 3.15f * eliteScale, 0.12f * eliteScale, 1.05f * eliteScale, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.40f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.24f, 0.9f)
                 // Twin glowing magenta thruster nacelles
                 val c = cos(e.yaw); val s = sin(e.yaw)
                 for (side in floatArrayOf(-0.42f, 0.42f)) {
-                    setTransform(e.x - s * 1.25f + c * side, e.y, e.z - c * 1.25f - s * side, yawDeg, 0.28f, 0.22f, 0.28f)
+                    setTransform(e.x + (-s * 1.25f + c * side) * eliteScale, e.y, e.z + (-c * 1.25f - s * side) * eliteScale, yawDeg, 0.28f * eliteScale, 0.22f * eliteScale, 0.28f * eliteScale)
                     drawMeshPbr(sphereMesh, 0.95f, 0.2f, 1.0f, 2.8f, 0.45f, 3.2f, 0.1f, 0.2f, 0f)
                 }
             }
 
             EnemyArchetype.MORTAR -> {
-                setTransform(e.x, e.y + 0.68f, e.z, yawDeg, 2.2f, 0.85f, 2.45f)
+                setTransform(e.x, e.y + 0.68f * eliteScale, e.z, yawDeg, 2.2f * eliteScale, 0.85f * eliteScale, 2.45f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.38f, 0.33f, 0.27f, emR, emG, emB, 0.78f, 0.38f, 0.95f)
-                setTransform(e.x, e.y + 1.48f, e.z, yawDeg, 0.48f, 2.0f, 0.48f, pitchDeg = 42f)
+                setTransform(e.x, e.y + 1.48f * eliteScale, e.z, yawDeg, 0.48f * eliteScale, 2.0f * eliteScale, 0.48f * eliteScale, pitchDeg = 42f)
                 drawMeshPbr(cylMesh, 0.24f, 0.24f, 0.28f, 1.6f, 0.48f, 0.12f, 0.88f, 0.26f, 0.65f)
             }
 
