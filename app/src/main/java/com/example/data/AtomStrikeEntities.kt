@@ -12,7 +12,7 @@ data class HighScoreRecord(
     val bossesDefeated: Int,
     val difficultyName: String,
     val skinName: String,
-    val mapName: String = BattleMap.NEO_TOKYO.name,
+    val mapName: String = "",
     val timestampMs: Long = System.currentTimeMillis()
 )
 

@@ -21,10 +21,12 @@ import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
 enum class ActiveModal {
@@ -57,6 +59,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
+    val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
+
     private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
     val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
 
@@ -79,11 +84,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 }
             }
             launch {
-                repository.topScores.collect { scores ->
-                    _topScores.value = scores
-                }
+                observeLeaderboardScores()
             }
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun observeLeaderboardScores() {
+        _leaderboardDifficultyFilter
+            .flatMapLatest { difficulty -> repository.observeScores(difficulty) }
+            .collect { scores ->
+                _topScores.value = scores
+            }
     }
 
     private fun syncProfileToEngine(profile: CareerProfile) {
@@ -164,6 +176,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun openLeaderboard() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         _activeModal.value = ActiveModal.LEADERBOARD
+    }
+
+    fun selectLeaderboardDifficulty(difficulty: DifficultyMode?) {
+        if (_leaderboardDifficultyFilter.value == difficulty) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        _leaderboardDifficultyFilter.value = difficulty
     }
 
     fun selectMap(map: BattleMap) {

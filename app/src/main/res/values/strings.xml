@@ -27,6 +27,9 @@
     <string name="new_high_score">NEW RECORD</string>
     <string name="no_scores_title">NO MISSION RECORDS YET</string>
     <string name="no_scores_subtitle">Deploy into the canyon and defend the silo to record your first tactical score.</string>
+    <string name="no_scores_filtered_title">NO %1$s RECORDS YET</string>
+    <string name="no_scores_filtered_subtitle">Complete a run on %1$s or clear the filter to view all saved scores.</string>
+    <string name="clear_filter">CLEAR FILTER</string>
     <string name="armory_title">SILO ARMORY</string>
     <string name="armory_subtitle">Unlock armor finishes via combat milestones — previewed live on the 3D silo</string>
     <string name="equipped">EQUIPPED</string>

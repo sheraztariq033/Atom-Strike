@@ -633,17 +633,8 @@ fun ArmoryOverlay(
     }
 }
 
-internal fun filterLeaderboardScores(
-    scores: List<HighScoreRecord>,
-    difficulty: DifficultyMode?,
-    map: BattleMap?
-): List<HighScoreRecord> = scores.filter { record ->
-    (difficulty == null || record.difficultyName == difficulty.name) &&
-        (map == null || record.mapName == map.name)
-}
-
-internal fun resolveMapBadgeLabel(mapName: String): String =
-    BattleMap.entries.firstOrNull { it.name == mapName }?.displayName ?: "Legacy"
+internal fun resolveBattleMap(mapName: String): BattleMap? =
+    BattleMap.entries.firstOrNull { it.name == mapName }
 
 // =========================================================================
 // 3. LOCAL LEADERBOARD MODAL
@@ -651,13 +642,10 @@ internal fun resolveMapBadgeLabel(mapName: String): String =
 @Composable
 fun LeaderboardOverlay(
     scores: List<HighScoreRecord>,
+    selectedDifficulty: DifficultyMode? = null,
+    onSelectDifficulty: (DifficultyMode?) -> Unit = {},
     onClose: () -> Unit
 ) {
-    var difficultyFilter by remember { mutableStateOf<DifficultyMode?>(null) }
-    var mapFilter by remember { mutableStateOf<BattleMap?>(null) }
-    val filtered = remember(scores, difficultyFilter, mapFilter) {
-        filterLeaderboardScores(scores, difficultyFilter, mapFilter)
-    }
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
 
     Box(
@@ -671,13 +659,13 @@ fun LeaderboardOverlay(
         Surface(
             modifier = Modifier
                 .fillMaxHeight(0.92f)
-                .widthIn(max = 680.dp)
+                .widthIn(max = 720.dp)
                 .fillMaxWidth(),
             color = CarbonSurface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.6f))
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.70f))
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -685,9 +673,23 @@ fun LeaderboardOverlay(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = OrdnanceAmber)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(OrdnanceAmber.copy(alpha = 0.15f))
+                                .border(1.dp, OrdnanceAmber.copy(alpha = 0.40f), RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.EmojiEvents,
+                                contentDescription = null,
+                                tint = OrdnanceAmber,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Text(
                             text = "LOCAL LEADERBOARD",
                             style = MaterialTheme.typography.headlineMedium,
@@ -700,48 +702,55 @@ fun LeaderboardOverlay(
                             .size(48.dp)
                             .testTag("leaderboard_close_button")
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CarbonElevated)
+                                .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.close),
+                                tint = HudTextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
-                // Difficulty filter chips
+                HorizontalDivider(
+                    color = CarbonBorder.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+
+                // Single-row difficulty filter bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChipBox("ALL", difficultyFilter == null) { difficultyFilter = null }
-                    DifficultyMode.entries.forEach { mode ->
-                        FilterChipBox(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
-                    }
-                }
-
-                // Theater filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 10.dp)
-                        .testTag("leaderboard_map_filters"),
+                        .padding(vertical = 12.dp)
+                        .testTag("leaderboard_difficulty_filters"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChipBox(
-                        label = "ALL MAPS",
-                        selected = mapFilter == null,
-                        accentColor = AegisCyan
-                    ) { mapFilter = null }
-                    BattleMap.entries.forEach { map ->
+                        label = "ALL",
+                        selected = selectedDifficulty == null,
+                        modifier = Modifier.testTag("leaderboard_filter_all")
+                    ) { onSelectDifficulty(null) }
+                    DifficultyMode.entries.forEach { mode ->
                         FilterChipBox(
-                            label = map.displayName,
-                            selected = mapFilter == map,
-                            accentColor = AegisCyan
-                        ) { mapFilter = map }
+                            label = mode.displayName.uppercase(Locale.US),
+                            selected = selectedDifficulty == mode,
+                            modifier = Modifier.testTag("leaderboard_filter_${mode.name.lowercase(Locale.US)}")
+                        ) {
+                            onSelectDifficulty(mode)
+                        }
                     }
                 }
 
-                if (filtered.isEmpty()) {
+                if (scores.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -750,7 +759,7 @@ fun LeaderboardOverlay(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 Icons.Filled.EmojiEvents,
@@ -759,51 +768,86 @@ fun LeaderboardOverlay(
                                 modifier = Modifier.size(40.dp)
                             )
                             Text(
-                                text = stringResource(R.string.no_scores_title),
+                                text = if (selectedDifficulty != null) {
+                                    stringResource(
+                                        R.string.no_scores_filtered_title,
+                                        selectedDifficulty.displayName.uppercase(Locale.US)
+                                    )
+                                } else {
+                                    stringResource(R.string.no_scores_title)
+                                },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = HudTextPrimary
+                                color = HudTextPrimary,
+                                textAlign = TextAlign.Center
                             )
                             Text(
-                                text = stringResource(R.string.no_scores_subtitle),
+                                text = if (selectedDifficulty != null) {
+                                    stringResource(
+                                        R.string.no_scores_filtered_subtitle,
+                                        selectedDifficulty.displayName
+                                    )
+                                } else {
+                                    stringResource(R.string.no_scores_subtitle)
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = HudTextSecondary,
                                 textAlign = TextAlign.Center
                             )
+                            if (selectedDifficulty != null) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                OutlinedButton(
+                                    onClick = { onSelectDifficulty(null) },
+                                    modifier = Modifier.testTag("leaderboard_clear_filter_button"),
+                                    border = BorderStroke(1.dp, OrdnanceAmber),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = OrdnanceAmber.copy(alpha = 0.14f),
+                                        contentColor = OrdnanceAmber
+                                    )
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.clear_filter),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
+                        itemsIndexed(scores, key = { _, item -> item.id }) { index, record ->
                             val rankColor = when (index) {
                                 0 -> PrototypeGold
                                 1 -> AegisCyan
                                 2 -> OrdnanceAmber
                                 else -> HudTextMuted
                             }
-                            val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
-                            val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
+                            val battleMap = resolveBattleMap(record.mapName)
+                            val bossLabel = if (record.bossesDefeated == 1) "1 Boss" else "${record.bossesDefeated} Bosses"
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarbonElevated.copy(alpha = 0.85f))
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(CarbonElevated.copy(alpha = 0.90f))
+                                    .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 16.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Text(
                                         text = "#${index + 1}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = rankColor,
-                                        modifier = Modifier.width(34.dp)
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.width(36.dp)
                                     )
                                     Column {
                                         Text(
@@ -813,7 +857,7 @@ fun LeaderboardOverlay(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • $bossLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = HudTextSecondary,
                                             maxLines = 1,
@@ -823,39 +867,42 @@ fun LeaderboardOverlay(
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(
-                                                if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f)
+                                    if (battleMap != null) {
+                                        val mapAccent = Color(battleMap.accentHex)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(mapAccent.copy(alpha = 0.12f))
+                                                .border(
+                                                    1.dp,
+                                                    mapAccent.copy(alpha = 0.50f),
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = battleMap.displayName.uppercase(Locale.US),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = mapAccent,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
                                             )
-                                            .border(
-                                                1.dp,
-                                                if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
-                                                RoundedCornerShape(6.dp)
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = mapBadgeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isLegacyMap) HudTextSecondary else AegisCyan,
-                                            maxLines = 1
-                                        )
+                                        }
                                     }
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(OrdnanceAmber.copy(alpha = 0.14f))
-                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                            .background(OrdnanceAmber.copy(alpha = 0.12f))
+                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
-                                            text = record.difficultyName,
+                                            text = record.difficultyName.uppercase(Locale.US),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = OrdnanceAmber,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
                                     }
@@ -873,24 +920,25 @@ fun LeaderboardOverlay(
 private fun FilterChipBox(
     label: String,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     accentColor: Color = OrdnanceAmber,
     onClick: () -> Unit
 ) {
     Box(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(8.dp))
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) accentColor.copy(alpha = 0.20f) else CarbonElevated)
+            .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) accentColor else HudTextSecondary,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
     }
