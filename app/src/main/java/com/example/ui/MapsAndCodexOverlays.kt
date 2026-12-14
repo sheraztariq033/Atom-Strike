@@ -156,29 +156,38 @@ fun MapsOverlay(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    MapFilterTab(
+                    TacticalPillTab(
                         label = "ALL (${BattleMap.entries.size})",
                         selected = filterTab == 0,
-                        accent = OrdnanceAmber,
-                        tag = "maps_filter_all",
+                        onClick = { filterTab = 0 },
                         modifier = Modifier.weight(1f),
-                        onClick = { filterTab = 0 }
+                        accent = OrdnanceAmber,
+                        height = 48.dp,
+                        horizontalPadding = 0.dp,
+                        testTag = "maps_filter_all",
+                        maxLines = 1
                     )
-                    MapFilterTab(
+                    TacticalPillTab(
                         label = "CITIES ($cityCount)",
                         selected = filterTab == 1,
-                        accent = AegisCyan,
-                        tag = "maps_filter_cities",
+                        onClick = { filterTab = 1 },
                         modifier = Modifier.weight(1f),
-                        onClick = { filterTab = 1 }
+                        accent = AegisCyan,
+                        height = 48.dp,
+                        horizontalPadding = 0.dp,
+                        testTag = "maps_filter_cities",
+                        maxLines = 1
                     )
-                    MapFilterTab(
+                    TacticalPillTab(
                         label = "WILDS ($wildCount)",
                         selected = filterTab == 2,
-                        accent = SupplyEmerald,
-                        tag = "maps_filter_wilds",
+                        onClick = { filterTab = 2 },
                         modifier = Modifier.weight(1f),
-                        onClick = { filterTab = 2 }
+                        accent = SupplyEmerald,
+                        height = 48.dp,
+                        horizontalPadding = 0.dp,
+                        testTag = "maps_filter_wilds",
+                        maxLines = 1
                     )
                 }
 
@@ -358,35 +367,6 @@ fun MapsOverlay(
     }
 }
 
-@Composable
-private fun MapFilterTab(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
 // =========================================================================
 // 2. TACTICAL FIELD CODEX (5 ENEMY DOSSIERS + 4 ARSENAL BLUEPRINTS)
 // =========================================================================
@@ -483,19 +463,23 @@ fun CodexOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CodexTabPill(
+                        TacticalPillTab(
                             label = "HOSTILES (${EnemyArchetype.entries.size})",
                             selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
                             accent = SignalCrimson,
-                            tag = "codex_tab_hostiles",
-                            onClick = { activeTab = 0 }
+                            height = 40.dp,
+                            horizontalPadding = 12.dp,
+                            testTag = "codex_tab_hostiles"
                         )
-                        CodexTabPill(
+                        TacticalPillTab(
                             label = "ARSENAL (${arsenalIntelEntries.size})",
                             selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
                             accent = OrdnanceAmber,
-                            tag = "codex_tab_arsenal",
-                            onClick = { activeTab = 1 }
+                            height = 40.dp,
+                            horizontalPadding = 12.dp,
+                            testTag = "codex_tab_arsenal"
                         )
                         IconButton(
                             onClick = onClose,
@@ -521,72 +505,26 @@ fun CodexOverlay(
                                 unit.isAerial -> AegisCyan
                                 else -> OrdnanceAmber
                             }
-                            Surface(
-                                color = CarbonElevated.copy(alpha = 0.92f),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                            val badge = when {
+                                unit.isBoss -> "BOSS TITAN"
+                                unit.isAerial -> "AERIAL DRONE"
+                                else -> "GROUND MECH"
+                            }
+                            CodexDossierCard(
+                                title = unit.label,
+                                badge = badge,
+                                accent = accent,
+                                imageRes = unit.portraitRes,
+                                imageContentDescription = "${unit.label} tactical dossier render",
+                                body = unit.tacticalTip,
+                                borderAlpha = 0.55f,
+                                badgeAlpha = 0.2f
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AsyncHeroArtImage(
-                                        resId = unit.portraitRes,
-                                        contentDescription = "${unit.label} tactical dossier render",
-                                        modifier = Modifier
-                                            .width(146.dp)
-                                            .height(106.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                        maxDimensionPx = 480
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = unit.label.uppercase(),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(accent.copy(alpha = 0.2f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = when {
-                                                        unit.isBoss -> "BOSS TITAN"
-                                                        unit.isAerial -> "AERIAL DRONE"
-                                                        else -> "GROUND MECH"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = accent,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = unit.tacticalTip,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = HudTextSecondary
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            IntelStatChip("HP", "${unit.baseHp.toInt()}", SignalCrimson)
-                                            IntelStatChip("SPD", "${unit.speed}", AegisCyan)
-                                            IntelStatChip("DMG", "${unit.damagePerHit.toInt()}", WarheadOrange)
-                                            IntelStatChip("BOUNTY", "+${unit.scoreValue}", PrototypeGold)
-                                        }
-                                    }
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    IntelStatChip("HP", "${unit.baseHp.toInt()}", SignalCrimson)
+                                    IntelStatChip("SPD", "${unit.speed}", AegisCyan)
+                                    IntelStatChip("DMG", "${unit.damagePerHit.toInt()}", WarheadOrange)
+                                    IntelStatChip("BOUNTY", "+${unit.scoreValue}", PrototypeGold)
                                 }
                             }
                         }
@@ -597,69 +535,22 @@ fun CodexOverlay(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(arsenalIntelEntries, key = { it.id }) { entry ->
-                            Surface(
-                                color = CarbonElevated.copy(alpha = 0.92f),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, entry.accent.copy(alpha = 0.6f))
+                            CodexDossierCard(
+                                title = entry.title,
+                                badge = entry.badge,
+                                accent = entry.accent,
+                                imageRes = entry.imageRes,
+                                imageContentDescription = "${entry.title} blueprint artwork",
+                                body = entry.summary,
+                                borderAlpha = 0.6f,
+                                badgeAlpha = 0.18f
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AsyncHeroArtImage(
-                                        resId = entry.imageRes,
-                                        contentDescription = "${entry.title} blueprint artwork",
-                                        modifier = Modifier
-                                            .width(146.dp)
-                                            .height(106.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                        maxDimensionPx = 480
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = entry.title.uppercase(),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(entry.accent.copy(alpha = 0.18f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = entry.badge,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = entry.accent,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = entry.summary,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = HudTextSecondary
-                                        )
-                                        Text(
-                                            text = entry.statsLine,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = entry.accent,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = entry.statsLine,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = entry.accent,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -670,30 +561,75 @@ fun CodexOverlay(
 }
 
 @Composable
-private fun CodexTabPill(
-    label: String,
-    selected: Boolean,
+private fun CodexDossierCard(
+    title: String,
+    badge: String,
     accent: Color,
-    tag: String,
-    onClick: () -> Unit
+    @DrawableRes imageRes: Int,
+    imageContentDescription: String,
+    body: String,
+    borderAlpha: Float,
+    badgeAlpha: Float,
+    footer: @Composable () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
+    Surface(
+        color = CarbonElevated.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = borderAlpha))
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncHeroArtImage(
+                resId = imageRes,
+                contentDescription = imageContentDescription,
+                modifier = Modifier
+                    .width(146.dp)
+                    .height(106.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                maxDimensionPx = 480
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title.uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = HudTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(accent.copy(alpha = badgeAlpha))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HudTextSecondary
+                )
+                footer()
+            }
+        }
     }
 }
 

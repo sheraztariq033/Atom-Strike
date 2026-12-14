@@ -89,8 +89,6 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
-import java.text.NumberFormat
-import java.util.Locale
 
 // =========================================================================
 // 1. 3-CARD ROGUELITE UPGRADE DRAFT MODAL
@@ -367,20 +365,13 @@ fun ArmoryOverlay(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(CarbonSurface)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(prog)
-                                                        .height(4.dp)
-                                                        .background(OrdnanceAmber)
-                                                )
-                                            }
+                                            TacticalProgressBar(
+                                                progress = prog,
+                                                fillColor = OrdnanceAmber,
+                                                modifier = Modifier.weight(1f),
+                                                height = 4.dp,
+                                                cornerRadius = 2.dp
+                                            )
                                             Text(
                                                 text = skin.unlockProgressLabel(
                                                     profile.highestWave,
@@ -437,7 +428,7 @@ fun LeaderboardOverlay(
     val filtered = remember(scores, filter) {
         if (filter == null) scores else scores.filter { it.difficultyName == filter!!.name }
     }
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
 
     Box(
         modifier = Modifier
@@ -490,9 +481,21 @@ fun LeaderboardOverlay(
                         .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChipBox("ALL", filter == null) { filter = null }
+                    TacticalPillTab(
+                        label = "ALL",
+                        selected = filter == null,
+                        onClick = { filter = null },
+                        height = 36.dp,
+                        horizontalPadding = 12.dp
+                    )
                     DifficultyMode.entries.forEach { mode ->
-                        FilterChipBox(mode.displayName, filter == mode) { filter = mode }
+                        TacticalPillTab(
+                            label = mode.displayName,
+                            selected = filter == mode,
+                            onClick = { filter = mode },
+                            height = 36.dp,
+                            horizontalPadding = 12.dp
+                        )
                     }
                 }
 
@@ -590,27 +593,6 @@ fun LeaderboardOverlay(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) OrdnanceAmber.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) OrdnanceAmber else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) OrdnanceAmber else HudTextSecondary,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
@@ -721,7 +703,7 @@ fun GameOverOverlay(
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     Box(
         modifier = Modifier
             .fillMaxSize()

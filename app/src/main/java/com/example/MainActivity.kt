@@ -206,7 +206,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 }
             }
 
-            GamePhase.PLAYING -> {
+            GamePhase.PLAYING, GamePhase.PAUSED -> {
                 CombatHud(
                     hud = hud,
                     sfxEnabled = profile.sfxEnabled,
@@ -215,26 +215,17 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onFireSuperweapon = viewModel::fireSuperweapon,
                     onSelectWarhead = viewModel::selectWarhead
                 )
-            }
-
-            GamePhase.PAUSED -> {
-                CombatHud(
-                    hud = hud,
-                    sfxEnabled = profile.sfxEnabled,
-                    onPause = viewModel::togglePause,
-                    onToggleSfx = viewModel::toggleSfx,
-                    onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
-                )
-                PauseOverlay(
-                    sfxEnabled = profile.sfxEnabled,
-                    hapticsEnabled = profile.hapticsEnabled,
-                    onToggleSfx = viewModel::toggleSfx,
-                    onToggleHaptics = viewModel::toggleHaptics,
-                    onResume = viewModel::togglePause,
-                    onRestart = viewModel::startGame,
-                    onReturnMenu = viewModel::returnToMenu
-                )
+                if (hud.phase == GamePhase.PAUSED) {
+                    PauseOverlay(
+                        sfxEnabled = profile.sfxEnabled,
+                        hapticsEnabled = profile.hapticsEnabled,
+                        onToggleSfx = viewModel::toggleSfx,
+                        onToggleHaptics = viewModel::toggleHaptics,
+                        onResume = viewModel::togglePause,
+                        onRestart = viewModel::startGame,
+                        onReturnMenu = viewModel::returnToMenu
+                    )
+                }
             }
 
             GamePhase.UPGRADE_DRAFT -> {

@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -64,8 +63,6 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
-import java.text.NumberFormat
-import java.util.Locale
 
 /**
  * Zero-scroll widescreen tactical command deck designed specifically for landscape phones & tablets.
@@ -87,7 +84,7 @@ fun TitleOverlay(
     onToggleHaptics: () -> Unit
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Subtle top & bottom edge vignettes that preserve an open, unobstructed 3D center viewport
@@ -204,42 +201,20 @@ fun TitleOverlay(
 
                 // Quick SFX & Haptics toggles (48dp touch targets)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        color = CarbonGlass,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CarbonBorder)
-                    ) {
-                        IconButton(
-                            onClick = onToggleSfx,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("title_sfx_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                contentDescription = stringResource(R.string.sfx_label),
-                                tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted
-                            )
-                        }
-                    }
-                    Surface(
-                        color = CarbonGlass,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CarbonBorder)
-                    ) {
-                        IconButton(
-                            onClick = onToggleHaptics,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("title_haptics_toggle")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Vibration,
-                                contentDescription = stringResource(R.string.haptics_label),
-                                tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted
-                            )
-                        }
-                    }
+                    GlassIconButton(
+                        icon = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = stringResource(R.string.sfx_label),
+                        tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
+                        onClick = onToggleSfx,
+                        testTag = "title_sfx_toggle"
+                    )
+                    GlassIconButton(
+                        icon = Icons.Filled.Vibration,
+                        contentDescription = stringResource(R.string.haptics_label),
+                        tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
+                        onClick = onToggleHaptics,
+                        testTag = "title_haptics_toggle"
+                    )
                 }
             }
 
