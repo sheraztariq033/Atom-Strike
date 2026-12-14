@@ -11,11 +11,13 @@ import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreRecord
+import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +42,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
     private val repository: GameRepository by lazy {
-        GameRepository(database.highScoreDao(), database.careerProfileDao())
+        GameRepository(
+            database.highScoreDao(),
+            database.careerProfileDao(),
+            database.runCheckpointDao()
+        )
     }
 
     private val _hudState = MutableStateFlow(GameHudState())
@@ -54,6 +60,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
+
+    private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
+    val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
 
     init {
         simulation.listener = this
@@ -74,6 +83,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                     _topScores.value = scores
                 }
             }
+            launch {
+                repository.savedCheckpoint.collect { checkpoint ->
+                    _savedCheckpoint.value = checkpoint
+                }
+            }
         }
     }
 
@@ -82,12 +96,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.hapticsEnabled = profile.hapticsEnabled
-        simulation.setSkin(skin)
-        simulation.setDifficulty(diff)
+        if (simulation.phase == GamePhase.TITLE) {
+            simulation.setSkin(skin)
+            simulation.setDifficulty(diff)
+        }
     }
 
     override fun onHudSnapshot(state: GameHudState) {
         _hudState.value = state
+    }
+
+    override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+        _savedCheckpoint.value = checkpoint
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveCheckpoint(checkpoint)
+        }
     }
 
     override fun onRunEnded(
@@ -98,7 +121,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         difficulty: DifficultyMode,
         skin: SiloSkin
     ) {
-        viewModelScope.launch {
+        _savedCheckpoint.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.clearCheckpoint()
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -114,7 +139,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun startGame() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.clearCheckpoint()
+        }
         simulation.startNewRun()
+    }
+
+    fun resumeSavedRun() {
+        val checkpoint = _savedCheckpoint.value ?: return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        simulation.restoreCheckpoint(checkpoint)
+    }
+
+    private fun persistCheckpointIfActive() {
+        val checkpoint = simulation.captureCheckpoint() ?: return
+        _savedCheckpoint.value = checkpoint
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveCheckpoint(checkpoint)
+        }
     }
 
     fun openMaps() {
@@ -195,9 +239,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     fun pauseIfPlaying() {
         simulation.setPaused(true)
+        persistCheckpointIfActive()
     }
 
     fun returnToMenu() {
+        persistCheckpointIfActive()
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()

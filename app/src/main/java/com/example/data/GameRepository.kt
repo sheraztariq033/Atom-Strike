@@ -2,6 +2,8 @@ package com.example.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class RunSaveResult(
     val isNewHighScore: Boolean,
@@ -10,12 +12,53 @@ data class RunSaveResult(
 
 class GameRepository(
     private val highScoreDao: HighScoreDao,
-    private val careerProfileDao: CareerProfileDao
+    private val careerProfileDao: CareerProfileDao,
+    private val runCheckpointDao: RunCheckpointDao
 ) {
+    private val checkpointMutex = Mutex()
+
     val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
 
     val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
         .map { it ?: CareerProfile() }
+
+    val savedCheckpoint: Flow<RunCheckpoint?> = runCheckpointDao.observeCheckpoint()
+        .map { entity ->
+            if (entity == null) {
+                null
+            } else {
+                val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
+                if (decoded == null) {
+                    checkpointMutex.withLock {
+                        runCheckpointDao.clearCheckpoint()
+                    }
+                }
+                decoded
+            }
+        }
+
+    suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
+        checkpointMutex.withLock {
+            runCheckpointDao.upsertCheckpoint(RunCheckpointCodec.toEntity(checkpoint))
+        }
+    }
+
+    suspend fun clearCheckpoint() {
+        checkpointMutex.withLock {
+            runCheckpointDao.clearCheckpoint()
+        }
+    }
+
+    suspend fun loadValidCheckpointOnce(): RunCheckpoint? {
+        return checkpointMutex.withLock {
+            val entity = runCheckpointDao.getCheckpointOnce() ?: return@withLock null
+            val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
+            if (decoded == null) {
+                runCheckpointDao.clearCheckpoint()
+            }
+            decoded
+        }
+    }
 
     suspend fun ensureProfileInitialized(): CareerProfile {
         val existing = careerProfileDao.getProfileOnce()

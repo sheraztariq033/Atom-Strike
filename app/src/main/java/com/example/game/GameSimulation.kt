@@ -6,6 +6,7 @@ import com.example.audio.SoundEffect
 import com.example.data.BattleMap
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
+import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
@@ -22,6 +23,7 @@ import kotlin.random.Random
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
     fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+    fun onCheckpointReady(checkpoint: RunCheckpoint) {}
 }
 
 class GameSimulation(
@@ -460,6 +462,97 @@ class GameSimulation(
         emitHudNow()
     }
 
+    fun captureCheckpoint(): RunCheckpoint? = synchronized(lock) {
+        captureCheckpointLocked()
+    }
+
+    private fun captureCheckpointLocked(): RunCheckpoint? {
+        if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED && phase != GamePhase.UPGRADE_DRAFT) {
+            return null
+        }
+        return RunCheckpoint(
+            map = selectedMap,
+            skin = selectedSkin,
+            difficulty = difficulty,
+            warheadMode = warheadMode,
+            wave = wave,
+            score = score,
+            kills = kills,
+            bossesDefeated = bossesDefeated,
+            hull = hull,
+            maxHull = maxHull,
+            shield = shield,
+            maxShield = maxShield,
+            empCharge = empCharge,
+            laserCharge = laserCharge,
+            nukeCharge = nukeCharge,
+            upgradeStacks = upgradeStacks.toMap(),
+            activePhase = phase,
+            pendingUpgradeChoices = if (phase == GamePhase.UPGRADE_DRAFT) {
+                currentUpgradeChoices.map { it.id }
+            } else {
+                emptyList()
+            }
+        )
+    }
+
+    fun restoreCheckpoint(checkpoint: RunCheckpoint) = synchronized(lock) {
+        clearDynamicEntities()
+        selectedMap = checkpoint.map
+        TerrainHeightfield.activeMap = checkpoint.map
+        canyonProps = buildCanyonProps()
+        craters.clear()
+        selectedSkin = checkpoint.skin
+        difficulty = checkpoint.difficulty
+        warheadMode = checkpoint.warheadMode
+        wave = checkpoint.wave.coerceAtLeast(1)
+        score = checkpoint.score.coerceAtLeast(0)
+        kills = checkpoint.kills.coerceAtLeast(0)
+        bossesDefeated = checkpoint.bossesDefeated.coerceAtLeast(0)
+        combo = 0
+        comboTimer = 0f
+        overdriveTimer = 0f
+        slowMoTimer = 0f
+        maxHull = checkpoint.maxHull.coerceAtLeast(1f)
+        hull = checkpoint.hull.coerceIn(1f, maxHull)
+        maxShield = checkpoint.maxShield.coerceAtLeast(0f)
+        shield = checkpoint.shield.coerceIn(0f, maxShield)
+        shieldRegenDelay = 0f
+        upgradeStacks.clear()
+        upgradeStacks.putAll(checkpoint.upgradeStacks)
+        fireCooldown = 0f
+        empCharge = checkpoint.empCharge.coerceAtLeast(0f)
+        laserCharge = checkpoint.laserCharge.coerceAtLeast(0f)
+        nukeCharge = checkpoint.nukeCharge.coerceAtLeast(0f)
+        orbitalLaserActive = false
+        orbitalLaserRemaining = 0f
+        pointerActive = false
+        isNewHighScore = false
+        newlyUnlockedSkins = emptyList()
+        waveBannerText = null
+        calloutBanner = null
+
+        if (checkpoint.activePhase == GamePhase.UPGRADE_DRAFT) {
+            val catalogById = UpgradeCatalog.all.associateBy { it.id }
+            val restoredChoices = checkpoint.pendingUpgradeChoices.mapNotNull { catalogById[it] }
+            if (restoredChoices.isNotEmpty()) {
+                currentUpgradeChoices = restoredChoices
+                phase = GamePhase.UPGRADE_DRAFT
+                val cycleIdx = ((wave - 1) / 2) % WeatherPhase.entries.size
+                applyWeatherTarget(WeatherPhase.entries[cycleIdx], instant = true)
+            } else {
+                currentUpgradeChoices = emptyList()
+                phase = GamePhase.PLAYING
+                beginWave(wave)
+            }
+        } else {
+            currentUpgradeChoices = emptyList()
+            phase = GamePhase.PLAYING
+            beginWave(wave)
+        }
+        emitHudNow()
+    }
+
     fun togglePause() = synchronized(lock) {
         when (phase) {
             GamePhase.PLAYING -> {
@@ -510,6 +603,7 @@ class GameSimulation(
         wave += 1
         beginWave(wave)
         emitHudNow()
+        captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
     }
 
     fun activateSuperweapon(type: SuperweaponType) = synchronized(lock) {
@@ -1585,12 +1679,15 @@ class GameSimulation(
         if (currentUpgradeChoices.isEmpty()) {
             wave += 1
             beginWave(wave)
+            emitHudNow()
+            captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
         } else {
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
             orbitalLaserActive = false
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
             emitHudNow()
+            captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
         }
     }
 

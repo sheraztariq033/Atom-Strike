@@ -4,17 +4,52 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 1,
+    entities = [HighScoreRecord::class, CareerProfile::class, SavedRunCheckpoint::class],
+    version = 2,
     exportSchema = false
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
     abstract fun careerProfileDao(): CareerProfileDao
+    abstract fun runCheckpointDao(): RunCheckpointDao
 
     companion object {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_run_checkpoint` (
+                        `id` INTEGER NOT NULL,
+                        `mapName` TEXT NOT NULL,
+                        `skinName` TEXT NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `warheadModeName` TEXT NOT NULL,
+                        `wave` INTEGER NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `kills` INTEGER NOT NULL,
+                        `bossesDefeated` INTEGER NOT NULL,
+                        `hull` REAL NOT NULL,
+                        `maxHull` REAL NOT NULL,
+                        `shield` REAL NOT NULL,
+                        `maxShield` REAL NOT NULL,
+                        `empCharge` REAL NOT NULL,
+                        `laserCharge` REAL NOT NULL,
+                        `nukeCharge` REAL NOT NULL,
+                        `upgradeStacksEncoded` TEXT NOT NULL,
+                        `activePhaseName` TEXT NOT NULL,
+                        `pendingUpgradeChoicesEncoded` TEXT NOT NULL,
+                        `savedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AtomStrikeDatabase? = null
 
@@ -24,7 +59,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     context.applicationContext,
                     AtomStrikeDatabase::class.java,
                     "atom_strike_local.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true)
+                ).addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

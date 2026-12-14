@@ -32,3 +32,18 @@ interface CareerProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: CareerProfile)
 }
+
+@Dao
+interface RunCheckpointDao {
+    @Query("SELECT * FROM saved_run_checkpoint WHERE id = 1")
+    fun observeCheckpoint(): Flow<SavedRunCheckpoint?>
+
+    @Query("SELECT * FROM saved_run_checkpoint WHERE id = 1")
+    suspend fun getCheckpointOnce(): SavedRunCheckpoint?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCheckpoint(checkpoint: SavedRunCheckpoint)
+
+    @Query("DELETE FROM saved_run_checkpoint")
+    suspend fun clearCheckpoint()
+}

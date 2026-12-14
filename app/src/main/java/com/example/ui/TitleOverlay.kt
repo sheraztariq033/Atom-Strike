@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ import com.example.R
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
+import com.example.data.RunCheckpoint
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonGlass
@@ -64,6 +67,7 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.SupplyEmerald
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -77,8 +81,10 @@ fun TitleOverlay(
     profile: CareerProfile,
     selectedMap: BattleMap,
     selectedDifficulty: DifficultyMode,
+    savedCheckpoint: RunCheckpoint? = null,
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
+    onResumeRun: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
     onOpenCodex: () -> Unit,
@@ -250,6 +256,43 @@ fun TitleOverlay(
                     .align(Alignment.BottomCenter),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (savedCheckpoint != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("saved_run_pill"),
+                            color = CarbonGlass.copy(alpha = 0.88f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(SupplyEmerald)
+                                )
+                                Text(
+                                    text = "SAVED RUN • ${savedCheckpoint.map.displayName.uppercase()} • WAVE ${savedCheckpoint.wave} • ${fmt.format(savedCheckpoint.score)} PTS • ${savedCheckpoint.difficulty.displayName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SupplyEmerald,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Row 1: Compact Active City Card (left) + Difficulty Strip (right)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -390,14 +433,14 @@ fun TitleOverlay(
                     }
                 }
 
-                // Row 2: Dock Navigation Buttons (left) + Prominent PLAY NOW CTA (right)
+                // Row 2: Dock Navigation Buttons (left) + Primary CTA / Split Resume Group (right)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DockActionButton(
@@ -438,31 +481,88 @@ fun TitleOverlay(
                         )
                     }
 
-                    Button(
-                        onClick = onPlayNow,
-                        modifier = Modifier
-                            .widthIn(min = 196.dp, max = 236.dp)
-                            .height(48.dp)
-                            .testTag("play_now_button"),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OrdnanceAmber,
-                            contentColor = ObsidianBackdrop
-                        ),
-                        contentPadding = PaddingValues(horizontal = 20.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.play_now),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
+                    if (savedCheckpoint != null) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = onResumeRun,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("resume_run_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = OrdnanceAmber,
+                                    contentColor = ObsidianBackdrop
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = onPlayNow,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("new_run_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CarbonGlass.copy(alpha = 0.88f),
+                                    contentColor = HudTextPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.new_run),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = onPlayNow,
+                            modifier = Modifier
+                                .widthIn(min = 196.dp, max = 236.dp)
+                                .height(48.dp)
+                                .testTag("play_now_button"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = OrdnanceAmber,
+                                contentColor = ObsidianBackdrop
+                            ),
+                            contentPadding = PaddingValues(horizontal = 20.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.play_now),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
