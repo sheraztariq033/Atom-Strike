@@ -140,4 +140,76 @@ class GlShadersTest {
         val rSqZero = 0.0f * 0.0f
         assertFalse("Strict dSq < rSq must reject zero-radius lights/craters", dSqAtOrigin < rSqZero)
     }
+
+    @Test
+    fun vertexShaders_preserveExplicitLayoutLocationsMatchingSharedVao() {
+        assertTrue(
+            "SKY_VERTEX must bind aPos at location 0",
+            GlShaders.SKY_VERTEX.contains("layout(location = 0) in vec2 aPos;")
+        )
+
+        assertTrue(
+            "TERRAIN_VERTEX must bind aPos at location 0",
+            GlShaders.TERRAIN_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "TERRAIN_VERTEX must bind aNormal at location 1",
+            GlShaders.TERRAIN_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+
+        assertTrue(
+            "ENTITY_VERTEX must bind aPos at location 0",
+            GlShaders.ENTITY_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "ENTITY_VERTEX must bind aNormal at location 1",
+            GlShaders.ENTITY_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+        assertTrue(
+            "ENTITY_VERTEX must bind aUv at location 2",
+            GlShaders.ENTITY_VERTEX.contains("layout(location = 2) in vec2 aUv;")
+        )
+
+        assertTrue(
+            "SHIELD_VERTEX must bind aPos at location 0",
+            GlShaders.SHIELD_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "SHIELD_VERTEX must bind aNormal at location 1",
+            GlShaders.SHIELD_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+
+        assertTrue(
+            "VFX_VERTEX must bind aPos at location 0",
+            GlShaders.VFX_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "VFX_VERTEX must bind aNormal at location 1",
+            GlShaders.VFX_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+
+        assertTrue(
+            "SHADOW_VERTEX must bind aPos at location 0",
+            GlShaders.SHADOW_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "SHADOW_VERTEX must keep aUv at location 2 to match MeshBuilders.uploadMesh()",
+            GlShaders.SHADOW_VERTEX.contains("layout(location = 2) in vec2 aUv;")
+        )
+    }
+
+    @Test
+    fun shaders_doNotDeclareUnusedInputsOrVaryings() {
+        assertFalse("TERRAIN_VERTEX should not declare unused aUv", GlShaders.TERRAIN_VERTEX.contains("aUv"))
+        assertFalse("TERRAIN_VERTEX should not declare unused vUv", GlShaders.TERRAIN_VERTEX.contains("vUv"))
+        assertFalse("TERRAIN_FRAGMENT should not declare unused vUv", GlShaders.TERRAIN_FRAGMENT.contains("vUv"))
+
+        assertFalse("SHIELD_VERTEX should not declare unused aUv", GlShaders.SHIELD_VERTEX.contains("aUv"))
+
+        assertFalse("VFX_VERTEX should not declare unused aUv", GlShaders.VFX_VERTEX.contains("aUv"))
+        assertFalse("VFX_VERTEX should not declare unused vUv", GlShaders.VFX_VERTEX.contains("vUv"))
+        assertFalse("VFX_FRAGMENT should not declare unused vUv", GlShaders.VFX_FRAGMENT.contains("vUv"))
+
+        assertFalse("SHADOW_VERTEX should not declare unused aNormal", GlShaders.SHADOW_VERTEX.contains("aNormal"))
+    }
 }

@@ -116,7 +116,6 @@ class AtomStrikeRenderer(
     private val pendingTextureUploads = ConcurrentLinkedQueue<PendingTextureUpload>()
 
     private var skyVao = 0
-    private var skyVbo = 0
     private lateinit var terrainMesh: GlMesh
     private lateinit var boxMesh: GlMesh
     private lateinit var armoredHullMesh: GlMesh
@@ -567,9 +566,7 @@ class AtomStrikeRenderer(
         if (activeMap.isCity && idx <= 6) {
             val pulse = 0.85f + 0.15f * sin(simulation.worldTime * 2.4f)
             pushLight(-13.0f, 6.5f, -10.0f, 22f, activeMap.neonR * 0.62f * pulse, activeMap.neonG * 0.62f * pulse, activeMap.neonB * 0.62f * pulse)
-            if (idx <= 7) {
-                pushLight(13.0f, 6.5f, -16.0f, 22f, activeMap.neonR * 0.58f, activeMap.neonG * 0.58f, activeMap.neonB * 0.58f)
-            }
+            pushLight(13.0f, 6.5f, -16.0f, 22f, activeMap.neonR * 0.58f, activeMap.neonG * 0.58f, activeMap.neonB * 0.58f)
         }
 
         activeLightCount = idx
@@ -692,9 +689,9 @@ class AtomStrikeRenderer(
                     setTransform(prop.x, prop.y + prop.scaleY * 0.32f, prop.z, prop.yawDeg, prop.scaleX, prop.scaleY, prop.scaleZ)
                     drawMeshPbr(boulderMesh, bMap.boulderR, bMap.boulderG, bMap.boulderB, 0f, 0f, 0f, 0.05f, 0.88f, 0.92f)
                 }
-                PropKind.CRYSTAL_SPIRE -> drawCrystalSpire(prop, bMap)
+                PropKind.CRYSTAL_SPIRE -> drawCrystalSpire(prop)
                 PropKind.LAVA_VENT -> drawLavaVent(prop)
-                PropKind.ANCIENT_RUIN -> drawAncientRuin(prop, bMap)
+                PropKind.ANCIENT_RUIN -> drawAncientRuin(prop)
                 else -> Unit
             }
         }
@@ -706,7 +703,7 @@ class AtomStrikeRenderer(
                 PropKind.RADAR_TOWER -> drawRadarTower(prop)
                 PropKind.BRIDGE_ARCH -> drawBridgeArch(prop, bMap)
                 PropKind.STREET_PYLON -> drawStreetPylon(prop, bMap)
-                PropKind.INDUSTRIAL_STACK -> drawIndustrialStack(prop, bMap)
+                PropKind.INDUSTRIAL_STACK -> drawIndustrialStack(prop)
                 else -> Unit
             }
         }
@@ -872,7 +869,7 @@ class AtomStrikeRenderer(
         drawMeshPbr(boxMesh, nr, ng, nb, nr * 3.0f, ng * 3.0f, nb * 3.0f, 0.1f, 0.2f, 0f)
     }
 
-    private fun drawIndustrialStack(prop: CanyonProp, map: BattleMap) {
+    private fun drawIndustrialStack(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
         val h = 11.5f * prop.scaleY
         val pulse = 0.72f + 0.28f * sin(simulation.worldTime * 3.2f + x)
@@ -889,7 +886,7 @@ class AtomStrikeRenderer(
         drawMeshPbr(sphereMesh, 1.0f, 0.48f, 0.12f, 2.8f * pulse, 1.0f * pulse, 0.20f, 0.1f, 0.2f, 0f)
     }
 
-    private fun drawCrystalSpire(prop: CanyonProp, map: BattleMap) {
+    private fun drawCrystalSpire(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
         val h = prop.scaleY
         val w = prop.scaleX
@@ -919,7 +916,7 @@ class AtomStrikeRenderer(
         drawMeshPbr(sphereMesh, 1.0f, 0.38f, 0.08f, 3.2f * pulse, 0.95f * pulse, 0.16f, 0.1f, 0.2f, 0f)
     }
 
-    private fun drawAncientRuin(prop: CanyonProp, map: BattleMap) {
+    private fun drawAncientRuin(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
         val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
         val pulse = 0.72f + 0.28f * sin(simulation.worldTime * 2.5f + z * 0.3f)
@@ -1544,11 +1541,10 @@ class AtomStrikeRenderer(
         GLES30.glGenVertexArrays(1, vaos, 0)
         GLES30.glGenBuffers(1, vbos, 0)
         skyVao = vaos[0]
-        skyVbo = vbos[0]
         GLES30.glBindVertexArray(skyVao)
         val buf = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(quad)
         buf.position(0)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, skyVbo)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, buf, GLES30.GL_STATIC_DRAW)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 2 * 4, 0)

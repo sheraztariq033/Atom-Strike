@@ -11,20 +11,12 @@ import kotlin.math.sqrt
 
 class GlMesh(
     val vao: Int,
-    val vbo: Int,
-    val ibo: Int,
     val indexCount: Int
 ) {
     fun draw() {
         GLES30.glBindVertexArray(vao)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_INT, 0)
         GLES30.glBindVertexArray(0)
-    }
-
-    fun release() {
-        GLES30.glDeleteBuffers(1, intArrayOf(vbo), 0)
-        GLES30.glDeleteBuffers(1, intArrayOf(ibo), 0)
-        GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
     }
 }
 
@@ -67,7 +59,7 @@ object MeshBuilders {
         GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
 
         GLES30.glBindVertexArray(0)
-        return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
+        return GlMesh(vaos[0], indices.size)
     }
 
     private fun appendQuadStripIndices(indices: MutableList<Int>, segments: Int, baseVertex: Int = 0) {
