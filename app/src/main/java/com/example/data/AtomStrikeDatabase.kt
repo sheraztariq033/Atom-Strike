@@ -8,13 +8,19 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 3,
+    entities = [
+        HighScoreRecord::class,
+        CareerProfile::class,
+        DailyContractRecord::class,
+        DailyOperationRecord::class
+    ],
+    version = 4,
     exportSchema = false
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
     abstract fun careerProfileDao(): CareerProfileDao
+    abstract fun dailyOpsDao(): DailyOpsDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -36,6 +42,59 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN commandCredits INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN currentStreak INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN bestStreak INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN lastStreakEpochDay INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN lastStreakRewardClaimedEpochDay INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN completedContractsTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN completedDailyOpsTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN unlockedBadges TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_contracts` (
+                        `id` TEXT NOT NULL,
+                        `epochDay` INTEGER NOT NULL,
+                        `slotIndex` INTEGER NOT NULL,
+                        `templateId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `metricType` TEXT NOT NULL,
+                        `targetMapName` TEXT,
+                        `targetValue` INTEGER NOT NULL,
+                        `progress` INTEGER NOT NULL,
+                        `rewardCredits` INTEGER NOT NULL,
+                        `isClaimed` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_operations` (
+                        `epochDay` INTEGER NOT NULL,
+                        `codeName` TEXT NOT NULL,
+                        `seed` INTEGER NOT NULL,
+                        `seedDisplayCode` TEXT NOT NULL,
+                        `mapName` TEXT NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `modifierId` TEXT NOT NULL,
+                        `modifierLabel` TEXT NOT NULL,
+                        `scoreBonusPercent` INTEGER NOT NULL,
+                        `rewardCredits` INTEGER NOT NULL,
+                        `bestScore` INTEGER NOT NULL,
+                        `bestWave` INTEGER NOT NULL,
+                        `attempts` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `completionRewardClaimed` INTEGER NOT NULL,
+                        PRIMARY KEY(`epochDay`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AtomStrikeDatabase? = null
 
@@ -45,7 +104,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     context.applicationContext,
                     AtomStrikeDatabase::class.java,
                     "atom_strike_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

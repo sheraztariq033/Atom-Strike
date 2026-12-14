@@ -40,4 +40,9 @@
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <string name="daily_ops">DAILY OPS</string>
+    <string name="daily_ops_close">Close Daily Ops</string>
+    <string name="daily_ops_launch">LAUNCH DAILY OP</string>
+    <string name="daily_ops_claim">CLAIM</string>
+    <string name="daily_ops_claimed">CLAIMED</string>
 </resources>

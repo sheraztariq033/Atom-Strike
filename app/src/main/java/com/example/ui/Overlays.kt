@@ -79,6 +79,7 @@ import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
@@ -505,7 +506,48 @@ fun ArmoryOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Command Credits & Streak Summary Strip
+                val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+                val unlockedBadges = remember(profile.unlockedBadges) {
+                    MilestoneBadge.parseSet(profile.unlockedBadges)
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("armory_credits_bar"),
+                    color = ObsidianBackdrop.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, CarbonBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PrototypeGold,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "BADGES ${unlockedBadges.size}/${MilestoneBadge.entries.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (unlockedBadges.isNotEmpty()) SupplyEmerald else HudTextMuted,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Column(
                     modifier = Modifier
@@ -623,6 +665,56 @@ fun ArmoryOverlay(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "MILESTONE BADGES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HudTextMuted,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("armory_milestone_badges_row"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MilestoneBadge.entries.forEach { badge ->
+                            val isUnlocked = badge in unlockedBadges
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("armory_badge_${badge.name.lowercase()}"),
+                                color = if (isUnlocked) PrototypeGold.copy(alpha = 0.14f) else CarbonGlass,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isUnlocked) PrototypeGold.copy(alpha = 0.55f) else CarbonBorder
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = badge.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUnlocked) PrototypeGold else HudTextMuted,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isUnlocked) "UNLOCKED" else badge.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUnlocked) SupplyEmerald else HudTextMuted,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -1158,7 +1250,8 @@ fun GameOverOverlay(
         }
     }
     val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
-    val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
+    val opPrefix = hud.activeDailyOperation?.let { "${it.codeName} · " } ?: ""
+    val subtitle = "$opPrefix${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
 
     Box(
         modifier = Modifier
@@ -1383,6 +1476,71 @@ fun GameOverOverlay(
                                             if (pair.size == 1) {
                                                 Spacer(modifier = Modifier.weight(1f))
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Daily Ops Debrief Section (shown when Daily Ops progress/rewards occurred)
+                        val hasDailyOpsDebrief = hud.newlyCompletedContractTitles.isNotEmpty() ||
+                            hud.streakAdvancedToDay != null ||
+                            hud.dailyOpBonusCredits > 0 ||
+                            hud.newlyUnlockedBadges.isNotEmpty()
+                        if (hasDailyOpsDebrief) {
+                            Column(
+                                modifier = Modifier.testTag("debrief_daily_ops_section"),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "DAILY OPS DEBRIEF",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrototypeGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = OrdnanceAmber.copy(alpha = 0.10f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        if (hud.dailyOpBonusCredits > 0) {
+                                            Text(
+                                                text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} CR AWARDED",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = SupplyEmerald,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        hud.streakAdvancedToDay?.let { day ->
+                                            Text(
+                                                text = "LOGIN STREAK ADVANCED • DAY $day ACTIVE",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PrototypeGold,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        hud.newlyCompletedContractTitles.forEach { title ->
+                                            Text(
+                                                text = "CONTRACT READY: $title",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AegisCyan,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        hud.newlyUnlockedBadges.forEach { badge ->
+                                            Text(
+                                                text = "BADGE UNLOCKED: ${badge.title.uppercase(Locale.US)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SupplyEmerald,
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
                                     }
                                 }

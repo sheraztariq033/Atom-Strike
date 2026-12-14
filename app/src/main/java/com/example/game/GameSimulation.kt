@@ -5,8 +5,10 @@ import com.example.audio.HapticEvent
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.BattleMap
+import com.example.data.DailyOperationConfig
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
@@ -43,9 +45,17 @@ class GameSimulation(
         data class SelectMap(val map: BattleMap) : SimulationCommand
         data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
         data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
-        data class MarkRunSaveResult(val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
+        data class MarkRunSaveResult(
+            val isNewBest: Boolean,
+            val unlocked: List<SiloSkin>,
+            val completedContractTitles: List<String> = emptyList(),
+            val streakAdvancedToDay: Int? = null,
+            val dailyOpBonusCredits: Int = 0,
+            val unlockedBadges: List<MilestoneBadge> = emptyList()
+        ) : SimulationCommand
         data object ReturnToTitle : SimulationCommand
         data object StartNewRun : SimulationCommand
+        data class StartDailyOperation(val config: DailyOperationConfig) : SimulationCommand
         data object TogglePause : SimulationCommand
         data class SetPaused(val paused: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
@@ -100,6 +110,10 @@ class GameSimulation(
         private set
     var warheadMode: WarheadMode = WarheadMode.THERMOBARIC
         private set
+    @Volatile
+    var activeDailyOperation: DailyOperationConfig? = null
+        private set
+    private var runRandom: Random = Random.Default
 
     // World time, cinematic slow-mo & camera trauma
     @Volatile
@@ -128,13 +142,11 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -305,6 +317,10 @@ class GameSimulation(
     // Debrief extras
     private var isNewHighScore: Boolean = false
     private var newlyUnlockedSkins: List<SiloSkin> = emptyList()
+    private var newlyCompletedContractTitles: List<String> = emptyList()
+    private var streakAdvancedToDay: Int? = null
+    private var dailyOpBonusCredits: Int = 0
+    private var newlyUnlockedBadges: List<MilestoneBadge> = emptyList()
     private var defeatSource: DefeatSource? = null
 
     private var hudEmitAccumulator: Float = 0f
@@ -538,8 +554,24 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SelectWarheadMode(mode))
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
-        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList()))
+    fun markRunSaveResult(
+        isNewBest: Boolean,
+        unlocked: List<SiloSkin>,
+        completedContractTitles: List<String> = emptyList(),
+        streakAdvancedToDay: Int? = null,
+        dailyOpBonusCredits: Int = 0,
+        unlockedBadges: List<MilestoneBadge> = emptyList()
+    ) {
+        commandQueue.offer(
+            SimulationCommand.MarkRunSaveResult(
+                isNewBest = isNewBest,
+                unlocked = unlocked.toList(),
+                completedContractTitles = completedContractTitles.toList(),
+                streakAdvancedToDay = streakAdvancedToDay,
+                dailyOpBonusCredits = dailyOpBonusCredits,
+                unlockedBadges = unlockedBadges.toList()
+            )
+        )
     }
 
     fun returnToTitle() {
@@ -548,6 +580,10 @@ class GameSimulation(
 
     fun startNewRun() {
         commandQueue.offer(SimulationCommand.StartNewRun)
+    }
+
+    fun startDailyOperation(config: DailyOperationConfig) {
+        commandQueue.offer(SimulationCommand.StartDailyOperation(config))
     }
 
     fun togglePause() {
@@ -651,9 +687,17 @@ class GameSimulation(
             is SimulationCommand.SelectMap -> applySelectMap(command.map)
             is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
             is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
-            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.isNewBest, command.unlocked)
+            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(
+                isNewBest = command.isNewBest,
+                unlocked = command.unlocked,
+                completedContractTitles = command.completedContractTitles,
+                streakDay = command.streakAdvancedToDay,
+                dailyOpCredits = command.dailyOpBonusCredits,
+                unlockedBadges = command.unlockedBadges
+            )
             SimulationCommand.ReturnToTitle -> applyReturnToTitle()
-            SimulationCommand.StartNewRun -> applyStartNewRun()
+            SimulationCommand.StartNewRun -> applyStartNewRun(dailyOperation = null)
+            is SimulationCommand.StartDailyOperation -> applyStartNewRun(dailyOperation = command.config)
             SimulationCommand.TogglePause -> applyTogglePause()
             is SimulationCommand.SetPaused -> applySetPaused(command.paused)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
@@ -752,14 +796,27 @@ class GameSimulation(
         emitHudNow()
     }
 
-    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
+    private fun applyMarkRunSaveResult(
+        isNewBest: Boolean,
+        unlocked: List<SiloSkin>,
+        completedContractTitles: List<String>,
+        streakDay: Int?,
+        dailyOpCredits: Int,
+        unlockedBadges: List<MilestoneBadge>
+    ) {
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
+        newlyCompletedContractTitles = completedContractTitles
+        streakAdvancedToDay = streakDay
+        dailyOpBonusCredits = dailyOpCredits
+        newlyUnlockedBadges = unlockedBadges
         emitHudNow()
     }
 
     private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
+        activeDailyOperation = null
+        runRandom = Random.Default
         clearDynamicEntities()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
@@ -771,11 +828,23 @@ class GameSimulation(
         calloutBanner = null
         peakCombo = 0
         defeatSource = null
+        newlyCompletedContractTitles = emptyList()
+        streakAdvancedToDay = null
+        dailyOpBonusCredits = 0
+        newlyUnlockedBadges = emptyList()
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
         emitHudNow()
     }
 
-    private fun applyStartNewRun() {
+    private fun applyStartNewRun(dailyOperation: DailyOperationConfig? = null) {
+        activeDailyOperation = dailyOperation
+        if (dailyOperation != null) {
+            applyMapSelection(dailyOperation.map)
+            difficulty = dailyOperation.difficulty
+            runRandom = Random(dailyOperation.seed)
+        } else {
+            runRandom = Random.Default
+        }
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -803,6 +872,10 @@ class GameSimulation(
         orbitalLaserRemaining = 0f
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        newlyCompletedContractTitles = emptyList()
+        streakAdvancedToDay = null
+        dailyOpBonusCredits = 0
+        newlyUnlockedBadges = emptyList()
         defeatSource = null
         phase = GamePhase.PLAYING
         beginWave(1)
@@ -868,11 +941,11 @@ class GameSimulation(
         if (eligible.size <= 3) return
 
         val currentIds = currentUpgradeChoices.map { it.id }.toSet()
-        val freshPool = eligible.filter { it.id !in currentIds }.shuffled()
+        val freshPool = eligible.filter { it.id !in currentIds }.shuffled(runRandom)
         currentUpgradeChoices = if (freshPool.size >= 3) {
             freshPool.take(3)
         } else {
-            val remainder = eligible.filter { it.id in currentIds }.shuffled().take(3 - freshPool.size)
+            val remainder = eligible.filter { it.id in currentIds }.shuffled(runRandom).take(3 - freshPool.size)
             freshPool + remainder
         }
         draftRerollsRemaining = (draftRerollsRemaining - 1).coerceAtLeast(0)
@@ -1223,14 +1296,18 @@ class GameSimulation(
         applyWeatherTarget(nextWeather, instant = false)
 
         val isBossWave = waveNum % 5 == 0
+        val opModifier = activeDailyOperation?.modifier
         val countBase = (8 + waveNum * 3)
-        val totalUnits = (countBase * difficulty.spawnRateMultiplier).toInt().coerceAtMost(48)
+        val totalUnits = (countBase * difficulty.spawnRateMultiplier * (opModifier?.spawnRateMult ?: 1.0f))
+            .toInt()
+            .coerceAtMost(48)
+        val aerialBias = opModifier?.aerialSpawnBias ?: 0f
 
         for (i in 0 until totalUnits) {
-            val r = Random.nextFloat()
+            val r = runRandom.nextFloat()
             val archetype = when {
                 waveNum >= 3 && r < 0.16f -> EnemyArchetype.MORTAR
-                waveNum >= 2 && r < 0.36f -> EnemyArchetype.VIPER
+                waveNum >= 2 && r < (0.36f + aerialBias) -> EnemyArchetype.VIPER
                 r < 0.58f -> EnemyArchetype.IRONCLAD
                 else -> EnemyArchetype.ARACHNID
             }
@@ -1242,14 +1319,17 @@ class GameSimulation(
             soundEngine.play(SoundEffect.BOSS_ALARM, 0.95f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
         } else {
-            waveBannerText = "WAVE $waveNum • ${nextWeather.displayName}"
+            val opPrefix = activeDailyOperation?.let { "${it.codeName} • " } ?: ""
+            waveBannerText = "${opPrefix}WAVE $waveNum • ${nextWeather.displayName}"
         }
         waveBannerTimer = 2.8f
         spawnTimer = 0.45f
         supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier
 
-        if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2)) {
-            meteorStormTimer = Random.nextFloat() * 4.5f + 5.5f
+        if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2) ||
+            (opModifier?.earlyMeteorStorms == true && waveNum >= 2)
+        ) {
+            meteorStormTimer = runRandom.nextFloat() * 4.5f + 5.5f
         } else {
             meteorStormTimer = 999f
         }
@@ -1264,17 +1344,17 @@ class GameSimulation(
             Pair(-2.5f, -19.5f),
             Pair(9.0f, -24.0f),
             Pair(-9.5f, -25.0f)
-        ).shuffled().take(depotCount)
+        ).shuffled(runRandom).take(depotCount)
         for ((bx, bz) in spots) {
-            val x = bx + (Random.nextFloat() - 0.5f) * 3.0f
-            val z = bz + (Random.nextFloat() - 0.5f) * 3.0f
+            val x = bx + (runRandom.nextFloat() - 0.5f) * 3.0f
+            val z = bz + (runRandom.nextFloat() - 0.5f) * 3.0f
             fuelDepots.add(
                 FuelDepot(
                     id = nextEntityId++,
                     x = x,
                     y = TerrainHeightfield.getHeight(x, z),
                     z = z,
-                    pulsePhase = Random.nextFloat() * 6.28f
+                    pulsePhase = runRandom.nextFloat() * 6.28f
                 )
             )
         }
@@ -1287,30 +1367,32 @@ class GameSimulation(
             val archetype = pendingSpawns.removeFirst()
             spawnEnemy(archetype)
             val baseInterval = (1.45f - wave * 0.055f).coerceAtLeast(0.42f)
-            spawnTimer = baseInterval / difficulty.spawnRateMultiplier
+            val opSpawnMult = activeDailyOperation?.modifier?.spawnRateMult ?: 1.0f
+            spawnTimer = baseInterval / (difficulty.spawnRateMultiplier * opSpawnMult)
         }
     }
 
     private fun spawnEnemy(archetype: EnemyArchetype) {
         val x = if (archetype.isBoss) {
-            Random.nextFloat() * 8f - 4f
+            runRandom.nextFloat() * 8f - 4f
         } else {
-            Random.nextFloat() * 32f - 16f
+            runRandom.nextFloat() * 32f - 16f
         }
-        val z = if (archetype.isAerial) -44f else Random.nextFloat() * -8f - 33f
+        val z = if (archetype.isAerial) -44f else runRandom.nextFloat() * -8f - 33f
         val groundY = TerrainHeightfield.getHeight(x, z)
-        val y = if (archetype.isAerial) groundY + 6.5f + Random.nextFloat() * 2.2f else groundY
+        val y = if (archetype.isAerial) groundY + 6.5f + runRandom.nextFloat() * 2.2f else groundY
         val waveScale = 1f + (wave - 1) * 0.16f
-        val hp = archetype.baseHp * waveScale * difficulty.enemyHpMultiplier
+        val opArmorMult = activeDailyOperation?.modifier?.armorHpMult ?: 1.0f
+        val hp = archetype.baseHp * waveScale * difficulty.enemyHpMultiplier * opArmorMult
         enemies.add(
             EnemyUnit(
                 id = nextEntityId++,
                 archetype = archetype,
                 x = x, y = y, z = z,
                 hp = hp, maxHp = hp,
-                animPhase = Random.nextFloat() * 6.28f,
-                attackCooldown = Random.nextFloat() * 1.1f + 0.9f,
-                strafeSign = if (Random.nextBoolean()) 1f else -1f
+                animPhase = runRandom.nextFloat() * 6.28f,
+                attackCooldown = runRandom.nextFloat() * 1.1f + 0.9f,
+                strafeSign = if (runRandom.nextBoolean()) 1f else -1f
             )
         )
     }
@@ -1763,8 +1845,8 @@ class GameSimulation(
         if (m.kind != WarheadKind.CLUSTER_CHILD && clusterStacks > 0) {
             val count = 2 + clusterStacks
             for (i in 0 until count) {
-                val ang = (i.toFloat() / count) * 6.283f + Random.nextFloat() * 0.5f
-                val dist = 3.2f + Random.nextFloat() * 2.4f
+                val ang = (i.toFloat() / count) * 6.283f + runRandom.nextFloat() * 0.5f
+                val dist = 3.2f + runRandom.nextFloat() * 2.4f
                 val cx = (m.targetX + cos(ang) * dist).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
                 val cz = (m.targetZ + sin(ang) * dist).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
                 val cy = TerrainHeightfield.getHeight(cx, cz)
@@ -1986,7 +2068,12 @@ class GameSimulation(
             val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
             e.yaw = atan2(dx, dz)
 
-            val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * slowMult
+            val aerialOpMult = if (e.archetype.isAerial) {
+                activeDailyOperation?.modifier?.aerialSpeedMult ?: 1.0f
+            } else {
+                1.0f
+            }
+            val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * aerialOpMult * slowMult
             if (e.archetype.isAerial) {
                 val strafe = sin(worldTime * 1.8f + e.id) * 4.5f * e.strafeSign
                 val dirX = dx / dist; val dirZ = dz / dist
@@ -2039,9 +2126,9 @@ class GameSimulation(
         val sx = e.x
         val sy = e.y + if (e.archetype.isBoss) 3.4f else 1.2f
         val sz = e.z
-        val tx = TerrainHeightfield.SILO_X + (Random.nextFloat() - 0.5f) * 2.4f
-        val ty = 1.6f + Random.nextFloat() * 1.4f
-        val tz = TerrainHeightfield.SILO_Z + (Random.nextFloat() - 0.5f) * 2.4f
+        val tx = TerrainHeightfield.SILO_X + (runRandom.nextFloat() - 0.5f) * 2.4f
+        val ty = 1.6f + runRandom.nextFloat() * 1.4f
+        val tz = TerrainHeightfield.SILO_Z + (runRandom.nextFloat() - 0.5f) * 2.4f
 
         if (e.archetype == EnemyArchetype.COLOSSUS || e.archetype == EnemyArchetype.VIPER) {
             tracers.add(
@@ -2119,9 +2206,9 @@ class GameSimulation(
     private fun stepSupplyPods(dt: Float) {
         supplyPodTimer -= dt
         if (supplyPodTimer <= 0f && supplyPods.size < 2) {
-            supplyPodTimer = Random.nextFloat() * 7f + 10f
-            val x = Random.nextFloat() * 24f - 12f
-            val z = Random.nextFloat() * -24f - 3f
+            supplyPodTimer = runRandom.nextFloat() * 7f + 10f
+            val x = runRandom.nextFloat() * 24f - 12f
+            val z = runRandom.nextFloat() * -24f - 3f
             val gy = TerrainHeightfield.getHeight(x, z)
             supplyPods.add(SupplyPod(id = nextEntityId++, x = x, y = gy + 22f, z = z, groundY = gy))
             showCallout("SUPPLY POD INBOUND — BLAST FOR CHAIN EMP")
@@ -2181,9 +2268,9 @@ class GameSimulation(
             meteorStormTimer -= dt
             meteorDropTimer -= dt
             if (meteorDropTimer <= 0f) {
-                meteorDropTimer = Random.nextFloat() * 0.9f + 0.95f
-                val tx = Random.nextFloat() * 26f - 13f
-                val tz = Random.nextFloat() * -32f + 10f
+                meteorDropTimer = runRandom.nextFloat() * 0.9f + 0.95f
+                val tx = runRandom.nextFloat() * 26f - 13f
+                val tz = runRandom.nextFloat() * -32f + 10f
                 val ty = TerrainHeightfield.getHeight(tx, tz)
                 meteors.add(
                     MeteorStrike(
@@ -2196,7 +2283,7 @@ class GameSimulation(
             }
             if (meteorStormTimer <= 0f) {
                 meteorStormActive = false
-                meteorStormTimer = Random.nextFloat() * 11f + 13f
+                meteorStormTimer = runRandom.nextFloat() * 11f + 13f
             }
         }
 
@@ -2243,7 +2330,7 @@ class GameSimulation(
     @VisibleForTesting
     internal fun openUpgradeDraft() {
         val eligible = eligibleUpgrades()
-        currentUpgradeChoices = eligible.shuffled().take(3)
+        currentUpgradeChoices = eligible.shuffled(runRandom).take(3)
         if (currentUpgradeChoices.isEmpty()) {
             draftRerollsRemaining = 0
             wave += 1
@@ -2389,7 +2476,8 @@ class GameSimulation(
 
     private fun addScore(points: Int) {
         val od = if (overdriveTimer > 0f) 2.0f else 1.0f
-        score += (points * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * od).toInt()
+        val opBonus = 1.0f + (activeDailyOperation?.scoreBonusPercent ?: 0) / 100f
+        score += (points * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * opBonus * od).toInt()
     }
 
     private fun showCallout(text: String) {
@@ -2596,8 +2684,13 @@ class GameSimulation(
             selectedSkin = selectedSkin,
             selectedMap = selectedMap,
             difficulty = difficulty,
+            activeDailyOperation = activeDailyOperation,
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,
+            newlyCompletedContractTitles = newlyCompletedContractTitles,
+            streakAdvancedToDay = streakAdvancedToDay,
+            dailyOpBonusCredits = dailyOpBonusCredits,
+            newlyUnlockedBadges = newlyUnlockedBadges,
             defeatSource = defeatSource,
             calloutBanner = calloutBanner,
             nukeFlashAlpha = nukeFlashAlpha,

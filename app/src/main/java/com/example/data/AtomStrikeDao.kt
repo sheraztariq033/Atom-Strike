@@ -32,3 +32,33 @@ interface CareerProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: CareerProfile)
 }
+
+@Dao
+interface DailyOpsDao {
+    @Query("SELECT * FROM daily_contracts WHERE epochDay = :epochDay ORDER BY slotIndex ASC")
+    fun observeContractsForDay(epochDay: Long): Flow<List<DailyContractRecord>>
+
+    @Query("SELECT * FROM daily_contracts WHERE epochDay = :epochDay ORDER BY slotIndex ASC")
+    suspend fun getContractsForDay(epochDay: Long): List<DailyContractRecord>
+
+    @Query("SELECT * FROM daily_contracts WHERE id = :id LIMIT 1")
+    suspend fun getContractById(id: String): DailyContractRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContracts(contracts: List<DailyContractRecord>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContract(contract: DailyContractRecord)
+
+    @Query("DELETE FROM daily_contracts WHERE epochDay < :minEpochDay")
+    suspend fun pruneOldContracts(minEpochDay: Long)
+
+    @Query("SELECT * FROM daily_operations WHERE epochDay = :epochDay LIMIT 1")
+    fun observeOperationForDay(epochDay: Long): Flow<DailyOperationRecord?>
+
+    @Query("SELECT * FROM daily_operations WHERE epochDay = :epochDay LIMIT 1")
+    suspend fun getOperationForDay(epochDay: Long): DailyOperationRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOperation(operation: DailyOperationRecord)
+}

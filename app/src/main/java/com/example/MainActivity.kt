@@ -35,6 +35,7 @@ import com.example.ui.ActiveModal
 import com.example.ui.ArmoryOverlay
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
+import com.example.ui.DailyOpsOverlay
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
 import com.example.ui.LeaderboardOverlay
@@ -85,6 +86,9 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val dailyContracts by viewModel.dailyContracts.collectAsStateWithLifecycle()
+    val dailyOperation by viewModel.dailyOperation.collectAsStateWithLifecycle()
+    val todayEpochDay by viewModel.todayEpochDay.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
@@ -192,8 +196,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             selectedMap = hud.selectedMap,
                             selectedDifficulty = hud.difficulty,
                             reducedMotionEnabled = isReducedMotion,
+                            dailyContracts = dailyContracts,
+                            todayEpochDay = todayEpochDay,
                             onSelectDifficulty = viewModel::selectDifficulty,
                             onPlayNow = viewModel::startGame,
+                            onOpenDailyOps = viewModel::openDailyOps,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
                             onOpenCodex = viewModel::openCodex,
@@ -201,6 +208,17 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onToggleSfx = viewModel::toggleSfx,
                             onToggleHaptics = viewModel::toggleHaptics,
                             onToggleReducedMotion = viewModel::toggleReducedMotion
+                        )
+                        ActiveModal.DAILY_OPS -> DailyOpsOverlay(
+                            profile = profile,
+                            todayEpochDay = todayEpochDay,
+                            contracts = dailyContracts,
+                            operation = dailyOperation,
+                            reducedMotionEnabled = isReducedMotion,
+                            onClaimStreak = viewModel::claimStreakReward,
+                            onClaimContract = viewModel::claimContractReward,
+                            onLaunchDailyOp = viewModel::launchDailyOperation,
+                            onClose = viewModel::closeModal
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
@@ -254,7 +272,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onToggleHaptics = viewModel::toggleHaptics,
                         onToggleReducedMotion = viewModel::toggleReducedMotion,
                         onResume = viewModel::togglePause,
-                        onRestart = viewModel::startGame,
+                        onRestart = viewModel::restartCurrentRun,
                         onReturnMenu = viewModel::returnToMenu
                     )
                 }
@@ -273,7 +291,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         hud = hud,
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
-                        onRestart = viewModel::startGame,
+                        onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmory,
                         onReturnMenu = viewModel::returnToMenu
                     )

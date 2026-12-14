@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
+import com.example.data.DailyOpsGenerator
+import com.example.data.DailyOperationRecord
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.SiloSkin
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,7 +87,11 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -94,13 +101,19 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(250, profile!!.totalKills)
             assertEquals(95_000, profile.highestScore)
             assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals(0, profile.commandCredits)
+            assertEquals(0, profile.currentStreak)
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
             assertEquals(95_000, scores[0].score)
             assertEquals("", scores[0].mapName)
 
-            val repository = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val repository = GameRepository(
+                migratedDb.highScoreDao(),
+                migratedDb.careerProfileDao(),
+                migratedDb.dailyOpsDao()
+            )
             repository.selectMap(BattleMap.GLACIER_OUTPOST)
             repository.recordCompletedRun(
                 score = 120_000,
@@ -117,7 +130,11 @@ class AtomStrikeDatabaseMigrationTest {
 
         // Re-open database to confirm selectedMapName and new high score survive restart
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -131,6 +148,119 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", restoredScores[1].mapName)
         } finally {
             reopenedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration3To4_preservesExistingDataAndCreatesDailyOpsTables() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_3_4_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 3 database matching the pre-Daily-Ops schema
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL DEFAULT '',
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL DEFAULT 'NEO_TOKYO',
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
+                ) VALUES (1, 512, 6, 18, 184000, 14, 'ARCTIC_AEGIS', 'OVERDRIVE', 'RED_CANYON', 1, 1, 1)
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `high_scores` (
+                    `id`, `score`, `waveReached`, `kills`, `bossesDefeated`,
+                    `difficultyName`, `skinName`, `mapName`, `timestampMs`
+                ) VALUES (1, 184000, 18, 310, 4, 'OVERDRIVE', 'ARCTIC_AEGIS', 'RED_CANYON', 1730000000000)
+                """.trimIndent()
+            )
+            sqlite.version = 3
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(512, profile!!.totalKills)
+            assertEquals(184_000, profile.highestScore)
+            assertEquals(BattleMap.RED_CANYON.name, profile.selectedMapName)
+            assertTrue(profile.reducedMotionEnabled)
+            assertEquals(0, profile.commandCredits)
+            assertEquals(0, profile.currentStreak)
+            assertEquals(0, profile.bestStreak)
+            assertEquals(-1L, profile.lastStreakEpochDay)
+            assertEquals(-1L, profile.lastStreakRewardClaimedEpochDay)
+            assertEquals(0, profile.completedContractsTotal)
+            assertEquals(0, profile.completedDailyOpsTotal)
+            assertEquals("", profile.unlockedBadges)
+
+            val scores = migratedDb.highScoreDao().observeTopScores().first()
+            assertEquals(1, scores.size)
+            assertEquals(184_000, scores[0].score)
+            assertEquals(BattleMap.RED_CANYON.name, scores[0].mapName)
+
+            // Verify new daily_contracts and daily_operations tables are readable & writable
+            val epochDay = 20_500L
+            val contracts = DailyOpsGenerator.generateContracts(epochDay)
+            migratedDb.dailyOpsDao().upsertContracts(contracts)
+            val storedContracts = migratedDb.dailyOpsDao().getContractsForDay(epochDay)
+            assertEquals(3, storedContracts.size)
+
+            val opRecord = DailyOpsGenerator.generateOperation(epochDay)
+            migratedDb.dailyOpsDao().upsertOperation(opRecord)
+            val storedOp = migratedDb.dailyOpsDao().getOperationForDay(epochDay)
+            assertNotNull(storedOp)
+            assertEquals(opRecord.seedDisplayCode, storedOp!!.seedDisplayCode)
+        } finally {
+            migratedDb.close()
             context.deleteDatabase(dbName)
         }
     }

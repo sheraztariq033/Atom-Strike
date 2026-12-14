@@ -9,6 +9,9 @@ import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DailyContractRecord
+import com.example.data.DailyOperationRecord
+import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreRecord
@@ -32,7 +35,8 @@ enum class ActiveModal {
     MAPS,
     ARMORY,
     CODEX,
-    LEADERBOARD
+    LEADERBOARD,
+    DAILY_OPS
 }
 
 class GameViewModel(application: Application) : AndroidViewModel(application), SimulationListener {
@@ -42,7 +46,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
     private val repository: GameRepository by lazy {
-        GameRepository(database.highScoreDao(), database.careerProfileDao())
+        GameRepository(
+            highScoreDao = database.highScoreDao(),
+            careerProfileDao = database.careerProfileDao(),
+            dailyOpsDao = database.dailyOpsDao()
+        )
     }
 
     private val _hudState = MutableStateFlow(GameHudState())
@@ -57,6 +65,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _todayEpochDay = MutableStateFlow(DailyOpsGenerator.currentUtcEpochDay())
+    val todayEpochDay: StateFlow<Long> = _todayEpochDay.asStateFlow()
+
+    private val _dailyContracts = MutableStateFlow<List<DailyContractRecord>>(
+        DailyOpsGenerator.generateContracts(_todayEpochDay.value)
+    )
+    val dailyContracts: StateFlow<List<DailyContractRecord>> = _dailyContracts.asStateFlow()
+
+    private val _dailyOperation = MutableStateFlow<DailyOperationRecord?>(
+        DailyOpsGenerator.generateOperation(_todayEpochDay.value)
+    )
+    val dailyOperation: StateFlow<DailyOperationRecord?> = _dailyOperation.asStateFlow()
+
     private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
     val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
 
@@ -69,9 +90,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
         viewModelScope.launch(Dispatchers.IO) {
             delay(140L)
-            val initial = repository.ensureProfileInitialized()
-            _careerProfile.value = initial
-            syncProfileToEngine(initial)
+            val sync = repository.ensureDailyStateSynced()
+            _todayEpochDay.value = sync.epochDay
+            _careerProfile.value = sync.profile
+            _dailyContracts.value = sync.contracts
+            _dailyOperation.value = sync.operation
+            syncProfileToEngine(sync.profile)
             launch {
                 repository.careerProfile.collect { profile ->
                     _careerProfile.value = profile
@@ -81,6 +105,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
             launch {
                 repository.topScores.collect { scores ->
                     _topScores.value = scores
+                }
+            }
+            launch {
+                repository.activeEpochDay.collect { day ->
+                    _todayEpochDay.value = day
+                }
+            }
+            launch {
+                repository.dailyContracts.collect { contracts ->
+                    if (contracts.isNotEmpty()) {
+                        _dailyContracts.value = contracts
+                    }
+                }
+            }
+            launch {
+                repository.dailyOperation.collect { op ->
+                    if (op != null) {
+                        _dailyOperation.value = op
+                    }
                 }
             }
         }
@@ -93,8 +136,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.setSkin(skin)
-        simulation.setDifficulty(diff)
-        simulation.setMap(map)
+        if (simulation.activeDailyOperation == null) {
+            simulation.setDifficulty(diff)
+            simulation.setMap(map)
+        }
         syncMotionPolicy(profile)
     }
 
@@ -123,7 +168,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         skin: SiloSkin,
         map: BattleMap
     ) {
-        viewModelScope.launch {
+        val dailyOpEpochDay = simulation.activeDailyOperation?.epochDay
+        viewModelScope.launch(Dispatchers.IO) {
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -131,16 +177,74 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 bossesDefeated = bossesDefeated,
                 difficulty = difficulty,
                 skin = skin,
-                map = map
+                map = map,
+                dailyOperationEpochDay = dailyOpEpochDay
             )
-            simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
+            simulation.markRunSaveResult(
+                isNewBest = result.isNewHighScore,
+                unlocked = result.newlyUnlockedSkins,
+                completedContractTitles = result.newlyCompletedContracts.map { it.title },
+                streakAdvancedToDay = result.streakAdvancedToDay,
+                dailyOpBonusCredits = result.dailyOpBonusCredits,
+                unlockedBadges = result.newlyUnlockedBadges
+            )
         }
     }
 
     fun startGame() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
+        simulation.setDifficulty(diff)
+        simulation.setMap(map)
         simulation.startNewRun()
+    }
+
+    fun restartCurrentRun() {
+        val activeOp = simulation.activeDailyOperation
+        if (activeOp != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+            _activeModal.value = ActiveModal.NONE
+            simulation.startDailyOperation(activeOp)
+        } else {
+            startGame()
+        }
+    }
+
+    fun openDailyOps() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _activeModal.value = ActiveModal.DAILY_OPS
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.ensureDailyStateSynced()
+        }
+    }
+
+    fun claimStreakReward() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val claimed = repository.claimDailyStreakReward()
+            if (claimed != null) {
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+            }
+        }
+    }
+
+    fun claimContractReward(contractId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val claimed = repository.claimContractReward(contractId)
+            if (claimed != null) {
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+            }
+        }
+    }
+
+    fun launchDailyOperation() {
+        val op = _dailyOperation.value ?: DailyOpsGenerator.generateOperation(_todayEpochDay.value)
+        val config = DailyOpsGenerator.toOperationConfig(op)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        simulation.startDailyOperation(config)
     }
 
     fun openMaps() {
@@ -244,6 +348,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
+        simulation.setDifficulty(diff)
+        simulation.setMap(map)
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {

@@ -1,8 +1,10 @@
 package com.example.game
 
 import com.example.data.BattleMap
+import com.example.data.DailyOperationConfig
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
@@ -130,8 +132,13 @@ data class GameHudState(
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
     val selectedMap: BattleMap = BattleMap.NEO_TOKYO,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
+    val activeDailyOperation: DailyOperationConfig? = null,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
+    val newlyCompletedContractTitles: List<String> = emptyList(),
+    val streakAdvancedToDay: Int? = null,
+    val dailyOpBonusCredits: Int = 0,
+    val newlyUnlockedBadges: List<MilestoneBadge> = emptyList(),
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
     val nukeFlashAlpha: Float = 0f,
