@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -1403,6 +1404,7 @@ fun GameOverOverlay(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .statusLiveRegion(LiveRegionMode.Polite)
                                         .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
                                     color = SupplyEmerald.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(8.dp),

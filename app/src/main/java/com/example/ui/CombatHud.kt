@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -304,6 +306,7 @@ fun CombatHud(
                             if (hud.overdriveActive) {
                                 Box(
                                     modifier = Modifier
+                                        .statusLiveRegion(LiveRegionMode.Polite)
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f))
                                         .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
@@ -395,7 +398,8 @@ fun CombatHud(
                                         text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = SignalCrimson,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
                                     )
                                     Text(
                                         text = "${(hud.activeBossHpFraction * 100).toInt()}%",
@@ -439,12 +443,31 @@ fun CombatHud(
                     else -> SupplyEmerald
                 }
 
+                val alertLiveRegionMode = if (hud.meteorStormActive || hud.orbitalLaserActive) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                }
+                val lastAlertState = remember {
+                    object {
+                        var text: String = ""
+                        var mode: LiveRegionMode = LiveRegionMode.Polite
+                    }
+                }
+                if (alertText != null) {
+                    lastAlertState.text = alertText
+                    lastAlertState.mode = alertLiveRegionMode
+                }
+                val displayedAlertText = alertText ?: lastAlertState.text
+                val displayedAlertMode = if (alertText != null) alertLiveRegionMode else lastAlertState.mode
+
                 AnimatedVisibility(
                     visible = alertText != null,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(),
                     exit = if (reducedMotion) ExitTransition.None else fadeOut()
                 ) {
                     Surface(
+                        modifier = Modifier.statusLiveRegion(displayedAlertMode),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
@@ -463,7 +486,7 @@ fun CombatHud(
                                 )
                             }
                             Text(
-                                text = alertText.orEmpty(),
+                                text = displayedAlertText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = alertColor,
                                 fontWeight = FontWeight.Bold
