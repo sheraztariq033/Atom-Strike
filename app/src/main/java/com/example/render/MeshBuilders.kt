@@ -77,6 +77,116 @@ object MeshBuilders {
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
 
+    private fun appendQuadStripIndices(indices: MutableList<Int>, segments: Int, baseVertex: Int = 0) {
+        for (i in 0 until segments) {
+            val b = baseVertex + i * 2
+            indices.add(b)
+            indices.add(b + 1)
+            indices.add(b + 2)
+            indices.add(b + 1)
+            indices.add(b + 3)
+            indices.add(b + 2)
+        }
+    }
+
+    private fun appendGridIndices(indices: MutableList<Int>, rows: Int, cols: Int, baseVertex: Int = 0) {
+        val stride = cols + 1
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val i0 = baseVertex + r * stride + c
+                val i1 = i0 + 1
+                val i2 = i0 + stride
+                val i3 = i2 + 1
+                indices.add(i0)
+                indices.add(i2)
+                indices.add(i1)
+                indices.add(i1)
+                indices.add(i2)
+                indices.add(i3)
+            }
+        }
+    }
+
+    private fun appendTriangleFanIndices(
+        indices: MutableList<Int>,
+        centerVertex: Int,
+        segments: Int,
+        ringStartVertex: Int = centerVertex + 1
+    ) {
+        for (i in 0 until segments) {
+            indices.add(centerVertex)
+            indices.add(ringStartVertex + i + 1)
+            indices.add(ringStartVertex + i)
+        }
+    }
+
+    private fun createCappedFrustum(
+        segments: Int,
+        topScale: Float,
+        angleOffset: Double,
+        sideNormalY: Float,
+        uScale: Float
+    ): GlMesh {
+        val verts = ArrayList<Float>()
+        val indices = ArrayList<Int>()
+        for (i in 0..segments) {
+            val u = i.toFloat() / segments
+            val ang = u * (2.0 * PI) + angleOffset
+            val c = cos(ang).toFloat()
+            val s = sin(ang).toFloat()
+            val nx: Float
+            val ny: Float
+            val nz: Float
+            if (sideNormalY == 0f) {
+                nx = c
+                ny = 0f
+                nz = s
+            } else {
+                val len = sqrt(c * c + sideNormalY * sideNormalY + s * s)
+                nx = c / len
+                ny = sideNormalY / len
+                nz = s / len
+            }
+            verts.addAll(listOf(c * 0.5f, -0.5f, s * 0.5f, nx, ny, nz, u * uScale, 0f))
+            verts.addAll(listOf(c * 0.5f * topScale, 0.5f, s * 0.5f * topScale, nx, ny, nz, u * uScale, 1f))
+        }
+        appendQuadStripIndices(indices, segments)
+        val topCenter = verts.size / 8
+        verts.addAll(listOf(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
+        for (i in 0..segments) {
+            val ang = (i.toFloat() / segments) * (2.0 * PI) + angleOffset
+            val x = cos(ang).toFloat() * 0.5f * topScale
+            val z = sin(ang).toFloat() * 0.5f * topScale
+            verts.addAll(listOf(x, 0.5f, z, 0f, 1f, 0f, x + 0.5f, z + 0.5f))
+        }
+        appendTriangleFanIndices(indices, topCenter, segments)
+        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
+    }
+
+    private inline fun createSphericalGrid(
+        rings: Int,
+        sectors: Int,
+        appendVertex: (verts: MutableList<Float>, x: Float, y: Float, z: Float, u: Float, v: Float) -> Unit
+    ): GlMesh {
+        val verts = ArrayList<Float>((rings + 1) * (sectors + 1) * 8)
+        val indices = ArrayList<Int>(rings * sectors * 6)
+        for (r in 0..rings) {
+            val v = r.toFloat() / rings
+            val phi = v * PI
+            val y = cos(phi).toFloat()
+            val sinPhi = sin(phi).toFloat()
+            for (s in 0..sectors) {
+                val u = s.toFloat() / sectors
+                val theta = u * 2.0 * PI
+                val x = (sinPhi * cos(theta)).toFloat()
+                val z = (sinPhi * sin(theta)).toFloat()
+                appendVertex(verts, x, y, z, u, v)
+            }
+        }
+        appendGridIndices(indices, rings, sectors)
+        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
+    }
+
     fun createTerrainMesh(cols: Int = 64, rows: Int = 68): GlMesh {
         val stride = cols + 1
         val heights = FloatArray(stride * (rows + 1))
@@ -126,23 +236,9 @@ object MeshBuilders {
                 verts[vIdx++] = tz * 8f
             }
         }
-        val indices = IntArray(cols * rows * 6)
-        var iIdx = 0
-        for (r in 0 until rows) {
-            for (c in 0 until cols) {
-                val i0 = r * stride + c
-                val i1 = i0 + 1
-                val i2 = i0 + stride
-                val i3 = i2 + 1
-                indices[iIdx++] = i0
-                indices[iIdx++] = i2
-                indices[iIdx++] = i1
-                indices[iIdx++] = i1
-                indices[iIdx++] = i2
-                indices[iIdx++] = i3
-            }
-        }
-        return uploadMesh(verts, indices)
+        val indices = ArrayList<Int>(cols * rows * 6)
+        appendGridIndices(indices, rows, cols)
+        return uploadMesh(verts, indices.toIntArray())
     }
 
     fun createUnitBox(): GlMesh {
@@ -189,102 +285,34 @@ object MeshBuilders {
     }
 
     /** Tapered armored hexagonal/octagonal chassis hull for realistic military vehicles & mechs. */
-    fun createArmoredHull(segments: Int = 8, topScale: Float = 0.72f): GlMesh {
-        val verts = ArrayList<Float>()
-        val indices = ArrayList<Int>()
-        for (i in 0..segments) {
-            val u = i.toFloat() / segments
-            val ang = u * (2.0 * PI) + PI / segments
-            val c = cos(ang).toFloat()
-            val s = sin(ang).toFloat()
-            val ny = 0.28f
-            val len = sqrt(c * c + ny * ny + s * s)
-            verts.addAll(listOf(c * 0.5f, -0.5f, s * 0.5f, c / len, ny / len, s / len, u * 2f, 0f))
-            verts.addAll(listOf(c * 0.5f * topScale, 0.5f, s * 0.5f * topScale, c / len, ny / len, s / len, u * 2f, 1f))
-        }
-        for (i in 0 until segments) {
-            val b = i * 2
-            indices.addAll(listOf(b, b + 1, b + 2, b + 1, b + 3, b + 2))
-        }
-        val topCenter = verts.size / 8
-        verts.addAll(listOf(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
-        for (i in 0..segments) {
-            val ang = (i.toFloat() / segments) * (2.0 * PI) + PI / segments
-            val x = cos(ang).toFloat() * 0.5f * topScale
-            val z = sin(ang).toFloat() * 0.5f * topScale
-            verts.addAll(listOf(x, 0.5f, z, 0f, 1f, 0f, x + 0.5f, z + 0.5f))
-        }
-        for (i in 0 until segments) {
-            indices.addAll(listOf(topCenter, topCenter + 1 + i + 1, topCenter + 1 + i))
-        }
-        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
-    }
+    fun createArmoredHull(segments: Int = 8, topScale: Float = 0.72f): GlMesh =
+        createCappedFrustum(
+            segments = segments,
+            topScale = topScale,
+            angleOffset = PI / segments,
+            sideNormalY = 0.28f,
+            uScale = 2f
+        )
 
     /** Sculpted craggy sandstone canyon boulder mesh. */
-    fun createBoulderMesh(): GlMesh {
-        val rings = 8
-        val sectors = 10
-        val verts = ArrayList<Float>()
-        val indices = ArrayList<Int>()
-        for (r in 0..rings) {
-            val v = r.toFloat() / rings
-            val phi = v * PI
-            val yBase = cos(phi).toFloat()
-            val sinPhi = sin(phi).toFloat()
-            for (s in 0..sectors) {
-                val u = s.toFloat() / sectors
-                val theta = u * 2.0 * PI
-                val xBase = (sinPhi * cos(theta)).toFloat()
-                val zBase = (sinPhi * sin(theta)).toFloat()
-                val crag = 0.78f + 0.24f * sin(xBase * 5.2f + zBase * 3.7f) + 0.14f * cos(yBase * 6.4f - xBase * 4.1f)
-                val px = xBase * crag
-                val py = (yBase * 0.72f + 0.15f) * crag
-                val pz = zBase * crag
-                val len = sqrt(px * px + py * py + pz * pz).coerceAtLeast(0.01f)
-                verts.addAll(listOf(px, py, pz, px / len, py / len, pz / len, u * 2f, v * 2f))
-            }
+    fun createBoulderMesh(): GlMesh =
+        createSphericalGrid(rings = 8, sectors = 10) { verts, xBase, yBase, zBase, u, v ->
+            val crag = 0.78f + 0.24f * sin(xBase * 5.2f + zBase * 3.7f) + 0.14f * cos(yBase * 6.4f - xBase * 4.1f)
+            val px = xBase * crag
+            val py = (yBase * 0.72f + 0.15f) * crag
+            val pz = zBase * crag
+            val len = sqrt(px * px + py * py + pz * pz).coerceAtLeast(0.01f)
+            verts.addAll(listOf(px, py, pz, px / len, py / len, pz / len, u * 2f, v * 2f))
         }
-        val stride = sectors + 1
-        for (r in 0 until rings) {
-            for (s in 0 until sectors) {
-                val i0 = r * stride + s
-                val i1 = i0 + 1
-                val i2 = i0 + stride
-                val i3 = i2 + 1
-                indices.addAll(listOf(i0, i2, i1, i1, i2, i3))
-            }
-        }
-        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
-    }
 
-    fun createCylinder(segments: Int = 12): GlMesh {
-        val verts = ArrayList<Float>()
-        val indices = ArrayList<Int>()
-        for (i in 0..segments) {
-            val u = i.toFloat() / segments
-            val ang = u * (2.0 * PI)
-            val x = cos(ang).toFloat()
-            val z = sin(ang).toFloat()
-            verts.addAll(listOf(x * 0.5f, -0.5f, z * 0.5f, x, 0f, z, u, 0f))
-            verts.addAll(listOf(x * 0.5f, 0.5f, z * 0.5f, x, 0f, z, u, 1f))
-        }
-        for (i in 0 until segments) {
-            val b = i * 2
-            indices.addAll(listOf(b, b + 1, b + 2, b + 1, b + 3, b + 2))
-        }
-        val topCenter = verts.size / 8
-        verts.addAll(listOf(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f))
-        for (i in 0..segments) {
-            val ang = (i.toFloat() / segments) * (2.0 * PI)
-            val x = cos(ang).toFloat() * 0.5f
-            val z = sin(ang).toFloat() * 0.5f
-            verts.addAll(listOf(x, 0.5f, z, 0f, 1f, 0f, x + 0.5f, z + 0.5f))
-        }
-        for (i in 0 until segments) {
-            indices.addAll(listOf(topCenter, topCenter + 1 + i + 1, topCenter + 1 + i))
-        }
-        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
-    }
+    fun createCylinder(segments: Int = 12): GlMesh =
+        createCappedFrustum(
+            segments = segments,
+            topScale = 1f,
+            angleOffset = 0.0,
+            sideNormalY = 0f,
+            uScale = 1f
+        )
 
     fun createCone(segments: Int = 12): GlMesh {
         val verts = ArrayList<Float>()
@@ -300,40 +328,14 @@ object MeshBuilders {
             val len = sqrt(x * x + ny * ny + z * z)
             verts.addAll(listOf(x * 0.5f, -0.5f, z * 0.5f, x / len, ny / len, z / len, u, 0f))
         }
-        for (i in 0 until segments) {
-            indices.addAll(listOf(tipIdx, 1 + i + 1, 1 + i))
-        }
+        appendTriangleFanIndices(indices, tipIdx, segments)
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
-    fun createSphere(rings: Int = 14, sectors: Int = 22): GlMesh {
-        val verts = ArrayList<Float>()
-        val indices = ArrayList<Int>()
-        for (r in 0..rings) {
-            val v = r.toFloat() / rings
-            val phi = v * PI
-            val y = cos(phi).toFloat()
-            val sinPhi = sin(phi).toFloat()
-            for (s in 0..sectors) {
-                val u = s.toFloat() / sectors
-                val theta = u * 2.0 * PI
-                val x = (sinPhi * cos(theta)).toFloat()
-                val z = (sinPhi * sin(theta)).toFloat()
-                verts.addAll(listOf(x, y, z, x, y, z, u, v))
-            }
+    fun createSphere(rings: Int = 14, sectors: Int = 22): GlMesh =
+        createSphericalGrid(rings = rings, sectors = sectors) { verts, x, y, z, u, v ->
+            verts.addAll(listOf(x, y, z, x, y, z, u, v))
         }
-        val stride = sectors + 1
-        for (r in 0 until rings) {
-            for (s in 0 until sectors) {
-                val i0 = r * stride + s
-                val i1 = i0 + 1
-                val i2 = i0 + stride
-                val i3 = i2 + 1
-                indices.addAll(listOf(i0, i2, i1, i1, i2, i3))
-            }
-        }
-        return uploadMesh(verts.toFloatArray(), indices.toIntArray())
-    }
 
     /**
      * Builds unit-radius regular icosahedron geometry (12 vertices, 20 outward-facing triangles).
@@ -404,10 +406,7 @@ object MeshBuilders {
             verts.addAll(listOf(c * innerRatio, 0f, s * innerRatio, 0f, 1f, 0f, u, 0f))
             verts.addAll(listOf(c, 0f, s, 0f, 1f, 0f, u, 1f))
         }
-        for (i in 0 until segments) {
-            val b = i * 2
-            indices.addAll(listOf(b, b + 1, b + 2, b + 1, b + 3, b + 2))
-        }
+        appendQuadStripIndices(indices, segments)
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
@@ -422,9 +421,7 @@ object MeshBuilders {
             val z = sin(ang).toFloat()
             verts.addAll(listOf(x, 0f, z, 0f, 1f, 0f, x * 0.5f + 0.5f, z * 0.5f + 0.5f))
         }
-        for (i in 0 until segments) {
-            indices.addAll(listOf(0, 1 + i + 1, 1 + i))
-        }
+        appendTriangleFanIndices(indices, 0, segments)
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 }

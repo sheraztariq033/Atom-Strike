@@ -14,6 +14,7 @@ import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
 import com.example.data.WeatherPhase
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -36,7 +37,42 @@ interface SimulationListener {
 class GameSimulation(
     private val soundEngine: ProceduralSoundEngine
 ) {
-    val lock = Any()
+    sealed interface SimulationCommand {
+        data class SetSkin(val skin: SiloSkin) : SimulationCommand
+        data class SetMap(val map: BattleMap) : SimulationCommand
+        data class SelectMap(val map: BattleMap) : SimulationCommand
+        data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
+        data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
+        data class MarkRunSaveResult(val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
+        data object ReturnToTitle : SimulationCommand
+        data object StartNewRun : SimulationCommand
+        data object TogglePause : SimulationCommand
+        data class SetPaused(val paused: Boolean) : SimulationCommand
+        data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
+        data object RerollUpgradeDraft : SimulationCommand
+        data object SkipUpgradeDraft : SimulationCommand
+        data class ActivateSuperweapon(val type: SuperweaponType) : SimulationCommand
+        data class TouchDown(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
+        data class TouchMove(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
+        data class RayDown(
+            val ox: Float, val oy: Float, val oz: Float,
+            val dx: Float, val dy: Float, val dz: Float
+        ) : SimulationCommand
+        data class RayMove(
+            val ox: Float, val oy: Float, val oz: Float,
+            val dx: Float, val dy: Float, val dz: Float
+        ) : SimulationCommand
+        data class SecondaryTapRay(
+            val ox: Float, val oy: Float, val oz: Float,
+            val dx: Float, val dy: Float, val dz: Float
+        ) : SimulationCommand
+        data class ScreenTouchDown(val screenX: Float, val screenY: Float) : SimulationCommand
+        data class ScreenTouchMove(val screenX: Float, val screenY: Float) : SimulationCommand
+        data class ScreenSecondaryTap(val screenX: Float, val screenY: Float) : SimulationCommand
+        data object TouchUp : SimulationCommand
+    }
+
+    private val commandQueue = ConcurrentLinkedQueue<SimulationCommand>()
 
     @Volatile
     var listener: SimulationListener? = null
@@ -44,6 +80,14 @@ class GameSimulation(
     /** Provided by AtomStrikeRenderer to project 3D world coords into normalized [0..1] screen coords. */
     @Volatile
     var screenProjector: ((Float, Float, Float, FloatArray) -> Boolean)? = null
+
+    /** Provided by AtomStrikeRenderer to raycast screen (x, y) coords onto 3D terrain on the GL thread. */
+    @Volatile
+    var screenRaycaster: ((Float, Float, FloatArray) -> Boolean)? = null
+
+    /** Provided by AtomStrikeRenderer to unproject screen (x, y) coords into a 3D world ray on the GL thread. */
+    @Volatile
+    var screenRayUnprojector: ((Float, Float, FloatArray) -> Boolean)? = null
 
     var phase: GamePhase = GamePhase.TITLE
         private set
@@ -58,15 +102,78 @@ class GameSimulation(
         private set
 
     // World time, cinematic slow-mo & camera trauma
+    @Volatile
+    var reducedMotionEnabled: Boolean = false
+        private set
+
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
         private set
     private var slowMoTimer: Float = 0f
+    private var flashClockSec: Float = 0f
+    private var lastFlashTimeSec: Float = Float.NEGATIVE_INFINITY
+    private val recentFlashTimes = ArrayDeque<Float>()
+
+    companion object {
+        internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
+        internal const val MAX_FLASHES_PER_SECOND = 2
+        internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+    }
+
+    fun setReducedMotion(enabled: Boolean) {
+        reducedMotionEnabled = enabled
+        var clearedFlash = false
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
+            }
+        }
+        if (clearedFlash) {
+            emitHudNow()
+        }
+    }
+
+    internal fun triggerCameraShake(amount: Float) {
+        if (reducedMotionEnabled) {
+            cameraShake = 0f
+            return
+        }
+        cameraShake = maxOf(cameraShake, amount)
+    }
+
+    /**
+     * Triggers a screen flash while respecting reduced-motion mode and WCAG 2.3.1 (G19):
+     * suppresses flashes completely when reduced motion is active, and in default mode enforces
+     * a minimum cooldown and strictly fewer than 3 flashes in any 1-second window.
+     */
+    internal fun triggerFlash(requestedAlpha: Float): Boolean {
+        if (reducedMotionEnabled) {
+            nukeFlashAlpha = 0f
+            return false
+        }
+        while (recentFlashTimes.isNotEmpty() && flashClockSec - recentFlashTimes.first() >= 1.0f) {
+            recentFlashTimes.removeFirst()
+        }
+        if (recentFlashTimes.size >= MAX_FLASHES_PER_SECOND) {
+            return false
+        }
+        if (lastFlashTimeSec.isFinite() && (flashClockSec - lastFlashTimeSec) < MIN_FLASH_COOLDOWN_SEC) {
+            return false
+        }
+        recentFlashTimes.addLast(flashClockSec)
+        lastFlashTimeSec = flashClockSec
+        nukeFlashAlpha = maxOf(nukeFlashAlpha, requestedAlpha.coerceAtMost(DEFAULT_MAX_FLASH_ALPHA))
+        return true
+    }
 
     val shieldFraction: Float
         get() = (shield / maxShield.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -107,7 +214,7 @@ class GameSimulation(
     var canyonProps: List<CanyonProp> = buildCanyonProps()
         private set
 
-    // Active world entities (accessed under lock by GL renderer)
+    // Active world entities (owned exclusively by the GL thread)
     val enemies = mutableListOf<EnemyUnit>()
     val missiles = mutableListOf<MissileProjectile>()
     val enemyShots = mutableListOf<EnemyShot>()
@@ -202,6 +309,8 @@ class GameSimulation(
 
     private var hudEmitAccumulator: Float = 0f
     private val scratchProj = FloatArray(2)
+    private val scratchRayHit = FloatArray(3)
+    private val scratchScreenRay = FloatArray(6)
 
     init {
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = true)
@@ -409,18 +518,216 @@ class GameSimulation(
         return list
     }
 
-    fun setSkin(skin: SiloSkin) = synchronized(lock) {
+    fun setSkin(skin: SiloSkin) {
+        commandQueue.offer(SimulationCommand.SetSkin(skin))
+    }
+
+    fun setMap(map: BattleMap) {
+        commandQueue.offer(SimulationCommand.SetMap(map))
+    }
+
+    fun selectMap(map: BattleMap) {
+        commandQueue.offer(SimulationCommand.SelectMap(map))
+    }
+
+    fun setDifficulty(mode: DifficultyMode) {
+        commandQueue.offer(SimulationCommand.SetDifficulty(mode))
+    }
+
+    fun selectWarheadMode(mode: WarheadMode) {
+        commandQueue.offer(SimulationCommand.SelectWarheadMode(mode))
+    }
+
+    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
+        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList()))
+    }
+
+    fun returnToTitle() {
+        commandQueue.offer(SimulationCommand.ReturnToTitle)
+    }
+
+    fun startNewRun() {
+        commandQueue.offer(SimulationCommand.StartNewRun)
+    }
+
+    fun togglePause() {
+        commandQueue.offer(SimulationCommand.TogglePause)
+    }
+
+    fun setPaused(paused: Boolean) {
+        commandQueue.offer(SimulationCommand.SetPaused(paused))
+    }
+
+    fun selectUpgrade(upgrade: UpgradeDefinition) {
+        commandQueue.offer(SimulationCommand.SelectUpgrade(upgrade))
+    }
+
+    fun rerollUpgradeDraft() {
+        commandQueue.offer(SimulationCommand.RerollUpgradeDraft)
+    }
+
+    fun skipUpgradeDraft() {
+        commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
+    }
+
+    fun activateSuperweapon(type: SuperweaponType) {
+        commandQueue.offer(SimulationCommand.ActivateSuperweapon(type))
+    }
+
+    fun onBattlefieldRayDown(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float
+    ) {
+        commandQueue.offer(SimulationCommand.RayDown(ox, oy, oz, dx, dy, dz))
+    }
+
+    fun onBattlefieldRayMove(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float
+    ) {
+        commandQueue.offer(SimulationCommand.RayMove(ox, oy, oz, dx, dy, dz))
+    }
+
+    fun onBattlefieldSecondaryTapRay(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float
+    ) {
+        commandQueue.offer(SimulationCommand.SecondaryTapRay(ox, oy, oz, dx, dy, dz))
+    }
+
+    fun onBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) {
+        commandQueue.offer(SimulationCommand.TouchDown(worldX, worldY, worldZ))
+    }
+
+    fun onBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) {
+        commandQueue.offer(SimulationCommand.TouchMove(worldX, worldY, worldZ))
+    }
+
+    fun onBattlefieldScreenTouchDown(screenX: Float, screenY: Float) {
+        commandQueue.offer(SimulationCommand.ScreenTouchDown(screenX, screenY))
+    }
+
+    fun onBattlefieldScreenTouchMove(screenX: Float, screenY: Float) {
+        commandQueue.offer(SimulationCommand.ScreenTouchMove(screenX, screenY))
+    }
+
+    fun onBattlefieldScreenSecondaryTap(screenX: Float, screenY: Float) {
+        commandQueue.offer(SimulationCommand.ScreenSecondaryTap(screenX, screenY))
+    }
+
+    fun onBattlefieldTouchUp() {
+        commandQueue.offer(SimulationCommand.TouchUp)
+    }
+
+    /**
+     * Drains all queued commands in strict FIFO order on the GL thread.
+     * Consecutive pending move commands are coalesced to avoid redundant raycasts while
+     * preserving exact ordering relative to TouchDown, TouchUp, and HUD commands.
+     */
+    fun drainPendingCommands() {
+        while (true) {
+            var command = commandQueue.poll() ?: break
+            if (command is SimulationCommand.ScreenTouchMove) {
+                while (commandQueue.peek() is SimulationCommand.ScreenTouchMove) {
+                    command = commandQueue.poll() ?: break
+                }
+            } else if (command is SimulationCommand.TouchMove) {
+                while (commandQueue.peek() is SimulationCommand.TouchMove) {
+                    command = commandQueue.poll() ?: break
+                }
+            } else if (command is SimulationCommand.RayMove) {
+                while (commandQueue.peek() is SimulationCommand.RayMove) {
+                    command = commandQueue.poll() ?: break
+                }
+            }
+            executeCommand(command)
+        }
+    }
+
+    private fun executeCommand(command: SimulationCommand) {
+        when (command) {
+            is SimulationCommand.SetSkin -> applySetSkin(command.skin)
+            is SimulationCommand.SetMap -> applySetMap(command.map)
+            is SimulationCommand.SelectMap -> applySelectMap(command.map)
+            is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
+            is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
+            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.isNewBest, command.unlocked)
+            SimulationCommand.ReturnToTitle -> applyReturnToTitle()
+            SimulationCommand.StartNewRun -> applyStartNewRun()
+            SimulationCommand.TogglePause -> applyTogglePause()
+            is SimulationCommand.SetPaused -> applySetPaused(command.paused)
+            is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
+            SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
+            SimulationCommand.SkipUpgradeDraft -> applySkipUpgradeDraft()
+            is SimulationCommand.ActivateSuperweapon -> applyActivateSuperweapon(command.type)
+            is SimulationCommand.RayDown -> applyBattlefieldRayDown(
+                command.ox, command.oy, command.oz, command.dx, command.dy, command.dz
+            )
+            is SimulationCommand.RayMove -> applyBattlefieldRayMove(
+                command.ox, command.oy, command.oz, command.dx, command.dy, command.dz
+            )
+            is SimulationCommand.SecondaryTapRay -> applyBattlefieldSecondaryTapRay(
+                command.ox, command.oy, command.oz, command.dx, command.dy, command.dz
+            )
+            is SimulationCommand.TouchDown -> applyBattlefieldTouchDown(command.worldX, command.worldY, command.worldZ)
+            is SimulationCommand.TouchMove -> applyBattlefieldTouchMove(command.worldX, command.worldY, command.worldZ)
+            is SimulationCommand.ScreenTouchDown -> {
+                val unprojector = screenRayUnprojector
+                if (unprojector != null) {
+                    if (unprojector(command.screenX, command.screenY, scratchScreenRay)) {
+                        applyBattlefieldRayDown(
+                            scratchScreenRay[0], scratchScreenRay[1], scratchScreenRay[2],
+                            scratchScreenRay[3], scratchScreenRay[4], scratchScreenRay[5]
+                        )
+                    }
+                } else {
+                    val raycaster = screenRaycaster
+                    if (raycaster != null && raycaster(command.screenX, command.screenY, scratchRayHit)) {
+                        applyBattlefieldTouchDown(scratchRayHit[0], scratchRayHit[1], scratchRayHit[2])
+                    }
+                }
+            }
+            is SimulationCommand.ScreenTouchMove -> {
+                val unprojector = screenRayUnprojector
+                if (unprojector != null) {
+                    if (unprojector(command.screenX, command.screenY, scratchScreenRay)) {
+                        applyBattlefieldRayMove(
+                            scratchScreenRay[0], scratchScreenRay[1], scratchScreenRay[2],
+                            scratchScreenRay[3], scratchScreenRay[4], scratchScreenRay[5]
+                        )
+                    }
+                } else {
+                    val raycaster = screenRaycaster
+                    if (raycaster != null && raycaster(command.screenX, command.screenY, scratchRayHit)) {
+                        applyBattlefieldTouchMove(scratchRayHit[0], scratchRayHit[1], scratchRayHit[2])
+                    }
+                }
+            }
+            is SimulationCommand.ScreenSecondaryTap -> {
+                val unprojector = screenRayUnprojector
+                if (unprojector != null && unprojector(command.screenX, command.screenY, scratchScreenRay)) {
+                    applyBattlefieldSecondaryTapRay(
+                        scratchScreenRay[0], scratchScreenRay[1], scratchScreenRay[2],
+                        scratchScreenRay[3], scratchScreenRay[4], scratchScreenRay[5]
+                    )
+                }
+            }
+            SimulationCommand.TouchUp -> applyBattlefieldTouchUp()
+        }
+    }
+
+    private fun applySetSkin(skin: SiloSkin) {
         selectedSkin = skin
         emitHudNow()
     }
 
-    fun setMap(map: BattleMap) = synchronized(lock) {
-        if (selectedMap == map) return@synchronized
+    private fun applySetMap(map: BattleMap) {
+        if (selectedMap == map) return
         applyMapSelection(map)
         emitHudNow()
     }
 
-    fun selectMap(map: BattleMap) = synchronized(lock) {
+    private fun applySelectMap(map: BattleMap) {
         applyMapSelection(map)
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
         emitHudNow()
@@ -434,24 +741,24 @@ class GameSimulation(
         applyWeatherTarget(weatherPhase, instant = false)
     }
 
-    fun setDifficulty(mode: DifficultyMode) = synchronized(lock) {
+    private fun applySetDifficulty(mode: DifficultyMode) {
         difficulty = mode
         emitHudNow()
     }
 
-    fun selectWarheadMode(mode: WarheadMode) = synchronized(lock) {
+    private fun applySelectWarheadMode(mode: WarheadMode) {
         warheadMode = mode
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.06f)
         emitHudNow()
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) = synchronized(lock) {
+    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
         emitHudNow()
     }
 
-    fun returnToTitle() = synchronized(lock) {
+    private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
         clearDynamicEntities()
         currentUpgradeChoices = emptyList()
@@ -468,7 +775,7 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun startNewRun() = synchronized(lock) {
+    private fun applyStartNewRun() {
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -502,7 +809,7 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun togglePause() = synchronized(lock) {
+    private fun applyTogglePause() {
         when (phase) {
             GamePhase.PLAYING -> {
                 phase = GamePhase.PAUSED
@@ -517,7 +824,7 @@ class GameSimulation(
         }
     }
 
-    fun setPaused(paused: Boolean) = synchronized(lock) {
+    private fun applySetPaused(paused: Boolean) {
         if (paused && phase == GamePhase.PLAYING) {
             phase = GamePhase.PAUSED
             pointerActive = false
@@ -528,8 +835,8 @@ class GameSimulation(
         }
     }
 
-    fun selectUpgrade(upgrade: UpgradeDefinition) = synchronized(lock) {
-        if (phase != GamePhase.UPGRADE_DRAFT) return@synchronized
+    private fun applySelectUpgrade(upgrade: UpgradeDefinition) {
+        if (phase != GamePhase.UPGRADE_DRAFT) return
         val prev = upgradeStacks[upgrade.id] ?: 0
         upgradeStacks[upgrade.id] = (prev + 1).coerceAtMost(upgrade.maxStacks)
 
@@ -555,10 +862,10 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun rerollUpgradeDraft() = synchronized(lock) {
-        if (phase != GamePhase.UPGRADE_DRAFT || draftRerollsRemaining <= 0) return@synchronized
+    private fun applyRerollUpgradeDraft() {
+        if (phase != GamePhase.UPGRADE_DRAFT || draftRerollsRemaining <= 0) return
         val eligible = eligibleUpgrades()
-        if (eligible.size <= 3) return@synchronized
+        if (eligible.size <= 3) return
 
         val currentIds = currentUpgradeChoices.map { it.id }.toSet()
         val freshPool = eligible.filter { it.id !in currentIds }.shuffled()
@@ -574,8 +881,8 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun skipUpgradeDraft() = synchronized(lock) {
-        if (phase != GamePhase.UPGRADE_DRAFT) return@synchronized
+    private fun applySkipUpgradeDraft() {
+        if (phase != GamePhase.UPGRADE_DRAFT) return
         shield = (shield + maxShield * 0.15f).coerceAtMost(maxShield)
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
@@ -596,13 +903,13 @@ class GameSimulation(
         phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining > 0 && eligibleUpgrades().size > 3
 
     @VisibleForTesting
-    internal fun setShieldForTest(value: Float) = synchronized(lock) {
+    internal fun setShieldForTest(value: Float) {
         shield = value.coerceIn(0f, maxShield)
         emitHudNow()
     }
 
     @VisibleForTesting
-    internal fun setUpgradeStackForTest(id: UpgradeId, stacks: Int) = synchronized(lock) {
+    internal fun setUpgradeStackForTest(id: UpgradeId, stacks: Int) {
         if (stacks <= 0) {
             upgradeStacks.remove(id)
         } else {
@@ -611,16 +918,16 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun activateSuperweapon(type: SuperweaponType) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    private fun applyActivateSuperweapon(type: SuperweaponType) {
+        if (phase != GamePhase.PLAYING) return
         when (type) {
             SuperweaponType.EMP_PULSE -> {
-                if (empCharge < type.chargeRequired) return@synchronized
+                if (empCharge < type.chargeRequired) return
                 empCharge = 0f
                 triggerEmpPulse()
             }
             SuperweaponType.ORBITAL_LASER -> {
-                if (laserCharge < type.chargeRequired || orbitalLaserActive) return@synchronized
+                if (laserCharge < type.chargeRequired || orbitalLaserActive) return
                 laserCharge = 0f
                 orbitalLaserActive = true
                 orbitalLaserRemaining = 4.8f
@@ -631,7 +938,7 @@ class GameSimulation(
                 soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
             }
             SuperweaponType.ATOM_STRIKE -> {
-                if (nukeCharge < type.chargeRequired) return@synchronized
+                if (nukeCharge < type.chargeRequired) return
                 nukeCharge = 0f
                 launchAtomNuke()
             }
@@ -639,11 +946,11 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun onBattlefieldRayDown(
+    private fun applyBattlefieldRayDown(
         ox: Float, oy: Float, oz: Float,
         dx: Float, dy: Float, dz: Float
-    ) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    ) {
+        if (phase != GamePhase.PLAYING) return
         pointerActive = true
         hasPointerRay = true
         pointerRayOx = ox; pointerRayOy = oy; pointerRayOz = oz
@@ -673,11 +980,11 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldRayMove(
+    private fun applyBattlefieldRayMove(
         ox: Float, oy: Float, oz: Float,
         dx: Float, dy: Float, dz: Float
-    ) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    ) {
+        if (phase != GamePhase.PLAYING) return
         pointerActive = true
         hasPointerRay = true
         pointerRayOx = ox; pointerRayOy = oy; pointerRayOz = oz
@@ -700,11 +1007,11 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldSecondaryTapRay(
+    private fun applyBattlefieldSecondaryTapRay(
         ox: Float, oy: Float, oz: Float,
         dx: Float, dy: Float, dz: Float
-    ) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING || orbitalLaserActive) return@synchronized
+    ) {
+        if (phase != GamePhase.PLAYING || orbitalLaserActive) return
         val isAerial = resolveRayTarget(ox, oy, oz, dx, dy, dz, currentWarheadKind(), scratchRayTarget)
         tryFirePlayerSalvo(
             tx = scratchRayTarget[0],
@@ -715,8 +1022,8 @@ class GameSimulation(
         )
     }
 
-    fun onBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    private fun applyBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) {
+        if (phase != GamePhase.PLAYING) return
         pointerActive = true
         hasPointerRay = false
         pointerLockedAerial = false
@@ -731,8 +1038,8 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    private fun applyBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) {
+        if (phase != GamePhase.PLAYING) return
         pointerActive = true
         hasPointerRay = false
         pointerLockedAerial = false
@@ -745,13 +1052,13 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldTouchUp() = synchronized(lock) {
+    private fun applyBattlefieldTouchUp() {
         pointerActive = false
         hasPointerRay = false
         pointerLockedAerial = false
     }
 
-    fun step(rawDt: Float) = synchronized(lock) {
+    fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
         val timeScale = if (slowMoTimer > 0f) {
             slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
@@ -762,27 +1069,33 @@ class GameSimulation(
         val dt = clamped * timeScale
 
         worldTime += dt
+        flashClockSec += clamped
         updateAtmosphere(clamped)
         updateAmbientDust(dt)
 
-        cameraShake = (cameraShake - clamped * 2.1f).coerceAtLeast(0f)
-        nukeFlashAlpha = (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
+        if (reducedMotionEnabled) {
+            cameraShake = 0f
+            nukeFlashAlpha = 0f
+        } else {
+            cameraShake = (cameraShake - clamped * 2.1f).coerceAtLeast(0f)
+            nukeFlashAlpha = (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
+        }
         siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
 
         if (phase == GamePhase.TITLE) {
             stepTitleAttract(dt)
             updateVfx(dt)
-            return@synchronized
+            return
         }
 
         if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
             updateShieldRipples(clamped)
-            return@synchronized
+            return
         }
 
         if (phase == GamePhase.GAME_OVER) {
             updateVfx(dt)
-            return@synchronized
+            return
         }
 
         // === ACTIVE GAMEPLAY ===
@@ -1293,7 +1606,7 @@ class GameSimulation(
             }
         }
         enemyShots.clear()
-        cameraShake = maxOf(cameraShake, 0.8f)
+        triggerCameraShake(0.8f)
         showCallout("EMP SHOCKWAVE DISCHARGED")
         soundEngine.play(SoundEffect.EMP, 0.95f, 0.04f)
         soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
@@ -1322,7 +1635,7 @@ class GameSimulation(
 
         if (orbitalDamageTick <= 0f) {
             orbitalDamageTick = 0.13f
-            cameraShake = maxOf(cameraShake, 0.28f)
+            triggerCameraShake(0.28f)
             addCrater(orbitalLaserX, orbitalLaserZ, 2.5f)
             soundEngine.play(SoundEffect.LASER, 0.42f, 0.12f)
             soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
@@ -1416,8 +1729,8 @@ class GameSimulation(
 
     private fun detonateMissile(m: MissileProjectile, clusterOut: MutableList<MissileProjectile>) {
         if (m.kind == WarheadKind.NUKE) {
-            nukeFlashAlpha = 0.94f
-            cameraShake = 1.9f
+            triggerFlash(0.94f)
+            triggerCameraShake(1.9f)
             slowMoTimer = 0.65f
             explosions.add(ExplosionVfx(m.targetX, m.targetY, m.targetZ, 19f, 2.3f, 1.0f, 0.72f, 0.25f, isNuke = true))
             shockwaves.add(ShockwaveRing(m.targetX, m.targetY + 0.5f, m.targetZ, 46f, 1.6f, 1.0f, 0.68f, 0.22f))
@@ -1439,7 +1752,7 @@ class GameSimulation(
         if (m.kind != WarheadKind.CRYO) {
             addCrater(m.targetX, m.targetZ, m.blastRadius * 0.72f)
         }
-        cameraShake = maxOf(cameraShake, if (isCluster) 0.25f else 0.50f)
+        triggerCameraShake(if (isCluster) 0.25f else 0.50f)
         damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, m.kind, allowAir = true)
         checkSupplyPodsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.15f)
         checkFuelDepotsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.12f)
@@ -1552,7 +1865,7 @@ class GameSimulation(
 
         if (e.archetype.isBoss) {
             bossesDefeated += 1
-            cameraShake = 1.65f
+            triggerCameraShake(1.65f)
             slowMoTimer = 0.65f
             showCallout("COLOSSUS OBLITERATED! +$gained")
             spawnFloatingText("BOSS SLAIN!", e.x, e.y + 4.5f, e.z, 0xFFFFD166, isLarge = true)
@@ -1575,7 +1888,7 @@ class GameSimulation(
             spawnExplosionVfx(depot.x, depot.y + 0.6f, depot.z, 7.6f, 1.0f, 0.36f, 0.08f)
             shockwaves.add(ShockwaveRing(depot.x, depot.y + 0.3f, depot.z, 13.5f, 0.72f, 1.0f, 0.55f, 0.14f))
             addCrater(depot.x, depot.z, 6.0f)
-            cameraShake = maxOf(cameraShake, 0.85f)
+            triggerCameraShake(0.85f)
             combo += 3
             if (combo > peakCombo) peakCombo = combo
             comboTimer = 4.0f
@@ -1792,7 +2105,7 @@ class GameSimulation(
         } else {
             hull -= amount
             soundEngine.play(SoundEffect.EXPLOSION, 0.72f, 0.1f)
-            cameraShake = maxOf(cameraShake, 0.65f)
+            triggerCameraShake(0.65f)
         }
         soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
 
@@ -1913,7 +2226,7 @@ class GameSimulation(
             if (t >= 1f) {
                 spawnExplosionVfx(met.targetX, met.targetY, met.targetZ, 6.4f, 1.0f, 0.36f, 0.12f)
                 addCrater(met.targetX, met.targetZ, 4.6f)
-                cameraShake = maxOf(cameraShake, 0.72f)
+                triggerCameraShake(0.72f)
                 damageEnemiesInRadius(met.targetX, met.targetY, met.targetZ, 6.8f, 95f, WarheadKind.STANDARD, allowAir = true)
                 checkSupplyPodsInRadius(met.targetX, met.targetZ, 6.2f)
                 checkFuelDepotsInRadius(met.targetX, met.targetZ, 6.5f)
@@ -1928,7 +2241,7 @@ class GameSimulation(
     }
 
     @VisibleForTesting
-    internal fun openUpgradeDraft() = synchronized(lock) {
+    internal fun openUpgradeDraft() {
         val eligible = eligibleUpgrades()
         currentUpgradeChoices = eligible.shuffled().take(3)
         if (currentUpgradeChoices.isEmpty()) {
@@ -1950,8 +2263,8 @@ class GameSimulation(
         pointerActive = false
         orbitalLaserActive = false
         overdriveTimer = 0f
-        cameraShake = 1.8f
-        nukeFlashAlpha = 0.7f
+        triggerCameraShake(1.8f)
+        triggerFlash(0.7f)
         spawnExplosionVfx(TerrainHeightfield.SILO_X, 2.2f, TerrainHeightfield.SILO_Z, 11f, 1.0f, 0.42f, 0.12f)
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
