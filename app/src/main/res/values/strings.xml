@@ -41,4 +41,9 @@
     <string name="overwrite_checkpoint_body">Wave %1$d on %2$s (%3$s pts) will be erased and replaced with a fresh Wave 1 deployment.</string>
     <string name="overwrite_checkpoint_confirm">START NEW RUN</string>
     <string name="cancel">CANCEL</string>
+    <string name="reduced_motion_label">Reduced Motion</string>
+    <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
+    <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
 </resources>

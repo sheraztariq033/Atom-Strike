@@ -29,7 +29,8 @@ data class CareerProfile(
     val selectedDifficultyName: String = DifficultyMode.STANDARD.name,
     val selectedMapName: String = BattleMap.NEO_TOKYO.name,
     val sfxEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val reducedMotionEnabled: Boolean = false
 )
 
 @Entity(tableName = "saved_run_checkpoint")

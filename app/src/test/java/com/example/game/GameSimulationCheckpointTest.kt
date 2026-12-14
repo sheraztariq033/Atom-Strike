@@ -70,14 +70,13 @@ class GameSimulationCheckpointTest {
         sim.setDifficulty(DifficultyMode.HARDCORE)
         sim.startNewRun()
         sim.selectWarheadMode(WarheadMode.RAIL_LANCE)
+        sim.drainPendingCommands()
 
         // Drain all Wave 1 enemies and step once to trigger openUpgradeDraft()
-        synchronized(sim.lock) {
-            val pendingField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
-            pendingField.isAccessible = true
-            (pendingField.get(sim) as ArrayDeque<*>).clear()
-            sim.enemies.clear()
-        }
+        val pendingField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
+        pendingField.isAccessible = true
+        (pendingField.get(sim) as ArrayDeque<*>).clear()
+        sim.enemies.clear()
         sim.step(0.016f)
 
         assertEquals(GamePhase.UPGRADE_DRAFT, sim.phase)
@@ -110,6 +109,7 @@ class GameSimulationCheckpointTest {
             ) = Unit
         }
         restoredSim.restoreCheckpoint(draftCheckpoint)
+        restoredSim.drainPendingCommands()
 
         assertEquals(GamePhase.UPGRADE_DRAFT, restoredSim.phase)
         assertEquals(draftCheckpoint.pendingUpgradeChoices, restoredHud.upgradeChoices.map { it.id })
@@ -150,18 +150,18 @@ class GameSimulationCheckpointTest {
         sim.setSkin(SiloSkin.ARCTIC_AEGIS)
         sim.setDifficulty(DifficultyMode.OVERDRIVE)
         sim.startNewRun()
+        sim.drainPendingCommands()
 
         // Clear Wave 1 into UPGRADE_DRAFT
-        synchronized(sim.lock) {
-            val pendingField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
-            pendingField.isAccessible = true
-            (pendingField.get(sim) as ArrayDeque<*>).clear()
-            sim.enemies.clear()
-        }
+        val pendingField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
+        pendingField.isAccessible = true
+        (pendingField.get(sim) as ArrayDeque<*>).clear()
+        sim.enemies.clear()
         sim.step(0.016f)
 
         val picked = latestHud.upgradeChoices.first()
         sim.selectUpgrade(picked)
+        sim.drainPendingCommands()
 
         assertEquals(GamePhase.PLAYING, sim.phase)
         assertTrue(checkpoints.size >= 2)
@@ -190,6 +190,7 @@ class GameSimulationCheckpointTest {
             ) = Unit
         }
         restoredSim.restoreCheckpoint(wave2Checkpoint)
+        restoredSim.drainPendingCommands()
 
         assertEquals(GamePhase.PLAYING, restoredSim.phase)
         assertEquals(2, restoredHud.wave)
@@ -207,15 +208,36 @@ class GameSimulationCheckpointTest {
     @Test
     fun `captureCheckpoint returns null on TITLE and non-null on PAUSED`() {
         val sim = GameSimulation(soundEngine)
+        val emitted = mutableListOf<RunCheckpoint>()
+        sim.listener = object : SimulationListener {
+            override fun onHudSnapshot(state: GameHudState) = Unit
+            override fun onRunEnded(
+                score: Int,
+                wave: Int,
+                kills: Int,
+                bossesDefeated: Int,
+                difficulty: DifficultyMode,
+                skin: SiloSkin,
+                map: BattleMap
+            ) = Unit
+            override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+                emitted.add(checkpoint)
+            }
+        }
         assertNull(sim.captureCheckpoint())
 
         sim.startNewRun()
         sim.setPaused(true)
+        sim.requestCheckpoint()
+        sim.drainPendingCommands()
         val pausedCheckpoint = sim.captureCheckpoint()
         assertNotNull(pausedCheckpoint)
         assertEquals(GamePhase.PAUSED, pausedCheckpoint!!.activePhase)
+        assertEquals(1, emitted.size)
+        assertEquals(GamePhase.PAUSED, emitted.first().activePhase)
 
         sim.returnToTitle()
+        sim.drainPendingCommands()
         assertNull(sim.captureCheckpoint())
     }
 }
