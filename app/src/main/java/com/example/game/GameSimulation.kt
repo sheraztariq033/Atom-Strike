@@ -13,6 +13,7 @@ import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
 import com.example.data.WeatherPhase
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -27,7 +28,26 @@ interface SimulationListener {
 class GameSimulation(
     private val soundEngine: ProceduralSoundEngine
 ) {
-    val lock = Any()
+    sealed interface SimulationCommand {
+        data class SetSkin(val skin: SiloSkin) : SimulationCommand
+        data class SelectMap(val map: BattleMap) : SimulationCommand
+        data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
+        data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
+        data class MarkRunSaveResult(val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
+        data object ReturnToTitle : SimulationCommand
+        data object StartNewRun : SimulationCommand
+        data object TogglePause : SimulationCommand
+        data class SetPaused(val paused: Boolean) : SimulationCommand
+        data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
+        data class ActivateSuperweapon(val type: SuperweaponType) : SimulationCommand
+        data class TouchDown(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
+        data class TouchMove(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
+        data class ScreenTouchDown(val screenX: Float, val screenY: Float) : SimulationCommand
+        data class ScreenTouchMove(val screenX: Float, val screenY: Float) : SimulationCommand
+        data object TouchUp : SimulationCommand
+    }
+
+    private val commandQueue = ConcurrentLinkedQueue<SimulationCommand>()
 
     @Volatile
     var listener: SimulationListener? = null
@@ -35,6 +55,10 @@ class GameSimulation(
     /** Provided by AtomStrikeRenderer to project 3D world coords into normalized [0..1] screen coords. */
     @Volatile
     var screenProjector: ((Float, Float, Float, FloatArray) -> Boolean)? = null
+
+    /** Provided by AtomStrikeRenderer to raycast screen (x, y) coords onto 3D terrain on the GL thread. */
+    @Volatile
+    var screenRaycaster: ((Float, Float, FloatArray) -> Boolean)? = null
 
     var phase: GamePhase = GamePhase.TITLE
         private set
@@ -85,7 +109,7 @@ class GameSimulation(
     var canyonProps: List<CanyonProp> = buildCanyonProps()
         private set
 
-    // Active world entities (accessed under lock by GL renderer)
+    // Active world entities (owned exclusively by the GL thread)
     val enemies = mutableListOf<EnemyUnit>()
     val missiles = mutableListOf<MissileProjectile>()
     val enemyShots = mutableListOf<EnemyShot>()
@@ -177,6 +201,7 @@ class GameSimulation(
 
     private var hudEmitAccumulator: Float = 0f
     private val scratchProj = FloatArray(2)
+    private val scratchRayHit = FloatArray(3)
 
     init {
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = true)
@@ -384,12 +409,128 @@ class GameSimulation(
         return list
     }
 
-    fun setSkin(skin: SiloSkin) = synchronized(lock) {
+    fun setSkin(skin: SiloSkin) {
+        commandQueue.offer(SimulationCommand.SetSkin(skin))
+    }
+
+    fun selectMap(map: BattleMap) {
+        commandQueue.offer(SimulationCommand.SelectMap(map))
+    }
+
+    fun setDifficulty(mode: DifficultyMode) {
+        commandQueue.offer(SimulationCommand.SetDifficulty(mode))
+    }
+
+    fun selectWarheadMode(mode: WarheadMode) {
+        commandQueue.offer(SimulationCommand.SelectWarheadMode(mode))
+    }
+
+    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
+        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList()))
+    }
+
+    fun returnToTitle() {
+        commandQueue.offer(SimulationCommand.ReturnToTitle)
+    }
+
+    fun startNewRun() {
+        commandQueue.offer(SimulationCommand.StartNewRun)
+    }
+
+    fun togglePause() {
+        commandQueue.offer(SimulationCommand.TogglePause)
+    }
+
+    fun setPaused(paused: Boolean) {
+        commandQueue.offer(SimulationCommand.SetPaused(paused))
+    }
+
+    fun selectUpgrade(upgrade: UpgradeDefinition) {
+        commandQueue.offer(SimulationCommand.SelectUpgrade(upgrade))
+    }
+
+    fun activateSuperweapon(type: SuperweaponType) {
+        commandQueue.offer(SimulationCommand.ActivateSuperweapon(type))
+    }
+
+    fun onBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) {
+        commandQueue.offer(SimulationCommand.TouchDown(worldX, worldY, worldZ))
+    }
+
+    fun onBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) {
+        commandQueue.offer(SimulationCommand.TouchMove(worldX, worldY, worldZ))
+    }
+
+    fun onBattlefieldScreenTouchDown(screenX: Float, screenY: Float) {
+        commandQueue.offer(SimulationCommand.ScreenTouchDown(screenX, screenY))
+    }
+
+    fun onBattlefieldScreenTouchMove(screenX: Float, screenY: Float) {
+        commandQueue.offer(SimulationCommand.ScreenTouchMove(screenX, screenY))
+    }
+
+    fun onBattlefieldTouchUp() {
+        commandQueue.offer(SimulationCommand.TouchUp)
+    }
+
+    /**
+     * Drains all queued commands in strict FIFO order on the GL thread.
+     * Consecutive pending move commands are coalesced to avoid redundant raycasts while
+     * preserving exact ordering relative to TouchDown, TouchUp, and HUD commands.
+     */
+    fun drainPendingCommands() {
+        while (true) {
+            var command = commandQueue.poll() ?: break
+            if (command is SimulationCommand.ScreenTouchMove) {
+                while (commandQueue.peek() is SimulationCommand.ScreenTouchMove) {
+                    command = commandQueue.poll() ?: break
+                }
+            } else if (command is SimulationCommand.TouchMove) {
+                while (commandQueue.peek() is SimulationCommand.TouchMove) {
+                    command = commandQueue.poll() ?: break
+                }
+            }
+            executeCommand(command)
+        }
+    }
+
+    private fun executeCommand(command: SimulationCommand) {
+        when (command) {
+            is SimulationCommand.SetSkin -> applySetSkin(command.skin)
+            is SimulationCommand.SelectMap -> applySelectMap(command.map)
+            is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
+            is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
+            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.isNewBest, command.unlocked)
+            SimulationCommand.ReturnToTitle -> applyReturnToTitle()
+            SimulationCommand.StartNewRun -> applyStartNewRun()
+            SimulationCommand.TogglePause -> applyTogglePause()
+            is SimulationCommand.SetPaused -> applySetPaused(command.paused)
+            is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
+            is SimulationCommand.ActivateSuperweapon -> applyActivateSuperweapon(command.type)
+            is SimulationCommand.TouchDown -> applyBattlefieldTouchDown(command.worldX, command.worldY, command.worldZ)
+            is SimulationCommand.TouchMove -> applyBattlefieldTouchMove(command.worldX, command.worldY, command.worldZ)
+            is SimulationCommand.ScreenTouchDown -> {
+                val raycaster = screenRaycaster
+                if (raycaster != null && raycaster(command.screenX, command.screenY, scratchRayHit)) {
+                    applyBattlefieldTouchDown(scratchRayHit[0], scratchRayHit[1], scratchRayHit[2])
+                }
+            }
+            is SimulationCommand.ScreenTouchMove -> {
+                val raycaster = screenRaycaster
+                if (raycaster != null && raycaster(command.screenX, command.screenY, scratchRayHit)) {
+                    applyBattlefieldTouchMove(scratchRayHit[0], scratchRayHit[1], scratchRayHit[2])
+                }
+            }
+            SimulationCommand.TouchUp -> applyBattlefieldTouchUp()
+        }
+    }
+
+    private fun applySetSkin(skin: SiloSkin) {
         selectedSkin = skin
         emitHudNow()
     }
 
-    fun selectMap(map: BattleMap) = synchronized(lock) {
+    private fun applySelectMap(map: BattleMap) {
         selectedMap = map
         TerrainHeightfield.activeMap = map
         canyonProps = buildCanyonProps()
@@ -399,24 +540,24 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun setDifficulty(mode: DifficultyMode) = synchronized(lock) {
+    private fun applySetDifficulty(mode: DifficultyMode) {
         difficulty = mode
         emitHudNow()
     }
 
-    fun selectWarheadMode(mode: WarheadMode) = synchronized(lock) {
+    private fun applySelectWarheadMode(mode: WarheadMode) {
         warheadMode = mode
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.06f)
         emitHudNow()
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) = synchronized(lock) {
+    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
         emitHudNow()
     }
 
-    fun returnToTitle() = synchronized(lock) {
+    private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
         clearDynamicEntities()
         orbitalLaserActive = false
@@ -429,7 +570,7 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun startNewRun() = synchronized(lock) {
+    private fun applyStartNewRun() {
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -460,7 +601,7 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun togglePause() = synchronized(lock) {
+    private fun applyTogglePause() {
         when (phase) {
             GamePhase.PLAYING -> {
                 phase = GamePhase.PAUSED
@@ -475,7 +616,7 @@ class GameSimulation(
         }
     }
 
-    fun setPaused(paused: Boolean) = synchronized(lock) {
+    private fun applySetPaused(paused: Boolean) {
         if (paused && phase == GamePhase.PLAYING) {
             phase = GamePhase.PAUSED
             pointerActive = false
@@ -486,8 +627,8 @@ class GameSimulation(
         }
     }
 
-    fun selectUpgrade(upgrade: UpgradeDefinition) = synchronized(lock) {
-        if (phase != GamePhase.UPGRADE_DRAFT) return@synchronized
+    private fun applySelectUpgrade(upgrade: UpgradeDefinition) {
+        if (phase != GamePhase.UPGRADE_DRAFT) return
         val prev = upgradeStacks[upgrade.id] ?: 0
         upgradeStacks[upgrade.id] = (prev + 1).coerceAtMost(upgrade.maxStacks)
 
@@ -512,16 +653,16 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun activateSuperweapon(type: SuperweaponType) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    private fun applyActivateSuperweapon(type: SuperweaponType) {
+        if (phase != GamePhase.PLAYING) return
         when (type) {
             SuperweaponType.EMP_PULSE -> {
-                if (empCharge < type.chargeRequired) return@synchronized
+                if (empCharge < type.chargeRequired) return
                 empCharge = 0f
                 triggerEmpPulse()
             }
             SuperweaponType.ORBITAL_LASER -> {
-                if (laserCharge < type.chargeRequired || orbitalLaserActive) return@synchronized
+                if (laserCharge < type.chargeRequired || orbitalLaserActive) return
                 laserCharge = 0f
                 orbitalLaserActive = true
                 orbitalLaserRemaining = 4.8f
@@ -532,7 +673,7 @@ class GameSimulation(
                 soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
             }
             SuperweaponType.ATOM_STRIKE -> {
-                if (nukeCharge < type.chargeRequired) return@synchronized
+                if (nukeCharge < type.chargeRequired) return
                 nukeCharge = 0f
                 launchAtomNuke()
             }
@@ -540,8 +681,8 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun onBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    private fun applyBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) {
+        if (phase != GamePhase.PLAYING) return
         pointerActive = true
         pointerTargetX = worldX
         pointerTargetY = worldY
@@ -554,8 +695,8 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
+    private fun applyBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) {
+        if (phase != GamePhase.PLAYING) return
         pointerActive = true
         pointerTargetX = worldX
         pointerTargetY = worldY
@@ -566,11 +707,11 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldTouchUp() = synchronized(lock) {
+    private fun applyBattlefieldTouchUp() {
         pointerActive = false
     }
 
-    fun step(rawDt: Float) = synchronized(lock) {
+    fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
         val timeScale = if (slowMoTimer > 0f) {
             slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
@@ -591,17 +732,17 @@ class GameSimulation(
         if (phase == GamePhase.TITLE) {
             stepTitleAttract(dt)
             updateVfx(dt)
-            return@synchronized
+            return
         }
 
         if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
             updateShieldRipples(clamped)
-            return@synchronized
+            return
         }
 
         if (phase == GamePhase.GAME_OVER) {
             updateVfx(dt)
-            return@synchronized
+            return
         }
 
         // === ACTIVE GAMEPLAY ===

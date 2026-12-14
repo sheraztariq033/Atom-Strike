@@ -132,14 +132,16 @@ class AtomStrikeRenderer(
     private var initStage = 0
     private var loadedMap: BattleMap? = null
 
-    // Camera state & matrices (synchronized under cameraLock for touch raycasting & 3D->2D projection)
-    private val cameraLock = Any()
+    // Camera state & matrices (owned exclusively by the GL thread)
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val viewProjMatrix = FloatArray(16)
     private val invViewProjMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val scratchClip = FloatArray(4)
+    private val scratchInputVec = FloatArray(4)
+    private val scratchNear = FloatArray(4)
+    private val scratchFar = FloatArray(4)
 
     private var camEyeX = 0f
     private var camEyeY = 16.2f
@@ -166,6 +168,7 @@ class AtomStrikeRenderer(
 
     init {
         simulation.screenProjector = ::projectWorldToScreen
+        simulation.screenRaycaster = ::screenToTerrain
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -295,25 +298,23 @@ class AtomStrikeRenderer(
         viewportH = height.coerceAtLeast(1)
         GLES30.glViewport(0, 0, viewportW, viewportH)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
-        synchronized(cameraLock) {
-            Matrix.perspectiveM(projMatrix, 0, 46f, aspect, 0.5f, 180f)
-        }
+        Matrix.perspectiveM(projMatrix, 0, 46f, aspect, 0.5f, 180f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES30.glClearColor(0.05f, 0.06f, 0.09f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
+        simulation.drainPendingCommands()
+
         if (initStage < 6) {
             advanceInitStage()
             if (initStage >= 2) {
-                synchronized(simulation.lock) {
-                    updateCamera(0.016f)
-                    drawSky()
-                    if (initStage >= 4) {
-                        collectDynamicLights()
-                        drawTerrain()
-                    }
+                updateCamera(0.016f)
+                drawSky()
+                if (initStage >= 4) {
+                    collectDynamicLights()
+                    drawTerrain()
                 }
             }
             return
@@ -340,22 +341,22 @@ class AtomStrikeRenderer(
 
         simulation.step(dt)
 
-        synchronized(simulation.lock) {
-            updateCamera(dt)
-            collectDynamicLights()
-            drawSky()
-            drawTerrain()
-            drawContactShadows()
-            drawEntitiesPass()
-            drawShieldDome()
-            drawVfxPass()
-        }
+        updateCamera(dt)
+        collectDynamicLights()
+        drawSky()
+        drawTerrain()
+        drawContactShadows()
+        drawEntitiesPass()
+        drawShieldDome()
+        drawVfxPass()
     }
 
     fun projectWorldToScreen(wx: Float, wy: Float, wz: Float, outNormXY: FloatArray): Boolean {
-        synchronized(cameraLock) {
-            Matrix.multiplyMV(scratchClip, 0, viewProjMatrix, 0, floatArrayOf(wx, wy, wz, 1f), 0)
-        }
+        scratchInputVec[0] = wx
+        scratchInputVec[1] = wy
+        scratchInputVec[2] = wz
+        scratchInputVec[3] = 1f
+        Matrix.multiplyMV(scratchClip, 0, viewProjMatrix, 0, scratchInputVec, 0)
         val w = scratchClip[3]
         if (w <= 0.1f) return false
         val nx = (scratchClip[0] / w) * 0.5f + 0.5f
@@ -374,16 +375,23 @@ class AtomStrikeRenderer(
         val ndcX = (2f * screenX / w) - 1f
         val ndcY = 1f - (2f * screenY / h)
 
-        val nearPt = FloatArray(4)
-        val farPt = FloatArray(4)
-        synchronized(cameraLock) {
-            Matrix.multiplyMV(nearPt, 0, invViewProjMatrix, 0, floatArrayOf(ndcX, ndcY, -1f, 1f), 0)
-            Matrix.multiplyMV(farPt, 0, invViewProjMatrix, 0, floatArrayOf(ndcX, ndcY, 1f, 1f), 0)
-        }
-        if (abs(nearPt[3]) < 0.0001f || abs(farPt[3]) < 0.0001f) return false
+        scratchInputVec[0] = ndcX
+        scratchInputVec[1] = ndcY
+        scratchInputVec[2] = -1f
+        scratchInputVec[3] = 1f
+        Matrix.multiplyMV(scratchNear, 0, invViewProjMatrix, 0, scratchInputVec, 0)
 
-        val ox = nearPt[0] / nearPt[3]; val oy = nearPt[1] / nearPt[3]; val oz = nearPt[2] / nearPt[3]
-        val fx = farPt[0] / farPt[3]; val fy = farPt[1] / farPt[3]; val fz = farPt[2] / farPt[3]
+        scratchInputVec[2] = 1f
+        Matrix.multiplyMV(scratchFar, 0, invViewProjMatrix, 0, scratchInputVec, 0)
+
+        if (abs(scratchNear[3]) < 0.0001f || abs(scratchFar[3]) < 0.0001f) return false
+
+        val ox = scratchNear[0] / scratchNear[3]
+        val oy = scratchNear[1] / scratchNear[3]
+        val oz = scratchNear[2] / scratchNear[3]
+        val fx = scratchFar[0] / scratchFar[3]
+        val fy = scratchFar[1] / scratchFar[3]
+        val fz = scratchFar[2] / scratchFar[3]
 
         val dx = fx - ox; val dy = fy - oy; val dz = fz - oz
         val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.0001f)
@@ -433,16 +441,14 @@ class AtomStrikeRenderer(
         val shakeX = if (shake > 0.01f) sin(t * 63f) * shake * 0.65f else 0f
         val shakeY = if (shake > 0.01f) cos(t * 77f) * shake * 0.55f else 0f
 
-        synchronized(cameraLock) {
-            Matrix.setLookAtM(
-                viewMatrix, 0,
-                currentCamX + shakeX, currentCamY + shakeY, currentCamZ,
-                currentLookX + shakeX * 0.4f, currentLookY + shakeY * 0.4f, currentLookZ,
-                0f, 1f, 0f
-            )
-            Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
-            Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
-        }
+        Matrix.setLookAtM(
+            viewMatrix, 0,
+            currentCamX + shakeX, currentCamY + shakeY, currentCamZ,
+            currentLookX + shakeX * 0.4f, currentLookY + shakeY * 0.4f, currentLookZ,
+            0f, 1f, 0f
+        )
+        Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
+        Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
     }
 
     private fun collectDynamicLights() {

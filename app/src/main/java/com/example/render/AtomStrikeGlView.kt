@@ -14,8 +14,6 @@ class AtomStrikeGlView(
 
     val renderer: AtomStrikeRenderer
 
-    private val rayHit = FloatArray(3)
-
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
@@ -29,15 +27,11 @@ class AtomStrikeGlView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (renderer.screenToTerrain(event.x, event.y, rayHit)) {
-                    simulation.onBattlefieldTouchDown(rayHit[0], rayHit[1], rayHit[2])
-                }
+                simulation.onBattlefieldScreenTouchDown(event.x, event.y)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (renderer.screenToTerrain(event.x, event.y, rayHit)) {
-                    simulation.onBattlefieldTouchMove(rayHit[0], rayHit[1], rayHit[2])
-                }
+                simulation.onBattlefieldScreenTouchMove(event.x, event.y)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
