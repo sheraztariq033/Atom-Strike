@@ -5,12 +5,14 @@ import kotlinx.coroutines.flow.map
 
 data class RunSaveResult(
     val isNewHighScore: Boolean,
-    val newlyUnlockedSkins: List<SiloSkin>
+    val newlyUnlockedSkins: List<SiloSkin>,
+    val coresEarned: Int = 0
 )
 
 class GameRepository(
     private val highScoreDao: HighScoreDao,
-    private val careerProfileDao: CareerProfileDao
+    private val careerProfileDao: CareerProfileDao,
+    private val purchaseLedgerDao: PurchaseLedgerDao? = null
 ) {
     val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
 
@@ -55,6 +57,71 @@ class GameRepository(
         careerProfileDao.upsertProfile(current.copy(reducedMotionEnabled = enabled))
     }
 
+    suspend fun addAtomCores(amount: Int): CareerProfile {
+        val current = ensureProfileInitialized()
+        if (amount <= 0) return current
+        val updated = current.copy(atomCoresBalance = current.atomCoresBalance + amount)
+        careerProfileDao.upsertProfile(updated)
+        return updated
+    }
+
+    /**
+     * Persists a verified Play Billing purchase grant idempotently by [purchaseToken].
+     * Returns true if this token was newly granted, false if it was already recorded.
+     */
+    suspend fun recordPurchaseGrant(
+        purchaseToken: String,
+        productId: String,
+        orderId: String,
+        coresDelta: Int = 0,
+        unlockRemoveAds: Boolean = false,
+        markStarterBundleClaimed: Boolean = false,
+        unlockSkins: Set<SiloSkin> = emptySet(),
+        bonusRerollsDelta: Int = 0,
+        state: String = "GRANTED"
+    ): Boolean {
+        val existing = purchaseLedgerDao?.getByToken(purchaseToken)
+        val current = ensureProfileInitialized()
+        val mergedSkins = (current.purchasedSkins() + unlockSkins)
+            .map { it.name }
+            .sorted()
+            .joinToString(",")
+
+        if (existing != null) {
+            // Re-ensure durable non-consumable entitlements are reflected without double-granting cores.
+            val reconciled = current.copy(
+                removeAdsOwned = current.removeAdsOwned || unlockRemoveAds,
+                starterBundleClaimed = current.starterBundleClaimed || markStarterBundleClaimed,
+                purchasedSkinIds = mergedSkins
+            )
+            if (reconciled != current) {
+                careerProfileDao.upsertProfile(reconciled)
+            }
+            return false
+        }
+
+        purchaseLedgerDao?.insert(
+            PurchaseLedgerRecord(
+                purchaseToken = purchaseToken,
+                productId = productId,
+                orderId = orderId,
+                quantity = 1,
+                state = state,
+                coresGranted = coresDelta
+            )
+        )
+
+        val updated = current.copy(
+            atomCoresBalance = current.atomCoresBalance + coresDelta.coerceAtLeast(0),
+            removeAdsOwned = current.removeAdsOwned || unlockRemoveAds,
+            starterBundleClaimed = current.starterBundleClaimed || markStarterBundleClaimed,
+            purchasedSkinIds = mergedSkins,
+            bonusDraftRerolls = current.bonusDraftRerolls + bonusRerollsDelta.coerceAtLeast(0)
+        )
+        careerProfileDao.upsertProfile(updated)
+        return true
+    }
+
     suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
@@ -65,16 +132,16 @@ class GameRepository(
         map: BattleMap = BattleMap.NEO_TOKYO
     ): RunSaveResult {
         val before = ensureProfileInitialized()
-        val previouslyUnlocked = SiloSkin.entries.filter {
-            it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
-        }.toSet()
+        val previouslyUnlocked = SiloSkin.entries.filter { before.isSkinOwned(it) }.toSet()
+        val coresEarned = calculateRunCores(score, waveReached, bossesDefeated)
 
         val updated = before.copy(
             totalKills = before.totalKills + kills,
             totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
             highestWave = maxOf(before.highestWave, waveReached),
             highestScore = maxOf(before.highestScore, score),
-            totalRuns = before.totalRuns + 1
+            totalRuns = before.totalRuns + 1,
+            atomCoresBalance = before.atomCoresBalance + coresEarned
         )
         careerProfileDao.upsertProfile(updated)
 
@@ -93,13 +160,20 @@ class GameRepository(
         }
 
         val nowUnlocked = SiloSkin.entries.filter {
-            it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
-                it !in previouslyUnlocked
+            updated.isSkinOwned(it) && it !in previouslyUnlocked
         }
 
         return RunSaveResult(
             isNewHighScore = score > before.highestScore && score > 0,
-            newlyUnlockedSkins = nowUnlocked
+            newlyUnlockedSkins = nowUnlocked,
+            coresEarned = coresEarned
         )
+    }
+
+    companion object {
+        fun calculateRunCores(score: Int, waveReached: Int, bossesDefeated: Int): Int {
+            if (score <= 0) return 0
+            return (score / 250 + waveReached * 5 + bossesDefeated * 25).coerceAtLeast(10)
+        }
     }
 }

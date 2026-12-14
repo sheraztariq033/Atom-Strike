@@ -50,7 +50,9 @@ class GameSimulation(
         data class SetPaused(val paused: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
         data object RerollUpgradeDraft : SimulationCommand
+        data object RewardedRerollUpgradeDraft : SimulationCommand
         data object SkipUpgradeDraft : SimulationCommand
+        data object ReviveSecondWind : SimulationCommand
         data class ActivateSuperweapon(val type: SuperweaponType) : SimulationCommand
         data class TouchDown(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
         data class TouchMove(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
@@ -108,8 +110,10 @@ class GameSimulation(
 
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
@@ -128,13 +132,11 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -279,6 +281,8 @@ class GameSimulation(
     private val upgradeStacks = mutableMapOf<UpgradeId, Int>()
     private var currentUpgradeChoices: List<UpgradeDefinition> = emptyList()
     private var draftRerollsRemaining: Int = 0
+    private var rewardedRerollUsedThisWave: Boolean = false
+    private var secondWindUsedThisRun: Boolean = false
     private var fireCooldown: Float = 0f
     private var turretCooldownLeft: Float = 0.25f
     private var turretCooldownRight: Float = 0.5f
@@ -566,8 +570,16 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.RerollUpgradeDraft)
     }
 
+    fun rewardedRerollUpgradeDraft() {
+        commandQueue.offer(SimulationCommand.RewardedRerollUpgradeDraft)
+    }
+
     fun skipUpgradeDraft() {
         commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
+    }
+
+    fun reviveSecondWind() {
+        commandQueue.offer(SimulationCommand.ReviveSecondWind)
     }
 
     fun activateSuperweapon(type: SuperweaponType) {
@@ -658,7 +670,9 @@ class GameSimulation(
             is SimulationCommand.SetPaused -> applySetPaused(command.paused)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
             SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
+            SimulationCommand.RewardedRerollUpgradeDraft -> applyRewardedRerollUpgradeDraft()
             SimulationCommand.SkipUpgradeDraft -> applySkipUpgradeDraft()
+            SimulationCommand.ReviveSecondWind -> applyReviveSecondWind()
             is SimulationCommand.ActivateSuperweapon -> applyActivateSuperweapon(command.type)
             is SimulationCommand.RayDown -> applyBattlefieldRayDown(
                 command.ox, command.oy, command.oz, command.dx, command.dy, command.dz
@@ -763,6 +777,8 @@ class GameSimulation(
         clearDynamicEntities()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
+        rewardedRerollUsedThisWave = false
+        secondWindUsedThisRun = false
         orbitalLaserActive = false
         meteorStormActive = false
         overdriveTimer = 0f
@@ -795,6 +811,8 @@ class GameSimulation(
         upgradeStacks.clear()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
+        rewardedRerollUsedThisWave = false
+        secondWindUsedThisRun = false
         fireCooldown = 0f
         empCharge = 50f
         laserCharge = 35f
@@ -856,6 +874,7 @@ class GameSimulation(
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
+        rewardedRerollUsedThisWave = false
         phase = GamePhase.PLAYING
         wave += 1
         beginWave(wave)
@@ -864,8 +883,25 @@ class GameSimulation(
 
     private fun applyRerollUpgradeDraft() {
         if (phase != GamePhase.UPGRADE_DRAFT || draftRerollsRemaining <= 0) return
+        if (!drawFreshUpgradeChoices()) return
+        draftRerollsRemaining = (draftRerollsRemaining - 1).coerceAtLeast(0)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.05f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun applyRewardedRerollUpgradeDraft() {
+        if (phase != GamePhase.UPGRADE_DRAFT || rewardedRerollUsedThisWave) return
+        if (!drawFreshUpgradeChoices()) return
+        rewardedRerollUsedThisWave = true
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.04f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun drawFreshUpgradeChoices(): Boolean {
         val eligible = eligibleUpgrades()
-        if (eligible.size <= 3) return
+        if (eligible.size <= 3) return false
 
         val currentIds = currentUpgradeChoices.map { it.id }.toSet()
         val freshPool = eligible.filter { it.id !in currentIds }.shuffled()
@@ -875,9 +911,58 @@ class GameSimulation(
             val remainder = eligible.filter { it.id in currentIds }.shuffled().take(3 - freshPool.size)
             freshPool + remainder
         }
-        draftRerollsRemaining = (draftRerollsRemaining - 1).coerceAtLeast(0)
-        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.05f)
-        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        return true
+    }
+
+    private fun applyReviveSecondWind() {
+        if (phase != GamePhase.GAME_OVER || secondWindUsedThisRun) return
+        secondWindUsedThisRun = true
+        hull = (maxHull * 0.5f).coerceAtLeast(1f)
+        shield = (maxShield * 0.25f).coerceAtLeast(shield)
+        shieldRegenDelay = 0f
+        defeatSource = null
+        pointerActive = false
+        orbitalLaserActive = false
+
+        // Clear incoming hostile projectiles and meteors around the silo
+        enemyShots.clear()
+        meteors.clear()
+
+        // Push back and briefly stun nearby hostiles so the revived player has breathing room
+        for (enemy in enemies) {
+            val dx = enemy.x - TerrainHeightfield.SILO_X
+            val dz = enemy.z - TerrainHeightfield.SILO_Z
+            val dist = sqrt(dx * dx + dz * dz)
+            if (dist < 16f) {
+                enemy.stunTimer = maxOf(enemy.stunTimer, 1.5f)
+                enemy.attackCooldown = maxOf(enemy.attackCooldown, 1.5f)
+                if (!enemy.archetype.isBoss) {
+                    val pushDist = 17.5f
+                    val nx = if (dist > 0.01f) dx / dist else 0f
+                    val nz = if (dist > 0.01f) dz / dist else -1f
+                    enemy.x = (TerrainHeightfield.SILO_X + nx * pushDist).coerceIn(-24f, 24f)
+                    enemy.z = (TerrainHeightfield.SILO_Z + nz * pushDist).coerceIn(-40f, 10f)
+                }
+            }
+        }
+
+        shockwaves.add(
+            ShockwaveRing(
+                TerrainHeightfield.SILO_X,
+                2.0f,
+                TerrainHeightfield.SILO_Z,
+                18f,
+                0.75f,
+                0.22f,
+                0.92f,
+                1.0f
+            )
+        )
+        calloutBanner = "SECOND WIND ACTIVATED"
+        calloutTimer = 2.4f
+        phase = GamePhase.PLAYING
+        soundEngine.play(SoundEffect.EMP, 0.9f, 0.04f)
+        soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
         emitHudNow()
     }
 
@@ -886,6 +971,7 @@ class GameSimulation(
         shield = (shield + maxShield * 0.15f).coerceAtMost(maxShield)
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
+        rewardedRerollUsedThisWave = false
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.04f)
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
         phase = GamePhase.PLAYING
@@ -901,6 +987,12 @@ class GameSimulation(
 
     private fun canRerollCurrentDraft(): Boolean =
         phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining > 0 && eligibleUpgrades().size > 3
+
+    private fun canUseRewardedDraftRerollNow(): Boolean =
+        phase == GamePhase.UPGRADE_DRAFT &&
+            draftRerollsRemaining == 0 &&
+            !rewardedRerollUsedThisWave &&
+            eligibleUpgrades().size > 3
 
     @VisibleForTesting
     internal fun setShieldForTest(value: Float) {
@@ -2250,6 +2342,7 @@ class GameSimulation(
             beginWave(wave)
         } else {
             draftRerollsRemaining = 1
+            rewardedRerollUsedThisWave = false
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
             orbitalLaserActive = false
@@ -2593,6 +2686,10 @@ class GameSimulation(
             activeUpgrades = upgradeStacks.toMap(),
             draftRerollsRemaining = draftRerollsRemaining,
             canRerollDraft = canRerollCurrentDraft(),
+            canUseRewardedDraftReroll = canUseRewardedDraftRerollNow(),
+            rewardedDraftRerollUsed = rewardedRerollUsedThisWave,
+            canUseSecondWind = phase == GamePhase.GAME_OVER && !secondWindUsedThisRun,
+            secondWindUsed = secondWindUsedThisRun,
             selectedSkin = selectedSkin,
             selectedMap = selectedMap,
             difficulty = difficulty,

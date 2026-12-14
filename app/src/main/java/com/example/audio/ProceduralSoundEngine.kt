@@ -69,6 +69,9 @@ class ProceduralSoundEngine internal constructor(
     @Volatile
     var hapticsEnabled: Boolean = true
 
+    @Volatile
+    var externalMute: Boolean = false
+
     internal val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     internal val initJob: Job
 
@@ -129,7 +132,7 @@ class ProceduralSoundEngine internal constructor(
     }
 
     fun play(effect: SoundEffect, volume: Float = 0.85f, pitchVariance: Float = 0.08f) {
-        if (!sfxEnabled || isReleased) return
+        if (!sfxEnabled || externalMute || isReleased) return
         val pool = soundPool ?: return
         val id = soundIds[effect] ?: return
         if (!loadedSoundIds.contains(id)) return
@@ -138,7 +141,7 @@ class ProceduralSoundEngine internal constructor(
     }
 
     fun triggerHaptic(event: HapticEvent) {
-        if (!hapticsEnabled) return
+        if (!hapticsEnabled || externalMute) return
         val vib = vibrator ?: return
         if (!vib.hasVibrator()) return
         try {

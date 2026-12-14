@@ -12,7 +12,9 @@ import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,7 +86,11 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -117,7 +123,11 @@ class AtomStrikeDatabaseMigrationTest {
 
         // Re-open database to confirm selectedMapName and new high score survive restart
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -131,6 +141,136 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", restoredScores[1].mapName)
         } finally {
             reopenedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration3To4_preservesExistingDataAndCreatesPurchaseLedger() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_3_4_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
+                ) VALUES (1, 410, 4, 15, 142000, 11, 'ARCTIC_AEGIS', 'OVERDRIVE', 'NEO_TOKYO', 1, 1, 1)
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `high_scores` (
+                    `id`, `score`, `waveReached`, `kills`, `bossesDefeated`,
+                    `difficultyName`, `skinName`, `mapName`, `timestampMs`
+                ) VALUES (1, 142000, 15, 180, 3, 'OVERDRIVE', 'ARCTIC_AEGIS', 'NEO_TOKYO', 1710000000000)
+                """.trimIndent()
+            )
+            sqlite.version = 3
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(410, profile!!.totalKills)
+            assertEquals(142_000, profile.highestScore)
+            assertTrue(profile.reducedMotionEnabled)
+            assertEquals(0, profile.atomCoresBalance)
+            assertFalse(profile.removeAdsOwned)
+            assertFalse(profile.starterBundleClaimed)
+            assertEquals("", profile.purchasedSkinIds)
+
+            val scores = migratedDb.highScoreDao().observeTopScores().first()
+            assertEquals(1, scores.size)
+            assertEquals(142_000, scores[0].score)
+
+            val repo = GameRepository(
+                migratedDb.highScoreDao(),
+                migratedDb.careerProfileDao(),
+                migratedDb.purchaseLedgerDao()
+            )
+            val firstGrant = repo.recordPurchaseGrant(
+                purchaseToken = "tok_starter_001",
+                productId = "atom_strike_starter_bundle",
+                orderId = "GPA.001",
+                coresDelta = 2500,
+                markStarterBundleClaimed = true,
+                unlockSkins = setOf(SiloSkin.OBSIDIAN_STEALTH),
+                bonusRerollsDelta = 3
+            )
+            assertTrue(firstGrant)
+
+            // Idempotent replay does not double-grant cores
+            val duplicateGrant = repo.recordPurchaseGrant(
+                purchaseToken = "tok_starter_001",
+                productId = "atom_strike_starter_bundle",
+                orderId = "GPA.001",
+                coresDelta = 2500,
+                markStarterBundleClaimed = true,
+                unlockSkins = setOf(SiloSkin.OBSIDIAN_STEALTH),
+                bonusRerollsDelta = 3
+            )
+            assertFalse(duplicateGrant)
+
+            val updatedProfile = migratedDb.careerProfileDao().getProfileOnce()!!
+            assertEquals(2500, updatedProfile.atomCoresBalance)
+            assertTrue(updatedProfile.starterBundleClaimed)
+            assertTrue(updatedProfile.isSkinOwned(SiloSkin.OBSIDIAN_STEALTH))
+
+            val ledger = migratedDb.purchaseLedgerDao().observeLedger().first()
+            assertEquals(1, ledger.size)
+            assertEquals("tok_starter_001", ledger[0].purchaseToken)
+        } finally {
+            migratedDb.close()
             context.deleteDatabase(dbName)
         }
     }

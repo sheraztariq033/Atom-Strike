@@ -8,13 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 3,
+    entities = [HighScoreRecord::class, CareerProfile::class, PurchaseLedgerRecord::class],
+    version = 4,
     exportSchema = false
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
     abstract fun careerProfileDao(): CareerProfileDao
+    abstract fun purchaseLedgerDao(): PurchaseLedgerDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -36,6 +37,40 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN atomCoresBalance INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN removeAdsOwned INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN starterBundleClaimed INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN purchasedSkinIds TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN bonusDraftRerolls INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `purchase_ledger` (
+                        `purchaseToken` TEXT NOT NULL,
+                        `productId` TEXT NOT NULL,
+                        `orderId` TEXT NOT NULL,
+                        `quantity` INTEGER NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `coresGranted` INTEGER NOT NULL,
+                        `timestampMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`purchaseToken`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AtomStrikeDatabase? = null
 
@@ -45,7 +80,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     context.applicationContext,
                     AtomStrikeDatabase::class.java,
                     "atom_strike_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

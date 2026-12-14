@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -20,6 +21,14 @@ import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
+import com.example.monetization.MonetizationGateway
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.PlayMonetizationGateway
+import com.example.monetization.RewardedAdPlacement
+import com.example.monetization.RewardedAdResult
+import com.example.monetization.ShopProduct
+import com.example.monetization.ShopProductType
+import com.example.monetization.VerifiedPurchase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,18 +40,31 @@ enum class ActiveModal {
     NONE,
     MAPS,
     ARMORY,
+    SHOP,
     CODEX,
     LEADERBOARD
 }
 
-class GameViewModel(application: Application) : AndroidViewModel(application), SimulationListener {
+class GameViewModel(
+    application: Application,
+    private val monetizationGateway: MonetizationGateway
+) : AndroidViewModel(application), SimulationListener {
+
+    constructor(application: Application) : this(
+        application = application,
+        monetizationGateway = PlayMonetizationGateway(application)
+    )
 
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
     private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
     private val repository: GameRepository by lazy {
-        GameRepository(database.highScoreDao(), database.careerProfileDao())
+        GameRepository(
+            highScoreDao = database.highScoreDao(),
+            careerProfileDao = database.careerProfileDao(),
+            purchaseLedgerDao = database.purchaseLedgerDao()
+        )
     }
 
     private val _hudState = MutableStateFlow(GameHudState())
@@ -62,6 +84,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     private val _reducedMotionEnabled = MutableStateFlow(_systemReducedMotion.value)
     val reducedMotionEnabled: StateFlow<Boolean> = _reducedMotionEnabled.asStateFlow()
+
+    val monetizationState: StateFlow<MonetizationUiState> = monetizationGateway.state
+
+    private val _runCoresEarned = MutableStateFlow(0)
+    val runCoresEarned: StateFlow<Int> = _runCoresEarned.asStateFlow()
+
+    private val _doubleCoresClaimed = MutableStateFlow(false)
+    val doubleCoresClaimed: StateFlow<Boolean> = _doubleCoresClaimed.asStateFlow()
 
     init {
         simulation.listener = this
@@ -83,6 +113,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                     _topScores.value = scores
                 }
             }
+            launch {
+                monetizationGateway.grantedPurchases.collect { purchase ->
+                    applyVerifiedPurchase(purchase)
+                }
+            }
+            launch {
+                monetizationGateway.state.collect { state ->
+                    soundEngine.externalMute = state.isExternalOverlayActive
+                }
+            }
+            // Initialize AdMob and Play Billing off the startup frame after Room bootstrap
+            monetizationGateway.initialize()
         }
     }
 
@@ -133,6 +175,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 skin = skin,
                 map = map
             )
+            _runCoresEarned.value = result.coresEarned
             simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
         }
     }
@@ -140,6 +183,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun startGame() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
+        _runCoresEarned.value = 0
+        _doubleCoresClaimed.value = false
         simulation.startNewRun()
     }
 
@@ -154,6 +199,100 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
             simulation.returnToTitle()
         }
         _activeModal.value = ActiveModal.ARMORY
+    }
+
+    fun openShop() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        monetizationGateway.clearStatusMessage()
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
+        _activeModal.value = ActiveModal.SHOP
+    }
+
+    fun purchaseProduct(activity: Activity?, product: ShopProduct) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        monetizationGateway.launchPurchase(activity, product)
+    }
+
+    fun restorePurchases() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
+        monetizationGateway.reconcilePurchases()
+    }
+
+    fun onResumeReconcilePurchases() {
+        monetizationGateway.reconcilePurchases()
+    }
+
+    fun requestSecondWind(activity: Activity?) {
+        if (!hudState.value.canUseSecondWind) return
+        if (_careerProfile.value.removeAdsOwned) {
+            simulation.reviveSecondWind()
+            return
+        }
+        viewModelScope.launch {
+            val result = monetizationGateway.showRewardedAd(activity, RewardedAdPlacement.SECOND_WIND)
+            if (result is RewardedAdResult.RewardEarned) {
+                simulation.reviveSecondWind()
+            }
+        }
+    }
+
+    fun requestDoubleCores(activity: Activity?) {
+        val bonus = _runCoresEarned.value
+        if (_doubleCoresClaimed.value || bonus <= 0) return
+        if (_careerProfile.value.removeAdsOwned) {
+            _doubleCoresClaimed.value = true
+            viewModelScope.launch(Dispatchers.IO) {
+                val updated = repository.addAtomCores(bonus)
+                _careerProfile.value = updated
+            }
+            soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+            return
+        }
+        viewModelScope.launch {
+            val result = monetizationGateway.showRewardedAd(activity, RewardedAdPlacement.DOUBLE_CORES)
+            if (result is RewardedAdResult.RewardEarned) {
+                _doubleCoresClaimed.value = true
+                viewModelScope.launch(Dispatchers.IO) {
+                    val updated = repository.addAtomCores(bonus)
+                    _careerProfile.value = updated
+                }
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+            }
+        }
+    }
+
+    fun requestRewardedDraftReroll(activity: Activity?) {
+        if (!hudState.value.canUseRewardedDraftReroll) return
+        if (_careerProfile.value.removeAdsOwned) {
+            simulation.rewardedRerollUpgradeDraft()
+            return
+        }
+        viewModelScope.launch {
+            val result = monetizationGateway.showRewardedAd(activity, RewardedAdPlacement.DRAFT_REROLL)
+            if (result is RewardedAdResult.RewardEarned) {
+                simulation.rewardedRerollUpgradeDraft()
+            }
+        }
+    }
+
+    private suspend fun applyVerifiedPurchase(purchase: VerifiedPurchase) {
+        val product = ShopProduct.fromProductId(purchase.productId) ?: return
+        val granted = repository.recordPurchaseGrant(
+            purchaseToken = purchase.purchaseToken,
+            productId = purchase.productId,
+            orderId = purchase.orderId,
+            coresDelta = product.coresAmount,
+            unlockRemoveAds = product.type == ShopProductType.REMOVE_ADS,
+            markStarterBundleClaimed = product.type == ShopProductType.STARTER_BUNDLE,
+            unlockSkins = product.unlockedSkins,
+            bonusRerollsDelta = product.bonusRerolls,
+            state = if (purchase.isRestored) "RESTORED" else "GRANTED"
+        )
+        if (granted) {
+            soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
+        }
     }
 
     fun openCodex() {
@@ -243,6 +382,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun returnToMenu() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
+        _runCoresEarned.value = 0
+        _doubleCoresClaimed.value = false
         simulation.returnToTitle()
     }
 
@@ -269,6 +410,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     override fun onCleared() {
         super.onCleared()
         simulation.listener = null
+        monetizationGateway.release()
         soundEngine.release()
     }
 }

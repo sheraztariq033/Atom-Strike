@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Hexagon
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MotionPhotosAuto
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +88,7 @@ fun TitleOverlay(
     onPlayNow: () -> Unit,
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
+    onOpenShop: () -> Unit = {},
     onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
@@ -179,32 +182,70 @@ fun TitleOverlay(
                     }
                 }
 
-                // Compact inline career telemetry pill
-                Surface(
-                    color = CarbonGlass.copy(alpha = 0.84f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.75f))
+                // Compact inline career telemetry pill + Atom Cores currency pill
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        color = CarbonGlass.copy(alpha = 0.84f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.75f))
                     ) {
-                        TelemetryChip("BEST", fmt.format(profile.highestScore), OrdnanceAmber)
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(20.dp)
-                                .background(CarbonBorder.copy(alpha = 0.6f))
-                        )
-                        TelemetryChip("WAVE", "${profile.highestWave}", AegisCyan)
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(20.dp)
-                                .background(CarbonBorder.copy(alpha = 0.6f))
-                        )
-                        TelemetryChip("KILLS", fmt.format(profile.totalKills), HudTextPrimary)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TelemetryChip("BEST", fmt.format(profile.highestScore), OrdnanceAmber)
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(CarbonBorder.copy(alpha = 0.6f))
+                            )
+                            TelemetryChip("WAVE", "${profile.highestWave}", AegisCyan)
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(CarbonBorder.copy(alpha = 0.6f))
+                            )
+                            TelemetryChip("KILLS", fmt.format(profile.totalKills), HudTextPrimary)
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenShop)
+                            .testTag("title_cores_pill"),
+                        color = CarbonGlass.copy(alpha = 0.90f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.75f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Hexagon,
+                                contentDescription = null,
+                                tint = OrdnanceAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = fmt.format(profile.atomCoresBalance),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = OrdnanceAmber,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -443,7 +484,7 @@ fun TitleOverlay(
                             accent = mapAccent,
                             highlighted = true,
                             tag = "maps_button",
-                            modifier = Modifier.weight(1.15f),
+                            modifier = Modifier.weight(1.12f),
                             onClick = onOpenMaps
                         )
                         DockActionButton(
@@ -452,8 +493,17 @@ fun TitleOverlay(
                             accent = AegisCyan,
                             highlighted = false,
                             tag = "armory_button",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.96f),
                             onClick = onOpenArmory
+                        )
+                        DockActionButton(
+                            label = stringResource(R.string.shop),
+                            icon = Icons.Filled.Storefront,
+                            accent = OrdnanceAmber,
+                            highlighted = false,
+                            tag = "shop_button",
+                            modifier = Modifier.weight(0.92f),
+                            onClick = onOpenShop
                         )
                         DockActionButton(
                             label = "INTEL",
@@ -461,7 +511,7 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "codex_button",
-                            modifier = Modifier.weight(0.92f),
+                            modifier = Modifier.weight(0.88f),
                             onClick = onOpenCodex
                         )
                         DockActionButton(
@@ -470,7 +520,7 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "leaderboard_button",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.96f),
                             onClick = onOpenLeaderboard
                         )
                     }
@@ -478,7 +528,7 @@ fun TitleOverlay(
                     Button(
                         onClick = onPlayNow,
                         modifier = Modifier
-                            .widthIn(min = 196.dp, max = 236.dp)
+                            .widthIn(min = 176.dp, max = 216.dp)
                             .height(48.dp)
                             .testTag("play_now_button"),
                         shape = RoundedCornerShape(10.dp),

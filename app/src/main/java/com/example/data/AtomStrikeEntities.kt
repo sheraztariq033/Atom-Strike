@@ -29,5 +29,34 @@ data class CareerProfile(
     val selectedMapName: String = BattleMap.NEO_TOKYO.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val reducedMotionEnabled: Boolean = false
+    val reducedMotionEnabled: Boolean = false,
+    val atomCoresBalance: Int = 0,
+    val removeAdsOwned: Boolean = false,
+    val starterBundleClaimed: Boolean = false,
+    val purchasedSkinIds: String = "",
+    val bonusDraftRerolls: Int = 0
+) {
+    fun purchasedSkins(): Set<SiloSkin> {
+        if (purchasedSkinIds.isBlank()) return emptySet()
+        return purchasedSkinIds.split(',')
+            .mapNotNull { token ->
+                val trimmed = token.trim()
+                if (trimmed.isEmpty()) null else SiloSkin.entries.firstOrNull { it.name == trimmed }
+            }
+            .toSet()
+    }
+
+    fun isSkinOwned(skin: SiloSkin): Boolean =
+        skin.isUnlocked(highestWave, totalBossesDefeated, totalKills) || skin in purchasedSkins()
+}
+
+@Entity(tableName = "purchase_ledger")
+data class PurchaseLedgerRecord(
+    @PrimaryKey val purchaseToken: String,
+    val productId: String,
+    val orderId: String,
+    val quantity: Int = 1,
+    val state: String,
+    val coresGranted: Int = 0,
+    val timestampMs: Long = System.currentTimeMillis()
 )

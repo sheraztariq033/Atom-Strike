@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -30,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GamePhase
+import com.example.monetization.RewardedAdPlacement
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.ArmoryOverlay
@@ -41,6 +43,7 @@ import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
+import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -57,7 +60,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AtomStrikeTheme {
-                AtomStrikeScreen(viewModel = viewModel)
+                AtomStrikeScreen(activity = this, viewModel = viewModel)
             }
         }
     }
@@ -81,13 +84,19 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AtomStrikeScreen(viewModel: GameViewModel) {
+private fun AtomStrikeScreen(
+    activity: Activity,
+    viewModel: GameViewModel
+) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
+    val monetizationState by viewModel.monetizationState.collectAsStateWithLifecycle()
+    val runCoresEarned by viewModel.runCoresEarned.collectAsStateWithLifecycle()
+    val doubleCoresClaimed by viewModel.doubleCoresClaimed.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -108,6 +117,20 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         glView?.renderer?.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
     }
 
+    // Pause OpenGL simulation while a rewarded ad or Play Billing sheet is open, then resume cleanly
+    var pausedForExternalOverlay by remember { mutableStateOf(false) }
+    LaunchedEffect(monetizationState.isExternalOverlayActive, glView) {
+        val currentGl = glView ?: return@LaunchedEffect
+        if (monetizationState.isExternalOverlayActive && !pausedForExternalOverlay) {
+            pausedForExternalOverlay = true
+            viewModel.pauseIfPlaying()
+            currentGl.onPause()
+        } else if (!monetizationState.isExternalOverlayActive && pausedForExternalOverlay) {
+            pausedForExternalOverlay = false
+            currentGl.onResume()
+        }
+    }
+
     // Lifecycle binding for GLSurfaceView & auto-pause on background
     DisposableEffect(lifecycleOwner, glView) {
         var wasPaused = false
@@ -115,6 +138,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshSystemMotionScale()
+                    viewModel.onResumeReconcilePurchases()
                     if (wasPaused) {
                         glView?.onResume()
                         wasPaused = false
@@ -196,6 +220,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onPlayNow = viewModel::startGame,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
+                            onOpenShop = viewModel::openShop,
                             onOpenCodex = viewModel::openCodex,
                             onOpenLeaderboard = viewModel::openLeaderboard,
                             onToggleSfx = viewModel::toggleSfx,
@@ -213,6 +238,13 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             previewedSkin = hud.selectedSkin,
                             onPreviewSkin = viewModel::previewSkinLive,
                             onEquipSkin = viewModel::equipSkin,
+                            onClose = viewModel::closeModal
+                        )
+                        ActiveModal.SHOP -> ShopOverlay(
+                            profile = profile,
+                            monetizationState = monetizationState,
+                            onPurchase = { product -> viewModel.purchaseProduct(activity, product) },
+                            onRestorePurchases = viewModel::restorePurchases,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.CODEX -> CodexOverlay(
@@ -264,7 +296,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         hud = hud,
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
-                        onSkip = viewModel::skipUpgradeDraft
+                        onSkip = viewModel::skipUpgradeDraft,
+                        removeAdsOwned = profile.removeAdsOwned,
+                        isOnline = monetizationState.isOnline,
+                        rewardedRerollAdReady = monetizationState.isRewardedAdReady(RewardedAdPlacement.DRAFT_REROLL),
+                        onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) }
                     )
                 }
 
@@ -275,7 +311,14 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::startGame,
                         onOpenArmory = viewModel::openArmory,
-                        onReturnMenu = viewModel::returnToMenu
+                        onReturnMenu = viewModel::returnToMenu,
+                        runCoresEarned = runCoresEarned,
+                        doubleCoresClaimed = doubleCoresClaimed,
+                        isOnline = monetizationState.isOnline,
+                        secondWindAdReady = monetizationState.isRewardedAdReady(RewardedAdPlacement.SECOND_WIND),
+                        doubleCoresAdReady = monetizationState.isRewardedAdReady(RewardedAdPlacement.DOUBLE_CORES),
+                        onSecondWind = { viewModel.requestSecondWind(activity) },
+                        onDoubleCores = { viewModel.requestDoubleCores(activity) }
                     )
                 }
             }

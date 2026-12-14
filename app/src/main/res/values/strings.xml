@@ -40,4 +40,14 @@
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <string name="shop">SHOP</string>
+    <string name="shop_title">SUPPLY SHOP</string>
+    <string name="shop_subtitle">DIRECT ORDNANCE REQUISITION</string>
+    <string name="restore_purchases">RESTORE PURCHASES</string>
+    <string name="atom_cores_label">ATOM CORES</string>
+    <string name="second_wind_cta">SECOND WIND</string>
+    <string name="double_cores_cta">2X CORES</string>
+    <string name="watch_ad_reroll_cta">WATCH AD: +1 REROLL</string>
+    <string name="free_reroll_cta">FREE: +1 REROLL</string>
+    <string name="offline_hint">OFFLINE</string>
 </resources>

@@ -32,3 +32,15 @@ interface CareerProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: CareerProfile)
 }
+
+@Dao
+interface PurchaseLedgerDao {
+    @Query("SELECT * FROM purchase_ledger ORDER BY timestampMs DESC")
+    fun observeLedger(): Flow<List<PurchaseLedgerRecord>>
+
+    @Query("SELECT * FROM purchase_ledger WHERE purchaseToken = :purchaseToken LIMIT 1")
+    suspend fun getByToken(purchaseToken: String): PurchaseLedgerRecord?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(record: PurchaseLedgerRecord): Long
+}

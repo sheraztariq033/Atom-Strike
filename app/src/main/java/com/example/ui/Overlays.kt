@@ -37,9 +37,11 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Hexagon
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
@@ -111,7 +113,11 @@ fun UpgradeDraftOverlay(
     hud: GameHudState,
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    isOnline: Boolean = true,
+    rewardedRerollAdReady: Boolean = false,
+    onRewardedReroll: () -> Unit = {}
 ) {
     val lowHull = hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f
     val shieldBarColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
@@ -399,6 +405,46 @@ fun UpgradeDraftOverlay(
                     )
                 }
 
+                if (!hud.canRerollDraft && hud.canUseRewardedDraftReroll) {
+                    val rewardedEnabled = removeAdsOwned || (isOnline && rewardedRerollAdReady)
+                    val rewardedLabel = when {
+                        removeAdsOwned -> stringResource(R.string.free_reroll_cta)
+                        !isOnline -> "${stringResource(R.string.offline_hint)}: +1 REROLL"
+                        else -> stringResource(R.string.watch_ad_reroll_cta)
+                    }
+                    OutlinedButton(
+                        onClick = onRewardedReroll,
+                        enabled = rewardedEnabled,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("draft_rewarded_reroll_button"),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            width = 1.5.dp,
+                            color = if (rewardedEnabled) AegisCyan else CarbonBorder.copy(alpha = 0.6f)
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CarbonElevated,
+                            contentColor = AegisCyan,
+                            disabledContainerColor = CarbonSurface.copy(alpha = 0.7f),
+                            disabledContentColor = HudTextMuted
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = rewardedLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 OutlinedButton(
                     onClick = onSkip,
                     modifier = Modifier
@@ -514,7 +560,7 @@ fun ArmoryOverlay(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SiloSkin.entries.forEach { skin ->
-                        val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
+                        val unlocked = profile.isSkinOwned(skin)
                         val equipped = profile.selectedSkinName == skin.name
                         val selected = previewedSkin == skin
                         val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
@@ -1137,7 +1183,14 @@ fun GameOverOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: () -> Unit,
-    onReturnMenu: () -> Unit
+    onReturnMenu: () -> Unit,
+    runCoresEarned: Int = 0,
+    doubleCoresClaimed: Boolean = false,
+    isOnline: Boolean = true,
+    secondWindAdReady: Boolean = false,
+    doubleCoresAdReady: Boolean = false,
+    onSecondWind: () -> Unit = {},
+    onDoubleCores: () -> Unit = {}
 ) {
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val installedUpgrades = remember(hud.activeUpgrades) {
@@ -1150,10 +1203,11 @@ fun GameOverOverlay(
         profile.highestWave,
         profile.totalBossesDefeated,
         profile.totalKills,
+        profile.purchasedSkinIds,
         hud.newlyUnlockedSkins
     ) {
         SiloSkin.entries.filter { skin ->
-            !skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills) &&
+            !profile.isSkinOwned(skin) &&
                 skin !in hud.newlyUnlockedSkins
         }
     }
@@ -1564,23 +1618,113 @@ fun GameOverOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (hud.canUseSecondWind) {
+                            val secondWindEnabled = profile.removeAdsOwned || (isOnline && secondWindAdReady)
+                            val secondWindText = when {
+                                profile.removeAdsOwned -> stringResource(R.string.second_wind_cta)
+                                !isOnline -> "${stringResource(R.string.second_wind_cta)} • ${stringResource(R.string.offline_hint)}"
+                                else -> stringResource(R.string.second_wind_cta)
+                            }
+                            Button(
+                                onClick = onSecondWind,
+                                enabled = secondWindEnabled,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("gameover_second_wind_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SupplyEmerald,
+                                    contentColor = ObsidianBackdrop,
+                                    disabledContainerColor = CarbonElevated,
+                                    disabledContentColor = HudTextMuted
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = secondWindText,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        if (runCoresEarned > 0 && !doubleCoresClaimed) {
+                            val doubleCoresEnabled = profile.removeAdsOwned || (isOnline && doubleCoresAdReady)
+                            val doubleCoresText = when {
+                                profile.removeAdsOwned -> "${stringResource(R.string.double_cores_cta)} (+${fmt.format(runCoresEarned)})"
+                                !isOnline -> "${stringResource(R.string.double_cores_cta)} • ${stringResource(R.string.offline_hint)}"
+                                else -> "${stringResource(R.string.double_cores_cta)} (+${fmt.format(runCoresEarned)})"
+                            }
+                            OutlinedButton(
+                                onClick = onDoubleCores,
+                                enabled = doubleCoresEnabled,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("gameover_double_cores_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (doubleCoresEnabled) OrdnanceAmber else CarbonBorder
+                                ),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = OrdnanceAmber,
+                                    disabledContentColor = HudTextMuted
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Hexagon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = doubleCoresText,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        } else if (doubleCoresClaimed && runCoresEarned > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SupplyEmerald.copy(alpha = 0.16f))
+                                    .border(1.dp, SupplyEmerald, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    .testTag("gameover_double_cores_claimed")
+                            ) {
+                                Text(
+                                    text = "2X CORES CLAIMED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SupplyEmerald,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
                         Button(
                             onClick = onRestart,
                             modifier = Modifier
                                 .height(38.dp)
                                 .testTag("gameover_redeploy_button"),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = OrdnanceAmber,
                                 contentColor = ObsidianBackdrop
                             )
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
                         }
                         OutlinedButton(
@@ -1589,7 +1733,7 @@ fun GameOverOverlay(
                                 .height(38.dp)
                                 .testTag("gameover_armory_button"),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             border = BorderStroke(1.dp, AegisCyan),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan)
                         ) {
@@ -1602,7 +1746,7 @@ fun GameOverOverlay(
                             .height(38.dp)
                             .testTag("gameover_menu_button"),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         border = BorderStroke(1.dp, CarbonBorder),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary)
                     ) {
