@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -301,13 +302,15 @@ fun OverlayHeading(
     color: Color,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.headlineMedium,
-    fontWeight: FontWeight? = null
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null
 ) {
     Text(
         text = text,
         style = style,
         color = color,
         fontWeight = fontWeight,
+        textAlign = textAlign,
         modifier = modifier.semantics { heading() }
     )
 }

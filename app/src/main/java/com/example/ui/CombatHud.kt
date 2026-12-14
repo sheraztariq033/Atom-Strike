@@ -647,12 +647,14 @@ private fun WarheadModeButton(
 }
 
 @Composable
-private fun TacticalStatusBar(
+internal fun TacticalStatusBar(
     label: String,
     value: Float,
     maxValue: Float,
     barColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    valueColor: Color = HudTextPrimary,
+    trackColor: Color = CarbonSurface
 ) {
     TacticalProgressMeter(
         current = value,
@@ -660,6 +662,7 @@ private fun TacticalStatusBar(
         barColor = barColor,
         barHeight = 6.dp,
         cornerRadius = 3.dp,
+        trackColor = trackColor,
         headerSpacing = 2.dp,
         modifier = modifier,
         header = {
@@ -675,7 +678,7 @@ private fun TacticalStatusBar(
                 Text(
                     text = "${value.toInt()}/${maxValue.toInt()}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = HudTextPrimary
+                    color = valueColor
                 )
             }
         }

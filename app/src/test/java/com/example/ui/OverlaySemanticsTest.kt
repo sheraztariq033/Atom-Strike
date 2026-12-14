@@ -259,10 +259,14 @@ class OverlaySemanticsTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 UpgradeDraftOverlay(
-                    waveCleared = 3,
-                    choices = choices,
-                    activeUpgrades = emptyMap(),
-                    onPickUpgrade = { pickedTitle = it.title }
+                    hud = GameHudState(
+                        wave = 3,
+                        upgradeChoices = choices,
+                        activeUpgrades = emptyMap()
+                    ),
+                    onPickUpgrade = { pickedTitle = it.title },
+                    onReroll = {},
+                    onSkip = {}
                 )
             }
         }
@@ -357,6 +361,20 @@ class OverlaySemanticsTest {
 
         composeRule.onNodeWithText("HARDCORE").assertIsSelected()
         composeRule.onNodeWithText("ALL").assertIsNotSelected()
+
+        composeRule.onNodeWithText("ALL MAPS")
+            .assert(hasRole(Role.Tab))
+            .assert(isInSelectableGroup())
+            .assertIsSelected()
+
+        composeRule.onNodeWithText(BattleMap.NEO_TOKYO.displayName)
+            .assert(hasRole(Role.Tab))
+            .assert(isInSelectableGroup())
+            .assertIsNotSelected()
+            .performClick()
+
+        composeRule.onNodeWithText(BattleMap.NEO_TOKYO.displayName).assertIsSelected()
+        composeRule.onNodeWithText("ALL MAPS").assertIsNotSelected()
     }
 
     @Test
