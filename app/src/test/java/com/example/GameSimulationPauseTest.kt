@@ -60,13 +60,12 @@ class GameSimulationPauseTest {
 
     private fun enterUpgradeDraft() {
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         val pendingSpawnsField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
         pendingSpawnsField.isAccessible = true
-        synchronized(simulation.lock) {
-            val pendingSpawns = pendingSpawnsField.get(simulation) as ArrayDeque<*>
-            pendingSpawns.clear()
-            simulation.enemies.clear()
-        }
+        val pendingSpawns = pendingSpawnsField.get(simulation) as ArrayDeque<*>
+        pendingSpawns.clear()
+        simulation.enemies.clear()
         simulation.step(0.016f)
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertTrue(latestHud?.upgradeChoices?.isNotEmpty() == true)
@@ -75,12 +74,15 @@ class GameSimulationPauseTest {
     @Test
     fun togglePauseRoundTripsFromPlaying() {
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PLAYING, simulation.phase)
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PLAYING, simulation.phase)
     }
 
@@ -90,10 +92,12 @@ class GameSimulationPauseTest {
         val initialChoices = latestHud!!.upgradeChoices
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
         assertEquals(initialChoices, latestHud!!.upgradeChoices)
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertEquals(initialChoices, latestHud!!.upgradeChoices)
     }
@@ -104,13 +108,16 @@ class GameSimulationPauseTest {
         val initialChoices = latestHud!!.upgradeChoices
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
         // Simulates lifecycle ON_PAUSE calling viewModel.pauseIfPlaying() -> setPaused(true)
         simulation.setPaused(true)
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertEquals(initialChoices, latestHud!!.upgradeChoices)
     }
@@ -121,9 +128,11 @@ class GameSimulationPauseTest {
         val initialChoices = latestHud!!.upgradeChoices
 
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
         simulation.setPaused(false)
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertEquals(initialChoices, latestHud!!.upgradeChoices)
     }
@@ -132,18 +141,24 @@ class GameSimulationPauseTest {
     fun startNewRunAndReturnToTitleResetPhaseBeforePause() {
         enterUpgradeDraft()
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PLAYING, simulation.phase)
         simulation.setPaused(true)
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
         simulation.togglePause()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.PLAYING, simulation.phase)
 
         enterUpgradeDraft()
         simulation.togglePause()
+        simulation.drainPendingCommands()
         simulation.returnToTitle()
+        simulation.drainPendingCommands()
         assertEquals(GamePhase.TITLE, simulation.phase)
     }
 }
