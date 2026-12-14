@@ -123,18 +123,17 @@ class GameSimulation(
         internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
         internal const val MAX_FLASHES_PER_SECOND = 2
         internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+        internal const val ORBITAL_LASER_VOLUME = 0.8f
     }
 
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -764,6 +763,8 @@ class GameSimulation(
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         orbitalLaserActive = false
+        orbitalLaserRemaining = 0f
+        soundEngine.stopCombatStreams()
         meteorStormActive = false
         overdriveTimer = 0f
         slowMoTimer = 0f
@@ -801,6 +802,7 @@ class GameSimulation(
         nukeCharge = 25f
         orbitalLaserActive = false
         orbitalLaserRemaining = 0f
+        soundEngine.stopOrbitalLaserLoop()
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
         defeatSource = null
@@ -814,10 +816,14 @@ class GameSimulation(
             GamePhase.PLAYING -> {
                 phase = GamePhase.PAUSED
                 pointerActive = false
+                soundEngine.stopCombatStreams()
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
                 phase = GamePhase.PLAYING
+                if (orbitalLaserActive) {
+                    soundEngine.startOrbitalLaserLoop(ORBITAL_LASER_VOLUME)
+                }
                 emitHudNow()
             }
             else -> Unit
@@ -828,9 +834,13 @@ class GameSimulation(
         if (paused && phase == GamePhase.PLAYING) {
             phase = GamePhase.PAUSED
             pointerActive = false
+            soundEngine.stopCombatStreams()
             emitHudNow()
         } else if (!paused && phase == GamePhase.PAUSED) {
             phase = GamePhase.PLAYING
+            if (orbitalLaserActive) {
+                soundEngine.startOrbitalLaserLoop(ORBITAL_LASER_VOLUME)
+            }
             emitHudNow()
         }
     }
@@ -934,7 +944,7 @@ class GameSimulation(
                 orbitalLaserX = 0f
                 orbitalLaserZ = -12f
                 showCallout("ORBITAL BEAM ENGAGED")
-                soundEngine.play(SoundEffect.LASER, 0.9f, 0.04f)
+                soundEngine.startOrbitalLaserLoop(ORBITAL_LASER_VOLUME)
                 soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
             }
             SuperweaponType.ATOM_STRIKE -> {
@@ -1637,7 +1647,6 @@ class GameSimulation(
             orbitalDamageTick = 0.13f
             triggerCameraShake(0.28f)
             addCrater(orbitalLaserX, orbitalLaserZ, 2.5f)
-            soundEngine.play(SoundEffect.LASER, 0.42f, 0.12f)
             soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
 
             val beamRadius = 5.6f
@@ -1649,6 +1658,8 @@ class GameSimulation(
 
         if (orbitalLaserRemaining <= 0f) {
             orbitalLaserActive = false
+            orbitalLaserRemaining = 0f
+            soundEngine.stopOrbitalLaserLoop()
         }
     }
 
@@ -2253,6 +2264,8 @@ class GameSimulation(
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
             orbitalLaserActive = false
+            orbitalLaserRemaining = 0f
+            soundEngine.stopOrbitalLaserLoop()
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
             emitHudNow()
         }
@@ -2262,6 +2275,8 @@ class GameSimulation(
         phase = GamePhase.GAME_OVER
         pointerActive = false
         orbitalLaserActive = false
+        orbitalLaserRemaining = 0f
+        soundEngine.stopOrbitalLaserLoop()
         overdriveTimer = 0f
         triggerCameraShake(1.8f)
         triggerFlash(0.7f)

@@ -232,15 +232,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     }
 
     fun togglePause() {
+        if (simulation.phase == GamePhase.PLAYING) {
+            soundEngine.stopCombatStreams()
+        }
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
         simulation.togglePause()
     }
 
     fun pauseIfPlaying() {
+        soundEngine.stopCombatStreams()
         simulation.setPaused(true)
     }
 
+    fun onAppBackgrounded() {
+        soundEngine.onPause()
+    }
+
+    fun onAppForegrounded() {
+        soundEngine.onResume()
+    }
+
     fun returnToMenu() {
+        soundEngine.stopCombatStreams()
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()
