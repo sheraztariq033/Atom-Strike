@@ -128,13 +128,11 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -262,6 +260,7 @@ class GameSimulation(
     private var score: Int = 0
     private var kills: Int = 0
     private var bossesDefeated: Int = 0
+    private var runRecorded: Boolean = false
     private var combo: Int = 0
     private var peakCombo: Int = 0
     private var comboTimer: Float = 0f
@@ -758,7 +757,20 @@ class GameSimulation(
         emitHudNow()
     }
 
+    private fun isActiveRunPhase(): Boolean =
+        phase == GamePhase.PLAYING || phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT
+
+    private fun hasRecordedRunProgress(): Boolean =
+        score > 0 || kills > 0 || bossesDefeated > 0 || wave > 1
+
+    private fun finalizeActiveRunIfProgressed() {
+        if (!isActiveRunPhase() || runRecorded || !hasRecordedRunProgress()) return
+        runRecorded = true
+        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
+    }
+
     private fun applyReturnToTitle() {
+        finalizeActiveRunIfProgressed()
         phase = GamePhase.TITLE
         clearDynamicEntities()
         currentUpgradeChoices = emptyList()
@@ -776,11 +788,13 @@ class GameSimulation(
     }
 
     private fun applyStartNewRun() {
+        finalizeActiveRunIfProgressed()
         clearDynamicEntities()
         wave = 1
         score = 0
         kills = 0
         bossesDefeated = 0
+        runRecorded = false
         combo = 0
         peakCombo = 0
         comboTimer = 0f
@@ -2269,7 +2283,10 @@ class GameSimulation(
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
         emitHudNow()
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
+        if (!runRecorded) {
+            runRecorded = true
+            listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
+        }
     }
 
     private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {

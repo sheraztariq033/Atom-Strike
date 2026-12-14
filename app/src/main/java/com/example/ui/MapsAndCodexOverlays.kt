@@ -448,6 +448,7 @@ fun CodexOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .consumeModalBackdropPointers()
             .background(ObsidianBackdrop.copy(alpha = 0.80f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp),

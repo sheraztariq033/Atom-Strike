@@ -40,6 +40,7 @@ import com.example.ui.GameViewModel
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
+import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
@@ -95,6 +96,13 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     // ViewRootImpl's initial SurfaceSyncGroup (wmsSync-VRI) finishes in <30ms without EGL contention.
     var glMounted by remember { mutableStateOf(false) }
     var glView by remember { mutableStateOf<AtomStrikeGlView?>(null) }
+    var pauseConfirmAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
+
+    LaunchedEffect(hud.phase) {
+        if (hud.phase != GamePhase.PAUSED) {
+            pauseConfirmAction = null
+        }
+    }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -140,6 +148,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         when {
             activeModal != ActiveModal.NONE -> viewModel.closeModal()
             hud.phase == GamePhase.PLAYING -> viewModel.togglePause()
+            hud.phase == GamePhase.PAUSED && pauseConfirmAction != null -> pauseConfirmAction = null
             hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
             hud.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
             else -> Unit
@@ -250,6 +259,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         hapticsEnabled = profile.hapticsEnabled,
                         reducedMotionEnabled = isReducedMotion,
                         systemReducedMotion = systemReducedMotion,
+                        wave = hud.wave,
+                        score = hud.score,
+                        kills = hud.kills,
+                        pendingAction = pauseConfirmAction,
+                        onPendingActionChange = { pauseConfirmAction = it },
                         onToggleSfx = viewModel::toggleSfx,
                         onToggleHaptics = viewModel::toggleHaptics,
                         onToggleReducedMotion = viewModel::toggleReducedMotion,

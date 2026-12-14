@@ -133,7 +133,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 skin = skin,
                 map = map
             )
-            simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
+            if (simulation.phase == GamePhase.GAME_OVER) {
+                simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
+            }
         }
     }
 
