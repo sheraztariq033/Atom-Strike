@@ -57,6 +57,11 @@ class GameRepository(
         }
     }
 
+    suspend fun setReducedMotionEnabled(enabled: Boolean) {
+        val current = ensureProfileInitialized()
+        careerProfileDao.upsertProfile(current.copy(reducedMotionEnabled = enabled))
+    }
+
     suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,

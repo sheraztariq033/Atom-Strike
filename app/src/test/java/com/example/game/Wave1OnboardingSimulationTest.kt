@@ -74,6 +74,7 @@ class Wave1OnboardingSimulationTest {
     fun freshInstallWalksThroughAllFourOnboardingStepsAndCompletes() {
         simulation.setTutorialCompleted(false)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
 
         // Step 1: DRAG_FIRE
         assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
@@ -83,8 +84,10 @@ class Wave1OnboardingSimulationTest {
         // Hold & drag to trigger continuous drag salvo
         simulation.onBattlefieldTouchDown(-12f, 0f, -34f)
         simulation.onBattlefieldTouchMove(-9f, 0f, -34f)
+        simulation.drainPendingCommands()
         repeat(20) { simulation.step(0.04f) }
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
 
         // Step 2: CRYO_SHATTER
         assertEquals(OnboardingStep.CRYO_SHATTER, simulation.onboardingStep)
@@ -93,16 +96,15 @@ class Wave1OnboardingSimulationTest {
         // Let in-flight Step 1 HE missiles clear, then fire CRYO at the Ironclad walker
         repeat(35) { simulation.step(0.04f) }
         val target = simulation.enemies.first { it.archetype == EnemyArchetype.IRONCLAD }
-        synchronized(simulation.lock) {
-            simulation.fuelDepots.removeAll { depot ->
-                val dx = depot.x - target.x
-                val dz = depot.z - target.z
-                dx * dx + dz * dz < 100f
-            }
+        simulation.fuelDepots.removeAll { depot ->
+            val dx = depot.x - target.x
+            val dz = depot.z - target.z
+            dx * dx + dz * dz < 100f
         }
         simulation.selectWarheadMode(WarheadMode.CRYO_SHATTER)
         simulation.onBattlefieldTouchDown(target.x, target.y, target.z)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         repeat(35) { simulation.step(0.04f) }
 
         // Target should be frozen and HUD should switch highlight to RAIL + world callout
@@ -116,6 +118,7 @@ class Wave1OnboardingSimulationTest {
         simulation.selectWarheadMode(WarheadMode.RAIL_LANCE)
         simulation.onBattlefieldTouchDown(frozen!!.x, frozen.y, frozen.z)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         repeat(30) { simulation.step(0.04f) }
 
         // Step 3: FUEL_DEPOT
@@ -127,9 +130,11 @@ class Wave1OnboardingSimulationTest {
         // Detonate a fuel depot
         val depot = simulation.fuelDepots.first()
         simulation.selectWarheadMode(WarheadMode.THERMOBARIC)
+        simulation.drainPendingCommands()
         repeat(15) { simulation.step(0.04f) }
         simulation.onBattlefieldTouchDown(depot.x, depot.y, depot.z)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         repeat(45) { simulation.step(0.04f) }
 
         // Step 4: SUPERWEAPON (EMP charged to 100%)
@@ -139,6 +144,7 @@ class Wave1OnboardingSimulationTest {
 
         // Activate EMP superweapon -> completes onboarding
         simulation.activateSuperweapon(SuperweaponType.EMP_PULSE)
+        simulation.drainPendingCommands()
         assertNull(simulation.onboardingStep)
         assertNull(latestHud.onboarding)
         assertTrue(simulation.tutorialCompleted)
@@ -149,9 +155,11 @@ class Wave1OnboardingSimulationTest {
     fun skipOnboardingDismissesImmediatelyAndPersistsCompletion() {
         simulation.setTutorialCompleted(false)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
 
         simulation.skipOnboarding()
+        simulation.drainPendingCommands()
 
         assertNull(simulation.onboardingStep)
         assertNull(latestHud.onboarding)
@@ -163,12 +171,14 @@ class Wave1OnboardingSimulationTest {
     fun returningPlayerStartsWave1WithoutOnboardingAndCanReplayTraining() {
         simulation.setTutorialCompleted(true)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
 
         assertNull(simulation.onboardingStep)
         assertNull(latestHud.onboarding)
 
         // Replay training explicitly forces onboarding back on
         simulation.startNewRun(forceOnboarding = true)
+        simulation.drainPendingCommands()
         assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
         assertEquals(1, latestHud.onboarding?.step?.stepNumber)
     }
@@ -177,6 +187,7 @@ class Wave1OnboardingSimulationTest {
     fun siloHullClampedAt50PercentDuringOnboardingAndRestoredAfterSkip() {
         simulation.setTutorialCompleted(false)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
 
         // Spawn heavy enemy shots directly onto the silo while onboarding is active
         repeat(15) {
@@ -200,6 +211,7 @@ class Wave1OnboardingSimulationTest {
 
         // After skipping onboarding, lethal damage triggers GAME_OVER normally
         simulation.skipOnboarding()
+        simulation.drainPendingCommands()
         repeat(10) {
             simulation.enemyShots.add(
                 EnemyShot(

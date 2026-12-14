@@ -73,12 +73,16 @@ class DatabaseMigrationTest {
         rawDb.version = 1
         rawDb.close()
 
-        // Re-open using Room with explicit MIGRATION_1_2 and MIGRATION_2_3
+        // Re-open using Room with explicit MIGRATION_1_2, MIGRATION_2_3, and MIGRATION_3_4
         val migratedDb = Room.databaseBuilder(
             context,
             AtomStrikeDatabase::class.java,
             dbName
-        ).addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+        ).addMigrations(
+            AtomStrikeDatabase.MIGRATION_1_2,
+            AtomStrikeDatabase.MIGRATION_2_3,
+            AtomStrikeDatabase.MIGRATION_3_4
+        )
             .allowMainThreadQueries()
             .build()
 
@@ -175,7 +179,11 @@ class DatabaseMigrationTest {
             context,
             AtomStrikeDatabase::class.java,
             dbName
-        ).addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+        ).addMigrations(
+            AtomStrikeDatabase.MIGRATION_1_2,
+            AtomStrikeDatabase.MIGRATION_2_3,
+            AtomStrikeDatabase.MIGRATION_3_4
+        )
             .allowMainThreadQueries()
             .build()
 
@@ -195,6 +203,98 @@ class DatabaseMigrationTest {
             val updated = migratedDb.careerProfileDao().getProfileOnce()!!
             assertTrue(updated.tutorialCompleted)
             assertEquals("GLACIER_OUTPOST", updated.selectedMapName)
+        } finally {
+            migratedDb.close()
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun migration3To4PreservesHighScoresReducedMotionAndCareerProfile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_3_4_test_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 3 database matching the schema after MIGRATION_2_3
+        val rawDb = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `high_scores` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `score` INTEGER NOT NULL,
+                `waveReached` INTEGER NOT NULL,
+                `kills` INTEGER NOT NULL,
+                `bossesDefeated` INTEGER NOT NULL,
+                `difficultyName` TEXT NOT NULL,
+                `skinName` TEXT NOT NULL,
+                `mapName` TEXT NOT NULL,
+                `timestampMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `career_profile` (
+                `id` INTEGER NOT NULL,
+                `totalKills` INTEGER NOT NULL,
+                `totalBossesDefeated` INTEGER NOT NULL,
+                `highestWave` INTEGER NOT NULL,
+                `highestScore` INTEGER NOT NULL,
+                `totalRuns` INTEGER NOT NULL,
+                `selectedSkinName` TEXT NOT NULL,
+                `selectedDifficultyName` TEXT NOT NULL,
+                `selectedMapName` TEXT NOT NULL,
+                `sfxEnabled` INTEGER NOT NULL,
+                `hapticsEnabled` INTEGER NOT NULL,
+                `reducedMotionEnabled` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            INSERT INTO `high_scores` (`score`, `waveReached`, `kills`, `bossesDefeated`, `difficultyName`, `skinName`, `mapName`, `timestampMs`)
+            VALUES (15200, 11, 210, 3, 'OVERDRIVE', 'OBSIDIAN_STEALTH', 'GLACIER_OUTPOST', 1700000000000)
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            INSERT INTO `career_profile` (`id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`, `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`, `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`)
+            VALUES (1, 210, 3, 11, 15200, 6, 'OBSIDIAN_STEALTH', 'OVERDRIVE', 'GLACIER_OUTPOST', 1, 0, 1)
+            """.trimIndent()
+        )
+        rawDb.version = 3
+        rawDb.close()
+
+        val migratedDb = Room.databaseBuilder(
+            context,
+            AtomStrikeDatabase::class.java,
+            dbName
+        ).addMigrations(
+            AtomStrikeDatabase.MIGRATION_1_2,
+            AtomStrikeDatabase.MIGRATION_2_3,
+            AtomStrikeDatabase.MIGRATION_3_4
+        )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val repo = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val scores = repo.topScores.first()
+            assertEquals(1, scores.size)
+            assertEquals(15200, scores[0].score)
+            assertEquals("GLACIER_OUTPOST", scores[0].mapName)
+
+            val profile = migratedDb.careerProfileDao().getProfileOnce()!!
+            assertEquals(210, profile.totalKills)
+            assertTrue("Migrated reducedMotionEnabled should be preserved", profile.reducedMotionEnabled)
+            assertFalse("Migrated tutorialCompleted should default to false", profile.tutorialCompleted)
+
+            repo.setTutorialCompleted(true)
+            val updated = migratedDb.careerProfileDao().getProfileOnce()!!
+            assertTrue(updated.tutorialCompleted)
+            assertTrue(updated.reducedMotionEnabled)
         } finally {
             migratedDb.close()
             dbFile.delete()
