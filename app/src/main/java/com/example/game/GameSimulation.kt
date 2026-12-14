@@ -21,7 +21,15 @@ import kotlin.random.Random
 
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
-    fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+    fun onRunEnded(
+        score: Int,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+        difficulty: DifficultyMode,
+        skin: SiloSkin,
+        map: BattleMap
+    )
 }
 
 class GameSimulation(
@@ -404,14 +412,24 @@ class GameSimulation(
         emitHudNow()
     }
 
+    fun setMap(map: BattleMap) = synchronized(lock) {
+        if (selectedMap == map) return@synchronized
+        applyMapSelection(map)
+        emitHudNow()
+    }
+
     fun selectMap(map: BattleMap) = synchronized(lock) {
+        applyMapSelection(map)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
+        emitHudNow()
+    }
+
+    private fun applyMapSelection(map: BattleMap) {
         selectedMap = map
         TerrainHeightfield.activeMap = map
         canyonProps = buildCanyonProps()
         craters.clear()
         applyWeatherTarget(weatherPhase, instant = false)
-        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
-        emitHudNow()
     }
 
     fun setDifficulty(mode: DifficultyMode) = synchronized(lock) {
@@ -1875,7 +1893,7 @@ class GameSimulation(
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
         emitHudNow()
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin)
+        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
     }
 
     private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {
