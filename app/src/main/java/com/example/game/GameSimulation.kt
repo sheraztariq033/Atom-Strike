@@ -1,5 +1,6 @@
 package com.example.game
 
+import androidx.annotation.VisibleForTesting
 import com.example.audio.HapticEvent
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
@@ -22,7 +23,15 @@ import kotlin.random.Random
 
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
-    fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+    fun onRunEnded(
+        score: Int,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+        difficulty: DifficultyMode,
+        skin: SiloSkin,
+        map: BattleMap
+    )
 }
 
 class GameSimulation(
@@ -30,6 +39,7 @@ class GameSimulation(
 ) {
     sealed interface SimulationCommand {
         data class SetSkin(val skin: SiloSkin) : SimulationCommand
+        data class SetMap(val map: BattleMap) : SimulationCommand
         data class SelectMap(val map: BattleMap) : SimulationCommand
         data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
         data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
@@ -39,6 +49,8 @@ class GameSimulation(
         data object TogglePause : SimulationCommand
         data class SetPaused(val paused: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
+        data object RerollUpgradeDraft : SimulationCommand
+        data object SkipUpgradeDraft : SimulationCommand
         data class ActivateSuperweapon(val type: SuperweaponType) : SimulationCommand
         data class TouchDown(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
         data class TouchMove(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
@@ -203,6 +215,7 @@ class GameSimulation(
     // Ordnance & upgrade stacks
     private val upgradeStacks = mutableMapOf<UpgradeId, Int>()
     private var currentUpgradeChoices: List<UpgradeDefinition> = emptyList()
+    private var draftRerollsRemaining: Int = 0
     private var fireCooldown: Float = 0f
     private var turretCooldownLeft: Float = 0.25f
     private var turretCooldownRight: Float = 0.5f
@@ -446,6 +459,10 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SetSkin(skin))
     }
 
+    fun setMap(map: BattleMap) {
+        commandQueue.offer(SimulationCommand.SetMap(map))
+    }
+
     fun selectMap(map: BattleMap) {
         commandQueue.offer(SimulationCommand.SelectMap(map))
     }
@@ -480,6 +497,14 @@ class GameSimulation(
 
     fun selectUpgrade(upgrade: UpgradeDefinition) {
         commandQueue.offer(SimulationCommand.SelectUpgrade(upgrade))
+    }
+
+    fun rerollUpgradeDraft() {
+        commandQueue.offer(SimulationCommand.RerollUpgradeDraft)
+    }
+
+    fun skipUpgradeDraft() {
+        commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
     }
 
     fun activateSuperweapon(type: SuperweaponType) {
@@ -559,6 +584,7 @@ class GameSimulation(
     private fun executeCommand(command: SimulationCommand) {
         when (command) {
             is SimulationCommand.SetSkin -> applySetSkin(command.skin)
+            is SimulationCommand.SetMap -> applySetMap(command.map)
             is SimulationCommand.SelectMap -> applySelectMap(command.map)
             is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
             is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
@@ -568,6 +594,8 @@ class GameSimulation(
             SimulationCommand.TogglePause -> applyTogglePause()
             is SimulationCommand.SetPaused -> applySetPaused(command.paused)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
+            SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
+            SimulationCommand.SkipUpgradeDraft -> applySkipUpgradeDraft()
             is SimulationCommand.ActivateSuperweapon -> applyActivateSuperweapon(command.type)
             is SimulationCommand.RayDown -> applyBattlefieldRayDown(
                 command.ox, command.oy, command.oz, command.dx, command.dy, command.dz
@@ -630,14 +658,24 @@ class GameSimulation(
         emitHudNow()
     }
 
+    private fun applySetMap(map: BattleMap) {
+        if (selectedMap == map) return
+        applyMapSelection(map)
+        emitHudNow()
+    }
+
     private fun applySelectMap(map: BattleMap) {
+        applyMapSelection(map)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
+        emitHudNow()
+    }
+
+    private fun applyMapSelection(map: BattleMap) {
         selectedMap = map
         TerrainHeightfield.activeMap = map
         canyonProps = buildCanyonProps()
         craters.clear()
         applyWeatherTarget(weatherPhase, instant = false)
-        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
-        emitHudNow()
     }
 
     private fun applySetDifficulty(mode: DifficultyMode) {
@@ -660,6 +698,8 @@ class GameSimulation(
     private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
         clearDynamicEntities()
+        currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
         orbitalLaserActive = false
         meteorStormActive = false
         overdriveTimer = 0f
@@ -691,6 +731,7 @@ class GameSimulation(
         shieldRegenDelay = 0f
         upgradeStacks.clear()
         currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
         fireCooldown = 0f
         empCharge = 50f
         laserCharge = 35f
@@ -751,9 +792,66 @@ class GameSimulation(
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.9f, 0.03f)
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
         currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
         phase = GamePhase.PLAYING
         wave += 1
         beginWave(wave)
+        emitHudNow()
+    }
+
+    private fun applyRerollUpgradeDraft() {
+        if (phase != GamePhase.UPGRADE_DRAFT || draftRerollsRemaining <= 0) return
+        val eligible = eligibleUpgrades()
+        if (eligible.size <= 3) return
+
+        val currentIds = currentUpgradeChoices.map { it.id }.toSet()
+        val freshPool = eligible.filter { it.id !in currentIds }.shuffled()
+        currentUpgradeChoices = if (freshPool.size >= 3) {
+            freshPool.take(3)
+        } else {
+            val remainder = eligible.filter { it.id in currentIds }.shuffled().take(3 - freshPool.size)
+            freshPool + remainder
+        }
+        draftRerollsRemaining = (draftRerollsRemaining - 1).coerceAtLeast(0)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.05f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun applySkipUpgradeDraft() {
+        if (phase != GamePhase.UPGRADE_DRAFT) return
+        shield = (shield + maxShield * 0.15f).coerceAtMost(maxShield)
+        currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.04f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        phase = GamePhase.PLAYING
+        wave += 1
+        beginWave(wave)
+        emitHudNow()
+    }
+
+    private fun eligibleUpgrades(): List<UpgradeDefinition> =
+        UpgradeCatalog.all.filter { def ->
+            (upgradeStacks[def.id] ?: 0) < def.maxStacks
+        }
+
+    private fun canRerollCurrentDraft(): Boolean =
+        phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining > 0 && eligibleUpgrades().size > 3
+
+    @VisibleForTesting
+    internal fun setShieldForTest(value: Float) {
+        shield = value.coerceIn(0f, maxShield)
+        emitHudNow()
+    }
+
+    @VisibleForTesting
+    internal fun setUpgradeStackForTest(id: UpgradeId, stacks: Int) {
+        if (stacks <= 0) {
+            upgradeStacks.remove(id)
+        } else {
+            upgradeStacks[id] = stacks
+        }
         emitHudNow()
     }
 
@@ -2073,15 +2171,16 @@ class GameSimulation(
         }
     }
 
-    private fun openUpgradeDraft() {
-        val eligible = UpgradeCatalog.all.filter { def ->
-            (upgradeStacks[def.id] ?: 0) < def.maxStacks
-        }
+    @VisibleForTesting
+    internal fun openUpgradeDraft() {
+        val eligible = eligibleUpgrades()
         currentUpgradeChoices = eligible.shuffled().take(3)
         if (currentUpgradeChoices.isEmpty()) {
+            draftRerollsRemaining = 0
             wave += 1
             beginWave(wave)
         } else {
+            draftRerollsRemaining = 1
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
             orbitalLaserActive = false
@@ -2101,7 +2200,7 @@ class GameSimulation(
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
         emitHudNow()
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin)
+        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
     }
 
     private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {
@@ -2423,6 +2522,8 @@ class GameSimulation(
             waveBannerText = waveBannerText,
             upgradeChoices = currentUpgradeChoices,
             activeUpgrades = upgradeStacks.toMap(),
+            draftRerollsRemaining = draftRerollsRemaining,
+            canRerollDraft = canRerollCurrentDraft(),
             selectedSkin = selectedSkin,
             selectedMap = selectedMap,
             difficulty = difficulty,

@@ -52,7 +52,8 @@ class GameSimulationCommandQueueTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) = Unit
         }
     }
