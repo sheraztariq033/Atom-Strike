@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ProceduralSoundEngine
@@ -56,8 +57,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
+    val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
+
+    private val _reducedMotionEnabled = MutableStateFlow(_systemReducedMotion.value)
+    val reducedMotionEnabled: StateFlow<Boolean> = _reducedMotionEnabled.asStateFlow()
+
     init {
         simulation.listener = this
+        simulation.setReducedMotion(_reducedMotionEnabled.value)
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
         viewModelScope.launch(Dispatchers.IO) {
             delay(140L)
@@ -81,10 +89,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private fun syncProfileToEngine(profile: CareerProfile) {
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
+        simulation.setMap(map)
+        syncMotionPolicy(profile)
+    }
+
+    private fun syncMotionPolicy(profile: CareerProfile = _careerProfile.value) {
+        val effective = resolveReducedMotion(_systemReducedMotion.value, profile.reducedMotionEnabled)
+        _reducedMotionEnabled.value = effective
+        simulation.setReducedMotion(effective)
+    }
+
+    fun refreshSystemMotionScale(context: Context = getApplication()) {
+        val systemEnabled = isSystemReducedMotionEnabled(context)
+        _systemReducedMotion.value = systemEnabled
+        syncMotionPolicy()
     }
 
     override fun onHudSnapshot(state: GameHudState) {
@@ -97,7 +120,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         kills: Int,
         bossesDefeated: Int,
         difficulty: DifficultyMode,
-        skin: SiloSkin
+        skin: SiloSkin,
+        map: BattleMap
     ) {
         viewModelScope.launch {
             val result = repository.recordCompletedRun(
@@ -106,7 +130,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 kills = kills,
                 bossesDefeated = bossesDefeated,
                 difficulty = difficulty,
-                skin = skin
+                skin = skin,
+                map = map
             )
             simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
         }
@@ -143,6 +168,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
+        viewModelScope.launch {
+            repository.selectMap(map)
+        }
     }
 
     fun closeModal() {
@@ -193,6 +221,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         }
     }
 
+    fun toggleReducedMotion() {
+        val next = !careerProfile.value.reducedMotionEnabled
+        val updated = _careerProfile.value.copy(reducedMotionEnabled = next)
+        _careerProfile.value = updated
+        syncMotionPolicy(updated)
+        viewModelScope.launch {
+            repository.setReducedMotionEnabled(next)
+        }
+    }
+
     fun togglePause() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
         simulation.togglePause()
@@ -210,6 +248,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {
         simulation.selectUpgrade(upgrade)
+    }
+
+    fun rerollUpgradeDraft() {
+        simulation.rerollUpgradeDraft()
+    }
+
+    fun skipUpgradeDraft() {
+        simulation.skipUpgradeDraft()
     }
 
     fun fireSuperweapon(type: SuperweaponType) {

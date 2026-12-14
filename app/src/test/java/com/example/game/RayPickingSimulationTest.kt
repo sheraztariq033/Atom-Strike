@@ -37,14 +37,13 @@ class RayPickingSimulationTest {
         }
         simulation = GameSimulation(soundEngine)
         simulation.startNewRun()
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            simulation.fuelDepots.clear()
-            simulation.supplyPods.clear()
-            simulation.meteors.clear()
-            simulation.missiles.clear()
-            simulation.reticles.clear()
-        }
+        simulation.drainPendingCommands()
+        simulation.enemies.clear()
+        simulation.fuelDepots.clear()
+        simulation.supplyPods.clear()
+        simulation.meteors.clear()
+        simulation.missiles.clear()
+        simulation.reticles.clear()
     }
 
     @After
@@ -65,40 +64,38 @@ class RayPickingSimulationTest {
 
     @Test
     fun `ray picking selects candidate with smallest angular distance over earlier list match`() {
-        synchronized(simulation.lock) {
-            // Earlier in list: meteor offset 1.4 units from the ray
-            val met = MeteorStrike(
-                id = 101,
-                targetX = 1.4f, targetY = 0f, targetZ = -10f,
-                startX = 1.4f, startY = 12f, startZ = -10f,
-                duration = 2.35f,
-                elapsed = 0f,
-                x = 1.4f, y = 12f, z = -10f
-            )
-            simulation.meteors.add(met)
+        // Earlier in list: meteor offset 1.4 units from the ray
+        val met = MeteorStrike(
+            id = 101,
+            targetX = 1.4f, targetY = 0f, targetZ = -10f,
+            startX = 1.4f, startY = 12f, startZ = -10f,
+            duration = 2.35f,
+            elapsed = 0f,
+            x = 1.4f, y = 12f, z = -10f
+        )
+        simulation.meteors.add(met)
 
-            // Later in candidate evaluation: aerial Viper directly on the ray (0 angular error)
-            val viper = EnemyUnit(
-                id = 102,
-                archetype = EnemyArchetype.VIPER,
-                x = 0f, y = 10f, z = -20f,
-                hp = 52f, maxHp = 52f,
-                stunTimer = 5f
-            )
-            simulation.enemies.add(viper)
+        // Later in candidate evaluation: aerial Viper directly on the ray (0 angular error)
+        val viper = EnemyUnit(
+            id = 102,
+            archetype = EnemyArchetype.VIPER,
+            x = 0f, y = 10f, z = -20f,
+            hp = 52f, maxHp = 52f,
+            stunTimer = 5f
+        )
+        simulation.enemies.add(viper)
 
-            val ray = rayFromCameraTo(0f, 10f, -20f)
-            val outPos = FloatArray(3)
-            val isAerial = simulation.resolveRayTarget(
-                ray[0], ray[1], ray[2], ray[3], ray[4], ray[5],
-                WarheadKind.RAIL, outPos
-            )
+        val ray = rayFromCameraTo(0f, 10f, -20f)
+        val outPos = FloatArray(3)
+        val isAerial = simulation.resolveRayTarget(
+            ray[0], ray[1], ray[2], ray[3], ray[4], ray[5],
+            WarheadKind.RAIL, outPos
+        )
 
-            assertTrue(isAerial)
-            assertEquals(0f, outPos[0], 0.05f)
-            assertEquals(10f, outPos[1], 0.05f)
-            assertEquals(-20f, outPos[2], 0.05f)
-        }
+        assertTrue(isAerial)
+        assertEquals(0f, outPos[0], 0.05f)
+        assertEquals(10f, outPos[1], 0.05f)
+        assertEquals(-20f, outPos[2], 0.05f)
     }
 
     @Test
@@ -107,32 +104,29 @@ class RayPickingSimulationTest {
         val groundY = TerrainHeightfield.getHeight(2f, spawnZ)
         val spawnY = groundY + 7.8f
 
-        synchronized(simulation.lock) {
-            simulation.enemies.add(
-                EnemyUnit(
-                    id = 201,
-                    archetype = EnemyArchetype.VIPER,
-                    x = 2f, y = spawnY, z = spawnZ,
-                    hp = 52f, maxHp = 52f,
-                    stunTimer = 3f
-                )
+        simulation.enemies.add(
+            EnemyUnit(
+                id = 201,
+                archetype = EnemyArchetype.VIPER,
+                x = 2f, y = spawnY, z = spawnZ,
+                hp = 52f, maxHp = 52f,
+                stunTimer = 3f
             )
-        }
+        )
 
         val ray = rayFromCameraTo(2f, spawnY, spawnZ)
         simulation.onBattlefieldRayDown(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5])
+        simulation.drainPendingCommands()
 
-        synchronized(simulation.lock) {
-            assertEquals("Expected 1 missile launched", 1, simulation.missiles.size)
-            val missile = simulation.missiles.first()
-            assertEquals(spawnZ, missile.targetZ, 0.05f)
-            assertTrue("Missile must not clamp to PLAYABLE_MIN_Z (-42f)", missile.targetZ < TerrainHeightfield.PLAYABLE_MIN_Z)
-            assertEquals(spawnY, missile.targetY, 0.05f)
+        assertEquals("Expected 1 missile launched", 1, simulation.missiles.size)
+        val missile = simulation.missiles.first()
+        assertEquals(spawnZ, missile.targetZ, 0.05f)
+        assertTrue("Missile must not clamp to PLAYABLE_MIN_Z (-42f)", missile.targetZ < TerrainHeightfield.PLAYABLE_MIN_Z)
+        assertEquals(spawnY, missile.targetY, 0.05f)
 
-            assertEquals("Expected 1 target reticle", 1, simulation.reticles.size)
-            val reticle = simulation.reticles.first()
-            assertEquals("TargetReticle must render at aerial intercept altitude", spawnY, reticle.y, 0.05f)
-        }
+        assertEquals("Expected 1 target reticle", 1, simulation.reticles.size)
+        val reticle = simulation.reticles.first()
+        assertEquals("TargetReticle must render at aerial intercept altitude", spawnY, reticle.y, 0.05f)
     }
 
     @Test
@@ -154,44 +148,39 @@ class RayPickingSimulationTest {
         met.y = met.startY + (met.targetY - met.startY) * e0
         met.z = met.startZ + (met.targetZ - met.startZ) * e0
 
-        synchronized(simulation.lock) {
-            // Keep a dummy ground enemy alive so wave doesn't end during stepping
-            simulation.enemies.add(
-                EnemyUnit(
-                    id = 302,
-                    archetype = EnemyArchetype.IRONCLAD,
-                    x = 12f, y = 0f, z = -30f,
-                    hp = 500f, maxHp = 500f,
-                    stunTimer = 10f
-                )
+        // Keep a dummy ground enemy alive so wave doesn't end during stepping
+        simulation.enemies.add(
+            EnemyUnit(
+                id = 302,
+                archetype = EnemyArchetype.IRONCLAD,
+                x = 12f, y = 0f, z = -30f,
+                hp = 500f, maxHp = 500f,
+                stunTimer = 10f
             )
-            simulation.meteors.add(met)
-        }
+        )
+        simulation.meteors.add(met)
 
         val ray = rayFromCameraTo(met.x, met.y, met.z)
         simulation.onBattlefieldRayDown(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5])
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
 
-        synchronized(simulation.lock) {
-            assertEquals(1, simulation.missiles.size)
-            assertEquals(1, simulation.reticles.size)
-            assertTrue(
-                "Aerial meteor lock reticle must be elevated above terrain",
-                simulation.reticles.first().y > TerrainHeightfield.getHeight(
-                    simulation.reticles.first().x,
-                    simulation.reticles.first().z
-                ) + 2f
-            )
-        }
+        assertEquals(1, simulation.missiles.size)
+        assertEquals(1, simulation.reticles.size)
+        assertTrue(
+            "Aerial meteor lock reticle must be elevated above terrain",
+            simulation.reticles.first().y > TerrainHeightfield.getHeight(
+                simulation.reticles.first().x,
+                simulation.reticles.first().z
+            ) + 2f
+        )
 
         // Step simulation frames until missile intercepts the meteor
         var intercepted = false
         for (frame in 0 until 90) {
             simulation.step(0.016f)
-            synchronized(simulation.lock) {
-                if (simulation.meteors.isEmpty()) {
-                    intercepted = true
-                }
+            if (simulation.meteors.isEmpty()) {
+                intercepted = true
             }
             if (intercepted) break
         }
@@ -206,13 +195,12 @@ class RayPickingSimulationTest {
             0f, 16f, 26.6f,
             0.1f / len, 0.3f / len, -0.95f / len
         )
+        simulation.drainPendingCommands()
 
-        synchronized(simulation.lock) {
-            assertEquals("Above-horizon tap must still launch a missile", 1, simulation.missiles.size)
-            val m = simulation.missiles.first()
-            assertEquals(TerrainHeightfield.PLAYABLE_MIN_Z, m.targetZ, 0.01f)
-            assertTrue(m.targetX in TerrainHeightfield.PLAYABLE_MIN_X..TerrainHeightfield.PLAYABLE_MAX_X)
-        }
+        assertEquals("Above-horizon tap must still launch a missile", 1, simulation.missiles.size)
+        val m = simulation.missiles.first()
+        assertEquals(TerrainHeightfield.PLAYABLE_MIN_Z, m.targetZ, 0.01f)
+        assertTrue(m.targetX in TerrainHeightfield.PLAYABLE_MIN_X..TerrainHeightfield.PLAYABLE_MAX_X)
     }
 
     @Test
@@ -243,26 +231,26 @@ class RayPickingSimulationTest {
 
     @Test
     fun `orbital laser drag targeting remains grounded on terrain even when ray passes through aerial Viper`() {
-        synchronized(simulation.lock) {
-            simulation.enemies.add(
-                EnemyUnit(
-                    id = 401,
-                    archetype = EnemyArchetype.VIPER,
-                    x = 0f, y = 10f, z = -15f,
-                    hp = 52f, maxHp = 52f,
-                    stunTimer = 5f
-                )
+        simulation.enemies.add(
+            EnemyUnit(
+                id = 401,
+                archetype = EnemyArchetype.VIPER,
+                x = 0f, y = 10f, z = -15f,
+                hp = 52f, maxHp = 52f,
+                stunTimer = 5f
             )
-        }
+        )
         // Charge and activate orbital laser
         val chargeField = GameSimulation::class.java.getDeclaredField("laserCharge")
         chargeField.isAccessible = true
         chargeField.setFloat(simulation, 200f)
         simulation.activateSuperweapon(SuperweaponType.ORBITAL_LASER)
+        simulation.drainPendingCommands()
         assertTrue(simulation.orbitalLaserActive)
 
         val ray = rayFromCameraTo(0f, 10f, -15f)
         simulation.onBattlefieldRayMove(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5])
+        simulation.drainPendingCommands()
 
         val groundY = TerrainHeightfield.getHeight(simulation.orbitalLaserX, simulation.orbitalLaserZ)
         assertEquals(groundY, simulation.pointerTargetY, 0.01f)
@@ -278,6 +266,7 @@ class RayPickingSimulationTest {
         val down0 = MotionEvent.obtain(0L, 10L, MotionEvent.ACTION_DOWN, 360f, 960f, 0)
         assertTrue(glView.onTouchEvent(down0))
         down0.recycle()
+        simulation.drainPendingCommands()
 
         assertTrue(simulation.pointerActive)
         val primaryX = simulation.pointerTargetX
@@ -304,14 +293,13 @@ class RayPickingSimulationTest {
         )
         assertTrue(glView.onTouchEvent(pointerDown1))
         pointerDown1.recycle()
+        simulation.drainPendingCommands()
 
         // Primary drag aim must NOT have jumped to finger 1, and secondary tap must have fired a 2nd missile
         assertTrue(simulation.pointerActive)
         assertEquals(primaryX, simulation.pointerTargetX, 0.01f)
         assertEquals(primaryZ, simulation.pointerTargetZ, 0.01f)
-        synchronized(simulation.lock) {
-            assertEquals(2, simulation.missiles.size)
-        }
+        assertEquals(2, simulation.missiles.size)
 
         // Lift Finger 0 (ACTION_POINTER_UP index 0): aim hands off cleanly to Finger 1 without cancelling drag
         val pointerUp0 = MotionEvent.obtain(
@@ -321,6 +309,7 @@ class RayPickingSimulationTest {
         )
         assertTrue(glView.onTouchEvent(pointerUp0))
         pointerUp0.recycle()
+        simulation.drainPendingCommands()
 
         assertTrue("Pointer must remain active after handoff to finger 1", simulation.pointerActive)
         assertTrue(
@@ -332,6 +321,7 @@ class RayPickingSimulationTest {
         val up1 = MotionEvent.obtain(0L, 40L, MotionEvent.ACTION_UP, 820f, 700f, 0)
         assertTrue(glView.onTouchEvent(up1))
         up1.recycle()
+        simulation.drainPendingCommands()
 
         assertFalse(simulation.pointerActive)
     }
