@@ -112,6 +112,10 @@ object GlShaders {
             return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
         }
 
+        vec3 srgbToLinear(vec3 c) {
+            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
+        }
+
         float distributionGGX(vec3 N, vec3 H, float roughness) {
             float a = roughness * roughness;
             float a2 = a * a;
@@ -127,14 +131,19 @@ object GlShaders {
             float cliffFactor = smoothstep(0.62, 0.90, 1.0 - Ngeom.y);
             vec2 groundUv = vWorldPos.xz * 0.095;
             vec2 cliffUv = vec2((vWorldPos.x + vWorldPos.z) * 0.085, vWorldPos.y * 0.19);
+            vec2 cliffDdx = dFdx(cliffUv);
+            vec2 cliffDdy = dFdy(cliffUv);
 
-            vec3 groundCol = pow(texture(uGroundTex, groundUv).rgb, vec3(2.2));
-            vec3 cliffCol = pow(texture(uCliffTex, cliffUv).rgb, vec3(2.2));
+            vec3 groundCol = srgbToLinear(texture(uGroundTex, groundUv).rgb);
 
             // Macro desert color variation across terrain elevation
             float macroVar = 0.88 + 0.18 * sin(vWorldPos.x * 0.08) * cos(vWorldPos.z * 0.07);
-            float strataTint = 0.85 + 0.22 * sin(vWorldPos.y * 2.1 + vWorldPos.z * 0.12);
-            vec3 albedo = mix(groundCol * macroVar, cliffCol * strataTint, cliffFactor);
+            vec3 albedo = groundCol * macroVar;
+            if (cliffFactor > 0.001) {
+                vec3 cliffCol = srgbToLinear(textureGrad(uCliffTex, cliffUv, cliffDdx, cliffDdy).rgb);
+                float strataTint = 0.85 + 0.22 * sin(vWorldPos.y * 2.1 + vWorldPos.z * 0.12);
+                albedo = mix(albedo, cliffCol * strataTint, cliffFactor);
+            }
 
             // Concrete bunker pad ring around the silo (0, 14.5)
             float siloDist = length(vWorldPos.xz - vec2(0.0, 14.5));
@@ -157,8 +166,11 @@ object GlShaders {
             for (int i = 0; i < 14; i++) {
                 if (i >= uNumCraters) break;
                 vec4 c = uCraters[i];
-                float d = length(vWorldPos.xz - c.xy);
-                if (d < c.z) {
+                vec2 diff = vWorldPos.xz - c.xy;
+                float dSq = dot(diff, diff);
+                float rSq = c.z * c.z;
+                if (dSq < rSq) {
+                    float d = sqrt(dSq);
                     float normD = d / c.z;
                     float fall = 1.0 - smoothstep(0.15, 1.0, normD);
                     scorch = max(scorch, fall * 0.82);
@@ -188,8 +200,10 @@ object GlShaders {
                 vec3 lPos = uLightPosRad[i].xyz;
                 float lRad = uLightPosRad[i].w;
                 vec3 toL = lPos - vWorldPos;
-                float dist = length(toL);
-                if (dist < lRad) {
+                float dSq = dot(toL, toL);
+                float rSq = lRad * lRad;
+                if (dSq < rSq) {
+                    float dist = sqrt(dSq);
                     vec3 lDir = toL / max(dist, 0.001);
                     float atten = 1.0 - (dist / lRad);
                     atten = atten * atten;
@@ -288,16 +302,25 @@ object GlShaders {
         }
 
         vec3 fresnelSchlick(float cosTheta, vec3 F0) {
-            return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+            float x = clamp(1.0 - cosTheta, 0.0, 1.0);
+            float x2 = x * x;
+            return F0 + (1.0 - F0) * (x2 * x2 * x);
+        }
+
+        vec3 srgbToLinear(vec3 c) {
+            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
         }
 
         void main() {
             vec3 N = normalize(vNormal);
             vec3 V = normalize(uCameraPos - vWorldPos);
 
-            vec3 texSample = pow(texture(uArmorTex, vUv * 1.4).rgb, vec3(2.2));
-            // Combine brushed gunmetal detail with unit/skin albedo
-            vec3 baseColor = mix(uAlbedo, uAlbedo * (texSample * 2.15 + 0.18), uTexMix);
+            vec3 baseColor = uAlbedo;
+            if (uTexMix > 0.001) {
+                vec3 texSample = srgbToLinear(texture(uArmorTex, vUv * 1.4).rgb);
+                // Combine brushed gunmetal detail with unit/skin albedo
+                baseColor = mix(uAlbedo, uAlbedo * (texSample * 2.15 + 0.18), uTexMix);
+            }
 
             float metallic = clamp(uMetallic, 0.0, 1.0);
             float roughness = clamp(uRoughness, 0.12, 0.95);
@@ -329,16 +352,20 @@ object GlShaders {
                 vec3 lPos = uLightPosRad[i].xyz;
                 float lRad = uLightPosRad[i].w;
                 vec3 toL = lPos - vWorldPos;
-                float dist = length(toL);
-                if (dist < lRad) {
+                float dSq = dot(toL, toL);
+                float rSq = lRad * lRad;
+                if (dSq < rSq) {
+                    float dist = sqrt(dSq);
                     vec3 lDir = toL / max(dist, 0.001);
-                    float atten = 1.0 - (dist / lRad);
-                    atten = atten * atten;
-                    float ndl = max(dot(N, lDir), 0.0);
-                    vec3 pH = normalize(V + lDir);
-                    float pD = distributionGGX(N, pH, roughness);
-                    vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
-                    color += ((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8;
+                    float ndl = dot(N, lDir);
+                    if (ndl > 0.0) {
+                        float atten = 1.0 - (dist / lRad);
+                        atten = atten * atten;
+                        vec3 pH = normalize(V + lDir);
+                        float pD = distributionGGX(N, pH, roughness);
+                        vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
+                        color += ((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8;
+                    }
                 }
             }
 
