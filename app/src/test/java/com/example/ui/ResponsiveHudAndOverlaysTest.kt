@@ -255,18 +255,29 @@ class ResponsiveHudAndOverlaysTest {
                     isNewHighScore = true,
                     newlyUnlockedSkins = listOf(SiloSkin.OBSIDIAN_STEALTH)
                 ),
+                profile = CareerProfile(
+                    highestScore = 14850,
+                    highestWave = 5,
+                    totalKills = 87,
+                    totalBossesDefeated = 2
+                ),
+                onEquipSkin = {},
                 onRestart = {},
+                onOpenArmory = {},
                 onReturnMenu = {}
             )
         }
 
         val redeploy = composeRule.onNodeWithTag("gameover_redeploy_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val armory = composeRule.onNodeWithTag("gameover_armory_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val menu = composeRule.onNodeWithTag("gameover_menu_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         assertInsideViewport(redeploy, viewportW, viewportH, "gameover_redeploy_button")
+        assertInsideViewport(armory, viewportW, viewportH, "gameover_armory_button")
         assertInsideViewport(menu, viewportW, viewportH, "gameover_menu_button")
 
         assertTrue("gameover_redeploy_button height >= 48.dp", redeploy.height >= 47.5.dp)
+        assertTrue("gameover_armory_button height >= 48.dp", armory.height >= 47.5.dp)
         assertTrue("gameover_menu_button height >= 48.dp", menu.height >= 47.5.dp)
         maybeSaveScreenshot("gameover_overlay_640x360_130pct.png")
     }
@@ -284,10 +295,17 @@ class ResponsiveHudAndOverlaysTest {
             fontScale = 1.3f
         ) {
             UpgradeDraftOverlay(
-                waveCleared = 5,
-                choices = choices,
-                activeUpgrades = emptyMap(),
-                onPickUpgrade = {}
+                hud = sampleBossHud().copy(
+                    phase = GamePhase.UPGRADE_DRAFT,
+                    wave = 5,
+                    upgradeChoices = choices,
+                    activeUpgrades = emptyMap(),
+                    draftRerollsRemaining = 1,
+                    canRerollDraft = true
+                ),
+                onPickUpgrade = {},
+                onReroll = {},
+                onSkip = {}
             )
         }
 
