@@ -69,6 +69,7 @@ class OverlaySemanticsTest {
     fun titleOverlay_exposesHeadingTogglesActionCardAndDifficultyGroup() {
         var sfxToggled = false
         var hapticsToggled = false
+        var reducedMotionToggled = false
         var mapsOpened = false
         var selectedDiff: DifficultyMode? = null
 
@@ -78,6 +79,7 @@ class OverlaySemanticsTest {
                     profile = CareerProfile(sfxEnabled = true, hapticsEnabled = false),
                     selectedMap = BattleMap.NEO_TOKYO,
                     selectedDifficulty = DifficultyMode.HARDCORE,
+                    reducedMotionEnabled = false,
                     onSelectDifficulty = { selectedDiff = it },
                     onPlayNow = {},
                     onOpenMaps = { mapsOpened = true },
@@ -85,7 +87,8 @@ class OverlaySemanticsTest {
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = { sfxToggled = true },
-                    onToggleHaptics = { hapticsToggled = true }
+                    onToggleHaptics = { hapticsToggled = true },
+                    onToggleReducedMotion = { reducedMotionToggled = true }
                 )
             }
         }
@@ -109,6 +112,14 @@ class OverlaySemanticsTest {
             .assertContentDescriptionContains("Haptic Blast")
             .performClick()
         assertTrue(hapticsToggled)
+
+        composeRule.onNodeWithTag("title_reduced_motion_toggle")
+            .assert(hasRole(Role.Switch))
+            .assertIsOff()
+            .assert(hasStateDescription("Off"))
+            .assertContentDescriptionContains("Reduced Motion")
+            .performClick()
+        assertTrue(reducedMotionToggled)
 
         // Action card: Role.Button + onClickLabel
         composeRule.onNodeWithTag("title_map_banner")
@@ -381,14 +392,18 @@ class OverlaySemanticsTest {
     fun pauseOverlay_exposesHeadingAndMergedSwitchRows() {
         var sfxToggled = false
         var hapticsToggled = false
+        var reducedMotionToggled = false
 
         composeRule.setContent {
             AtomStrikeTheme {
                 PauseOverlay(
                     sfxEnabled = true,
                     hapticsEnabled = false,
+                    reducedMotionEnabled = false,
+                    systemReducedMotion = false,
                     onToggleSfx = { sfxToggled = true },
                     onToggleHaptics = { hapticsToggled = true },
+                    onToggleReducedMotion = { reducedMotionToggled = true },
                     onResume = {},
                     onRestart = {},
                     onReturnMenu = {}
@@ -414,11 +429,19 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(hapticsToggled)
 
-        // Ensure there are only 2 switch nodes total (no duplicate nested Switch semantics)
+        composeRule.onNodeWithTag("pause_reduced_motion_switch")
+            .assert(hasRole(Role.Switch))
+            .assertIsOff()
+            .assert(hasStateDescription("Off"))
+            .assert(hasText("Reduced Motion"))
+            .performClick()
+        assertTrue(reducedMotionToggled)
+
+        // Ensure there are only 3 switch nodes total (no duplicate nested Switch semantics)
         val switchNodes = composeRule.onAllNodes(
             SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
         ).fetchSemanticsNodes()
-        assertEquals(2, switchNodes.size)
+        assertEquals(3, switchNodes.size)
     }
 
     @Test

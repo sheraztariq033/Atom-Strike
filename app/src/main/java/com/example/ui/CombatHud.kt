@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -79,6 +81,7 @@ import com.example.R
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.GamePhase
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -109,14 +112,21 @@ fun CombatHud(
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
     val density = LocalDensity.current
+    val reducedMotion = LocalReducedMotion.current
+    val freezePulses = reducedMotion || hud.phase == GamePhase.PAUSED
 
-    val feverTransition = rememberInfiniteTransition(label = "overdrive_fever_pulse")
-    val feverPulse by feverTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
-        label = "fever_pulse"
-    )
+    val feverPulse = if (freezePulses) {
+        1.0f
+    } else {
+        val feverTransition = rememberInfiniteTransition(label = "overdrive_fever_pulse")
+        val animated by feverTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+            label = "fever_pulse"
+        )
+        animated
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // =========================================================================
@@ -360,7 +370,11 @@ fun CombatHud(
                 }
 
                 // Colossus Boss Health Bar with Dreadnought Boss Dossier Portrait
-                AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(
+                    visible = hud.activeBossName != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
                     Surface(
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
@@ -431,7 +445,11 @@ fun CombatHud(
                     else -> SupplyEmerald
                 }
 
-                AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(
+                    visible = alertText != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
                     Surface(
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
@@ -579,6 +597,7 @@ fun CombatHud(
                     icon = Icons.Filled.Bolt,
                     accentColor = AegisCyan,
                     isActive = false,
+                    freezePulses = freezePulses,
                     onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
                 )
                 SuperweaponPad(
@@ -587,6 +606,7 @@ fun CombatHud(
                     icon = Icons.Filled.Flare,
                     accentColor = SupplyEmerald,
                     isActive = hud.orbitalLaserActive,
+                    freezePulses = freezePulses,
                     onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
                 )
                 SuperweaponPad(
@@ -595,6 +615,7 @@ fun CombatHud(
                     icon = Icons.Filled.Whatshot,
                     accentColor = WarheadOrange,
                     isActive = false,
+                    freezePulses = freezePulses,
                     onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
                 )
             }
@@ -692,6 +713,7 @@ private fun SuperweaponPad(
     icon: ImageVector,
     accentColor: Color,
     isActive: Boolean,
+    freezePulses: Boolean,
     onActivate: () -> Unit
 ) {
     val clampedCharge = if (isActive) 1f else charge.coerceIn(0f, 1f)
@@ -702,20 +724,36 @@ private fun SuperweaponPad(
         else -> stringResource(R.string.a11y_superweapon_charging_format, (clampedCharge * 100).roundToInt())
     }
     val activateLabel = stringResource(R.string.a11y_action_activate_superweapon, type.label)
-    val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
-    val pulseAlpha by infinite.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
-        label = "pulse_alpha"
-    )
+    val pulseAlpha = if (freezePulses || !isReady) {
+        1.0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
+        val animated by infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "pulse_alpha"
+        )
+        animated
+    }
 
     Box(
         modifier = Modifier
             .size(64.dp)
             .clip(CircleShape)
             .background(
-                if (isReady) accentColor.copy(alpha = 0.24f * pulseAlpha) else CarbonGlass
+                if (isReady) {
+                    accentColor.copy(alpha = if (freezePulses) 0.28f else 0.24f * pulseAlpha)
+                } else {
+                    CarbonGlass
+                }
+            )
+            .then(
+                if (isReady && freezePulses) {
+                    Modifier.border(2.dp, accentColor, CircleShape)
+                } else {
+                    Modifier
+                }
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = type.label

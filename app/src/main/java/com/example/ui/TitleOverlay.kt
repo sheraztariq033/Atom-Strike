@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MotionPhotosAuto
+import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
@@ -77,6 +79,7 @@ fun TitleOverlay(
     profile: CareerProfile,
     selectedMap: BattleMap,
     selectedDifficulty: DifficultyMode,
+    reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
     onOpenMaps: () -> Unit,
@@ -84,7 +87,8 @@ fun TitleOverlay(
     onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
-    onToggleHaptics: () -> Unit
+    onToggleHaptics: () -> Unit,
+    onToggleReducedMotion: () -> Unit = {}
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
@@ -219,6 +223,19 @@ fun TitleOverlay(
                         icon = Icons.Filled.Vibration,
                         iconTint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
                         testTag = "title_haptics_toggle"
+                    )
+                    TacticalToggleIconButton(
+                        checked = reducedMotionEnabled,
+                        onCheckedChange = onToggleReducedMotion,
+                        label = stringResource(R.string.reduced_motion_label),
+                        icon = if (reducedMotionEnabled) {
+                            Icons.Filled.MotionPhotosOff
+                        } else {
+                            Icons.Filled.MotionPhotosAuto
+                        },
+                        iconTint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
+                        borderColor = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
+                        testTag = "title_reduced_motion_toggle"
                     )
                 }
             }

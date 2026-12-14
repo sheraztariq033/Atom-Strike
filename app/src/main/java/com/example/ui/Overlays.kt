@@ -45,11 +45,13 @@ import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -893,51 +895,103 @@ private fun FilterChipBox(
 fun PauseOverlay(
     sfxEnabled: Boolean,
     hapticsEnabled: Boolean,
+    reducedMotionEnabled: Boolean = LocalReducedMotion.current,
+    systemReducedMotion: Boolean = false,
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleReducedMotion: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = HudTextPrimary,
+        checkedTrackColor = AegisCyan,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = HudTextSecondary,
+        uncheckedTrackColor = CarbonElevated,
+        uncheckedBorderColor = CarbonBorder,
+        disabledCheckedThumbColor = HudTextPrimary,
+        disabledCheckedTrackColor = AegisCyan.copy(alpha = 0.7f),
+        disabledCheckedBorderColor = Color.Transparent
+    )
+    val sfxLabel = stringResource(R.string.sfx_label)
+    val hapticsLabel = stringResource(R.string.haptics_label)
+    val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.74f))
+            .background(ObsidianBackdrop.copy(alpha = 0.76f))
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 380.dp)
-                .fillMaxWidth(0.85f),
+                .fillMaxWidth(0.88f),
             color = CarbonSurface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, CarbonBorder)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 OverlayHeading(
                     text = stringResource(R.string.pause_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = OrdnanceAmber
+                    color = OrdnanceAmber,
+                    fontWeight = FontWeight.Bold
                 )
 
-                TacticalSwitchRow(
-                    label = stringResource(R.string.sfx_label),
-                    checked = sfxEnabled,
-                    onCheckedChange = onToggleSfx,
-                    testTag = "pause_sfx_switch"
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TacticalSwitchRow(
+                        label = sfxLabel,
+                        checked = sfxEnabled,
+                        onCheckedChange = onToggleSfx,
+                        colors = switchColors,
+                        testTag = "pause_sfx_switch",
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp)
+                    )
 
-                TacticalSwitchRow(
-                    label = stringResource(R.string.haptics_label),
-                    checked = hapticsEnabled,
-                    onCheckedChange = onToggleHaptics,
-                    testTag = "pause_haptics_switch"
-                )
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    TacticalSwitchRow(
+                        label = hapticsLabel,
+                        checked = hapticsEnabled,
+                        onCheckedChange = onToggleHaptics,
+                        colors = switchColors,
+                        testTag = "pause_haptics_switch",
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp)
+                    )
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    TacticalSwitchRow(
+                        label = reducedMotionLabel,
+                        subtitle = stringResource(
+                            if (systemReducedMotion) {
+                                R.string.reduced_motion_system_active
+                            } else {
+                                R.string.reduced_motion_subtitle
+                            }
+                        ),
+                        checked = reducedMotionEnabled,
+                        enabled = !systemReducedMotion,
+                        onCheckedChange = onToggleReducedMotion,
+                        colors = switchColors,
+                        testTag = "pause_reduced_motion_switch",
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
 
                 Button(
                     onClick = onResume,
@@ -945,34 +999,60 @@ fun PauseOverlay(
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("resume_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OrdnanceAmber,
+                        contentColor = ObsidianBackdrop
+                    )
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.resume), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = stringResource(R.string.resume),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = onRestart,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("pause_restart_button")
+                            .testTag("pause_restart_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.restart),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HudTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = onReturnMenu,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("pause_menu_button")
+                            .testTag("pause_menu_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text("MENU", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.return_command),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HudTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

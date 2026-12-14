@@ -48,4 +48,9 @@
     <string name="a11y_reload_progress">Reload progress</string>
     <string name="a11y_unlock_progress">%1$s unlock progress</string>
     <string name="a11y_percent_format">%1$d%%</string>
+    <string name="reduced_motion_label">Reduced Motion</string>
+    <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
+    <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
 </resources>

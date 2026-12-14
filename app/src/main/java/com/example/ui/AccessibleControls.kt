@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonGlass
 import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.HudTextMuted
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 
@@ -66,7 +69,8 @@ fun TacticalToggleIconButton(
     icon: ImageVector,
     iconTint: Color,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    borderColor: Color = CarbonBorder
 ) {
     val stateText = stringResource(if (checked) R.string.a11y_state_on else R.string.a11y_state_off)
     val shape = RoundedCornerShape(10.dp)
@@ -74,7 +78,7 @@ fun TacticalToggleIconButton(
         modifier = modifier,
         color = CarbonGlass,
         shape = shape,
-        border = BorderStroke(1.dp, CarbonBorder)
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Box(
             modifier = Modifier
@@ -107,6 +111,9 @@ fun TacticalSwitchRow(
     checked: Boolean,
     onCheckedChange: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    colors: SwitchColors = SwitchDefaults.colors(),
     testTag: String? = null
 ) {
     val stateText = stringResource(if (checked) R.string.a11y_state_on else R.string.a11y_state_off)
@@ -118,6 +125,7 @@ fun TacticalSwitchRow(
             }
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = { onCheckedChange() }
             )
@@ -125,14 +133,36 @@ fun TacticalSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = HudTextPrimary
-        )
+        if (subtitle != null) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HudTextPrimary
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HudTextMuted
+                )
+            }
+        } else {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = HudTextPrimary
+            )
+        }
         Switch(
             checked = checked,
-            onCheckedChange = null
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = colors
         )
     }
 }
