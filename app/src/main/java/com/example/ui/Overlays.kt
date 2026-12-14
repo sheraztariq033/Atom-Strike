@@ -71,9 +71,11 @@ import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
+import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.UpgradeRarity
+import com.example.game.DefeatSource
 import com.example.game.GameHudState
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
@@ -741,34 +743,56 @@ fun PauseOverlay(
 @Composable
 fun GameOverOverlay(
     hud: GameHudState,
+    profile: CareerProfile,
+    onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
+    onOpenArmory: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val installedUpgrades = remember(hud.activeUpgrades) {
+        UpgradeCatalog.all.mapNotNull { def ->
+            val stacks = hud.activeUpgrades[def.id] ?: 0
+            if (stacks > 0) def to stacks else null
+        }
+    }
+    val lockedSkins = remember(
+        profile.highestWave,
+        profile.totalBossesDefeated,
+        profile.totalKills,
+        hud.newlyUnlockedSkins
+    ) {
+        SiloSkin.entries.filter { skin ->
+            !skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills) &&
+                skin !in hud.newlyUnlockedSkins
+        }
+    }
+    val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
+    val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.80f))
+            .background(ObsidianBackdrop.copy(alpha = 0.82f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth(),
-            color = CarbonSurface.copy(alpha = 0.96f),
+                .widthIn(max = 960.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.96f),
+            color = CarbonSurface.copy(alpha = 0.97f),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.5.dp, SignalCrimson.copy(alpha = 0.85f))
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Cinematic Mission Debrief key-art banner
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Top Cinematic Map Banner
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(92.dp)
+                        .height(66.dp)
                 ) {
                     AsyncHeroArtImage(
                         resId = hud.selectedMap.bannerRes,
@@ -780,105 +804,420 @@ fun GameOverOverlay(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to ObsidianBackdrop.copy(alpha = 0.30f),
-                                    0.65f to ObsidianBackdrop.copy(alpha = 0.72f),
+                                    0.0f to ObsidianBackdrop.copy(alpha = 0.25f),
+                                    0.65f to CarbonSurface.copy(alpha = 0.78f),
                                     1.0f to CarbonSurface
                                 )
                             )
                     )
-                    Row(
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to CarbonSurface.copy(alpha = 0.88f),
+                                    0.55f to CarbonSurface.copy(alpha = 0.35f),
+                                    1.0f to Color.Transparent
+                                )
+                            )
+                    )
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mission_failed),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = SignalCrimson
+                            )
+                            if (hud.isNewHighScore) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(PrototypeGold.copy(alpha = 0.22f))
+                                        .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.new_high_score),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PrototypeGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                         Text(
-                            text = stringResource(R.string.mission_failed),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = SignalCrimson
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HudTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (hud.isNewHighScore) {
-                            Box(
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(CarbonBorder.copy(alpha = 0.75f))
+                )
+
+                // Split-Pane Debrief Body
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // LEFT PANE: 5 Run Metrics + Defeat Cause Card
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // 5-Counter Horizontal Stats Strip
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = CarbonElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CarbonBorder)
+                        ) {
+                            Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(PrototypeGold.copy(alpha = 0.26f))
-                                    .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = stringResource(R.string.new_high_score),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PrototypeGold,
-                                    fontWeight = FontWeight.Bold
+                                DebriefMetric(
+                                    label = "FINAL SCORE",
+                                    value = fmt.format(hud.score),
+                                    color = OrdnanceAmber,
+                                    modifier = Modifier.weight(1.25f)
                                 )
+                                DebriefMetricDivider()
+                                DebriefMetric(
+                                    label = "WAVE",
+                                    value = "${hud.wave}",
+                                    color = AegisCyan,
+                                    modifier = Modifier.weight(0.85f)
+                                )
+                                DebriefMetricDivider()
+                                DebriefMetric(
+                                    label = "KILLS",
+                                    value = "${hud.kills}",
+                                    color = HudTextPrimary,
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                                DebriefMetricDivider()
+                                DebriefMetric(
+                                    label = "BOSSES",
+                                    value = "${hud.bossesDefeated}",
+                                    color = WarheadOrange,
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                                DebriefMetricDivider()
+                                DebriefMetric(
+                                    label = "PEAK COMBO",
+                                    value = "x${hud.peakCombo}",
+                                    color = PrototypeGold,
+                                    modifier = Modifier.weight(1.1f)
+                                )
+                            }
+                        }
+
+                        // Defeat Cause & Tactical Tip Card
+                        DefeatCauseCard(
+                            defeatSource = hud.defeatSource,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    }
+
+                    // RIGHT PANE: Installed Build + Skin Milestones
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        // Installed Build Section
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "INSTALLED BUILD",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextMuted,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (installedUpgrades.isEmpty()) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("debrief_empty_upgrades"),
+                                    color = CarbonElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder)
+                                ) {
+                                    Text(
+                                        text = "No ordnance modules installed yet",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = HudTextSecondary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    installedUpgrades.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            pair.forEach { (def, stacks) ->
+                                                DebriefUpgradeChip(
+                                                    definition = def,
+                                                    stacks = stacks,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            if (pair.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Skin Milestones Section
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = "SKIN MILESTONES",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextMuted,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            hud.newlyUnlockedSkins.forEach { skin ->
+                                val isEquipped = profile.selectedSkinName == skin.name
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                    color = SupplyEmerald.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.70f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "SKIN UNLOCKED",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SupplyEmerald,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = skin.displayName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = HudTextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = { onEquipSkin(skin) },
+                                            enabled = !isEquipped,
+                                            modifier = Modifier
+                                                .height(32.dp)
+                                                .testTag("debrief_equip_skin_${skin.name.lowercase()}"),
+                                            shape = RoundedCornerShape(6.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = SupplyEmerald,
+                                                contentColor = ObsidianBackdrop,
+                                                disabledContainerColor = CarbonSurface,
+                                                disabledContentColor = SupplyEmerald
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            lockedSkins.forEach { skin ->
+                                val progress = skin.unlockProgressFraction(
+                                    profile.highestWave,
+                                    profile.totalBossesDefeated,
+                                    profile.totalKills
+                                )
+                                val progressLabel = skin.unlockProgressLabel(
+                                    profile.highestWave,
+                                    profile.totalBossesDefeated,
+                                    profile.totalKills
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("debrief_locked_skin_${skin.name.lowercase()}"),
+                                    color = CarbonElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = skin.displayName,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = HudTextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = skin.unlockRuleText,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = HudTextMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = progressLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OrdnanceAmber,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(CarbonSurface)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(progress)
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(OrdnanceAmber)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (hud.newlyUnlockedSkins.isEmpty() && lockedSkins.isEmpty()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = CarbonElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "All Silo armor finishes unlocked",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = SupplyEmerald,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                Column(
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-
+                // Bottom Action Footer
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(CarbonBorder.copy(alpha = 0.8f))
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CarbonElevated)
-                        .padding(vertical = 12.dp, horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .background(ObsidianBackdrop.copy(alpha = 0.65f))
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    DebriefMetric("FINAL SCORE", fmt.format(hud.score), OrdnanceAmber)
-                    DebriefMetric("WAVE", "${hud.wave}", AegisCyan)
-                    DebriefMetric("KILLS", "${hud.kills}", HudTextPrimary)
-                    DebriefMetric("BOSSES", "${hud.bossesDefeated}", WarheadOrange)
-                }
-
-                if (hud.newlyUnlockedSkins.isNotEmpty()) {
-                    Surface(
-                        color = SupplyEmerald.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, SupplyEmerald)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "SKIN UNLOCKED: ${hud.newlyUnlockedSkins.joinToString { it.displayName }}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SupplyEmerald,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Button(
-                        onClick = onRestart,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("gameover_redeploy_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop)
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        Button(
+                            onClick = onRestart,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .testTag("gameover_redeploy_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = OrdnanceAmber,
+                                contentColor = ObsidianBackdrop
+                            )
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenArmory,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .testTag("gameover_armory_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            border = BorderStroke(1.dp, AegisCyan),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan)
+                        ) {
+                            Text(stringResource(R.string.armory), style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     OutlinedButton(
                         onClick = onReturnMenu,
                         modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("gameover_menu_button")
+                            .height(38.dp)
+                            .testTag("gameover_menu_button"),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary)
                     ) {
                         Text(stringResource(R.string.return_command), style = MaterialTheme.typography.labelLarge)
                     }
-                }
                 }
             }
         }
@@ -886,9 +1225,201 @@ fun GameOverOverlay(
 }
 
 @Composable
-private fun DebriefMetric(label: String, value: String, color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = HudTextMuted)
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = color)
+private fun DefeatCauseCard(
+    defeatSource: DefeatSource?,
+    modifier: Modifier = Modifier
+) {
+    val sourceTitle = (defeatSource?.displayName ?: "Hostile Forces").uppercase(Locale.US)
+    val tacticalTip = defeatSource?.tacticalTip
+        ?: "Reinforce shields with Aegis Capacitor and clear high-priority threats early."
+
+    Surface(
+        modifier = modifier.testTag("debrief_defeat_cause_card"),
+        color = CarbonElevated,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, CarbonBorder)
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(SignalCrimson)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "DEFEATED BY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SignalCrimson,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ObsidianBackdrop)
+                            .border(1.dp, SignalCrimson.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val archetype = defeatSource?.archetype
+                        if (archetype != null) {
+                            AsyncHeroArtImage(
+                                resId = archetype.portraitRes,
+                                contentDescription = "${archetype.label} portrait",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.LocalFireDepartment,
+                                contentDescription = sourceTitle,
+                                tint = WarheadOrange,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = sourceTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HudTextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = tacticalTip,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HudTextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebriefUpgradeChip(
+    definition: UpgradeDefinition,
+    stacks: Int,
+    modifier: Modifier = Modifier
+) {
+    val rarityColor = when (definition.rarity) {
+        UpgradeRarity.COMMON -> AegisCyan
+        UpgradeRarity.RARE -> OrdnanceAmber
+        UpgradeRarity.EPIC -> PrototypeGold
+    }
+    Surface(
+        modifier = modifier.testTag("debrief_upgrade_${definition.id.name.lowercase()}"),
+        color = CarbonElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, rarityColor.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = upgradeIcon(definition.id),
+                    contentDescription = null,
+                    tint = rarityColor,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = definition.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HudTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(rarityColor.copy(alpha = 0.16f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "$stacks/${definition.maxStacks}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = rarityColor,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebriefMetric(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = HudTextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = color,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun DebriefMetricDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(28.dp)
+            .background(CarbonBorder.copy(alpha = 0.7f))
+    )
+}
+
+private fun formatScoreMultiplier(multiplier: Float): String {
+    val rounded = kotlin.math.round(multiplier * 100f) / 100f
+    return if ((rounded * 10f) % 1f == 0f) {
+        String.format(Locale.US, "%.1f", rounded)
+    } else {
+        String.format(Locale.US, "%.2f", rounded)
     }
 }

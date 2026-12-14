@@ -91,6 +91,13 @@ class Wave1OnboardingSimulationTest {
         // Let in-flight Step 1 HE missiles clear, then fire CRYO at the Ironclad walker
         repeat(35) { simulation.step(0.04f) }
         val target = simulation.enemies.first { it.archetype == EnemyArchetype.IRONCLAD }
+        synchronized(simulation.lock) {
+            simulation.fuelDepots.removeAll { depot ->
+                val dx = depot.x - target.x
+                val dz = depot.z - target.z
+                dx * dx + dz * dz < 100f
+            }
+        }
         simulation.selectWarheadMode(WarheadMode.CRYO_SHATTER)
         simulation.onBattlefieldTouchDown(target.x, target.y, target.z)
         simulation.onBattlefieldTouchUp()
