@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
+import com.example.data.BattleMap
 import com.example.data.DifficultyMode
 import com.example.data.SiloSkin
 import com.example.game.GameHudState
@@ -45,7 +46,8 @@ class GameSimulationPauseTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) = Unit
         }
     }
