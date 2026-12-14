@@ -56,7 +56,8 @@ class GameSimulationCheckpointTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) = Unit
 
             override fun onCheckpointReady(checkpoint: RunCheckpoint) {
@@ -104,7 +105,8 @@ class GameSimulationCheckpointTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) = Unit
         }
         restoredSim.restoreCheckpoint(draftCheckpoint)
@@ -135,7 +137,8 @@ class GameSimulationCheckpointTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) = Unit
 
             override fun onCheckpointReady(checkpoint: RunCheckpoint) {
@@ -182,7 +185,8 @@ class GameSimulationCheckpointTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) = Unit
         }
         restoredSim.restoreCheckpoint(wave2Checkpoint)

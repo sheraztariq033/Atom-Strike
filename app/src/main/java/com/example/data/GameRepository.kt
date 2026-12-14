@@ -1,6 +1,7 @@
 package com.example.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,7 +14,7 @@ data class RunSaveResult(
 class GameRepository(
     private val highScoreDao: HighScoreDao,
     private val careerProfileDao: CareerProfileDao,
-    private val runCheckpointDao: RunCheckpointDao
+    private val runCheckpointDao: RunCheckpointDao? = null
 ) {
     private val checkpointMutex = Mutex()
 
@@ -22,8 +23,8 @@ class GameRepository(
     val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
         .map { it ?: CareerProfile() }
 
-    val savedCheckpoint: Flow<RunCheckpoint?> = runCheckpointDao.observeCheckpoint()
-        .map { entity ->
+    val savedCheckpoint: Flow<RunCheckpoint?> = runCheckpointDao?.observeCheckpoint()
+        ?.map { entity ->
             if (entity == null) {
                 null
             } else {
@@ -35,26 +36,29 @@ class GameRepository(
                 }
                 decoded
             }
-        }
+        } ?: flowOf(null)
 
     suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
+        val dao = runCheckpointDao ?: return
         checkpointMutex.withLock {
-            runCheckpointDao.upsertCheckpoint(RunCheckpointCodec.toEntity(checkpoint))
+            dao.upsertCheckpoint(RunCheckpointCodec.toEntity(checkpoint))
         }
     }
 
     suspend fun clearCheckpoint() {
+        val dao = runCheckpointDao ?: return
         checkpointMutex.withLock {
-            runCheckpointDao.clearCheckpoint()
+            dao.clearCheckpoint()
         }
     }
 
     suspend fun loadValidCheckpointOnce(): RunCheckpoint? {
+        val dao = runCheckpointDao ?: return null
         return checkpointMutex.withLock {
-            val entity = runCheckpointDao.getCheckpointOnce() ?: return@withLock null
+            val entity = dao.getCheckpointOnce() ?: return@withLock null
             val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
             if (decoded == null) {
-                runCheckpointDao.clearCheckpoint()
+                dao.clearCheckpoint()
             }
             decoded
         }
@@ -78,6 +82,11 @@ class GameRepository(
         careerProfileDao.upsertProfile(current.copy(selectedDifficultyName = difficulty.name))
     }
 
+    suspend fun selectMap(map: BattleMap) {
+        val current = ensureProfileInitialized()
+        careerProfileDao.upsertProfile(current.copy(selectedMapName = map.name))
+    }
+
     suspend fun setSfxEnabled(enabled: Boolean) {
         val current = ensureProfileInitialized()
         careerProfileDao.upsertProfile(current.copy(sfxEnabled = enabled))
@@ -94,7 +103,8 @@ class GameRepository(
         kills: Int,
         bossesDefeated: Int,
         difficulty: DifficultyMode,
-        skin: SiloSkin
+        skin: SiloSkin,
+        map: BattleMap = BattleMap.NEO_TOKYO
     ): RunSaveResult {
         val before = ensureProfileInitialized()
         val previouslyUnlocked = SiloSkin.entries.filter {
@@ -118,7 +128,8 @@ class GameRepository(
                     kills = kills,
                     bossesDefeated = bossesDefeated,
                     difficultyName = difficulty.name,
-                    skinName = skin.name
+                    skinName = skin.name,
+                    mapName = map.name
                 )
             )
         }

@@ -39,7 +39,7 @@ class RunCheckpointDatabaseTest {
     }
 
     @Test
-    fun `migration from v1 to v2 preserves high_scores and career_profile and creates saved_run_checkpoint`() = runTest {
+    fun `migration from v1 to v3 preserves high_scores and career_profile and creates saved_run_checkpoint`() = runTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
@@ -91,9 +91,9 @@ class RunCheckpointDatabaseTest {
             sqlite.version = 1
         }
 
-        // Open with Room v2 + explicit MIGRATION_1_2
+        // Open with Room v3 + explicit MIGRATION_1_2 and MIGRATION_2_3
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2)
+            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         db = migratedDb
@@ -103,6 +103,7 @@ class RunCheckpointDatabaseTest {
         assertEquals(48920, scores.first().score)
         assertEquals(12, scores.first().waveReached)
         assertEquals("HARDCORE", scores.first().difficultyName)
+        assertEquals("", scores.first().mapName)
 
         val profile = migratedDb.careerProfileDao().getProfileOnce()
         assertNotNull(profile)
@@ -111,6 +112,7 @@ class RunCheckpointDatabaseTest {
         assertEquals(12, profile.highestWave)
         assertEquals(48920, profile.highestScore)
         assertEquals("OBSIDIAN_STEALTH", profile.selectedSkinName)
+        assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
         assertEquals(false, profile.hapticsEnabled)
 
         // Verify saved_run_checkpoint table works post-migration
@@ -124,6 +126,86 @@ class RunCheckpointDatabaseTest {
 
         val restored = repo.savedCheckpoint.first()
         assertEquals(checkpoint, restored)
+    }
+
+    @Test
+    fun `migration from v2 to v3 preserves selectedMapName and mapName and creates saved_run_checkpoint`() = runTest {
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a real version 2 SQLite schema matching AtomStrikeDatabase v2
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO high_scores (id, score, waveReached, kills, bossesDefeated, difficultyName, skinName, mapName, timestampMs)
+                VALUES (1, 52000, 14, 480, 3, 'OVERDRIVE', 'ARCTIC_AEGIS', 'GLACIER_OUTPOST', 1700000000000)
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO career_profile (id, totalKills, totalBossesDefeated, highestWave, highestScore, totalRuns, selectedSkinName, selectedDifficultyName, selectedMapName, sfxEnabled, hapticsEnabled)
+                VALUES (1, 480, 3, 14, 52000, 11, 'ARCTIC_AEGIS', 'OVERDRIVE', 'GLACIER_OUTPOST', 1, 1)
+                """.trimIndent()
+            )
+            sqlite.version = 2
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        db = migratedDb
+
+        val scores = migratedDb.highScoreDao().observeTopScores().first()
+        assertEquals(1, scores.size)
+        assertEquals("GLACIER_OUTPOST", scores.first().mapName)
+
+        val profile = migratedDb.careerProfileDao().getProfileOnce()
+        assertNotNull(profile)
+        assertEquals("GLACIER_OUTPOST", profile!!.selectedMapName)
+
+        val repo = GameRepository(
+            migratedDb.highScoreDao(),
+            migratedDb.careerProfileDao(),
+            migratedDb.runCheckpointDao()
+        )
+        val checkpoint = sampleCheckpoint(wave = 9, phase = GamePhase.PLAYING)
+        repo.saveCheckpoint(checkpoint)
+
+        assertEquals(checkpoint, repo.savedCheckpoint.first())
     }
 
     @Test

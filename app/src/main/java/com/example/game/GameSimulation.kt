@@ -22,7 +22,15 @@ import kotlin.random.Random
 
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
-    fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+    fun onRunEnded(
+        score: Int,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+        difficulty: DifficultyMode,
+        skin: SiloSkin,
+        map: BattleMap
+    )
     fun onCheckpointReady(checkpoint: RunCheckpoint) {}
 }
 
@@ -54,7 +62,7 @@ class GameSimulation(
     var worldTime: Float = 0f
         private set
     var cameraShake: Float = 0f
-        private set
+        internal set
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
@@ -79,6 +87,19 @@ class GameSimulation(
         private set
     var pointerTargetZ: Float = -12f
         private set
+    private var pointerLockedAerial: Boolean = false
+    private var hasPointerRay: Boolean = false
+    private var pointerRayOx: Float = 0f
+    private var pointerRayOy: Float = 0f
+    private var pointerRayOz: Float = 0f
+    private var pointerRayDx: Float = 0f
+    private var pointerRayDy: Float = 0f
+    private var pointerRayDz: Float = -1f
+
+    // Pre-allocated scratch buffers for zero-allocation ray picking under lock
+    private val scratchRayMetrics = FloatArray(3)
+    private val scratchRayTarget = FloatArray(3)
+    private val scratchTerrainHit = FloatArray(3)
 
     val currentPreviewRadius: Float
         get() = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
@@ -136,6 +157,7 @@ class GameSimulation(
     private var kills: Int = 0
     private var bossesDefeated: Int = 0
     private var combo: Int = 0
+    private var peakCombo: Int = 0
     private var comboTimer: Float = 0f
     var overdriveTimer: Float = 0f
         private set
@@ -176,6 +198,7 @@ class GameSimulation(
     // Debrief extras
     private var isNewHighScore: Boolean = false
     private var newlyUnlockedSkins: List<SiloSkin> = emptyList()
+    private var defeatSource: DefeatSource? = null
 
     private var hudEmitAccumulator: Float = 0f
     private val scratchProj = FloatArray(2)
@@ -391,14 +414,24 @@ class GameSimulation(
         emitHudNow()
     }
 
+    fun setMap(map: BattleMap) = synchronized(lock) {
+        if (selectedMap == map) return@synchronized
+        applyMapSelection(map)
+        emitHudNow()
+    }
+
     fun selectMap(map: BattleMap) = synchronized(lock) {
+        applyMapSelection(map)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
+        emitHudNow()
+    }
+
+    private fun applyMapSelection(map: BattleMap) {
         selectedMap = map
         TerrainHeightfield.activeMap = map
         canyonProps = buildCanyonProps()
         craters.clear()
         applyWeatherTarget(weatherPhase, instant = false)
-        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
-        emitHudNow()
     }
 
     fun setDifficulty(mode: DifficultyMode) = synchronized(lock) {
@@ -427,6 +460,8 @@ class GameSimulation(
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        peakCombo = 0
+        defeatSource = null
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
         emitHudNow()
     }
@@ -438,6 +473,7 @@ class GameSimulation(
         kills = 0
         bossesDefeated = 0
         combo = 0
+        peakCombo = 0
         comboTimer = 0f
         overdriveTimer = 0f
         slowMoTimer = 0f
@@ -457,6 +493,7 @@ class GameSimulation(
         orbitalLaserRemaining = 0f
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        defeatSource = null
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
@@ -510,6 +547,7 @@ class GameSimulation(
         kills = checkpoint.kills.coerceAtLeast(0)
         bossesDefeated = checkpoint.bossesDefeated.coerceAtLeast(0)
         combo = 0
+        peakCombo = 0
         comboTimer = 0f
         overdriveTimer = 0f
         slowMoTimer = 0f
@@ -527,8 +565,11 @@ class GameSimulation(
         orbitalLaserActive = false
         orbitalLaserRemaining = 0f
         pointerActive = false
+        pointerLockedAerial = false
+        hasPointerRay = false
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        defeatSource = null
         waveBannerText = null
         calloutBanner = null
 
@@ -634,9 +675,87 @@ class GameSimulation(
         emitHudNow()
     }
 
+    fun onBattlefieldRayDown(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float
+    ) = synchronized(lock) {
+        if (phase != GamePhase.PLAYING) return@synchronized
+        pointerActive = true
+        hasPointerRay = true
+        pointerRayOx = ox; pointerRayOy = oy; pointerRayOz = oz
+        pointerRayDx = dx; pointerRayDy = dy; pointerRayDz = dz
+
+        if (orbitalLaserActive) {
+            TerrainHeightfield.raycast(ox, oy, oz, dx, dy, dz, scratchTerrainHit)
+            pointerLockedAerial = false
+            pointerTargetX = scratchTerrainHit[0]
+            pointerTargetY = scratchTerrainHit[1]
+            pointerTargetZ = scratchTerrainHit[2]
+            orbitalLaserX = scratchTerrainHit[0]
+            orbitalLaserZ = scratchTerrainHit[2]
+        } else {
+            val isAerial = resolveRayTarget(ox, oy, oz, dx, dy, dz, currentWarheadKind(), scratchRayTarget)
+            pointerLockedAerial = isAerial
+            pointerTargetX = scratchRayTarget[0]
+            pointerTargetY = scratchRayTarget[1]
+            pointerTargetZ = scratchRayTarget[2]
+            tryFirePlayerSalvo(
+                tx = scratchRayTarget[0],
+                ty = scratchRayTarget[1],
+                tz = scratchRayTarget[2],
+                skipLegacyAssist = true,
+                isAerialLock = isAerial
+            )
+        }
+    }
+
+    fun onBattlefieldRayMove(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float
+    ) = synchronized(lock) {
+        if (phase != GamePhase.PLAYING) return@synchronized
+        pointerActive = true
+        hasPointerRay = true
+        pointerRayOx = ox; pointerRayOy = oy; pointerRayOz = oz
+        pointerRayDx = dx; pointerRayDy = dy; pointerRayDz = dz
+
+        if (orbitalLaserActive) {
+            TerrainHeightfield.raycast(ox, oy, oz, dx, dy, dz, scratchTerrainHit)
+            pointerLockedAerial = false
+            pointerTargetX = scratchTerrainHit[0]
+            pointerTargetY = scratchTerrainHit[1]
+            pointerTargetZ = scratchTerrainHit[2]
+            orbitalLaserX = scratchTerrainHit[0]
+            orbitalLaserZ = scratchTerrainHit[2]
+        } else {
+            val isAerial = resolveRayTarget(ox, oy, oz, dx, dy, dz, currentWarheadKind(), scratchRayTarget)
+            pointerLockedAerial = isAerial
+            pointerTargetX = scratchRayTarget[0]
+            pointerTargetY = scratchRayTarget[1]
+            pointerTargetZ = scratchRayTarget[2]
+        }
+    }
+
+    fun onBattlefieldSecondaryTapRay(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float
+    ) = synchronized(lock) {
+        if (phase != GamePhase.PLAYING || orbitalLaserActive) return@synchronized
+        val isAerial = resolveRayTarget(ox, oy, oz, dx, dy, dz, currentWarheadKind(), scratchRayTarget)
+        tryFirePlayerSalvo(
+            tx = scratchRayTarget[0],
+            ty = scratchRayTarget[1],
+            tz = scratchRayTarget[2],
+            skipLegacyAssist = true,
+            isAerialLock = isAerial
+        )
+    }
+
     fun onBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
         if (phase != GamePhase.PLAYING) return@synchronized
         pointerActive = true
+        hasPointerRay = false
+        pointerLockedAerial = false
         pointerTargetX = worldX
         pointerTargetY = worldY
         pointerTargetZ = worldZ
@@ -651,6 +770,8 @@ class GameSimulation(
     fun onBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
         if (phase != GamePhase.PLAYING) return@synchronized
         pointerActive = true
+        hasPointerRay = false
+        pointerLockedAerial = false
         pointerTargetX = worldX
         pointerTargetY = worldY
         pointerTargetZ = worldZ
@@ -662,6 +783,8 @@ class GameSimulation(
 
     fun onBattlefieldTouchUp() = synchronized(lock) {
         pointerActive = false
+        hasPointerRay = false
+        pointerLockedAerial = false
     }
 
     fun step(rawDt: Float) = synchronized(lock) {
@@ -727,7 +850,27 @@ class GameSimulation(
         // Fire cooldown & continuous drag salvo
         if (fireCooldown > 0f) fireCooldown -= dt
         if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
-            tryFirePlayerSalvo(pointerTargetX, pointerTargetY, pointerTargetZ)
+            if (hasPointerRay) {
+                val isAerial = resolveRayTarget(
+                    pointerRayOx, pointerRayOy, pointerRayOz,
+                    pointerRayDx, pointerRayDy, pointerRayDz,
+                    currentWarheadKind(),
+                    scratchRayTarget
+                )
+                pointerLockedAerial = isAerial
+                pointerTargetX = scratchRayTarget[0]
+                pointerTargetY = scratchRayTarget[1]
+                pointerTargetZ = scratchRayTarget[2]
+                tryFirePlayerSalvo(
+                    tx = scratchRayTarget[0],
+                    ty = scratchRayTarget[1],
+                    tz = scratchRayTarget[2],
+                    skipLegacyAssist = true,
+                    isAerialLock = isAerial
+                )
+            } else {
+                tryFirePlayerSalvo(pointerTargetX, pointerTargetY, pointerTargetZ)
+            }
         }
 
         if (orbitalLaserActive) stepOrbitalLaser(dt)
@@ -895,31 +1038,180 @@ class GameSimulation(
         )
     }
 
-    private fun tryFirePlayerSalvo(tx: Float, ty: Float, tz: Float) {
+    private fun currentWarheadKind(): WarheadKind = when (warheadMode) {
+        WarheadMode.THERMOBARIC -> WarheadKind.STANDARD
+        WarheadMode.CRYO_SHATTER -> WarheadKind.CRYO
+        WarheadMode.RAIL_LANCE -> WarheadKind.RAIL
+    }
+
+    /**
+     * Resolves a normalized 3D touch ray against candidate entities (`meteors`, aerial `enemies`,
+     * `supplyPods`, `fuelDepots`) using a forgiving touch cone and selecting the candidate with
+     * the smallest angular distance from the ray. Computes lead-intercept coordinates for moving
+     * meteors and aerial Vipers. Falls back to [TerrainHeightfield.raycast] if no entity is hit.
+     *
+     * Must be called while holding [lock]. Writes `[x, y, z]` into [outPos] and returns `true`
+     * when locked onto an aerial target (meteor, aerial enemy, or airborne supply pod).
+     */
+    internal fun resolveRayTarget(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float,
+        kind: WarheadKind,
+        outPos: FloatArray
+    ): Boolean {
+        var bestAngle = Float.MAX_VALUE
+        var bestPerp = Float.MAX_VALUE
+        var bestType = 0 // 0=none, 1=meteor, 2=aerialEnemy, 3=supplyPod, 4=fuelDepot
+        var bestMeteor: MeteorStrike? = null
+        var bestEnemy: EnemyUnit? = null
+        var bestPod: SupplyPod? = null
+        var bestDepot: FuelDepot? = null
+
+        val metrics = scratchRayMetrics
+
+        for (i in 0 until meteors.size) {
+            val met = meteors[i]
+            if (RayPickingMath.rayPointMetrics(ox, oy, oz, dx, dy, dz, met.x, met.y, met.z, metrics)) {
+                val t = metrics[0]
+                val perp = metrics[1]
+                val angle = metrics[2]
+                val coneRadius = 2.6f + t * 0.035f
+                if (perp <= coneRadius && (angle < bestAngle || (angle == bestAngle && perp < bestPerp))) {
+                    bestAngle = angle
+                    bestPerp = perp
+                    bestType = 1
+                    bestMeteor = met
+                }
+            }
+        }
+
+        for (i in 0 until enemies.size) {
+            val e = enemies[i]
+            if (!e.archetype.isAerial) continue
+            if (RayPickingMath.rayPointMetrics(ox, oy, oz, dx, dy, dz, e.x, e.y, e.z, metrics)) {
+                val t = metrics[0]
+                val perp = metrics[1]
+                val angle = metrics[2]
+                val baseRadius = maxOf(e.archetype.hitRadius + 1.15f, 2.5f)
+                val coneRadius = baseRadius + t * 0.032f
+                if (perp <= coneRadius && (angle < bestAngle || (angle == bestAngle && perp < bestPerp))) {
+                    bestAngle = angle
+                    bestPerp = perp
+                    bestType = 2
+                    bestEnemy = e
+                }
+            }
+        }
+
+        for (i in 0 until supplyPods.size) {
+            val pod = supplyPods[i]
+            if (RayPickingMath.rayPointMetrics(ox, oy, oz, dx, dy, dz, pod.x, pod.y + 0.8f, pod.z, metrics)) {
+                val t = metrics[0]
+                val perp = metrics[1]
+                val angle = metrics[2]
+                val coneRadius = 2.2f + t * 0.025f
+                if (perp <= coneRadius && (angle < bestAngle || (angle == bestAngle && perp < bestPerp))) {
+                    bestAngle = angle
+                    bestPerp = perp
+                    bestType = 3
+                    bestPod = pod
+                }
+            }
+        }
+
+        for (i in 0 until fuelDepots.size) {
+            val depot = fuelDepots[i]
+            if (RayPickingMath.rayPointMetrics(ox, oy, oz, dx, dy, dz, depot.x, depot.y + 0.8f, depot.z, metrics)) {
+                val t = metrics[0]
+                val perp = metrics[1]
+                val angle = metrics[2]
+                val coneRadius = 2.0f + t * 0.025f
+                if (perp <= coneRadius && (angle < bestAngle || (angle == bestAngle && perp < bestPerp))) {
+                    bestAngle = angle
+                    bestPerp = perp
+                    bestType = 4
+                    bestDepot = depot
+                }
+            }
+        }
+
+        val launchZ = TerrainHeightfield.SILO_Z - 0.4f
+        when (bestType) {
+            1 -> {
+                val met = bestMeteor!!
+                RayPickingMath.predictMeteorIntercept(met, TerrainHeightfield.SILO_X, launchZ, kind, outPos)
+                return true
+            }
+            2 -> {
+                val e = bestEnemy!!
+                RayPickingMath.predictAerialEnemyIntercept(
+                    enemy = e,
+                    worldTime = worldTime,
+                    difficultySpeedMultiplier = difficulty.enemySpeedMultiplier,
+                    siloX = TerrainHeightfield.SILO_X,
+                    siloZ = launchZ,
+                    kind = kind,
+                    outPos = outPos
+                )
+                return true
+            }
+            3 -> {
+                val pod = bestPod!!
+                val flightDur = RayPickingMath.computeMissileDuration(
+                    TerrainHeightfield.SILO_X, launchZ, pod.x, pod.z, kind
+                )
+                val predY = if (pod.landed) pod.y else (pod.y - 7.5f * flightDur).coerceAtLeast(pod.groundY)
+                outPos[0] = pod.x
+                outPos[1] = predY
+                outPos[2] = pod.z
+                return !pod.landed && predY > pod.groundY + 0.5f
+            }
+            4 -> {
+                val depot = bestDepot!!
+                outPos[0] = depot.x
+                outPos[1] = depot.y
+                outPos[2] = depot.z
+                return false
+            }
+            else -> {
+                TerrainHeightfield.raycast(ox, oy, oz, dx, dy, dz, outPos)
+                return false
+            }
+        }
+    }
+
+    private fun tryFirePlayerSalvo(
+        tx: Float, ty: Float, tz: Float,
+        skipLegacyAssist: Boolean = false,
+        isAerialLock: Boolean = false
+    ) {
         if (fireCooldown > 0f) return
         val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
-        // Smart target assist for fuel depots, supply pods, aerial jets & meteors near tap
         var aimX = tx; var aimY = ty; var aimZ = tz
-        var lockedSpecial = false
-        for (depot in fuelDepots) {
-            if (distXZ(depot.x, depot.z, tx, tz) < 3.0f) {
-                aimX = depot.x; aimY = depot.y; aimZ = depot.z; lockedSpecial = true; break
-            }
-        }
-        if (!lockedSpecial) {
-            for (pod in supplyPods) {
-                if (distXZ(pod.x, pod.z, tx, tz) < 3.4f) {
-                    aimX = pod.x; aimY = pod.y; aimZ = pod.z; lockedSpecial = true; break
+        var aerialReticle = isAerialLock
+        if (!skipLegacyAssist) {
+            // Legacy 2D target assist fallback when invoked from world-coordinate API
+            var lockedSpecial = false
+            for (depot in fuelDepots) {
+                if (distXZ(depot.x, depot.z, tx, tz) < 3.0f) {
+                    aimX = depot.x; aimY = depot.y; aimZ = depot.z; lockedSpecial = true; break
                 }
             }
-        }
-        if (!lockedSpecial) {
-            for (e in enemies) {
-                if (e.archetype.isAerial && distXZ(e.x, e.z, tx, tz) < 3.8f) {
-                    aimX = e.x; aimY = e.y; aimZ = e.z; break
+            if (!lockedSpecial) {
+                for (pod in supplyPods) {
+                    if (distXZ(pod.x, pod.z, tx, tz) < 3.4f) {
+                        aimX = pod.x; aimY = pod.y; aimZ = pod.z; lockedSpecial = true; break
+                    }
+                }
+            }
+            if (!lockedSpecial) {
+                for (e in enemies) {
+                    if (e.archetype.isAerial && distXZ(e.x, e.z, tx, tz) < 3.8f) {
+                        aimX = e.x; aimY = e.y; aimZ = e.z; aerialReticle = true; break
+                    }
                 }
             }
         }
@@ -928,15 +1220,12 @@ class GameSimulation(
         val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
         val salvoCount = 1 + stacks(UpgradeId.TWIN_SALVO)
 
-        val kind = when (warheadMode) {
-            WarheadMode.THERMOBARIC -> WarheadKind.STANDARD
-            WarheadMode.CRYO_SHATTER -> WarheadKind.CRYO
-            WarheadMode.RAIL_LANCE -> WarheadKind.RAIL
-        }
+        val kind = currentWarheadKind()
 
         launchSingleMissile(aimX, aimY, aimZ, baseDamage, blastRadius, kind, 0f)
         val (rr, rg, rb) = warheadColor(kind)
-        reticles.add(TargetReticle(aimX, TerrainHeightfield.getHeight(aimX, aimZ) + 0.08f, aimZ, rr, rg, rb, blastRadius))
+        val reticleY = if (aerialReticle) aimY else TerrainHeightfield.getHeight(aimX, aimZ) + 0.08f
+        reticles.add(TargetReticle(aimX, reticleY, aimZ, rr, rg, rb, blastRadius))
 
         if (salvoCount > 1) {
             val nearby = enemies
@@ -972,8 +1261,7 @@ class GameSimulation(
         val sy = 3.4f
         val sz = TerrainHeightfield.SILO_Z - 0.4f
         val dist = distXZ(sx, sz, tx, tz).coerceAtLeast(4f)
-        val speedFactor = if (kind == WarheadKind.RAIL) 2.35f else 1.0f
-        val duration = ((0.40f + dist * 0.016f) / speedFactor).coerceIn(0.18f, 1.05f)
+        val duration = RayPickingMath.computeMissileDuration(sx, sz, tx, tz, kind)
         val apex = if (kind == WarheadKind.RAIL) (3.2f + dist * 0.08f) else (7.8f + dist * 0.25f).coerceIn(9f, 21f)
 
         missiles.add(
@@ -1269,6 +1557,7 @@ class GameSimulation(
     private fun handleEnemyKilled(e: EnemyUnit) {
         kills += 1
         combo += 1
+        if (combo > peakCombo) peakCombo = combo
         comboTimer = 4.0f
 
         // Ignite OVERDRIVE FEVER at 8x combo!
@@ -1324,6 +1613,7 @@ class GameSimulation(
             addCrater(depot.x, depot.z, 6.0f)
             cameraShake = maxOf(cameraShake, 0.85f)
             combo += 3
+            if (combo > peakCombo) peakCombo = combo
             comboTimer = 4.0f
             addScore(250)
             gainSuperweaponCharge(18f)
@@ -1486,7 +1776,7 @@ class GameSimulation(
                     duration = 0.28f
                 )
             )
-            damageSilo(e.archetype.damagePerHit, sx, sy, sz)
+            damageSilo(e.archetype.damagePerHit, sx, sy, sz, DefeatSource.fromArchetype(e.archetype))
         } else {
             enemyShots.add(
                 EnemyShot(
@@ -1495,7 +1785,8 @@ class GameSimulation(
                     targetX = tx, targetY = ty, targetZ = tz,
                     duration = if (e.archetype == EnemyArchetype.MORTAR) 1.35f else 0.55f,
                     damage = e.archetype.damagePerHit,
-                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR
+                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR,
+                    source = DefeatSource.fromArchetype(e.archetype)
                 )
             )
         }
@@ -1512,13 +1803,13 @@ class GameSimulation(
             val arc = if (s.isLaserBolt) 0.8f else 7.5f
             s.y = s.startY + (s.targetY - s.startY) * t + 4f * arc * t * (1f - t)
             if (t >= 1f) {
-                damageSilo(s.damage, s.startX, s.startY, s.startZ)
+                damageSilo(s.damage, s.startX, s.startY, s.startZ, s.source)
                 it.remove()
             }
         }
     }
 
-    private fun damageSilo(amount: Float, fromX: Float, fromY: Float, fromZ: Float) {
+    private fun damageSilo(amount: Float, fromX: Float, fromY: Float, fromZ: Float, source: DefeatSource) {
         if (phase != GamePhase.PLAYING) return
         shieldRegenDelay = 3.0f
 
@@ -1543,6 +1834,7 @@ class GameSimulation(
 
         if (hull <= 0f) {
             hull = 0f
+            defeatSource = source
             triggerGameOver()
         }
     }
@@ -1662,7 +1954,7 @@ class GameSimulation(
                 checkSupplyPodsInRadius(met.targetX, met.targetZ, 6.2f)
                 checkFuelDepotsInRadius(met.targetX, met.targetZ, 6.5f)
                 if (distXZ(met.targetX, met.targetZ, TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z) < 7.8f) {
-                    damageSilo(22f, met.targetX, met.targetY + 2f, met.targetZ)
+                    damageSilo(22f, met.targetX, met.targetY + 2f, met.targetZ, DefeatSource.METEOR_STRIKE)
                 }
                 soundEngine.play(SoundEffect.EXPLOSION, 0.9f, 0.1f)
                 soundEngine.triggerHaptic(HapticEvent.EXPLOSION)
@@ -1702,7 +1994,7 @@ class GameSimulation(
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
         emitHudNow()
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin)
+        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
     }
 
     private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {
@@ -2001,6 +2293,7 @@ class GameSimulation(
             kills = kills,
             bossesDefeated = bossesDefeated,
             combo = combo,
+            peakCombo = peakCombo,
             comboTimerFraction = (comboTimer / 4.0f).coerceIn(0f, 1f),
             overdriveActive = overdriveTimer > 0f,
             overdriveFraction = (overdriveTimer / overdriveDuration).coerceIn(0f, 1f),
@@ -2028,6 +2321,7 @@ class GameSimulation(
             difficulty = difficulty,
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,
+            defeatSource = defeatSource,
             calloutBanner = calloutBanner,
             nukeFlashAlpha = nukeFlashAlpha,
             projectedBars = bars,
