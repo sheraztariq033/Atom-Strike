@@ -7,6 +7,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import android.util.Log
 import com.example.R
 import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
@@ -24,6 +25,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -33,9 +37,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 class AtomStrikeRenderer(
-    private val context: Context,
-    private val simulation: GameSimulation
+    context: Context,
+    private val simulation: GameSimulation,
+    private val onCoreShaderFailure: (() -> Unit)? = null
 ) : GLSurfaceView.Renderer {
+
+    private val appContext: Context = context.applicationContext
 
     private class LightUniforms(prog: Int) {
         val uCameraPos = GLES30.glGetUniformLocation(prog, "uCameraPos")
@@ -51,7 +58,12 @@ class AtomStrikeRenderer(
         val uLightCol = GLES30.glGetUniformLocation(prog, "uLightCol")
     }
 
-    private class PendingTextureUpload(val texId: Int, val bitmap: Bitmap)
+    private class PendingTextureUpload(
+        val texId: Int,
+        val bitmap: Bitmap,
+        val contextGeneration: Int,
+        val mapGeneration: Int
+    )
 
     private var skyProg = 0
     private var terrainProg = 0
@@ -68,14 +80,14 @@ class AtomStrikeRenderer(
     private var uSkyDustIntensity = -1
     private var uSkyTime = -1
 
-    private lateinit var terrainLights: LightUniforms
+    private var terrainLights: LightUniforms? = null
     private var uTerrainViewProj = -1
     private var uTerrainGroundTex = -1
     private var uTerrainCliffTex = -1
     private var uTerrainNumCraters = -1
     private var uTerrainCraters = -1
 
-    private lateinit var entityLights: LightUniforms
+    private var entityLights: LightUniforms? = null
     private var uEntityModel = -1
     private var uEntityViewProj = -1
     private var uEntityArmorTex = -1
@@ -114,6 +126,12 @@ class AtomStrikeRenderer(
         Thread(runnable, "PbrTexDecoder").apply { isDaemon = true }
     }
     private val pendingTextureUploads = ConcurrentLinkedQueue<PendingTextureUpload>()
+    private val contextGeneration = AtomicInteger(0)
+    private val mapGeneration = AtomicInteger(0)
+    private val isDisposed = AtomicBoolean(false)
+    private var coreShaderFailureNotified = false
+    private var armorTexUploaded = false
+    private var mechTexUploaded = false
 
     private var skyVao = 0
     private var skyVbo = 0
@@ -171,10 +189,43 @@ class AtomStrikeRenderer(
     @Volatile
     var armoryShowcaseActive: Boolean = false
 
+    private val projectorCallback: (Float, Float, Float, FloatArray) -> Boolean = ::projectWorldToScreen
+    private val raycasterCallback: (Float, Float, FloatArray) -> Boolean = ::screenToTerrain
+    private val rayUnprojectorCallback: (Float, Float, FloatArray) -> Boolean = ::screenToRay
+
     init {
-        simulation.screenProjector = ::projectWorldToScreen
-        simulation.screenRaycaster = ::screenToTerrain
-        simulation.screenRayUnprojector = ::screenToRay
+        simulation.screenProjector = projectorCallback
+        simulation.screenRaycaster = raycasterCallback
+        simulation.screenRayUnprojector = rayUnprojectorCallback
+    }
+
+    fun dispose() {
+        isDisposed.set(true)
+        if (simulation.screenProjector == projectorCallback) {
+            simulation.screenProjector = null
+        }
+        if (simulation.screenRaycaster == raycasterCallback) {
+            simulation.screenRaycaster = null
+        }
+        if (simulation.screenRayUnprojector == rayUnprojectorCallback) {
+            simulation.screenRayUnprojector = null
+        }
+        texDecodeExecutor.shutdownNow()
+        drainPendingTextureUploads()
+    }
+
+    private fun drainPendingTextureUploads() {
+        while (true) {
+            val stale = pendingTextureUploads.poll() ?: break
+            stale.bitmap.recycle()
+        }
+    }
+
+    private fun notifyCoreShaderFailure(shaderName: String) {
+        if (coreShaderFailureNotified) return
+        coreShaderFailureNotified = true
+        Log.e(TAG, "Core shader program failed to initialize ($shaderName); skipping affected render pass")
+        onCoreShaderFailure?.invoke()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -183,11 +234,21 @@ class AtomStrikeRenderer(
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glCullFace(GLES30.GL_BACK)
 
+        contextGeneration.incrementAndGet()
+        skyProg = 0
+        terrainProg = 0
+        entityProg = 0
+        shieldProg = 0
+        vfxProg = 0
+        shadowProg = 0
+        terrainLights = null
+        entityLights = null
+        coreShaderFailureNotified = false
+        armorTexUploaded = false
+        mechTexUploaded = false
+
         // Drain any stale pending texture uploads if EGL context was recreated
-        while (true) {
-            val stale = pendingTextureUploads.poll() ?: break
-            stale.bitmap.recycle()
-        }
+        drainPendingTextureUploads()
 
         // Defer shader compilation & mesh generation across frames 1..3 so Frame 0 swaps
         // in <10ms and immediately satisfies Android's SurfaceSyncGroup 1000ms deadline.
@@ -204,12 +265,16 @@ class AtomStrikeRenderer(
             1 -> {
                 // Stage 1: Sky shader only + fullscreen quad
                 skyProg = GlShaders.createProgram(GlShaders.SKY_VERTEX, GlShaders.SKY_FRAGMENT)
-                uSkyZenith = GLES30.glGetUniformLocation(skyProg, "uSkyZenith")
-                uSkyHorizon = GLES30.glGetUniformLocation(skyProg, "uSkyHorizon")
-                uSkySunColor = GLES30.glGetUniformLocation(skyProg, "uSunColor")
-                uSkySunScreenPos = GLES30.glGetUniformLocation(skyProg, "uSunScreenPos")
-                uSkyDustIntensity = GLES30.glGetUniformLocation(skyProg, "uDustIntensity")
-                uSkyTime = GLES30.glGetUniformLocation(skyProg, "uTime")
+                if (skyProg != 0) {
+                    uSkyZenith = GLES30.glGetUniformLocation(skyProg, "uSkyZenith")
+                    uSkyHorizon = GLES30.glGetUniformLocation(skyProg, "uSkyHorizon")
+                    uSkySunColor = GLES30.glGetUniformLocation(skyProg, "uSunColor")
+                    uSkySunScreenPos = GLES30.glGetUniformLocation(skyProg, "uSunScreenPos")
+                    uSkyDustIntensity = GLES30.glGetUniformLocation(skyProg, "uDustIntensity")
+                    uSkyTime = GLES30.glGetUniformLocation(skyProg, "uTime")
+                } else {
+                    notifyCoreShaderFailure("sky")
+                }
                 initSkyQuad()
                 initStage = 2
             }
@@ -228,7 +293,11 @@ class AtomStrikeRenderer(
             3 -> {
                 // Stage 3: PBR Terrain shader + active map heightfield mesh
                 terrainProg = GlShaders.createProgram(GlShaders.TERRAIN_VERTEX, GlShaders.TERRAIN_FRAGMENT)
-                cacheStage2Uniforms()
+                if (terrainProg != 0) {
+                    cacheStage2Uniforms()
+                } else {
+                    notifyCoreShaderFailure("terrain")
+                }
                 val map = simulation.selectedMap
                 loadedMap = map
                 texGround = createSolidFallbackTexture(map.fallbackGroundR, map.fallbackGroundG, map.fallbackGroundB)
@@ -239,15 +308,19 @@ class AtomStrikeRenderer(
             4 -> {
                 // Stage 4: Entity PBR shader + sculpted hull/boulder meshes
                 entityProg = GlShaders.createProgram(GlShaders.ENTITY_VERTEX, GlShaders.ENTITY_FRAGMENT)
-                entityLights = LightUniforms(entityProg)
-                uEntityModel = GLES30.glGetUniformLocation(entityProg, "uModel")
-                uEntityViewProj = GLES30.glGetUniformLocation(entityProg, "uViewProj")
-                uEntityArmorTex = GLES30.glGetUniformLocation(entityProg, "uArmorTex")
-                uEntityAlbedo = GLES30.glGetUniformLocation(entityProg, "uAlbedo")
-                uEntityEmissive = GLES30.glGetUniformLocation(entityProg, "uEmissive")
-                uEntityMetallic = GLES30.glGetUniformLocation(entityProg, "uMetallic")
-                uEntityRoughness = GLES30.glGetUniformLocation(entityProg, "uRoughness")
-                uEntityTexMix = GLES30.glGetUniformLocation(entityProg, "uTexMix")
+                if (entityProg != 0) {
+                    entityLights = LightUniforms(entityProg)
+                    uEntityModel = GLES30.glGetUniformLocation(entityProg, "uModel")
+                    uEntityViewProj = GLES30.glGetUniformLocation(entityProg, "uViewProj")
+                    uEntityArmorTex = GLES30.glGetUniformLocation(entityProg, "uArmorTex")
+                    uEntityAlbedo = GLES30.glGetUniformLocation(entityProg, "uAlbedo")
+                    uEntityEmissive = GLES30.glGetUniformLocation(entityProg, "uEmissive")
+                    uEntityMetallic = GLES30.glGetUniformLocation(entityProg, "uMetallic")
+                    uEntityRoughness = GLES30.glGetUniformLocation(entityProg, "uRoughness")
+                    uEntityTexMix = GLES30.glGetUniformLocation(entityProg, "uTexMix")
+                } else {
+                    notifyCoreShaderFailure("entity")
+                }
                 texArmor = createSolidFallbackTexture(88, 94, 102)
                 texMech = createSolidFallbackTexture(62, 66, 74)
                 armoredHullMesh = MeshBuilders.createArmoredHull(8, 0.74f)
@@ -257,14 +330,16 @@ class AtomStrikeRenderer(
             5 -> {
                 // Stage 5: Geodesic Shield shader + sphere mesh + async PBR texture decode
                 shieldProg = GlShaders.createProgram(GlShaders.SHIELD_VERTEX, GlShaders.SHIELD_FRAGMENT)
-                uShieldModel = GLES30.glGetUniformLocation(shieldProg, "uModel")
-                uShieldViewProj = GLES30.glGetUniformLocation(shieldProg, "uViewProj")
-                uShieldCameraPos = GLES30.glGetUniformLocation(shieldProg, "uCameraPos")
-                uShieldColor = GLES30.glGetUniformLocation(shieldProg, "uShieldColor")
-                uShieldStrength = GLES30.glGetUniformLocation(shieldProg, "uShieldStrength")
-                uShieldTime = GLES30.glGetUniformLocation(shieldProg, "uTime")
-                uShieldNumRipples = GLES30.glGetUniformLocation(shieldProg, "uNumRipples")
-                uShieldRipples = GLES30.glGetUniformLocation(shieldProg, "uRipples")
+                if (shieldProg != 0) {
+                    uShieldModel = GLES30.glGetUniformLocation(shieldProg, "uModel")
+                    uShieldViewProj = GLES30.glGetUniformLocation(shieldProg, "uViewProj")
+                    uShieldCameraPos = GLES30.glGetUniformLocation(shieldProg, "uCameraPos")
+                    uShieldColor = GLES30.glGetUniformLocation(shieldProg, "uShieldColor")
+                    uShieldStrength = GLES30.glGetUniformLocation(shieldProg, "uShieldStrength")
+                    uShieldTime = GLES30.glGetUniformLocation(shieldProg, "uTime")
+                    uShieldNumRipples = GLES30.glGetUniformLocation(shieldProg, "uNumRipples")
+                    uShieldRipples = GLES30.glGetUniformLocation(shieldProg, "uRipples")
+                }
                 sphereMesh = MeshBuilders.createSphere(12, 18)
                 val map = loadedMap ?: simulation.selectedMap
                 enqueueAsyncTextureDecode(texGround, map.groundTexRes)
@@ -278,19 +353,24 @@ class AtomStrikeRenderer(
     }
 
     private fun cacheStage1Uniforms() {
-        uVfxModel = GLES30.glGetUniformLocation(vfxProg, "uModel")
-        uVfxViewProj = GLES30.glGetUniformLocation(vfxProg, "uViewProj")
-        uVfxCameraPos = GLES30.glGetUniformLocation(vfxProg, "uCameraPos")
-        uVfxColor = GLES30.glGetUniformLocation(vfxProg, "uColor")
-        uVfxAlpha = GLES30.glGetUniformLocation(vfxProg, "uAlpha")
-        uVfxCoreGlow = GLES30.glGetUniformLocation(vfxProg, "uCoreGlow")
+        if (vfxProg != 0) {
+            uVfxModel = GLES30.glGetUniformLocation(vfxProg, "uModel")
+            uVfxViewProj = GLES30.glGetUniformLocation(vfxProg, "uViewProj")
+            uVfxCameraPos = GLES30.glGetUniformLocation(vfxProg, "uCameraPos")
+            uVfxColor = GLES30.glGetUniformLocation(vfxProg, "uColor")
+            uVfxAlpha = GLES30.glGetUniformLocation(vfxProg, "uAlpha")
+            uVfxCoreGlow = GLES30.glGetUniformLocation(vfxProg, "uCoreGlow")
+        }
 
-        uShadowModel = GLES30.glGetUniformLocation(shadowProg, "uModel")
-        uShadowViewProj = GLES30.glGetUniformLocation(shadowProg, "uViewProj")
-        uShadowOpacity = GLES30.glGetUniformLocation(shadowProg, "uOpacity")
+        if (shadowProg != 0) {
+            uShadowModel = GLES30.glGetUniformLocation(shadowProg, "uModel")
+            uShadowViewProj = GLES30.glGetUniformLocation(shadowProg, "uViewProj")
+            uShadowOpacity = GLES30.glGetUniformLocation(shadowProg, "uOpacity")
+        }
     }
 
     private fun cacheStage2Uniforms() {
+        if (terrainProg == 0) return
         terrainLights = LightUniforms(terrainProg)
         uTerrainViewProj = GLES30.glGetUniformLocation(terrainProg, "uViewProj")
         uTerrainGroundTex = GLES30.glGetUniformLocation(terrainProg, "uGroundTex")
@@ -334,15 +414,34 @@ class AtomStrikeRenderer(
         val activeMap = simulation.selectedMap
         if (loadedMap != activeMap) {
             loadedMap = activeMap
+            if (::terrainMesh.isInitialized) {
+                terrainMesh.release()
+            }
             terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
+            mapGeneration.incrementAndGet()
             enqueueAsyncTextureDecode(texGround, activeMap.groundTexRes)
             enqueueAsyncTextureDecode(texCliff, activeMap.cliffTexRes)
+            if (!armorTexUploaded) {
+                enqueueAsyncTextureDecode(texArmor, R.drawable.img_tex_armor_metal_1796816560847)
+            }
+            if (!mechTexUploaded) {
+                enqueueAsyncTextureDecode(texMech, R.drawable.img_tex_mech_chassis_1796818291758)
+            }
         }
 
-        val nextUpload = pendingTextureUploads.poll()
-        if (nextUpload != null) {
+        val currentContextGen = contextGeneration.get()
+        val currentMapGen = mapGeneration.get()
+        while (true) {
+            val nextUpload = pendingTextureUploads.poll() ?: break
+            if (nextUpload.contextGeneration != currentContextGen || nextUpload.mapGeneration != currentMapGen) {
+                nextUpload.bitmap.recycle()
+                continue
+            }
             uploadBitmapToTexture(nextUpload.texId, nextUpload.bitmap)
+            if (nextUpload.texId == texArmor) armorTexUploaded = true
+            if (nextUpload.texId == texMech) mechTexUploaded = true
             nextUpload.bitmap.recycle()
+            break
         }
 
         val now = System.nanoTime()
@@ -419,6 +518,8 @@ class AtomStrikeRenderer(
     )
 
     companion object {
+        private const val TAG = "AtomStrikeRenderer"
+
         internal fun computeShowcaseCamera(
             worldTime: Float,
             armoryShowcaseActive: Boolean,
@@ -576,6 +677,7 @@ class AtomStrikeRenderer(
     }
 
     private fun drawSky() {
+        if (skyProg == 0) return
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
         GLES30.glUseProgram(skyProg)
@@ -595,9 +697,11 @@ class AtomStrikeRenderer(
     }
 
     private fun drawTerrain() {
+        if (terrainProg == 0) return
+        val lights = terrainLights ?: return
         GLES30.glUseProgram(terrainProg)
         GLES30.glUniformMatrix4fv(uTerrainViewProj, 1, false, viewProjMatrix, 0)
-        bindLightingUniforms(terrainLights)
+        bindLightingUniforms(lights)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texGround)
@@ -624,7 +728,9 @@ class AtomStrikeRenderer(
     }
 
     /** Soft dark radial contact shadows grounding every 3D unit, boulder, and structure into the canyon floor. */
-    private fun drawContactShadows() = withBlendPass(GLES30.GL_ONE_MINUS_SRC_ALPHA) {
+    private fun drawContactShadows() {
+        if (shadowProg == 0) return
+        withBlendPass(GLES30.GL_ONE_MINUS_SRC_ALPHA) {
         GLES30.glUseProgram(shadowProg)
         GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
 
@@ -673,12 +779,15 @@ class AtomStrikeRenderer(
         // Fuel depots & supply pods
         for (depot in simulation.fuelDepots) drawShadowAt(depot.x, depot.z, 1.85f, 0.52f)
         for (pod in simulation.supplyPods) drawShadowAt(pod.x, pod.z, 1.75f, if (pod.landed) 0.55f else 0.32f)
+        }
     }
 
     private fun drawEntitiesPass() {
+        if (entityProg == 0) return
+        val lights = entityLights ?: return
         GLES30.glUseProgram(entityProg)
         GLES30.glUniformMatrix4fv(uEntityViewProj, 1, false, viewProjMatrix, 0)
-        bindLightingUniforms(entityLights)
+        bindLightingUniforms(lights)
 
         // 1. Theater Environmental Dressing (Skyscrapers with illuminated glass facade, Crystals, Lava Vents, Ruins, Boulders)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -1224,6 +1333,7 @@ class AtomStrikeRenderer(
     }
 
     private fun drawShieldDome() {
+        if (shieldProg == 0) return
         val shieldRatio = if (simulation.phase == GamePhase.TITLE) {
             0.95f
         } else {
@@ -1265,7 +1375,9 @@ class AtomStrikeRenderer(
         }
     }
 
-    private fun drawVfxPass() = withBlendPass(GLES30.GL_ONE) {
+    private fun drawVfxPass() {
+        if (vfxProg == 0) return
+        withBlendPass(GLES30.GL_ONE) {
         GLES30.glUseProgram(vfxProg)
         GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
         GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
@@ -1397,6 +1509,7 @@ class AtomStrikeRenderer(
         for (d in simulation.ambientDust) {
             setTransform(d[0], d[1], d[2], 0f, 0.18f * d[3], 0.10f * d[3], 0.18f * d[3])
             drawMeshVfx(sphereMesh, atm.skyHorizonR, atm.skyHorizonG, atm.skyHorizonB, dustAlpha, 0.1f)
+        }
         }
     }
 
@@ -1573,30 +1686,58 @@ class AtomStrikeRenderer(
     }
 
     private fun enqueueAsyncTextureDecode(texId: Int, resId: Int) {
-        val appContext = context.applicationContext
-        texDecodeExecutor.execute {
-            try {
-                val bounds = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inJustDecodeBounds = true
+        if (isDisposed.get() || texDecodeExecutor.isShutdown) return
+        val expectedContextGen = contextGeneration.get()
+        val expectedMapGen = mapGeneration.get()
+        val resources = appContext.resources
+        try {
+            texDecodeExecutor.execute {
+                try {
+                    if (
+                        Thread.currentThread().isInterrupted ||
+                        isDisposed.get() ||
+                        contextGeneration.get() != expectedContextGen ||
+                        mapGeneration.get() != expectedMapGen
+                    ) {
+                        return@execute
+                    }
+                    val bounds = BitmapFactory.Options().apply {
+                        inScaled = false
+                        inJustDecodeBounds = true
+                    }
+                    BitmapFactory.decodeResource(resources, resId, bounds)
+                    var sample = 1
+                    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (maxDim / sample > 512) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply {
+                        inScaled = false
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                    val bmp = BitmapFactory.decodeResource(resources, resId, opts)
+                    if (bmp != null) {
+                        if (
+                            Thread.currentThread().isInterrupted ||
+                            isDisposed.get() ||
+                            contextGeneration.get() != expectedContextGen ||
+                            mapGeneration.get() != expectedMapGen
+                        ) {
+                            bmp.recycle()
+                            return@execute
+                        }
+                        pendingTextureUploads.offer(
+                            PendingTextureUpload(texId, bmp, expectedContextGen, expectedMapGen)
+                        )
+                        if (isDisposed.get()) {
+                            drainPendingTextureUploads()
+                        }
+                    }
+                } catch (_: Throwable) {
                 }
-                BitmapFactory.decodeResource(appContext.resources, resId, bounds)
-                var sample = 1
-                val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-                while (maxDim / sample > 512) {
-                    sample *= 2
-                }
-                val opts = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                val bmp = BitmapFactory.decodeResource(appContext.resources, resId, opts)
-                if (bmp != null) {
-                    pendingTextureUploads.offer(PendingTextureUpload(texId, bmp))
-                }
-            } catch (_: Throwable) {
             }
+        } catch (_: RejectedExecutionException) {
         }
     }
 

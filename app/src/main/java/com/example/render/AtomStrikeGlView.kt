@@ -9,7 +9,8 @@ import com.example.game.GameSimulation
 @SuppressLint("ViewConstructor")
 class AtomStrikeGlView(
     context: Context,
-    private val simulation: GameSimulation
+    private val simulation: GameSimulation,
+    onCoreShaderFailure: (() -> Unit)? = null
 ) : GLSurfaceView(context) {
 
     val renderer: AtomStrikeRenderer
@@ -19,9 +20,13 @@ class AtomStrikeGlView(
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
         preserveEGLContextOnPause = true
-        renderer = AtomStrikeRenderer(context, simulation)
+        renderer = AtomStrikeRenderer(context.applicationContext, simulation, onCoreShaderFailure)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    fun dispose() {
+        renderer.dispose()
     }
 
     @SuppressLint("ClickableViewAccessibility")
