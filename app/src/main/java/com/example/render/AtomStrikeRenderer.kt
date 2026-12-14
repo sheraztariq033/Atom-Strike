@@ -390,28 +390,71 @@ class AtomStrikeRenderer(
         return TerrainHeightfield.raycast(ox, oy, oz, dx / len, dy / len, dz / len, outHit)
     }
 
-    private fun updateCamera(dt: Float) {
-        val t = simulation.worldTime
-        val isShowcase = simulation.phase == GamePhase.TITLE
-        if (isShowcase) {
-            if (armoryShowcaseActive) {
-                val orbit = t * 0.35f
-                camEyeX = 3.2f + sin(orbit) * 6.5f
-                camEyeY = 5.4f
-                camEyeZ = TerrainHeightfield.SILO_Z + 8.5f + cos(orbit) * 3.5f
-                camTargetX = -1.8f
-                camTargetY = 2.0f
-                camTargetZ = TerrainHeightfield.SILO_Z - 0.5f
+    internal data class CameraPose(
+        val eyeX: Float,
+        val eyeY: Float,
+        val eyeZ: Float,
+        val targetX: Float,
+        val targetY: Float,
+        val targetZ: Float
+    )
+
+    companion object {
+        internal fun computeShowcaseCamera(
+            worldTime: Float,
+            armoryShowcaseActive: Boolean,
+            reducedMotion: Boolean
+        ): CameraPose {
+            return if (armoryShowcaseActive) {
+                val orbit = if (reducedMotion) 0f else worldTime * 0.35f
+                CameraPose(
+                    eyeX = 3.2f + sin(orbit) * 6.5f,
+                    eyeY = 5.4f,
+                    eyeZ = TerrainHeightfield.SILO_Z + 8.5f + cos(orbit) * 3.5f,
+                    targetX = -1.8f,
+                    targetY = 2.0f,
+                    targetZ = TerrainHeightfield.SILO_Z - 0.5f
+                )
             } else {
                 // Centered widescreen showcase framing the entire 3D city skyline, bridge, and nuclear silo
-                val sway = sin(t * 0.20f)
-                camEyeX = sway * 5.6f
-                camEyeY = 10.6f + cos(t * 0.16f) * 0.9f
-                camEyeZ = 25.8f + cos(t * 0.20f) * 1.4f
-                camTargetX = 0f
-                camTargetY = 2.8f
-                camTargetZ = -4.5f
+                val sway = if (reducedMotion) 0f else sin(worldTime * 0.20f)
+                val cosY = if (reducedMotion) 1f else cos(worldTime * 0.16f)
+                val cosZ = if (reducedMotion) 1f else cos(worldTime * 0.20f)
+                CameraPose(
+                    eyeX = sway * 5.6f,
+                    eyeY = 10.6f + cosY * 0.9f,
+                    eyeZ = 25.8f + cosZ * 1.4f,
+                    targetX = 0f,
+                    targetY = 2.8f,
+                    targetZ = -4.5f
+                )
             }
+        }
+
+        internal fun computeCameraShakeOffset(
+            worldTime: Float,
+            shake: Float,
+            reducedMotion: Boolean
+        ): Pair<Float, Float> {
+            if (reducedMotion || shake <= 0.01f) return 0f to 0f
+            val shakeX = sin(worldTime * 63f) * shake * 0.65f
+            val shakeY = cos(worldTime * 77f) * shake * 0.55f
+            return shakeX to shakeY
+        }
+    }
+
+    private fun updateCamera(dt: Float) {
+        val t = simulation.worldTime
+        val reducedMotion = simulation.reducedMotionEnabled
+        val isShowcase = simulation.phase == GamePhase.TITLE
+        if (isShowcase) {
+            val pose = computeShowcaseCamera(t, armoryShowcaseActive, reducedMotion)
+            camEyeX = pose.eyeX
+            camEyeY = pose.eyeY
+            camEyeZ = pose.eyeZ
+            camTargetX = pose.targetX
+            camTargetY = pose.targetY
+            camTargetZ = pose.targetZ
         } else {
             camEyeX = 0f
             camEyeY = 16.0f
@@ -429,9 +472,7 @@ class AtomStrikeRenderer(
         currentLookY += (camTargetY - currentLookY) * lerpK
         currentLookZ += (camTargetZ - currentLookZ) * lerpK
 
-        val shake = simulation.cameraShake
-        val shakeX = if (shake > 0.01f) sin(t * 63f) * shake * 0.65f else 0f
-        val shakeY = if (shake > 0.01f) cos(t * 77f) * shake * 0.55f else 0f
+        val (shakeX, shakeY) = computeCameraShakeOffset(t, simulation.cameraShake, reducedMotion)
 
         synchronized(cameraLock) {
             Matrix.setLookAtM(
