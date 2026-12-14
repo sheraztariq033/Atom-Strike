@@ -128,13 +128,11 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {

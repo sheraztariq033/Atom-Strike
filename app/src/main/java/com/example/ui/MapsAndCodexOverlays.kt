@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -71,6 +73,7 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
+import java.util.Locale
 
 // =========================================================================
 // 1. CITIES & COMBAT ZONES (4 3D CITIES + 4 WILDS — LIVE 3D RIGHT PREVIEW)
@@ -128,12 +131,12 @@ fun MapsOverlay(
                         )
                         Column {
                             Text(
-                                text = "CITIES & ZONES",
+                                text = stringResource(R.string.maps_title),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = HudTextPrimary
                             )
                             Text(
-                                text = "$cityCount 3D Cities • $wildCount Wilds — live 3D preview on right",
+                                text = stringResource(R.string.maps_subtitle_format, cityCount, wildCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HudTextSecondary
                             )
@@ -153,31 +156,36 @@ fun MapsOverlay(
 
                 // Category filter tabs: ALL / CITIES / WILDS
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    MapFilterTab(
-                        label = "ALL (${BattleMap.entries.size})",
+                    TacticalTabPill(
+                        label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
                         selected = filterTab == 0,
-                        accent = OrdnanceAmber,
-                        tag = "maps_filter_all",
-                        modifier = Modifier.weight(1f),
+                        accentColor = OrdnanceAmber,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("maps_filter_all"),
                         onClick = { filterTab = 0 }
                     )
-                    MapFilterTab(
-                        label = "CITIES ($cityCount)",
+                    TacticalTabPill(
+                        label = stringResource(R.string.maps_filter_cities_format, cityCount),
                         selected = filterTab == 1,
-                        accent = AegisCyan,
-                        tag = "maps_filter_cities",
-                        modifier = Modifier.weight(1f),
+                        accentColor = AegisCyan,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("maps_filter_cities"),
                         onClick = { filterTab = 1 }
                     )
-                    MapFilterTab(
-                        label = "WILDS ($wildCount)",
+                    TacticalTabPill(
+                        label = stringResource(R.string.maps_filter_wilds_format, wildCount),
                         selected = filterTab == 2,
-                        accent = SupplyEmerald,
-                        tag = "maps_filter_wilds",
-                        modifier = Modifier.weight(1f),
+                        accentColor = SupplyEmerald,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("maps_filter_wilds"),
                         onClick = { filterTab = 2 }
                     )
                 }
@@ -211,7 +219,7 @@ fun MapsOverlay(
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = map.bannerRes,
-                                        contentDescription = "${map.displayName} battlefield preview",
+                                        contentDescription = stringResource(R.string.map_preview_cd, map.displayName),
                                         modifier = Modifier.fillMaxSize(),
                                         maxDimensionPx = 640
                                     )
@@ -241,7 +249,9 @@ fun MapsOverlay(
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = if (map.isCity) "3D CITY" else "WILD",
+                                                text = stringResource(
+                                                    if (map.isCity) R.string.zone_badge_city else R.string.zone_badge_wild
+                                                ),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (map.isCity) ObsidianBackdrop else accent,
                                                 fontWeight = FontWeight.ExtraBold
@@ -280,7 +290,7 @@ fun MapsOverlay(
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
-                                                text = "SELECTED",
+                                                text = stringResource(R.string.selected_badge),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = ObsidianBackdrop,
                                                 fontWeight = FontWeight.ExtraBold
@@ -288,7 +298,7 @@ fun MapsOverlay(
                                         }
                                     }
                                     Text(
-                                        text = map.displayName.uppercase(),
+                                        text = map.displayName.uppercase(Locale.getDefault()),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = HudTextPrimary,
                                         fontWeight = FontWeight.Bold,
@@ -348,7 +358,10 @@ fun MapsOverlay(
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "DEPLOY TO ${selectedMap.displayName.uppercase()}",
+                        text = stringResource(
+                            R.string.deploy_to_format,
+                            selectedMap.displayName.uppercase(Locale.getDefault())
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -358,84 +371,55 @@ fun MapsOverlay(
     }
 }
 
-@Composable
-private fun MapFilterTab(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
 // =========================================================================
 // 2. TACTICAL FIELD CODEX (5 ENEMY DOSSIERS + 4 ARSENAL BLUEPRINTS)
 // =========================================================================
 private data class ArsenalIntelEntry(
     val id: String,
-    val title: String,
-    val badge: String,
+    @StringRes val titleRes: Int,
+    @StringRes val badgeRes: Int,
     val accent: Color,
     @DrawableRes val imageRes: Int,
-    val summary: String,
-    val statsLine: String
+    @StringRes val summaryRes: Int,
+    @StringRes val statsLineRes: Int
 )
 
 private val arsenalIntelEntries = listOf(
     ArsenalIntelEntry(
         id = "warheads",
-        title = "Tri-Warhead Silo Rack",
-        badge = "PRIMARY ORDNANCE",
+        titleRes = R.string.arsenal_warheads_title,
+        badgeRes = R.string.arsenal_warheads_badge,
         accent = OrdnanceAmber,
         imageRes = R.drawable.img_wpn_warheads_1796907689640,
-        summary = "Switch live mid-battle between Thermobaric HE (wide blast), Cryo-Shatter (freezes targets for +55% shatter crits), and high-velocity Rail-Lance (2.15x precision armor pierce).",
-        statsLine = "SYNERGY: CRYO FREEZE -> RAIL/HE SHATTER = +55% CRIT"
+        summaryRes = R.string.arsenal_warheads_summary,
+        statsLineRes = R.string.arsenal_warheads_stats
     ),
     ArsenalIntelEntry(
         id = "emp",
-        title = "EMP Shockwave Dome",
-        badge = "SUPERWEAPON • 100 CHARGE",
+        titleRes = R.string.arsenal_emp_title,
+        badgeRes = R.string.arsenal_emp_badge,
         accent = AegisCyan,
         imageRes = R.drawable.img_wpn_emp_1796907724945,
-        summary = "Discharges a canyon-wide electromagnetic wave from the silo bunker, erasing all enemy projectiles, restoring 35% geodesic shield, and freezing/stunning every hostile.",
-        statsLine = "STUN: 5.8s STANDARD / 3.4s BOSS • +35% SHIELD RESTORE"
+        summaryRes = R.string.arsenal_emp_summary,
+        statsLineRes = R.string.arsenal_emp_stats
     ),
     ArsenalIntelEntry(
         id = "orbital",
-        title = "Orbital Plasma Beam",
-        badge = "SUPERWEAPON • 140 CHARGE",
+        titleRes = R.string.arsenal_orbital_title,
+        badgeRes = R.string.arsenal_orbital_badge,
         accent = SupplyEmerald,
         imageRes = R.drawable.img_wpn_orbital_1796907724952,
-        summary = "Links your tactical touch visor to an orbital defense satellite. Drag your finger anywhere across the 3D terrain for 4.8 seconds to slice through armored columns and bosses.",
-        statsLine = "DURATION: 4.8s DRAG-GUIDED • VAPORIZES AIR & GROUND"
+        summaryRes = R.string.arsenal_orbital_summary,
+        statsLineRes = R.string.arsenal_orbital_stats
     ),
     ArsenalIntelEntry(
         id = "nuke",
-        title = "Atom Strike ICBM",
-        badge = "SUPERWEAPON • 220 CHARGE",
+        titleRes = R.string.arsenal_nuke_title,
+        badgeRes = R.string.arsenal_nuke_badge,
         accent = WarheadOrange,
         imageRes = R.drawable.img_wpn_nuke_1796907730011,
-        summary = "Launches a high-arc strategic nuclear warhead that detonates in cinematic slow-motion, obliterating meteors, triggering every fuel depot, and dealing 640 area damage.",
-        statsLine = "DAMAGE: 640 MASSIVE AOE • CLEARS METEOR STORMS"
+        summaryRes = R.string.arsenal_nuke_summary,
+        statsLineRes = R.string.arsenal_nuke_stats
     )
 )
 
@@ -474,7 +458,7 @@ fun CodexOverlay(
                     ) {
                         Icon(Icons.Filled.MenuBook, contentDescription = null, tint = AegisCyan)
                         Text(
-                            text = "TACTICAL FIELD INTEL",
+                            text = stringResource(R.string.codex_title),
                             style = MaterialTheme.typography.headlineMedium,
                             color = HudTextPrimary
                         )
@@ -483,20 +467,26 @@ fun CodexOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CodexTabPill(
-                            label = "HOSTILES (${EnemyArchetype.entries.size})",
-                            selected = activeTab == 0,
-                            accent = SignalCrimson,
-                            tag = "codex_tab_hostiles",
-                            onClick = { activeTab = 0 }
-                        )
-                        CodexTabPill(
-                            label = "ARSENAL (${arsenalIntelEntries.size})",
-                            selected = activeTab == 1,
-                            accent = OrdnanceAmber,
-                            tag = "codex_tab_arsenal",
-                            onClick = { activeTab = 1 }
-                        )
+                        Row(
+                            modifier = Modifier.selectableGroup(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TacticalTabPill(
+                                label = stringResource(R.string.codex_tab_hostiles_format, EnemyArchetype.entries.size),
+                                selected = activeTab == 0,
+                                accentColor = SignalCrimson,
+                                modifier = Modifier.testTag("codex_tab_hostiles"),
+                                onClick = { activeTab = 0 }
+                            )
+                            TacticalTabPill(
+                                label = stringResource(R.string.codex_tab_arsenal_format, arsenalIntelEntries.size),
+                                selected = activeTab == 1,
+                                accentColor = OrdnanceAmber,
+                                modifier = Modifier.testTag("codex_tab_arsenal"),
+                                onClick = { activeTab = 1 }
+                            )
+                        }
                         IconButton(
                             onClick = onClose,
                             modifier = Modifier
@@ -535,7 +525,7 @@ fun CodexOverlay(
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = unit.portraitRes,
-                                        contentDescription = "${unit.label} tactical dossier render",
+                                        contentDescription = stringResource(R.string.codex_unit_portrait_cd, unit.label),
                                         modifier = Modifier
                                             .width(146.dp)
                                             .height(106.dp)
@@ -552,7 +542,7 @@ fun CodexOverlay(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = unit.label.uppercase(),
+                                                text = unit.label.uppercase(Locale.getDefault()),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = HudTextPrimary,
                                                 fontWeight = FontWeight.Bold
@@ -564,11 +554,13 @@ fun CodexOverlay(
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
-                                                    text = when {
-                                                        unit.isBoss -> "BOSS TITAN"
-                                                        unit.isAerial -> "AERIAL DRONE"
-                                                        else -> "GROUND MECH"
-                                                    },
+                                                    text = stringResource(
+                                                        when {
+                                                            unit.isBoss -> R.string.unit_role_boss
+                                                            unit.isAerial -> R.string.unit_role_aerial
+                                                            else -> R.string.unit_role_ground
+                                                        }
+                                                    ),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = accent,
                                                     fontWeight = FontWeight.Bold
@@ -581,10 +573,10 @@ fun CodexOverlay(
                                             color = HudTextSecondary
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            IntelStatChip("HP", "${unit.baseHp.toInt()}", SignalCrimson)
-                                            IntelStatChip("SPD", "${unit.speed}", AegisCyan)
-                                            IntelStatChip("DMG", "${unit.damagePerHit.toInt()}", WarheadOrange)
-                                            IntelStatChip("BOUNTY", "+${unit.scoreValue}", PrototypeGold)
+                                            IntelStatChip(stringResource(R.string.stat_hp), "${unit.baseHp.toInt()}", SignalCrimson)
+                                            IntelStatChip(stringResource(R.string.stat_spd), "${unit.speed}", AegisCyan)
+                                            IntelStatChip(stringResource(R.string.stat_dmg), "${unit.damagePerHit.toInt()}", WarheadOrange)
+                                            IntelStatChip(stringResource(R.string.stat_bounty), "+${unit.scoreValue}", PrototypeGold)
                                         }
                                     }
                                 }
@@ -597,6 +589,7 @@ fun CodexOverlay(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(arsenalIntelEntries, key = { it.id }) { entry ->
+                            val entryTitle = stringResource(entry.titleRes)
                             Surface(
                                 color = CarbonElevated.copy(alpha = 0.92f),
                                 shape = RoundedCornerShape(12.dp),
@@ -611,7 +604,7 @@ fun CodexOverlay(
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = entry.imageRes,
-                                        contentDescription = "${entry.title} blueprint artwork",
+                                        contentDescription = stringResource(R.string.codex_arsenal_art_cd, entryTitle),
                                         modifier = Modifier
                                             .width(146.dp)
                                             .height(106.dp)
@@ -628,7 +621,7 @@ fun CodexOverlay(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = entry.title.uppercase(),
+                                                text = entryTitle.uppercase(Locale.getDefault()),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = HudTextPrimary,
                                                 fontWeight = FontWeight.Bold
@@ -640,7 +633,7 @@ fun CodexOverlay(
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
-                                                    text = entry.badge,
+                                                    text = stringResource(entry.badgeRes),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = entry.accent,
                                                     fontWeight = FontWeight.Bold
@@ -648,12 +641,12 @@ fun CodexOverlay(
                                             }
                                         }
                                         Text(
-                                            text = entry.summary,
+                                            text = stringResource(entry.summaryRes),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = HudTextSecondary
                                         )
                                         Text(
-                                            text = entry.statsLine,
+                                            text = stringResource(entry.statsLineRes),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = entry.accent,
                                             fontWeight = FontWeight.Bold
@@ -666,34 +659,6 @@ fun CodexOverlay(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CodexTabPill(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    tag: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 

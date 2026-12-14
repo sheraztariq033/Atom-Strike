@@ -17,4 +17,4 @@ val PrototypeGold = Color(0xFFFFD166)
 
 val HudTextPrimary = Color(0xFFF3F6FA)
 val HudTextSecondary = Color(0xFFB2BECE)
-val HudTextMuted = Color(0xFF7B889A)
+val HudTextMuted = Color(0xFF94A3B8)

@@ -103,7 +103,7 @@ fun CombatHud(
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = NumberFormat.getIntegerInstance(Locale.getDefault())
     val density = LocalDensity.current
     val reducedMotion = LocalReducedMotion.current
     val freezePulses = reducedMotion || hud.phase == GamePhase.PAUSED
