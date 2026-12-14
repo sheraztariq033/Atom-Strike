@@ -45,6 +45,13 @@ class GameRepository(
         careerProfileDao.upsertProfile(current.copy(hapticsEnabled = enabled))
     }
 
+    suspend fun setTutorialCompleted(completed: Boolean) {
+        val current = ensureProfileInitialized()
+        if (current.tutorialCompleted != completed) {
+            careerProfileDao.upsertProfile(current.copy(tutorialCompleted = completed))
+        }
+    }
+
     suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,

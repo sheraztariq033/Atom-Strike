@@ -84,6 +84,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
+        simulation.setTutorialCompleted(profile.tutorialCompleted)
     }
 
     override fun onHudSnapshot(state: GameHudState) {
@@ -111,10 +112,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         }
     }
 
+    override fun onOnboardingCompleted() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setTutorialCompleted(true)
+        }
+    }
+
     fun startGame() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.startNewRun()
+    }
+
+    fun replayTraining() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        simulation.startNewRun(forceOnboarding = true)
+    }
+
+    fun skipOnboarding() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
+        simulation.skipOnboarding()
     }
 
     fun openMaps() {

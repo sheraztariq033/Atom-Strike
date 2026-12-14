@@ -197,7 +197,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onClose = viewModel::closeModal
                     )
                     ActiveModal.CODEX -> CodexOverlay(
-                        onClose = viewModel::closeModal
+                        onClose = viewModel::closeModal,
+                        onReplayTraining = viewModel::replayTraining
                     )
                     ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                         scores = topScores,
@@ -213,7 +214,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
+                    onSelectWarhead = viewModel::selectWarhead,
+                    onSkipOnboarding = viewModel::skipOnboarding
                 )
             }
 
@@ -224,7 +226,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
+                    onSelectWarhead = viewModel::selectWarhead,
+                    onSkipOnboarding = viewModel::skipOnboarding
                 )
                 PauseOverlay(
                     sfxEnabled = profile.sfxEnabled,
@@ -233,7 +236,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onToggleHaptics = viewModel::toggleHaptics,
                     onResume = viewModel::togglePause,
                     onRestart = viewModel::startGame,
-                    onReturnMenu = viewModel::returnToMenu
+                    onReturnMenu = viewModel::returnToMenu,
+                    onReplayTraining = viewModel::replayTraining
                 )
             }
 

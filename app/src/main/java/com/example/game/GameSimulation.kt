@@ -22,6 +22,7 @@ import kotlin.random.Random
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
     fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+    fun onOnboardingCompleted() {}
 }
 
 class GameSimulation(
@@ -174,6 +175,16 @@ class GameSimulation(
     // Debrief extras
     private var isNewHighScore: Boolean = false
     private var newlyUnlockedSkins: List<SiloSkin> = emptyList()
+
+    // Interactive Wave 1 guided onboarding state machine
+    var tutorialCompleted: Boolean = false
+        private set
+    var onboardingStep: OnboardingStep? = null
+        private set
+    private var onboardingDragSalvosFired: Int = 0
+    private var pointerDraggedDuringTouch: Boolean = false
+    private var pointerDownX: Float = 0f
+    private var pointerDownZ: Float = 0f
 
     private var hudEmitAccumulator: Float = 0f
     private val scratchProj = FloatArray(2)
@@ -404,6 +415,20 @@ class GameSimulation(
         emitHudNow()
     }
 
+    fun setTutorialCompleted(completed: Boolean) = synchronized(lock) {
+        tutorialCompleted = completed
+    }
+
+    fun skipOnboarding() = synchronized(lock) {
+        if (onboardingStep == null) return@synchronized
+        onboardingStep = null
+        onboardingDragSalvosFired = 0
+        pointerDraggedDuringTouch = false
+        tutorialCompleted = true
+        emitHudNow()
+        listener?.onOnboardingCompleted()
+    }
+
     fun selectWarheadMode(mode: WarheadMode) = synchronized(lock) {
         warheadMode = mode
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.06f)
@@ -419,6 +444,9 @@ class GameSimulation(
     fun returnToTitle() = synchronized(lock) {
         phase = GamePhase.TITLE
         clearDynamicEntities()
+        onboardingStep = null
+        onboardingDragSalvosFired = 0
+        pointerDraggedDuringTouch = false
         orbitalLaserActive = false
         meteorStormActive = false
         overdriveTimer = 0f
@@ -429,7 +457,7 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun startNewRun() = synchronized(lock) {
+    fun startNewRun(forceOnboarding: Boolean = false) = synchronized(lock) {
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -455,6 +483,9 @@ class GameSimulation(
         orbitalLaserRemaining = 0f
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        onboardingStep = if (forceOnboarding || !tutorialCompleted) OnboardingStep.DRAG_FIRE else null
+        onboardingDragSalvosFired = 0
+        pointerDraggedDuringTouch = false
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
@@ -537,6 +568,10 @@ class GameSimulation(
                 launchAtomNuke()
             }
         }
+        if (onboardingStep == OnboardingStep.SUPERWEAPON) {
+            completeOnboarding()
+            return@synchronized
+        }
         emitHudNow()
     }
 
@@ -546,6 +581,10 @@ class GameSimulation(
         pointerTargetX = worldX
         pointerTargetY = worldY
         pointerTargetZ = worldZ
+        pointerDownX = worldX
+        pointerDownZ = worldZ
+        pointerDraggedDuringTouch = false
+        onboardingDragSalvosFired = 0
         if (orbitalLaserActive) {
             orbitalLaserX = worldX
             orbitalLaserZ = worldZ
@@ -560,6 +599,9 @@ class GameSimulation(
         pointerTargetX = worldX
         pointerTargetY = worldY
         pointerTargetZ = worldZ
+        if (distXZ(pointerDownX, pointerDownZ, worldX, worldZ) > 0.5f) {
+            pointerDraggedDuringTouch = true
+        }
         if (orbitalLaserActive) {
             orbitalLaserX = worldX
             orbitalLaserZ = worldZ
@@ -568,6 +610,8 @@ class GameSimulation(
 
     fun onBattlefieldTouchUp() = synchronized(lock) {
         pointerActive = false
+        pointerDraggedDuringTouch = false
+        onboardingDragSalvosFired = 0
     }
 
     fun step(rawDt: Float) = synchronized(lock) {
@@ -634,6 +678,12 @@ class GameSimulation(
         if (fireCooldown > 0f) fireCooldown -= dt
         if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
             tryFirePlayerSalvo(pointerTargetX, pointerTargetY, pointerTargetZ)
+            if (onboardingStep == OnboardingStep.DRAG_FIRE) {
+                onboardingDragSalvosFired += 1
+                if (onboardingDragSalvosFired >= 2 || (onboardingDragSalvosFired >= 1 && pointerDraggedDuringTouch)) {
+                    advanceOnboardingTo(OnboardingStep.CRYO_SHATTER)
+                }
+            }
         }
 
         if (orbitalLaserActive) stepOrbitalLaser(dt)
@@ -641,6 +691,9 @@ class GameSimulation(
         stepSpawner(dt)
         stepSupplyPods(dt)
         for (depot in fuelDepots) depot.pulsePhase += dt * 4.2f
+        if (onboardingStep == OnboardingStep.FUEL_DEPOT && fuelDepots.isEmpty()) {
+            ensureOnboardingFuelDepot()
+        }
         stepMeteors(dt)
         stepAutoTurrets(dt)
         stepMissiles(dt)
@@ -649,7 +702,11 @@ class GameSimulation(
         updateVfx(dt)
 
         if (pendingSpawns.isEmpty() && enemies.isEmpty() && phase == GamePhase.PLAYING) {
-            openUpgradeDraft()
+            if (onboardingStep != null) {
+                replenishOnboardingTargets()
+            } else {
+                openUpgradeDraft()
+            }
         }
 
         hudEmitAccumulator += clamped
@@ -715,6 +772,8 @@ class GameSimulation(
         for (i in 0 until totalUnits) {
             val r = Random.nextFloat()
             val archetype = when {
+                onboardingStep != null && waveNum == 1 && i < 3 -> EnemyArchetype.ARACHNID
+                onboardingStep != null && waveNum == 1 && i == 3 -> EnemyArchetype.IRONCLAD
                 waveNum >= 3 && r < 0.16f -> EnemyArchetype.MORTAR
                 waveNum >= 2 && r < 0.36f -> EnemyArchetype.VIPER
                 r < 0.58f -> EnemyArchetype.IRONCLAD
@@ -773,7 +832,8 @@ class GameSimulation(
             val archetype = pendingSpawns.removeFirst()
             spawnEnemy(archetype)
             val baseInterval = (1.45f - wave * 0.055f).coerceAtLeast(0.42f)
-            spawnTimer = baseInterval / difficulty.spawnRateMultiplier
+            val onboardingPaceMult = if (onboardingStep != null) 1.65f else 1.0f
+            spawnTimer = (baseInterval / difficulty.spawnRateMultiplier) * onboardingPaceMult
         }
     }
 
@@ -1150,6 +1210,9 @@ class GameSimulation(
                     isShatterCrit = true
                     e.freezeTimer = 0f
                     shockwaves.add(ShockwaveRing(e.x, e.y + 0.8f, e.z, 3.8f, 0.35f, 0.32f, 0.96f, 1.0f))
+                    if (onboardingStep == OnboardingStep.CRYO_SHATTER) {
+                        advanceOnboardingTo(OnboardingStep.FUEL_DEPOT)
+                    }
                 }
 
                 val isRailCrit = kind == WarheadKind.RAIL && d < radius * 0.7f
@@ -1224,6 +1287,9 @@ class GameSimulation(
                 it.remove()
             }
         }
+        if (triggered.isNotEmpty() && onboardingStep == OnboardingStep.FUEL_DEPOT) {
+            advanceOnboardingTo(OnboardingStep.SUPERWEAPON)
+        }
         for (depot in triggered) {
             spawnExplosionVfx(depot.x, depot.y + 0.6f, depot.z, 7.6f, 1.0f, 0.36f, 0.08f)
             shockwaves.add(ShockwaveRing(depot.x, depot.y + 0.3f, depot.z, 13.5f, 0.72f, 1.0f, 0.55f, 0.14f))
@@ -1248,7 +1314,8 @@ class GameSimulation(
         val turretStacks = stacks(UpgradeId.CIWS_RAILGUNS)
         val overdriveMult = if (overdriveTimer > 0f) 1.5f else 1.0f
         val interval = (0.55f / ((1f + turretStacks * 0.28f) * overdriveMult)).coerceAtLeast(0.15f)
-        val turretDmg = 14f * (1f + turretStacks * 0.45f) * selectedMap.turretDpsMultiplier
+        val turretDmg = 14f * (1f + turretStacks * 0.45f) * selectedMap.turretDpsMultiplier *
+            if (onboardingStep != null) 0.25f else 1.0f
 
         turretCooldownLeft -= dt
         turretCooldownRight -= dt
@@ -1325,7 +1392,8 @@ class GameSimulation(
             val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
             e.yaw = atan2(dx, dz)
 
-            val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * slowMult
+            val onboardingSpeedMult = if (onboardingStep != null) 0.62f else 1.0f
+            val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * slowMult * onboardingSpeedMult
             if (e.archetype.isAerial) {
                 val strafe = sin(worldTime * 1.8f + e.id) * 4.5f * e.strafeSign
                 val dirX = dx / dist; val dirZ = dz / dist
@@ -1446,6 +1514,11 @@ class GameSimulation(
             cameraShake = maxOf(cameraShake, 0.65f)
         }
         soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
+
+        if (onboardingStep != null) {
+            val minHull = maxHull * 0.5f
+            if (hull < minHull) hull = minHull
+        }
 
         if (hull <= 0f) {
             hull = 0f
@@ -1841,6 +1914,138 @@ class GameSimulation(
         pendingSpawns.clear()
     }
 
+    private fun advanceOnboardingTo(next: OnboardingStep) {
+        onboardingStep = next
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.65f, 0.04f)
+        when (next) {
+            OnboardingStep.CRYO_SHATTER -> {
+                if (enemies.none { it.archetype == EnemyArchetype.IRONCLAD }) {
+                    val x = 2.5f
+                    val z = -22f
+                    val y = TerrainHeightfield.getHeight(x, z)
+                    val hp = EnemyArchetype.IRONCLAD.baseHp * difficulty.enemyHpMultiplier
+                    enemies.add(
+                        EnemyUnit(
+                            id = nextEntityId++,
+                            archetype = EnemyArchetype.IRONCLAD,
+                            x = x, y = y, z = z,
+                            hp = hp, maxHp = hp,
+                            attackCooldown = 1.6f
+                        )
+                    )
+                }
+            }
+            OnboardingStep.FUEL_DEPOT -> {
+                if (fuelDepots.isEmpty()) {
+                    ensureOnboardingFuelDepot()
+                }
+            }
+            OnboardingStep.SUPERWEAPON -> {
+                empCharge = SuperweaponType.EMP_PULSE.chargeRequired
+            }
+            OnboardingStep.DRAG_FIRE -> Unit
+        }
+        emitHudNow()
+    }
+
+    private fun completeOnboarding() {
+        onboardingStep = null
+        onboardingDragSalvosFired = 0
+        pointerDraggedDuringTouch = false
+        tutorialCompleted = true
+        showCallout("COMBAT TRAINING COMPLETE!")
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.03f)
+        emitHudNow()
+        listener?.onOnboardingCompleted()
+    }
+
+    private fun ensureOnboardingFuelDepot() {
+        val x = 4.5f
+        val z = -13.5f
+        fuelDepots.add(
+            FuelDepot(
+                id = nextEntityId++,
+                x = x,
+                y = TerrainHeightfield.getHeight(x, z),
+                z = z,
+                pulsePhase = 0f
+            )
+        )
+    }
+
+    private fun replenishOnboardingTargets() {
+        val archetype = when (onboardingStep) {
+            OnboardingStep.CRYO_SHATTER -> EnemyArchetype.IRONCLAD
+            else -> EnemyArchetype.ARACHNID
+        }
+        pendingSpawns.addLast(archetype)
+        pendingSpawns.addLast(EnemyArchetype.ARACHNID)
+        spawnTimer = 0.25f
+    }
+
+    private fun buildOnboardingUiState(
+        projector: ((Float, Float, Float, FloatArray) -> Boolean)?
+    ): OnboardingUiState? {
+        val step = onboardingStep ?: return null
+        if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED) return null
+        return when (step) {
+            OnboardingStep.DRAG_FIRE -> OnboardingUiState(
+                step = step,
+                promptText = "HOLD & DRAG ACROSS THE BATTLEFIELD TO FIRE HE SALVOS",
+                highlightedWarhead = WarheadMode.THERMOBARIC
+            )
+            OnboardingStep.CRYO_SHATTER -> {
+                val frozenTarget = enemies.firstOrNull { it.freezeTimer > 0f }
+                val callout = if (frozenTarget != null && projector != null && phase == GamePhase.PLAYING) {
+                    val yOff = if (frozenTarget.archetype == EnemyArchetype.IRONCLAD) 3.8f else 2.4f
+                    if (projector(frozenTarget.x, frozenTarget.y + yOff, frozenTarget.z, scratchProj)) {
+                        ProjectedTacticalCallout(
+                            label = "FROZEN • FIRE RAIL",
+                            screenX = scratchProj[0],
+                            screenY = scratchProj[1],
+                            isPulsingRing = false,
+                            accentHex = 0xFF2CE6FF
+                        )
+                    } else null
+                } else null
+                OnboardingUiState(
+                    step = step,
+                    promptText = if (frozenTarget != null) {
+                        "TARGET FROZEN — FIRE RAIL OR HE FOR +55% SHATTER CRIT"
+                    } else {
+                        "TAP CRYO TO FREEZE, THEN FIRE RAIL FOR +55% SHATTER CRIT"
+                    },
+                    highlightedWarhead = if (frozenTarget != null) WarheadMode.RAIL_LANCE else WarheadMode.CRYO_SHATTER,
+                    worldCallout = callout
+                )
+            }
+            OnboardingStep.FUEL_DEPOT -> {
+                val depot = fuelDepots.firstOrNull()
+                val callout = if (depot != null && projector != null && phase == GamePhase.PLAYING) {
+                    if (projector(depot.x, depot.y + 1.2f, depot.z, scratchProj)) {
+                        ProjectedTacticalCallout(
+                            label = "FUEL DEPOT • DETONATE",
+                            screenX = scratchProj[0],
+                            screenY = scratchProj[1],
+                            isPulsingRing = true,
+                            accentHex = 0xFFFFB020
+                        )
+                    } else null
+                } else null
+                OnboardingUiState(
+                    step = step,
+                    promptText = "BLAST THE MARKED FUEL DEPOT FOR A CHAIN INFERNO",
+                    worldCallout = callout
+                )
+            }
+            OnboardingStep.SUPERWEAPON -> OnboardingUiState(
+                step = step,
+                promptText = "EMP CHARGED — TAP THE EMP PAD TO UNLEASH SHOCKWAVE",
+                highlightedSuperweapon = SuperweaponType.EMP_PULSE
+            )
+        }
+    }
+
     fun emitHudNow() {
         val boss = enemies.firstOrNull { it.archetype.isBoss }
         val odMult = if (overdriveTimer > 0f) 1.85f else 1.0f
@@ -1934,7 +2139,8 @@ class GameSimulation(
             calloutBanner = calloutBanner,
             nukeFlashAlpha = nukeFlashAlpha,
             projectedBars = bars,
-            projectedPopups = popups
+            projectedPopups = popups,
+            onboarding = buildOnboardingUiState(projector)
         )
         listener?.onHudSnapshot(snapshot)
     }

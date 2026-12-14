@@ -625,7 +625,8 @@ fun PauseOverlay(
     onToggleHaptics: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
-    onReturnMenu: () -> Unit
+    onReturnMenu: () -> Unit,
+    onReplayTraining: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -706,6 +707,28 @@ fun PauseOverlay(
                     ) {
                         Text("MENU", style = MaterialTheme.typography.labelLarge)
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onReplayTraining,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_replay_training_button"),
+                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        tint = AegisCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.replay_training),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AegisCyan
+                    )
                 }
             }
         }
