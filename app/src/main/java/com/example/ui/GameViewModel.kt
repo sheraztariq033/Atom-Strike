@@ -207,6 +207,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         simulation.selectUpgrade(upgrade)
     }
 
+    fun rerollUpgradeDraft() {
+        simulation.rerollUpgradeDraft()
+    }
+
+    fun skipUpgradeDraft() {
+        simulation.skipUpgradeDraft()
+    }
+
     fun fireSuperweapon(type: SuperweaponType) {
         simulation.activateSuperweapon(type)
     }

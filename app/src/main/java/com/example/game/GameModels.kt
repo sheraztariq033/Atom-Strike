@@ -77,6 +77,8 @@ data class GameHudState(
     val waveBannerText: String? = null,
     val upgradeChoices: List<UpgradeDefinition> = emptyList(),
     val activeUpgrades: Map<UpgradeId, Int> = emptyMap(),
+    val draftRerollsRemaining: Int = 0,
+    val canRerollDraft: Boolean = false,
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
     val selectedMap: BattleMap = BattleMap.NEO_TOKYO,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
