@@ -113,6 +113,7 @@ fun UpgradeDraftOverlay(
     onReroll: () -> Unit,
     onSkip: () -> Unit
 ) {
+    val isPortrait = isPortraitLayout()
     val lowHull = hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f
     val shieldBarColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
     val hullBarColor = if (lowHull) SignalCrimson else OrdnanceAmber
@@ -128,11 +129,12 @@ fun UpgradeDraftOverlay(
             .fillMaxSize()
             .background(ObsidianBackdrop.copy(alpha = 0.80f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(horizontal = if (isPortrait) 16.dp else 20.dp, vertical = if (isPortrait) 12.dp else 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
+                .fillMaxWidth()
                 .widthIn(max = 880.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -161,16 +163,9 @@ fun UpgradeDraftOverlay(
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, CarbonBorder)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                val statusBars: @Composable (Modifier) -> Unit = { barsModifier ->
                     Column(
-                        modifier = Modifier.weight(1f),
+                        modifier = barsModifier,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TacticalStatusBar(
@@ -190,16 +185,10 @@ fun UpgradeDraftOverlay(
                             trackColor = ObsidianBackdrop
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(CarbonBorder)
-                    )
-
+                }
+                val modulesSection: @Composable (Modifier) -> Unit = { modsModifier ->
                     Column(
-                        modifier = Modifier.weight(1f),
+                        modifier = modsModifier,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
@@ -254,123 +243,165 @@ fun UpgradeDraftOverlay(
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                hud.upgradeChoices.forEachIndexed { idx, def ->
-                    val currentStack = hud.activeUpgrades[def.id] ?: 0
-                    val rarityColor = upgradeRarityColor(def.rarity)
-                    Surface(
+                if (isPortrait) {
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .clickable { onPickUpgrade(def) }
-                            .testTag("upgrade_card_$idx"),
-                        color = CarbonSurface.copy(alpha = 0.96f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.5.dp, rarityColor.copy(alpha = 0.85f))
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(rarityColor.copy(alpha = 0.18f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = def.rarity.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = rarityColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Icon(
-                                    imageVector = upgradeIcon(def.id),
-                                    contentDescription = null,
-                                    tint = rarityColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Text(
-                                text = def.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = HudTextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Text(
-                                text = def.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = HudTextSecondary,
-                                minLines = 2,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarbonElevated)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = def.statDelta,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SupplyEmerald,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "TIER ${currentStack + 1} / ${def.maxStacks}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextMuted
-                                )
-                                Text(
-                                    text = "INSTALL →",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = rarityColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        statusBars(Modifier.fillMaxWidth())
+                        HorizontalDivider(color = CarbonBorder.copy(alpha = 0.7f))
+                        modulesSection(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        statusBars(Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(CarbonBorder)
+                        )
+                        modulesSection(Modifier.weight(1f))
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Centered Bottom Action Bar (Reroll + Skip)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            val renderUpgradeCard: @Composable (Int, UpgradeDefinition, Modifier) -> Unit = { idx, def, cardModifier ->
+                val currentStack = hud.activeUpgrades[def.id] ?: 0
+                val rarityColor = upgradeRarityColor(def.rarity)
+                Surface(
+                    modifier = cardModifier
+                        .clickable { onPickUpgrade(def) }
+                        .testTag("upgrade_card_$idx"),
+                    color = CarbonSurface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, rarityColor.copy(alpha = 0.85f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(rarityColor.copy(alpha = 0.18f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = def.rarity.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = rarityColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Icon(
+                                imageVector = upgradeIcon(def.id),
+                                contentDescription = null,
+                                tint = rarityColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Text(
+                            text = def.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HudTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = def.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HudTextSecondary,
+                            minLines = if (isPortrait) 1 else 2,
+                            maxLines = if (isPortrait) 3 else 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CarbonElevated)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = def.statDelta,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SupplyEmerald,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "TIER ${currentStack + 1} / ${def.maxStacks}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextMuted
+                            )
+                            Text(
+                                text = "INSTALL →",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = rarityColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isPortrait) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    hud.upgradeChoices.forEachIndexed { idx, def ->
+                        renderUpgradeCard(idx, def, Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    hud.upgradeChoices.forEachIndexed { idx, def ->
+                        renderUpgradeCard(idx, def, Modifier.weight(1f))
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Bottom Action Bar (Reroll + Skip)
+            val rerollButton: @Composable (Modifier) -> Unit = { btnModifier ->
                 OutlinedButton(
                     onClick = onReroll,
                     enabled = hud.canRerollDraft,
-                    modifier = Modifier
+                    modifier = btnModifier
                         .heightIn(min = 48.dp)
                         .testTag("draft_reroll_button"),
                     shape = RoundedCornerShape(10.dp),
@@ -398,10 +429,11 @@ fun UpgradeDraftOverlay(
                         maxLines = 1
                     )
                 }
-
+            }
+            val skipButton: @Composable (Modifier) -> Unit = { btnModifier ->
                 OutlinedButton(
                     onClick = onSkip,
-                    modifier = Modifier
+                    modifier = btnModifier
                         .heightIn(min = 48.dp)
                         .testTag("draft_skip_button"),
                     shape = RoundedCornerShape(10.dp),
@@ -417,6 +449,24 @@ fun UpgradeDraftOverlay(
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
+                }
+            }
+
+            if (isPortrait) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rerollButton(Modifier.fillMaxWidth())
+                    skipButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    rerollButton(Modifier)
+                    skipButton(Modifier)
                 }
             }
         }
@@ -462,168 +512,143 @@ fun ArmoryOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onClose: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+    val isPortrait = isPortraitLayout()
+
+    AdaptiveModalSheet(
+        borderColor = AegisCyan.copy(alpha = 0.55f),
+        isPortrait = isPortrait,
+        outerPadding = 14.dp,
+        contentPadding = 16.dp,
+        landscapeWidthFraction = 0.50f,
+        landscapeMaxWidth = 420.dp,
+        surfaceColor = CarbonSurface.copy(alpha = 0.94f)
     ) {
-        Surface(
+        AdaptiveOverlayHeader(
+            title = stringResource(R.string.armory_title),
+            subtitle = stringResource(R.string.armory_subtitle),
+            titleColor = AegisCyan,
+            closeTag = "armory_close_button",
+            onClose = onClose,
+            isPortrait = isPortrait
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(
             modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(0.50f)
-                .padding(14.dp),
-            color = CarbonSurface.copy(alpha = 0.94f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.55f))
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.armory_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = AegisCyan
-                        )
-                        Text(
-                            text = stringResource(R.string.armory_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = HudTextSecondary
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("armory_close_button")
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
-                    }
-                }
+            SiloSkin.entries.forEach { skin ->
+                val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
+                val equipped = profile.selectedSkinName == skin.name
+                val selected = previewedSkin == skin
+                val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(
+                Surface(
                     modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .fillMaxWidth()
+                        .clickable { onPreviewSkin(skin) }
+                        .testTag("skin_item_${skin.name.lowercase()}"),
+                    color = if (selected) CarbonElevated else CarbonGlass,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) accent else CarbonBorder
+                    )
                 ) {
-                    SiloSkin.entries.forEach { skin ->
-                        val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
-                        val equipped = profile.selectedSkinName == skin.name
-                        val selected = previewedSkin == skin
-                        val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
-
-                        Surface(
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Dual armor + dome swatch
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPreviewSkin(skin) }
-                                .testTag("skin_item_${skin.name.lowercase()}"),
-                            color = if (selected) CarbonElevated else CarbonGlass,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) accent else CarbonBorder
-                            )
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(skin.armorR, skin.armorG, skin.armorB))
+                                .border(2.5.dp, accent, CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                // Dual armor + dome swatch
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(skin.armorR, skin.armorG, skin.armorB))
-                                        .border(2.5.dp, accent, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (!unlocked) {
-                                        Icon(Icons.Filled.Lock, contentDescription = null, tint = HudTextPrimary, modifier = Modifier.size(16.dp))
-                                    } else if (equipped) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                                    }
-                                }
+                            if (!unlocked) {
+                                Icon(Icons.Filled.Lock, contentDescription = null, tint = HudTextPrimary, modifier = Modifier.size(16.dp))
+                            } else if (equipped) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                            }
+                        }
 
-                                Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = skin.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = HudTextPrimary
+                            )
+                            Text(
+                                text = if (unlocked) skin.description else skin.unlockRuleText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (unlocked) HudTextSecondary else OrdnanceAmber,
+                                maxLines = 2
+                            )
+                            if (!unlocked) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                val prog = skin.unlockProgressFraction(
+                                    profile.highestWave,
+                                    profile.totalBossesDefeated,
+                                    profile.totalKills
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(CarbonSurface)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(prog)
+                                                .height(4.dp)
+                                                .background(OrdnanceAmber)
+                                        )
+                                    }
                                     Text(
-                                        text = skin.displayName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = HudTextPrimary
-                                    )
-                                    Text(
-                                        text = if (unlocked) skin.description else skin.unlockRuleText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (unlocked) HudTextSecondary else OrdnanceAmber,
-                                        maxLines = 2
-                                    )
-                                    if (!unlocked) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        val prog = skin.unlockProgressFraction(
+                                        text = skin.unlockProgressLabel(
                                             profile.highestWave,
                                             profile.totalBossesDefeated,
                                             profile.totalKills
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(CarbonSurface)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(prog)
-                                                        .height(4.dp)
-                                                        .background(OrdnanceAmber)
-                                                )
-                                            }
-                                            Text(
-                                                text = skin.unlockProgressLabel(
-                                                    profile.highestWave,
-                                                    profile.totalBossesDefeated,
-                                                    profile.totalKills
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = HudTextMuted
-                                            )
-                                        }
-                                    }
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HudTextMuted
+                                    )
                                 }
+                            }
+                        }
 
-                                if (unlocked) {
-                                    Button(
-                                        onClick = { onEquipSkin(skin) },
-                                        enabled = !equipped,
-                                        modifier = Modifier
-                                            .height(40.dp)
-                                            .testTag("equip_skin_${skin.name.lowercase()}"),
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = accent,
-                                            contentColor = ObsidianBackdrop,
-                                            disabledContainerColor = CarbonSurface,
-                                            disabledContentColor = SupplyEmerald
-                                        )
-                                    ) {
-                                        Text(
-                                            text = if (equipped) stringResource(R.string.equipped) else stringResource(R.string.equip),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                        if (unlocked) {
+                            Button(
+                                onClick = { onEquipSkin(skin) },
+                                enabled = !equipped,
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .testTag("equip_skin_${skin.name.lowercase()}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = ObsidianBackdrop,
+                                    disabledContainerColor = CarbonSurface,
+                                    disabledContentColor = SupplyEmerald
+                                )
+                            ) {
+                                Text(
+                                    text = if (equipped) stringResource(R.string.equipped) else stringResource(R.string.equip),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -659,240 +684,232 @@ fun LeaderboardOverlay(
         filterLeaderboardScores(scores, difficultyFilter, mapFilter)
     }
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val isPortrait = isPortraitLayout()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.78f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
+    AdaptiveModalSheet(
+        borderColor = OrdnanceAmber.copy(alpha = 0.6f),
+        isPortrait = isPortrait,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
+        contentAlignment = Alignment.Center,
+        outerPadding = if (isPortrait) 12.dp else 20.dp,
+        contentPadding = if (isPortrait) 14.dp else 16.dp,
+        landscapeWidthFraction = 1f,
+        landscapeMaxWidth = 680.dp,
+        heightFraction = if (isPortrait) 0.96f else 0.92f,
+        surfaceColor = CarbonSurface.copy(alpha = 0.96f)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxHeight(0.92f)
-                .widthIn(max = 680.dp)
-                .fillMaxWidth(),
-            color = CarbonSurface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.6f))
+        AdaptiveOverlayHeader(
+            title = "LOCAL LEADERBOARD",
+            leadingIcon = Icons.Filled.EmojiEvents,
+            leadingIconTint = OrdnanceAmber,
+            closeTag = "leaderboard_close_button",
+            onClose = onClose,
+            isPortrait = isPortrait
+        )
+
+        // Difficulty filter chips
+        AdaptiveFilterChipRow(
+            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = OrdnanceAmber)
-                        Text(
-                            text = "LOCAL LEADERBOARD",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = HudTextPrimary
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("leaderboard_close_button")
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
-                    }
-                }
+            AdaptiveFilterChip("ALL", difficultyFilter == null, height = 32.dp) { difficultyFilter = null }
+            DifficultyMode.entries.forEach { mode ->
+                AdaptiveFilterChip(mode.displayName, difficultyFilter == mode, height = 32.dp) { difficultyFilter = mode }
+            }
+        }
 
-                // Difficulty filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChipBox("ALL", difficultyFilter == null) { difficultyFilter = null }
-                    DifficultyMode.entries.forEach { mode ->
-                        FilterChipBox(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
-                    }
-                }
+        // Theater filter chips
+        AdaptiveFilterChipRow(
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .testTag("leaderboard_map_filters")
+        ) {
+            AdaptiveFilterChip(
+                label = "ALL MAPS",
+                selected = mapFilter == null,
+                accentColor = AegisCyan,
+                height = 32.dp
+            ) { mapFilter = null }
+            BattleMap.entries.forEach { map ->
+                AdaptiveFilterChip(
+                    label = map.displayName,
+                    selected = mapFilter == map,
+                    accentColor = AegisCyan,
+                    height = 32.dp
+                ) { mapFilter = map }
+            }
+        }
 
-                // Theater filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 10.dp)
-                        .testTag("leaderboard_map_filters"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilterChipBox(
-                        label = "ALL MAPS",
-                        selected = mapFilter == null,
-                        accentColor = AegisCyan
-                    ) { mapFilter = null }
-                    BattleMap.entries.forEach { map ->
-                        FilterChipBox(
-                            label = map.displayName,
-                            selected = mapFilter == map,
-                            accentColor = AegisCyan
-                        ) { mapFilter = map }
-                    }
+                    Icon(
+                        Icons.Filled.EmojiEvents,
+                        contentDescription = null,
+                        tint = HudTextMuted,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.no_scores_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = HudTextPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.no_scores_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HudTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
                 }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
+                    val rankColor = when (index) {
+                        0 -> PrototypeGold
+                        1 -> AegisCyan
+                        2 -> OrdnanceAmber
+                        else -> HudTextMuted
+                    }
+                    val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
+                    val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
 
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    val badgesRow: @Composable () -> Unit = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                Icons.Filled.EmojiEvents,
-                                contentDescription = null,
-                                tint = HudTextMuted,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.no_scores_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = HudTextPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.no_scores_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = HudTextSecondary,
-                                textAlign = TextAlign.Center
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = mapBadgeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isLegacyMap) HudTextSecondary else AegisCyan,
+                                    maxLines = 1
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(OrdnanceAmber.copy(alpha = 0.14f))
+                                    .border(1.dp, OrdnanceAmber.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = record.difficultyName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OrdnanceAmber,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
-                            val rankColor = when (index) {
-                                0 -> PrototypeGold
-                                1 -> AegisCyan
-                                2 -> OrdnanceAmber
-                                else -> HudTextMuted
-                            }
-                            val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
-                            val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
+
+                    if (isPortrait) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CarbonElevated.copy(alpha = 0.85f))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarbonElevated.copy(alpha = 0.85f))
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
                                         text = "#${index + 1}",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleSmall,
                                         color = rankColor,
-                                        modifier = Modifier.width(34.dp)
+                                        modifier = Modifier.width(26.dp)
                                     )
-                                    Column {
-                                        Text(
-                                            text = fmt.format(record.score),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = HudTextPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = HudTextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = fmt.format(record.score),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = HudTextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(
-                                                if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f)
-                                            )
-                                            .border(
-                                                1.dp,
-                                                if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
-                                                RoundedCornerShape(6.dp)
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = mapBadgeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isLegacyMap) HudTextSecondary else AegisCyan,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(OrdnanceAmber.copy(alpha = 0.14f))
-                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = record.difficultyName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = OrdnanceAmber,
-                                            maxLines = 1
-                                        )
-                                    }
+                                badgesRow()
+                            }
+                            Text(
+                                text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CarbonElevated.copy(alpha = 0.85f))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "#${index + 1}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = rankColor,
+                                    modifier = Modifier.width(34.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = fmt.format(record.score),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = HudTextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HudTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
+                            badgesRow()
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FilterChipBox(
-    label: String,
-    selected: Boolean,
-    accentColor: Color = OrdnanceAmber,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accentColor else HudTextSecondary,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
     }
 }
 
@@ -945,7 +962,9 @@ fun PauseOverlay(
             border = BorderStroke(1.dp, CarbonBorder)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1139,6 +1158,7 @@ fun GameOverOverlay(
     onOpenArmory: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    val isPortrait = isPortraitLayout()
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val installedUpgrades = remember(hud.activeUpgrades) {
         UpgradeCatalog.all.mapNotNull { def ->
@@ -1260,28 +1280,66 @@ fun GameOverOverlay(
                         .background(CarbonBorder.copy(alpha = 0.75f))
                 )
 
-                // Split-Pane Debrief Body
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // LEFT PANE: 5 Run Metrics + Defeat Cause Card
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                val metricsStrip: @Composable () -> Unit = {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = CarbonElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CarbonBorder)
                     ) {
-                        // 5-Counter Horizontal Stats Strip
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = CarbonElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, CarbonBorder)
-                        ) {
+                        if (isPortrait) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp, horizontal = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DebriefMetric(
+                                        label = "FINAL SCORE",
+                                        value = fmt.format(hud.score),
+                                        color = OrdnanceAmber,
+                                        modifier = Modifier.weight(1.3f)
+                                    )
+                                    DebriefMetricDivider()
+                                    DebriefMetric(
+                                        label = "WAVE",
+                                        value = "${hud.wave}",
+                                        color = AegisCyan,
+                                        modifier = Modifier.weight(0.85f)
+                                    )
+                                    DebriefMetricDivider()
+                                    DebriefMetric(
+                                        label = "KILLS",
+                                        value = "${hud.kills}",
+                                        color = HudTextPrimary,
+                                        modifier = Modifier.weight(0.85f)
+                                    )
+                                }
+                                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DebriefMetric(
+                                        label = "BOSSES",
+                                        value = "${hud.bossesDefeated}",
+                                        color = WarheadOrange,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DebriefMetricDivider()
+                                    DebriefMetric(
+                                        label = "PEAK COMBO",
+                                        value = "x${hud.peakCombo}",
+                                        color = PrototypeGold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        } else {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1324,226 +1382,267 @@ fun GameOverOverlay(
                                 )
                             }
                         }
-
-                        // Defeat Cause & Tactical Tip Card
-                        DefeatCauseCard(
-                            defeatSource = hud.defeatSource,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        )
                     }
+                }
 
-                    // RIGHT PANE: Installed Build + Skin Milestones
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        // Installed Build Section
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "INSTALLED BUILD",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HudTextMuted,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (installedUpgrades.isEmpty()) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("debrief_empty_upgrades"),
-                                    color = CarbonElevated,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, CarbonBorder)
-                                ) {
-                                    Text(
-                                        text = "No ordnance modules installed yet",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = HudTextSecondary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                                    )
-                                }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    installedUpgrades.chunked(2).forEach { pair ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            pair.forEach { (def, stacks) ->
-                                                DebriefUpgradeChip(
-                                                    definition = def,
-                                                    stacks = stacks,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                            if (pair.size == 1) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
+                val buildAndMilestonesContent: @Composable () -> Unit = {
+                    // Installed Build Section
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "INSTALLED BUILD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextMuted,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (installedUpgrades.isEmpty()) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("debrief_empty_upgrades"),
+                                color = CarbonElevated,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, CarbonBorder)
+                            ) {
+                                Text(
+                                    text = "No ordnance modules installed yet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = HudTextSecondary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                installedUpgrades.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        pair.forEach { (def, stacks) ->
+                                            DebriefUpgradeChip(
+                                                definition = def,
+                                                stacks = stacks,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
                             }
                         }
+                    }
 
-                        // Skin Milestones Section
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(
-                                text = "SKIN MILESTONES",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HudTextMuted,
-                                fontWeight = FontWeight.Bold
-                            )
+                    // Skin Milestones Section
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            text = "SKIN MILESTONES",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextMuted,
+                            fontWeight = FontWeight.Bold
+                        )
 
-                            hud.newlyUnlockedSkins.forEach { skin ->
-                                val isEquipped = profile.selectedSkinName == skin.name
-                                Surface(
+                        hud.newlyUnlockedSkins.forEach { skin ->
+                            val isEquipped = profile.selectedSkinName == skin.name
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                color = SupplyEmerald.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.70f))
+                            ) {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
-                                    color = SupplyEmerald.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.70f))
+                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "SKIN UNLOCKED",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SupplyEmerald,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = skin.displayName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = HudTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { onEquipSkin(skin) },
+                                        enabled = !isEquipped,
+                                        modifier = Modifier
+                                            .height(32.dp)
+                                            .testTag("debrief_equip_skin_${skin.name.lowercase()}"),
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SupplyEmerald,
+                                            contentColor = ObsidianBackdrop,
+                                            disabledContainerColor = CarbonSurface,
+                                            disabledContentColor = SupplyEmerald
+                                        )
+                                    ) {
+                                        Text(
+                                            text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        lockedSkins.forEach { skin ->
+                            val progress = skin.unlockProgressFraction(
+                                profile.highestWave,
+                                profile.totalBossesDefeated,
+                                profile.totalKills
+                            )
+                            val progressLabel = skin.unlockProgressLabel(
+                                profile.highestWave,
+                                profile.totalBossesDefeated,
+                                profile.totalKills
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("debrief_locked_skin_${skin.name.lowercase()}"),
+                                color = CarbonElevated,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, CarbonBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "SKIN UNLOCKED",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SupplyEmerald,
-                                                fontWeight = FontWeight.Bold
+                                                text = skin.displayName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = HudTextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = skin.displayName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary,
+                                                text = skin.unlockRuleText,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = HudTextMuted,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Button(
-                                            onClick = { onEquipSkin(skin) },
-                                            enabled = !isEquipped,
-                                            modifier = Modifier
-                                                .height(32.dp)
-                                                .testTag("debrief_equip_skin_${skin.name.lowercase()}"),
-                                            shape = RoundedCornerShape(6.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = SupplyEmerald,
-                                                contentColor = ObsidianBackdrop,
-                                                disabledContainerColor = CarbonSurface,
-                                                disabledContentColor = SupplyEmerald
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                        Text(
+                                            text = progressLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OrdnanceAmber,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
-                                }
-                            }
-
-                            lockedSkins.forEach { skin ->
-                                val progress = skin.unlockProgressFraction(
-                                    profile.highestWave,
-                                    profile.totalBossesDefeated,
-                                    profile.totalKills
-                                )
-                                val progressLabel = skin.unlockProgressLabel(
-                                    profile.highestWave,
-                                    profile.totalBossesDefeated,
-                                    profile.totalKills
-                                )
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("debrief_locked_skin_${skin.name.lowercase()}"),
-                                    color = CarbonElevated,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, CarbonBorder)
-                                ) {
-                                    Column(
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(CarbonSurface)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = skin.displayName,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = HudTextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = skin.unlockRuleText,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = HudTextMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = progressLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = OrdnanceAmber,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
+                                                .fillMaxWidth(progress)
                                                 .height(5.dp)
                                                 .clip(RoundedCornerShape(3.dp))
-                                                .background(CarbonSurface)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(progress)
-                                                    .height(5.dp)
-                                                    .clip(RoundedCornerShape(3.dp))
-                                                    .background(OrdnanceAmber)
-                                            )
-                                        }
+                                                .background(OrdnanceAmber)
+                                        )
                                     }
                                 }
                             }
+                        }
 
-                            if (hud.newlyUnlockedSkins.isEmpty() && lockedSkins.isEmpty()) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = CarbonElevated,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.45f))
-                                ) {
-                                    Text(
-                                        text = "All Silo armor finishes unlocked",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SupplyEmerald,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    )
-                                }
+                        if (hud.newlyUnlockedSkins.isEmpty() && lockedSkins.isEmpty()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = CarbonElevated,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = "All Silo armor finishes unlocked",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SupplyEmerald,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
                             }
+                        }
+                    }
+                }
+
+                // Debrief Body (scrollable single column in portrait; split-pane in landscape)
+                if (isPortrait) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        metricsStrip()
+                        DefeatCauseCard(
+                            defeatSource = hud.defeatSource,
+                            isPortrait = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        buildAndMilestonesContent()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // LEFT PANE: 5 Run Metrics + Defeat Cause Card
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            metricsStrip()
+                            DefeatCauseCard(
+                                defeatSource = hud.defeatSource,
+                                isPortrait = false,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            )
+                        }
+
+                        // RIGHT PANE: Installed Build + Skin Milestones
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            buildAndMilestonesContent()
                         }
                     }
                 }
@@ -1555,22 +1654,19 @@ fun GameOverOverlay(
                         .height(1.dp)
                         .background(CarbonBorder.copy(alpha = 0.8f))
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(ObsidianBackdrop.copy(alpha = 0.65f))
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (isPortrait) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ObsidianBackdrop.copy(alpha = 0.65f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
                             onClick = onRestart,
                             modifier = Modifier
-                                .height(38.dp)
+                                .fillMaxWidth()
+                                .height(48.dp)
                                 .testTag("gameover_redeploy_button"),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 18.dp),
@@ -1583,30 +1679,102 @@ fun GameOverOverlay(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
                         }
-                        OutlinedButton(
-                            onClick = onOpenArmory,
-                            modifier = Modifier
-                                .height(38.dp)
-                                .testTag("gameover_armory_button"),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            border = BorderStroke(1.dp, AegisCyan),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(stringResource(R.string.armory), style = MaterialTheme.typography.labelLarge)
+                            OutlinedButton(
+                                onClick = onOpenArmory,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("gameover_armory_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                border = BorderStroke(1.dp, AegisCyan),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.armory),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onReturnMenu,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("gameover_menu_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.return_command),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                    OutlinedButton(
-                        onClick = onReturnMenu,
+                } else {
+                    Row(
                         modifier = Modifier
-                            .height(38.dp)
-                            .testTag("gameover_menu_button"),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        border = BorderStroke(1.dp, CarbonBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary)
+                            .fillMaxWidth()
+                            .background(ObsidianBackdrop.copy(alpha = 0.65f))
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(stringResource(R.string.return_command), style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = onRestart,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("gameover_redeploy_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = OrdnanceAmber,
+                                    contentColor = ObsidianBackdrop
+                                )
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenArmory,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("gameover_armory_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                border = BorderStroke(1.dp, AegisCyan),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan)
+                            ) {
+                                Text(stringResource(R.string.armory), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onReturnMenu,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .testTag("gameover_menu_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            border = BorderStroke(1.dp, CarbonBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary)
+                        ) {
+                            Text(stringResource(R.string.return_command), style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -1617,6 +1785,7 @@ fun GameOverOverlay(
 @Composable
 private fun DefeatCauseCard(
     defeatSource: DefeatSource?,
+    isPortrait: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val sourceTitle = (defeatSource?.displayName ?: "Hostile Forces").uppercase(Locale.US)
@@ -1629,7 +1798,15 @@ private fun DefeatCauseCard(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, CarbonBorder)
     ) {
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = if (isPortrait) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            } else {
+                Modifier.fillMaxSize()
+            }
+        ) {
             Box(
                 modifier = Modifier
                     .width(4.dp)
@@ -1639,9 +1816,9 @@ private fun DefeatCauseCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .let { if (isPortrait) it else it.fillMaxHeight() }
                     .padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = if (isPortrait) Arrangement.spacedBy(6.dp) else Arrangement.SpaceBetween
             ) {
                 Text(
                     text = "DEFEATED BY",
@@ -1649,10 +1826,12 @@ private fun DefeatCauseCard(
                     color = SignalCrimson,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                if (!isPortrait) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 Row(
                     modifier = Modifier
-                        .weight(1f)
+                        .let { if (isPortrait) it else it.weight(1f) }
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1684,7 +1863,7 @@ private fun DefeatCauseCard(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .verticalScroll(rememberScrollState()),
+                            .let { if (isPortrait) it else it.verticalScroll(rememberScrollState()) },
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
