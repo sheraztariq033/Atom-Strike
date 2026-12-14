@@ -22,6 +22,7 @@ import com.example.game.TerrainHeightfield
 import com.example.game.WarheadKind
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import javax.microedition.khronos.egl.EGLConfig
@@ -58,6 +59,8 @@ class AtomStrikeRenderer(
     private var entityProg = 0
     private var shieldProg = 0
     private var vfxProg = 0
+    private var vfxInstancedProg = 0
+    private var vfxRibbonProg = 0
     private var shadowProg = 0
 
     // Cached uniform locations
@@ -100,6 +103,9 @@ class AtomStrikeRenderer(
     private var uVfxColor = -1
     private var uVfxAlpha = -1
     private var uVfxCoreGlow = -1
+    private var uVfxInstViewProj = -1
+    private var uVfxInstCameraPos = -1
+    private var uVfxRibbonViewProj = -1
 
     private var uShadowModel = -1
     private var uShadowViewProj = -1
@@ -124,8 +130,29 @@ class AtomStrikeRenderer(
     private lateinit var cylMesh: GlMesh
     private lateinit var coneMesh: GlMesh
     private lateinit var sphereMesh: GlMesh
+    private lateinit var particleMesh: GlMesh
     private lateinit var ringMesh: GlMesh
     private lateinit var shadowDiscMesh: GlMesh
+
+    // Instanced VFX particles + ambient dust GPU buffer and reusable direct native buffer
+    private var particleInstanceVbo = 0
+    private var particleVboCapacity = 0
+    private var particleBufferCapacity = VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY
+    private var particleInstanceBuffer: FloatBuffer = allocateDirectFloatBuffer(
+        VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY * VfxBatchBuilder.PARTICLE_INSTANCE_FLOATS
+    )
+
+    // Batched camera-facing missile parabolic ribbon GPU buffers and reusable direct native buffer
+    private var ribbonVao = 0
+    private var ribbonVbo = 0
+    private var ribbonIbo = 0
+    private var ribbonVboMissileCapacity = 0
+    private var ribbonBufferMissileCapacity = VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY
+    private var ribbonVertexBuffer: FloatBuffer = allocateDirectFloatBuffer(
+        VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY *
+            VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+            VfxBatchBuilder.RIBBON_VERTEX_FLOATS
+    )
 
     private var viewportW = 1
     private var viewportH = 1
@@ -187,6 +214,16 @@ class AtomStrikeRenderer(
             stale.bitmap.recycle()
         }
 
+        // Reset batched VFX GPU handles so Stage 2 cleanly recreates them after EGL context loss
+        vfxInstancedProg = 0
+        vfxRibbonProg = 0
+        particleInstanceVbo = 0
+        particleVboCapacity = 0
+        ribbonVao = 0
+        ribbonVbo = 0
+        ribbonIbo = 0
+        ribbonVboMissileCapacity = 0
+
         // Defer shader compilation & mesh generation across frames 1..3 so Frame 0 swaps
         // in <10ms and immediately satisfies Android's SurfaceSyncGroup 1000ms deadline.
         initStage = 0
@@ -215,12 +252,23 @@ class AtomStrikeRenderer(
                 // Stage 2: Shadow + VFX shaders & lightweight geometric primitives
                 shadowProg = GlShaders.createProgram(GlShaders.SHADOW_VERTEX, GlShaders.SHADOW_FRAGMENT)
                 vfxProg = GlShaders.createProgram(GlShaders.VFX_VERTEX, GlShaders.VFX_FRAGMENT)
+                vfxInstancedProg = GlShaders.createProgram(
+                    GlShaders.VFX_INSTANCED_VERTEX,
+                    GlShaders.VFX_INSTANCED_FRAGMENT
+                )
+                vfxRibbonProg = GlShaders.createProgram(
+                    GlShaders.VFX_RIBBON_VERTEX,
+                    GlShaders.VFX_RIBBON_FRAGMENT
+                )
                 cacheStage1Uniforms()
                 boxMesh = MeshBuilders.createUnitBox()
                 cylMesh = MeshBuilders.createCylinder(12)
                 coneMesh = MeshBuilders.createCone(12)
+                particleMesh = MeshBuilders.createIcosahedron()
                 ringMesh = MeshBuilders.createFlatRing(0.76f, 32)
                 shadowDiscMesh = MeshBuilders.createShadowDisc(20)
+                initInstancedParticleBuffer()
+                initMissileRibbonBuffers()
                 initStage = 3
             }
             3 -> {
@@ -282,6 +330,10 @@ class AtomStrikeRenderer(
         uVfxColor = GLES30.glGetUniformLocation(vfxProg, "uColor")
         uVfxAlpha = GLES30.glGetUniformLocation(vfxProg, "uAlpha")
         uVfxCoreGlow = GLES30.glGetUniformLocation(vfxProg, "uCoreGlow")
+
+        uVfxInstViewProj = GLES30.glGetUniformLocation(vfxInstancedProg, "uViewProj")
+        uVfxInstCameraPos = GLES30.glGetUniformLocation(vfxInstancedProg, "uCameraPos")
+        uVfxRibbonViewProj = GLES30.glGetUniformLocation(vfxRibbonProg, "uViewProj")
 
         uShadowModel = GLES30.glGetUniformLocation(shadowProg, "uModel")
         uShadowViewProj = GLES30.glGetUniformLocation(shadowProg, "uViewProj")
@@ -1291,14 +1343,12 @@ class AtomStrikeRenderer(
         GLES30.glDepthMask(false)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
+        // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS (1 batched draw call)
+        drawBatchedMissileRibbons()
+
         GLES30.glUseProgram(vfxProg)
         GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
         GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
-
-        // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS!
-        for (m in simulation.missiles) {
-            drawMissileParabolicRibbon(m)
-        }
 
         // 2. Live Finger Aim Blast-Radius Preview Ring + Dotted Trajectory Arc while dragging
         if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
@@ -1408,57 +1458,235 @@ class AtomStrikeRenderer(
             drawMeshVfx(sphereMesh, 1.0f, 0.24f, 0.28f, 0.92f, 0.85f)
         }
 
-        // 12. Fire Trails, Sparks & Debris Particles
-        for (p in simulation.particles) {
-            val fade = (1f - p.elapsed / p.lifetime).coerceIn(0f, 1f)
-            val s = p.size * (0.45f + 0.55f * fade)
-            setTransform(p.x, p.y, p.z, 0f, s, s, s)
-            drawMeshVfx(sphereMesh, p.r, p.g, p.b, fade * 0.85f, 0.7f)
-        }
-
-        // 13. Atmospheric Desert Dust Motes
-        val atm = simulation.atmosphere
-        val dustAlpha = (0.14f + atm.dustIntensity * 0.32f)
-        for (d in simulation.ambientDust) {
-            setTransform(d[0], d[1], d[2], 0f, 0.18f * d[3], 0.10f * d[3], 0.18f * d[3])
-            drawMeshVfx(sphereMesh, atm.skyHorizonR, atm.skyHorizonG, atm.skyHorizonB, dustAlpha, 0.1f)
-        }
+        // 12 & 13. Fire Trails, Sparks, Debris Particles & Atmospheric Desert Dust Motes (1 instanced draw call)
+        drawInstancedParticlesAndDust()
 
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_BLEND)
     }
 
-    /** Renders the iconic luminous glowing parabolic trajectory ribbon trailing behind every flying missile. */
-    private fun drawMissileParabolicRibbon(m: MissileProjectile) {
-        val tNow = (m.elapsed / m.duration).coerceIn(0f, 1f)
-        val tailSpan = if (m.kind == WarheadKind.NUKE) 0.72f else if (m.kind == WarheadKind.RAIL) 0.85f else 0.56f
-        val tStart = (tNow - tailSpan).coerceAtLeast(0f)
-        val segments = 9
-        val (r, g, b) = when (m.kind) {
-            WarheadKind.CRYO -> Triple(0.24f, 0.92f, 1.0f)
-            WarheadKind.RAIL -> Triple(0.90f, 0.36f, 1.0f)
-            WarheadKind.NUKE -> Triple(1.0f, 0.86f, 0.32f)
-            else -> Triple(1.0f, 0.72f, 0.16f)
-        }
-        val baseWidth = if (m.kind == WarheadKind.NUKE) 0.52f else if (m.kind == WarheadKind.RAIL) 0.24f else 0.30f
+    /** Packs all active particles and ambient dust motes into the dynamic instance VBO and draws in 1 ES 3.0 instanced call. */
+    private fun drawInstancedParticlesAndDust() {
+        val totalCount = simulation.particles.size + simulation.ambientDust.size
+        if (totalCount <= 0) return
 
-        var prevX = m.startX + (m.targetX - m.startX) * tStart
-        var prevZ = m.startZ + (m.targetZ - m.startZ) * tStart
-        var prevY = m.startY + (m.targetY - m.startY) * tStart + 4f * m.apexHeight * tStart * (1f - tStart)
+        val resized = ensureParticleInstanceCapacity(totalCount)
+        val packedCount = VfxBatchBuilder.packParticleAndDustInstances(
+            particles = simulation.particles,
+            ambientDust = simulation.ambientDust,
+            atmosphere = simulation.atmosphere,
+            outBuffer = particleInstanceBuffer
+        )
+        if (packedCount <= 0) return
 
-        for (i in 1..segments) {
-            val frac = i.toFloat() / segments
-            val ti = tStart + (tNow - tStart) * frac
-            val nx = m.startX + (m.targetX - m.startX) * ti
-            val nz = m.startZ + (m.targetZ - m.startZ) * ti
-            val ny = m.startY + (m.targetY - m.startY) * ti + 4f * m.apexHeight * ti * (1f - ti)
-            val width = baseWidth * (0.25f + 0.85f * frac)
-            val alpha = (0.12f + 0.72f * frac * frac)
-            drawBeamSegment(prevX, prevY, prevZ, nx, ny, nz, width, r, g, b, alpha)
-            prevX = nx; prevY = ny; prevZ = nz
+        val uploadBytes = packedCount * VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, particleInstanceVbo)
+        if (resized) {
+            GLES30.glBufferData(
+                GLES30.GL_ARRAY_BUFFER,
+                particleVboCapacity * VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES,
+                null,
+                GLES30.GL_STREAM_DRAW
+            )
         }
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, uploadBytes, particleInstanceBuffer)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        GLES30.glUseProgram(vfxInstancedProg)
+        GLES30.glUniformMatrix4fv(uVfxInstViewProj, 1, false, viewProjMatrix, 0)
+        GLES30.glUniform3f(uVfxInstCameraPos, currentCamX, currentCamY, currentCamZ)
+
+        GLES30.glBindVertexArray(particleMesh.vao)
+        GLES30.glDrawElementsInstanced(
+            GLES30.GL_TRIANGLES,
+            particleMesh.indexCount,
+            GLES30.GL_UNSIGNED_INT,
+            0,
+            packedCount
+        )
+        GLES30.glBindVertexArray(0)
     }
+
+    /** Packs all active missile parabolic arcs into one camera-facing ribbon VBO and draws in 1 batched call. */
+    private fun drawBatchedMissileRibbons() {
+        val missileCount = simulation.missiles.size
+        if (missileCount <= 0) return
+
+        val resized = ensureMissileRibbonCapacity(missileCount)
+        val packedMissiles = VfxBatchBuilder.packMissileRibbons(
+            missiles = simulation.missiles,
+            camX = currentCamX,
+            camY = currentCamY,
+            camZ = currentCamZ,
+            outBuffer = ribbonVertexBuffer
+        )
+        if (packedMissiles <= 0) return
+
+        val uploadBytes = packedMissiles *
+            VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+            VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES
+        GLES30.glBindVertexArray(ribbonVao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, ribbonVbo)
+        if (resized) {
+            GLES30.glBufferData(
+                GLES30.GL_ARRAY_BUFFER,
+                ribbonVboMissileCapacity *
+                    VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                    VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES,
+                null,
+                GLES30.GL_STREAM_DRAW
+            )
+            uploadMissileRibbonIndices(ribbonVboMissileCapacity)
+        }
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, uploadBytes, ribbonVertexBuffer)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        GLES30.glUseProgram(vfxRibbonProg)
+        GLES30.glUniformMatrix4fv(uVfxRibbonViewProj, 1, false, viewProjMatrix, 0)
+
+        GLES30.glDrawElements(
+            GLES30.GL_TRIANGLES,
+            packedMissiles * VfxBatchBuilder.RIBBON_INDICES_PER_MISSILE,
+            GLES30.GL_UNSIGNED_INT,
+            0
+        )
+        GLES30.glBindVertexArray(0)
+    }
+
+    private fun ensureParticleInstanceCapacity(requiredCount: Int): Boolean {
+        var resized = false
+        if (requiredCount > particleBufferCapacity) {
+            var newCap = particleBufferCapacity.coerceAtLeast(VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY)
+            while (newCap < requiredCount) {
+                newCap *= 2
+            }
+            particleBufferCapacity = newCap
+            particleInstanceBuffer = allocateDirectFloatBuffer(
+                newCap * VfxBatchBuilder.PARTICLE_INSTANCE_FLOATS
+            )
+            resized = true
+        }
+        if (particleVboCapacity < particleBufferCapacity) {
+            particleVboCapacity = particleBufferCapacity
+            resized = true
+        }
+        return resized
+    }
+
+    private fun ensureMissileRibbonCapacity(requiredMissiles: Int): Boolean {
+        var resized = false
+        if (requiredMissiles > ribbonBufferMissileCapacity) {
+            var newCap = ribbonBufferMissileCapacity.coerceAtLeast(VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY)
+            while (newCap < requiredMissiles) {
+                newCap *= 2
+            }
+            ribbonBufferMissileCapacity = newCap
+            ribbonVertexBuffer = allocateDirectFloatBuffer(
+                newCap * VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE * VfxBatchBuilder.RIBBON_VERTEX_FLOATS
+            )
+            resized = true
+        }
+        if (ribbonVboMissileCapacity < ribbonBufferMissileCapacity) {
+            ribbonVboMissileCapacity = ribbonBufferMissileCapacity
+            resized = true
+        }
+        return resized
+    }
+
+    private fun initInstancedParticleBuffer() {
+        val vbos = IntArray(1)
+        GLES30.glGenBuffers(1, vbos, 0)
+        particleInstanceVbo = vbos[0]
+        particleVboCapacity = particleBufferCapacity
+
+        GLES30.glBindVertexArray(particleMesh.vao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, particleInstanceVbo)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            particleVboCapacity * VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES,
+            null,
+            GLES30.GL_STREAM_DRAW
+        )
+
+        val stride = VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES
+        // location 3: aInstPos (vec3)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, stride, 0)
+        GLES30.glVertexAttribDivisor(3, 1)
+        // location 4: aInstScale (vec3)
+        GLES30.glEnableVertexAttribArray(4)
+        GLES30.glVertexAttribPointer(4, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+        GLES30.glVertexAttribDivisor(4, 1)
+        // location 5: aInstColor (vec3)
+        GLES30.glEnableVertexAttribArray(5)
+        GLES30.glVertexAttribPointer(5, 3, GLES30.GL_FLOAT, false, stride, 6 * 4)
+        GLES30.glVertexAttribDivisor(5, 1)
+        // location 6: aInstAlphaGlow (vec2: alpha, coreGlow)
+        GLES30.glEnableVertexAttribArray(6)
+        GLES30.glVertexAttribPointer(6, 2, GLES30.GL_FLOAT, false, stride, 9 * 4)
+        GLES30.glVertexAttribDivisor(6, 1)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glBindVertexArray(0)
+    }
+
+    private fun initMissileRibbonBuffers() {
+        val vaos = IntArray(1)
+        val bufs = IntArray(2)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        GLES30.glGenBuffers(2, bufs, 0)
+        ribbonVao = vaos[0]
+        ribbonVbo = bufs[0]
+        ribbonIbo = bufs[1]
+        ribbonVboMissileCapacity = ribbonBufferMissileCapacity
+
+        GLES30.glBindVertexArray(ribbonVao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, ribbonVbo)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            ribbonVboMissileCapacity *
+                VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES,
+            null,
+            GLES30.GL_STREAM_DRAW
+        )
+
+        val stride = VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES
+        // location 0: aPos (vec3)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+        // location 1: aColor (vec3)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+        // location 2: aAlpha (float)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(2, 1, GLES30.GL_FLOAT, false, stride, 6 * 4)
+        // location 3: aAcross (float)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 1, GLES30.GL_FLOAT, false, stride, 7 * 4)
+
+        uploadMissileRibbonIndices(ribbonVboMissileCapacity)
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
+
+    private fun uploadMissileRibbonIndices(missileCapacity: Int) {
+        val indices = VfxBatchBuilder.buildMissileRibbonIndices(missileCapacity)
+        val iBuf = ByteBuffer.allocateDirect(indices.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asIntBuffer()
+            .put(indices)
+        iBuf.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ribbonIbo)
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
+    }
+
+    private fun allocateDirectFloatBuffer(floatCount: Int): FloatBuffer =
+        ByteBuffer.allocateDirect(floatCount * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
 
     private fun drawBeamSegment(
         x1: Float, y1: Float, z1: Float,
