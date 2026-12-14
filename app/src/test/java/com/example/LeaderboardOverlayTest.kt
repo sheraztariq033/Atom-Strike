@@ -35,7 +35,7 @@ class LeaderboardOverlayTest {
             bossesDefeated = 2,
             difficultyName = DifficultyMode.OVERDRIVE.name,
             skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.NEO_TOKYO.name
+            mapName = BattleMap.NEW_YORK.name
         ),
         HighScoreRecord(
             id = 2,
@@ -45,7 +45,7 @@ class LeaderboardOverlayTest {
             bossesDefeated = 1,
             difficultyName = DifficultyMode.HARDCORE.name,
             skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.IRON_METROPOLIS.name
+            mapName = BattleMap.LONDON.name
         ),
         HighScoreRecord(
             id = 3,
@@ -74,8 +74,8 @@ class LeaderboardOverlayTest {
         composeRule.onNodeWithText("58,900").assertIsDisplayed()
         composeRule.onNodeWithText("Legacy").assertIsDisplayed()
 
-        // Filter by Neo-Tokyo Bay theater chip
-        composeRule.onAllNodesWithText(BattleMap.NEO_TOKYO.displayName).onFirst().performClick()
+        // Filter by New York theater chip
+        composeRule.onAllNodesWithText(BattleMap.NEW_YORK.displayName).onFirst().performClick()
         composeRule.onNodeWithText("148,250").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithText("94,850").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithText("58,900").fetchSemanticsNodes().size)

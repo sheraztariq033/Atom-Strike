@@ -67,7 +67,7 @@ class GameOverOverlayTest {
             kills = 142,
             bossesDefeated = 1,
             peakCombo = 14,
-            selectedMap = BattleMap.NEO_TOKYO,
+            selectedMap = BattleMap.NEW_YORK,
             difficulty = DifficultyMode.HARDCORE,
             isNewHighScore = true,
             defeatSource = DefeatSource.COLOSSUS,
@@ -119,7 +119,7 @@ class GameOverOverlayTest {
         // Header & 5 run counters
         composeRule.onNodeWithText("SILO COMPROMISED").assertIsDisplayed()
         composeRule.onNodeWithText("NEW RECORD").assertIsDisplayed()
-        composeRule.onNodeWithText("Neo-Tokyo Bay · HARDCORE · 1.8x Score").assertIsDisplayed()
+        composeRule.onNodeWithText("New York · Manhattan · HARDCORE · 1.8x Score").assertIsDisplayed()
         composeRule.onNodeWithText("48,250").assertIsDisplayed()
         composeRule.onNodeWithText("x14").assertIsDisplayed()
 

@@ -132,6 +132,7 @@ class AtomStrikeRenderer(
     private var lastFrameNanos = 0L
     private var initStage = 0
     private var loadedMap: BattleMap? = null
+    private var loadedSeed: Long = Long.MIN_VALUE
 
     // Camera state & matrices (owned exclusively by the GL thread)
     private val projMatrix = FloatArray(16)
@@ -230,7 +231,11 @@ class AtomStrikeRenderer(
                 terrainProg = GlShaders.createProgram(GlShaders.TERRAIN_VERTEX, GlShaders.TERRAIN_FRAGMENT)
                 cacheStage2Uniforms()
                 val map = simulation.selectedMap
+                val seed = simulation.activeSeed
                 loadedMap = map
+                loadedSeed = seed
+                TerrainHeightfield.activeMap = map
+                TerrainHeightfield.activeSeed = seed
                 texGround = createSolidFallbackTexture(map.fallbackGroundR, map.fallbackGroundG, map.fallbackGroundB)
                 texCliff = createSolidFallbackTexture(map.fallbackCliffR, map.fallbackCliffG, map.fallbackCliffB)
                 terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
@@ -330,13 +335,21 @@ class AtomStrikeRenderer(
             return
         }
 
-        // Live 3D Map / Theater switching: swap terrain geometry & PBR ground/cliff textures cleanly
+        // Live 3D Map / Theater & District Seed switching: swap terrain geometry & PBR ground/cliff textures cleanly
         val activeMap = simulation.selectedMap
-        if (loadedMap != activeMap) {
+        val activeSeed = simulation.activeSeed
+        val mapChanged = loadedMap != activeMap
+        val seedChanged = loadedSeed != activeSeed
+        if (mapChanged || seedChanged) {
             loadedMap = activeMap
+            loadedSeed = activeSeed
+            TerrainHeightfield.activeMap = activeMap
+            TerrainHeightfield.activeSeed = activeSeed
             terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
-            enqueueAsyncTextureDecode(texGround, activeMap.groundTexRes)
-            enqueueAsyncTextureDecode(texCliff, activeMap.cliffTexRes)
+            if (mapChanged) {
+                enqueueAsyncTextureDecode(texGround, activeMap.groundTexRes)
+                enqueueAsyncTextureDecode(texCliff, activeMap.cliffTexRes)
+            }
         }
 
         val nextUpload = pendingTextureUploads.poll()
@@ -653,6 +666,9 @@ class AtomStrikeRenderer(
                 PropKind.STREET_PYLON -> drawShadowAt(prop.x, prop.z, 1.05f, 0.40f)
                 PropKind.INDUSTRIAL_STACK -> drawShadowAt(prop.x, prop.z, 2.6f, 0.52f)
                 PropKind.RADAR_TOWER -> drawShadowAt(prop.x, prop.z, 2.2f, 0.48f)
+                PropKind.EMPIRE_SPIRE -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.92f, 0.56f)
+                PropKind.TOKYO_TOWER, PropKind.EIFFEL_TOWER -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.85f, 0.52f)
+                PropKind.BIG_BEN_TOWER -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.88f, 0.54f)
                 else -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
             }
         }
@@ -695,11 +711,13 @@ class AtomStrikeRenderer(
                 PropKind.CRYSTAL_SPIRE -> drawCrystalSpire(prop, bMap)
                 PropKind.LAVA_VENT -> drawLavaVent(prop)
                 PropKind.ANCIENT_RUIN -> drawAncientRuin(prop, bMap)
+                PropKind.EMPIRE_SPIRE -> drawEmpireSpire(prop, bMap)
+                PropKind.BIG_BEN_TOWER -> drawBigBenTower(prop, bMap)
                 else -> Unit
             }
         }
 
-        // 2. Silo Complex, Bridges, Streetlights, Smokestacks & Radar Towers (Brushed military steel/titanium)
+        // 2. Silo Complex, Bridges, Streetlights, Smokestacks, Lattice Landmarks & Radar Towers (Brushed military steel/titanium)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texArmor)
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
@@ -707,6 +725,8 @@ class AtomStrikeRenderer(
                 PropKind.BRIDGE_ARCH -> drawBridgeArch(prop, bMap)
                 PropKind.STREET_PYLON -> drawStreetPylon(prop, bMap)
                 PropKind.INDUSTRIAL_STACK -> drawIndustrialStack(prop, bMap)
+                PropKind.TOKYO_TOWER -> drawTokyoTower(prop, bMap)
+                PropKind.EIFFEL_TOWER -> drawEiffelTower(prop, bMap)
                 else -> Unit
             }
         }
@@ -729,23 +749,24 @@ class AtomStrikeRenderer(
     }
 
     private fun cityNeonColor(map: BattleMap, variant: Int): Triple<Float, Float, Float> = when (map) {
-        BattleMap.NEO_TOKYO -> when (variant % 3) {
-            1 -> Triple(1.0f, 0.18f, 0.56f) // Neon magenta signage
-            2 -> Triple(1.0f, 0.58f, 0.14f) // Harbor amber beacon
-            else -> Triple(0.08f, 0.94f, 1.0f) // Electric cyan
+        BattleMap.NEW_YORK -> when (variant % 3) {
+            1 -> Triple(1.0f, 0.78f, 0.34f) // Warm Midtown Art Deco gold
+            2 -> Triple(0.42f, 0.86f, 1.0f) // Sky-ice cyan
+            else -> Triple(0.08f, 0.94f, 1.0f) // Electric Aegis cyan
         }
-        BattleMap.SOLAR_CITADEL -> when (variant % 3) {
-            1 -> Triple(0.32f, 0.92f, 1.0f) // Solar cyan glass
-            else -> Triple(1.0f, 0.82f, 0.30f) // Gilded sun-gold
+        BattleMap.TOKYO -> when (variant % 3) {
+            1 -> Triple(1.0f, 0.24f, 0.42f) // Minato vermilion-magenta
+            2 -> Triple(1.0f, 0.62f, 0.16f) // Tokyo Tower warm amber
+            else -> Triple(0.10f, 0.94f, 1.0f) // Neon ward cyan
         }
-        BattleMap.IRON_METROPOLIS -> when (variant % 2) {
-            1 -> Triple(1.0f, 0.28f, 0.10f) // Blast furnace red-orange
-            else -> Triple(1.0f, 0.58f, 0.14f) // Foundry hazard amber
+        BattleMap.LONDON -> when (variant % 3) {
+            1 -> Triple(1.0f, 0.74f, 0.28f) // Clockface & Embankment warm gold
+            2 -> Triple(0.28f, 0.82f, 0.96f) // Thames perimeter cyan
+            else -> Triple(1.0f, 0.56f, 0.20f) // Fortified bridge amber
         }
-        BattleMap.NEON_MEGACITY -> when (variant % 3) {
-            1 -> Triple(0.10f, 0.94f, 1.0f) // Cyber cyan
-            2 -> Triple(1.0f, 0.24f, 0.74f) // Hot pink-magenta
-            else -> Triple(0.76f, 0.42f, 1.0f) // Ultraviolet
+        BattleMap.PARIS -> when (variant % 3) {
+            1 -> Triple(0.76f, 0.54f, 1.0f) // Twilight Parisian violet
+            else -> Triple(1.0f, 0.84f, 0.42f) // Champagne Eiffel gold
         }
         else -> Triple(map.neonR, map.neonG, map.neonB)
     }
@@ -755,11 +776,12 @@ class AtomStrikeRenderer(
         val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
 
-        // Base color tailored per metropolis architectural palette
+        // Base color tailored per real-world city architectural palette
         val (br, bg, bb) = when (map) {
-            BattleMap.SOLAR_CITADEL -> Triple(0.84f, 0.80f, 0.72f)
-            BattleMap.IRON_METROPOLIS -> Triple(0.34f, 0.32f, 0.31f)
-            BattleMap.NEO_TOKYO -> Triple(0.36f, 0.44f, 0.56f)
+            BattleMap.NEW_YORK -> Triple(0.36f, 0.43f, 0.54f)
+            BattleMap.TOKYO -> Triple(0.32f, 0.34f, 0.46f)
+            BattleMap.LONDON -> Triple(0.46f, 0.44f, 0.42f)
+            BattleMap.PARIS -> Triple(0.76f, 0.72f, 0.64f)
             else -> Triple(0.30f, 0.36f, 0.48f)
         }
 
@@ -950,6 +972,189 @@ class AtomStrikeRenderer(
         val blink = if (sin(simulation.worldTime * 4.5f + x) > 0.2f) 2.8f else 0.2f
         setTransform(x, y + 6.95f, z, 0f, 0.32f, 0.32f, 0.32f)
         drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.18f, blink, blink * 0.12f, blink * 0.12f, 0.1f, 0.2f, 0f)
+    }
+
+    /** New York — Empire Spire: stepped Art Deco limestone-and-steel skyscraper with illuminated crown & needle. */
+    private fun drawEmpireSpire(prop: CanyonProp, map: BattleMap) {
+        val x = prop.x; val y = prop.y; val z = prop.z
+        val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, 0)
+
+        // Wide Art Deco base podium
+        val baseH = h * 0.18f
+        setTransform(x, y + baseH * 0.5f, z, prop.yawDeg, w * 1.16f, baseH, d * 1.12f)
+        drawMeshPbr(boxMesh, 0.42f, 0.46f, 0.54f, 0.04f, 0.08f, 0.12f, 0.62f, 0.42f, 0.84f)
+
+        // Lower main shaft
+        val tier1H = h * 0.38f
+        setTransform(x, y + baseH + tier1H * 0.5f, z, prop.yawDeg, w * 0.88f, tier1H, d * 0.86f)
+        drawMeshPbr(boxMesh, 0.54f, 0.58f, 0.66f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.72f, 0.30f, 0.92f)
+
+        // Mid Art Deco setback
+        val tier2H = h * 0.20f
+        val tier2Base = y + baseH + tier1H
+        setTransform(x, tier2Base + tier2H * 0.5f, z, prop.yawDeg, w * 0.62f, tier2H, d * 0.62f)
+        drawMeshPbr(boxMesh, 0.62f, 0.66f, 0.74f, nr * 0.20f, ng * 0.20f, nb * 0.24f, 0.78f, 0.26f, 0.88f)
+
+        // Illuminated crown lantern & observation deck band
+        val crownH = h * 0.10f
+        val crownBase = tier2Base + tier2H
+        setTransform(x, crownBase + crownH * 0.5f, z, prop.yawDeg, w * 0.38f, crownH, d * 0.38f)
+        drawMeshPbr(boxMesh, 0.78f, 0.84f, 0.92f, nr * 1.5f, ng * 1.5f, nb * 1.6f, 0.85f, 0.22f, 0.40f)
+
+        // Twin glowing Art Deco setback trim rings
+        setTransform(x, tier2Base + 0.2f, z, prop.yawDeg, w * 0.92f, 0.42f, d * 0.90f)
+        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.4f, ng * 2.4f, nb * 2.4f, 0.2f, 0.2f, 0f)
+        setTransform(x, crownBase + crownH, z, prop.yawDeg, w * 0.42f, 0.38f, d * 0.42f)
+        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.8f, ng * 2.8f, nb * 2.8f, 0.2f, 0.2f, 0f)
+
+        // Tapered Art Deco mooring mast + broadcast needle + beacon
+        val needleBase = crownBase + crownH
+        val needleH = h * 0.24f
+        setTransform(x, needleBase + needleH * 0.5f, z, 0f, 0.42f, needleH, 0.42f)
+        drawMeshPbr(coneMesh, 0.82f, 0.86f, 0.92f, nr * 0.6f, ng * 0.6f, nb * 0.8f, 0.90f, 0.20f, 0.25f)
+
+        val pulse = 1.6f + 1.4f * sin(simulation.worldTime * 3.6f)
+        setTransform(x, needleBase + needleH + 0.35f, z, 0f, 0.52f, 0.52f, 0.52f)
+        drawMeshPbr(sphereMesh, nr, ng, nb, nr * pulse, ng * pulse, nb * pulse, 0.1f, 0.2f, 0f)
+    }
+
+    /** Tokyo — Tokyo Tower: vermilion-and-white splayed lattice tower with dual glowing observation decks. */
+    private fun drawTokyoTower(prop: CanyonProp, map: BattleMap) {
+        val x = prop.x; val y = prop.y; val z = prop.z
+        val w = prop.scaleX; val h = prop.scaleY
+        val halfFoot = w * 0.42f
+        val deck1Y = y + h * 0.42f
+        val deck2Y = y + h * 0.72f
+        val pulse = 0.82f + 0.18f * sin(simulation.worldTime * 3.2f)
+
+        // Four angled vermilion steel legs converging toward the main observation deck
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                setTransform(
+                    x + sx * halfFoot * 0.62f,
+                    y + h * 0.22f,
+                    z + sz * halfFoot * 0.62f,
+                    prop.yawDeg,
+                    w * 0.16f,
+                    h * 0.48f,
+                    w * 0.16f,
+                    pitchDeg = -sz * 13f,
+                    rollDeg = sx * 13f
+                )
+                drawMeshPbr(boxMesh, 0.94f, 0.26f, 0.14f, 0.42f * pulse, 0.10f * pulse, 0.04f, 0.76f, 0.34f, 0.45f)
+            }
+        }
+
+        // Main observation deck (white & warm amber illuminated collar)
+        setTransform(x, deck1Y, z, prop.yawDeg, w * 0.58f, h * 0.08f, w * 0.58f)
+        drawMeshPbr(boxMesh, 0.96f, 0.94f, 0.90f, 1.35f * pulse, 0.78f * pulse, 0.28f * pulse, 0.55f, 0.28f, 0.35f)
+
+        // Upper tapered vermilion/white lattice shaft
+        val upperH = h * 0.30f
+        setTransform(x, deck1Y + upperH * 0.5f, z, prop.yawDeg, w * 0.28f, upperH, w * 0.28f)
+        drawMeshPbr(coneMesh, 0.96f, 0.30f, 0.16f, 0.48f * pulse, 0.14f * pulse, 0.06f, 0.80f, 0.32f, 0.40f)
+
+        // Top observation deck
+        setTransform(x, deck2Y, z, prop.yawDeg, w * 0.30f, h * 0.06f, w * 0.30f)
+        drawMeshPbr(boxMesh, 0.98f, 0.96f, 0.92f, 1.5f * pulse, 0.92f * pulse, 0.34f * pulse, 0.55f, 0.25f, 0.30f)
+
+        // Tall white-and-vermilion broadcast antenna spire + beacon
+        val spireH = h * 0.28f
+        setTransform(x, deck2Y + spireH * 0.5f, z, 0f, 0.38f, spireH, 0.38f)
+        drawMeshPbr(cylMesh, 0.96f, 0.94f, 0.92f, 0.35f, 0.20f, 0.12f, 0.88f, 0.24f, 0.25f)
+
+        val blink = if (sin(simulation.worldTime * 4.2f) > 0f) 3.2f else 0.6f
+        setTransform(x, deck2Y + spireH + 0.35f, z, 0f, 0.55f, 0.55f, 0.55f)
+        drawMeshPbr(sphereMesh, 1.0f, 0.26f, 0.18f, blink, blink * 0.24f, blink * 0.12f, 0.1f, 0.2f, 0f)
+    }
+
+    /** London — Elizabeth Tower (Big Ben): Gothic sandstone clock tower with illuminated 4-sided clock face & spire. */
+    private fun drawBigBenTower(prop: CanyonProp, map: BattleMap) {
+        val x = prop.x; val y = prop.y; val z = prop.z
+        val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
+        val pulse = 0.88f + 0.12f * sin(simulation.worldTime * 2.2f)
+
+        // Reinforced Westminster stone plinth
+        val plinthH = h * 0.12f
+        setTransform(x, y + plinthH * 0.5f, z, prop.yawDeg, w * 1.18f, plinthH, d * 1.18f)
+        drawMeshPbr(boxMesh, 0.46f, 0.42f, 0.36f, 0f, 0f, 0f, 0.25f, 0.72f, 0.90f)
+
+        // Main Gothic sandstone clock shaft
+        val shaftH = h * 0.52f
+        val shaftBase = y + plinthH
+        setTransform(x, shaftBase + shaftH * 0.5f, z, prop.yawDeg, w * 0.86f, shaftH, d * 0.86f)
+        drawMeshPbr(boxMesh, 0.68f, 0.60f, 0.46f, 0.12f, 0.09f, 0.05f, 0.30f, 0.62f, 0.92f)
+
+        // Glowing 4-sided clock chamber (warm gilded ivory light)
+        val clockH = h * 0.14f
+        val clockBase = shaftBase + shaftH
+        setTransform(x, clockBase + clockH * 0.5f, z, prop.yawDeg, w * 0.94f, clockH, d * 0.94f)
+        drawMeshPbr(boxMesh, 0.98f, 0.88f, 0.62f, 1.9f * pulse, 1.45f * pulse, 0.62f * pulse, 0.35f, 0.28f, 0.30f)
+
+        // Belfry gallery collar
+        val belfryBase = clockBase + clockH
+        setTransform(x, belfryBase + h * 0.03f, z, prop.yawDeg, w * 0.78f, h * 0.06f, d * 0.78f)
+        drawMeshPbr(boxMesh, 0.42f, 0.38f, 0.34f, 0.08f, 0.06f, 0.04f, 0.45f, 0.55f, 0.75f)
+
+        // Steep Gothic slate spire roof + gilded finial beacon
+        val spireH = h * 0.24f
+        setTransform(x, belfryBase + h * 0.06f + spireH * 0.5f, z, prop.yawDeg + 45f, w * 0.72f, spireH, d * 0.72f)
+        drawMeshPbr(coneMesh, 0.26f, 0.30f, 0.34f, 0.04f, 0.05f, 0.06f, 0.65f, 0.38f, 0.55f)
+
+        setTransform(x, belfryBase + h * 0.06f + spireH + 0.4f, z, 0f, 0.50f, 0.50f, 0.50f)
+        drawMeshPbr(sphereMesh, 1.0f, 0.82f, 0.32f, 2.4f * pulse, 1.75f * pulse, 0.55f * pulse, 0.1f, 0.2f, 0f)
+    }
+
+    /** Paris — Eiffel Tower: 4-legged wrought-iron lattice arch base, dual champagne-lit decks, and tapered spire. */
+    private fun drawEiffelTower(prop: CanyonProp, map: BattleMap) {
+        val x = prop.x; val y = prop.y; val z = prop.z
+        val w = prop.scaleX; val h = prop.scaleY
+        val halfFoot = w * 0.46f
+        val deck1Y = y + h * 0.26f
+        val deck2Y = y + h * 0.52f
+        val shimmer = 0.84f + 0.16f * sin(simulation.worldTime * 4.0f)
+
+        // Four sweeping splayed wrought-iron legs
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                setTransform(
+                    x + sx * halfFoot * 0.66f,
+                    y + h * 0.14f,
+                    z + sz * halfFoot * 0.66f,
+                    prop.yawDeg,
+                    w * 0.17f,
+                    h * 0.32f,
+                    w * 0.17f,
+                    pitchDeg = -sz * 18f,
+                    rollDeg = sx * 18f
+                )
+                drawMeshPbr(boxMesh, 0.38f, 0.34f, 0.30f, 0.22f * shimmer, 0.16f * shimmer, 0.06f, 0.82f, 0.36f, 0.55f)
+            }
+        }
+
+        // First-level viewing deck with champagne golden floodlights
+        setTransform(x, deck1Y, z, prop.yawDeg, w * 0.72f, h * 0.055f, w * 0.72f)
+        drawMeshPbr(boxMesh, 0.56f, 0.48f, 0.36f, 1.35f * shimmer, 0.98f * shimmer, 0.36f * shimmer, 0.72f, 0.30f, 0.45f)
+
+        // Mid-section converging lattice legs
+        val midH = h * 0.26f
+        setTransform(x, deck1Y + midH * 0.5f, z, prop.yawDeg, w * 0.48f, midH, w * 0.48f)
+        drawMeshPbr(coneMesh, 0.40f, 0.36f, 0.32f, 0.32f * shimmer, 0.24f * shimmer, 0.09f, 0.80f, 0.36f, 0.55f)
+
+        // Second-level observation deck
+        setTransform(x, deck2Y, z, prop.yawDeg, w * 0.40f, h * 0.05f, w * 0.40f)
+        drawMeshPbr(boxMesh, 0.62f, 0.54f, 0.40f, 1.55f * shimmer, 1.15f * shimmer, 0.42f * shimmer, 0.72f, 0.28f, 0.40f)
+
+        // Slender tapered upper tower + summit spire
+        val upperH = h * 0.46f
+        setTransform(x, deck2Y + upperH * 0.5f, z, prop.yawDeg, w * 0.26f, upperH, w * 0.26f)
+        drawMeshPbr(coneMesh, 0.46f, 0.42f, 0.36f, 0.46f * shimmer, 0.34f * shimmer, 0.14f, 0.84f, 0.32f, 0.45f)
+
+        // Parisian summit searchlight beacon
+        val beacon = 2.0f + 1.4f * sin(simulation.worldTime * 3.4f)
+        setTransform(x, deck2Y + upperH + 0.35f, z, 0f, 0.56f, 0.56f, 0.56f)
+        drawMeshPbr(sphereMesh, 1.0f, 0.90f, 0.55f, beacon, beacon * 0.82f, beacon * 0.42f, 0.1f, 0.2f, 0f)
     }
 
     private fun drawNuclearSilo() {

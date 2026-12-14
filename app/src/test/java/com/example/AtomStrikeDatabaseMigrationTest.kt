@@ -93,7 +93,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertNotNull(profile)
             assertEquals(250, profile!!.totalKills)
             assertEquals(95_000, profile.highestScore)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
@@ -101,6 +102,10 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", scores[0].mapName)
 
             val repository = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val migratedProfile = repository.ensureProfileInitialized()
+            assertEquals(BattleMap.TOKYO.name, migratedProfile.selectedMapName)
+            assertEquals(250, migratedProfile.totalKills)
+            assertEquals(95_000, migratedProfile.highestScore)
             repository.selectMap(BattleMap.GLACIER_OUTPOST)
             repository.recordCompletedRun(
                 score = 120_000,

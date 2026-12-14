@@ -164,7 +164,7 @@ class ReducedMotionRobolectricTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = CareerProfile(),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.NEW_YORK,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = false,
                     onSelectDifficulty = {},

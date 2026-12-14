@@ -89,7 +89,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private fun syncProfileToEngine(profile: CareerProfile) {
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
-        val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
+        val map = BattleMap.fromSavedName(profile.selectedMapName)
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.setSkin(skin)
@@ -171,6 +171,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         viewModelScope.launch {
             repository.selectMap(map)
         }
+    }
+
+    fun rerollDistrict() {
+        simulation.rerollDistrict()
+    }
+
+    fun setAutoRandomizeDistrict(enabled: Boolean) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.04f)
+        simulation.setAutoRandomizeDistrict(enabled)
     }
 
     fun closeModal() {

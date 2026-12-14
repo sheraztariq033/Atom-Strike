@@ -20,7 +20,7 @@ class LeaderboardFilterTest {
             bossesDefeated = 2,
             difficultyName = DifficultyMode.OVERDRIVE.name,
             skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.NEO_TOKYO.name
+            mapName = BattleMap.NEW_YORK.name
         ),
         HighScoreRecord(
             id = 2,
@@ -30,7 +30,7 @@ class LeaderboardFilterTest {
             bossesDefeated = 1,
             difficultyName = DifficultyMode.HARDCORE.name,
             skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.NEO_TOKYO.name
+            mapName = BattleMap.NEW_YORK.name
         ),
         HighScoreRecord(
             id = 3,
@@ -40,7 +40,7 @@ class LeaderboardFilterTest {
             bossesDefeated = 1,
             difficultyName = DifficultyMode.HARDCORE.name,
             skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.IRON_METROPOLIS.name
+            mapName = BattleMap.LONDON.name
         ),
         HighScoreRecord(
             id = 4,
@@ -68,7 +68,7 @@ class LeaderboardFilterTest {
 
     @Test
     fun filterByMapOnly_excludesLegacyAndOtherMaps() {
-        val result = filterLeaderboardScores(sampleScores, difficulty = null, map = BattleMap.NEO_TOKYO)
+        val result = filterLeaderboardScores(sampleScores, difficulty = null, map = BattleMap.NEW_YORK)
         assertEquals(listOf(1L, 2L), result.map { it.id })
     }
 
@@ -77,15 +77,16 @@ class LeaderboardFilterTest {
         val result = filterLeaderboardScores(
             sampleScores,
             difficulty = DifficultyMode.HARDCORE,
-            map = BattleMap.IRON_METROPOLIS
+            map = BattleMap.LONDON
         )
         assertEquals(listOf(3L), result.map { it.id })
     }
 
     @Test
     fun resolveMapBadgeLabel_returnsDisplayNameOrLegacyFallback() {
-        assertEquals("Neo-Tokyo Bay", resolveMapBadgeLabel(BattleMap.NEO_TOKYO.name))
-        assertEquals("Iron Bastion", resolveMapBadgeLabel(BattleMap.IRON_METROPOLIS.name))
+        assertEquals("New York · Manhattan", resolveMapBadgeLabel(BattleMap.NEW_YORK.name))
+        assertEquals("London · Thames", resolveMapBadgeLabel(BattleMap.LONDON.name))
+        assertEquals("Tokyo · Minato", resolveMapBadgeLabel("NEO_TOKYO"))
         assertEquals("Legacy", resolveMapBadgeLabel(""))
         assertEquals("Legacy", resolveMapBadgeLabel("REMOVED_MAP"))
     }

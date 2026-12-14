@@ -639,11 +639,11 @@ internal fun filterLeaderboardScores(
     map: BattleMap?
 ): List<HighScoreRecord> = scores.filter { record ->
     (difficulty == null || record.difficultyName == difficulty.name) &&
-        (map == null || record.mapName == map.name)
+        (map == null || BattleMap.fromSavedNameOrNull(record.mapName) == map)
 }
 
 internal fun resolveMapBadgeLabel(mapName: String): String =
-    BattleMap.entries.firstOrNull { it.name == mapName }?.displayName ?: "Legacy"
+    BattleMap.fromSavedNameOrNull(mapName)?.displayName ?: "Legacy"
 
 // =========================================================================
 // 3. LOCAL LEADERBOARD MODAL
@@ -784,7 +784,7 @@ fun LeaderboardOverlay(
                                 else -> HudTextMuted
                             }
                             val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
-                            val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
+                            val isLegacyMap = BattleMap.fromSavedNameOrNull(record.mapName) == null
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

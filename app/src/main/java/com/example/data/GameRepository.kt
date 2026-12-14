@@ -19,7 +19,15 @@ class GameRepository(
 
     suspend fun ensureProfileInitialized(): CareerProfile {
         val existing = careerProfileDao.getProfileOnce()
-        if (existing != null) return existing
+        if (existing != null) {
+            val migratedMap = BattleMap.fromSavedName(existing.selectedMapName)
+            if (existing.selectedMapName != migratedMap.name) {
+                val migrated = existing.copy(selectedMapName = migratedMap.name)
+                careerProfileDao.upsertProfile(migrated)
+                return migrated
+            }
+            return existing
+        }
         val initial = CareerProfile()
         careerProfileDao.upsertProfile(initial)
         return initial
@@ -62,7 +70,7 @@ class GameRepository(
         bossesDefeated: Int,
         difficulty: DifficultyMode,
         skin: SiloSkin,
-        map: BattleMap = BattleMap.NEO_TOKYO
+        map: BattleMap = BattleMap.NEW_YORK
     ): RunSaveResult {
         val before = ensureProfileInitialized()
         val previouslyUnlocked = SiloSkin.entries.filter {
