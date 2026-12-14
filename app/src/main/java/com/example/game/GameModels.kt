@@ -78,7 +78,7 @@ data class GameHudState(
     val upgradeChoices: List<UpgradeDefinition> = emptyList(),
     val activeUpgrades: Map<UpgradeId, Int> = emptyMap(),
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
-    val selectedMap: BattleMap = BattleMap.RED_CANYON,
+    val selectedMap: BattleMap = BattleMap.NEO_TOKYO,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
@@ -173,6 +173,18 @@ class FuelDepot(
     var pulsePhase: Float = 0f
 )
 
+enum class PropKind {
+    BOULDER,
+    RADAR_TOWER,
+    SKYSCRAPER,
+    BRIDGE_ARCH,
+    STREET_PYLON,
+    INDUSTRIAL_STACK,
+    CRYSTAL_SPIRE,
+    LAVA_VENT,
+    ANCIENT_RUIN
+}
+
 class CanyonProp(
     val x: Float,
     val y: Float,
@@ -181,7 +193,8 @@ class CanyonProp(
     val scaleY: Float,
     val scaleZ: Float,
     val yawDeg: Float,
-    val isTower: Boolean
+    val kind: PropKind,
+    val accentVariant: Int = 0
 )
 
 class MeteorStrike(

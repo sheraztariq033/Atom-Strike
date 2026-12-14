@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
@@ -72,7 +73,7 @@ import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 
 // =========================================================================
-// 1. OPERATION THEATERS (5 PLAYABLE 3D BATTLE MAPS — LIVE 3D RIGHT PREVIEW)
+// 1. CITIES & COMBAT ZONES (4 3D CITIES + 4 WILDS — LIVE 3D RIGHT PREVIEW)
 // =========================================================================
 @Composable
 fun MapsOverlay(
@@ -81,6 +82,18 @@ fun MapsOverlay(
     onDeployNow: () -> Unit,
     onClose: () -> Unit
 ) {
+    // 0 = ALL (8), 1 = CITIES (4), 2 = WILDS (4)
+    var filterTab by remember { mutableStateOf(0) }
+    val cityCount = remember { BattleMap.entries.count { it.isCity } }
+    val wildCount = remember { BattleMap.entries.count { !it.isCity } }
+    val visibleMaps = remember(filterTab) {
+        when (filterTab) {
+            1 -> BattleMap.entries.filter { it.isCity }
+            2 -> BattleMap.entries.filter { !it.isCity }
+            else -> BattleMap.entries
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -89,14 +102,14 @@ fun MapsOverlay(
         Surface(
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(max = 460.dp)
+                .widthIn(max = 465.dp)
                 .fillMaxWidth(0.56f)
-                .padding(14.dp),
+                .padding(12.dp),
             color = CarbonSurface.copy(alpha = 0.94f),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, Color(selectedMap.accentHex.toInt()).copy(alpha = 0.65f))
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -108,19 +121,19 @@ fun MapsOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Public,
+                            imageVector = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
                             contentDescription = null,
                             tint = Color(selectedMap.accentHex.toInt()),
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
                             Text(
-                                text = "COMBAT THEATERS",
+                                text = "CITIES & ZONES",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = HudTextPrimary
                             )
                             Text(
-                                text = "Select a 3D map — preview updates live on the right",
+                                text = "$cityCount 3D Cities • $wildCount Wilds — live 3D preview on right",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HudTextSecondary
                             )
@@ -136,13 +149,46 @@ fun MapsOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Category filter tabs: ALL / CITIES / WILDS
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MapFilterTab(
+                        label = "ALL (${BattleMap.entries.size})",
+                        selected = filterTab == 0,
+                        accent = OrdnanceAmber,
+                        tag = "maps_filter_all",
+                        modifier = Modifier.weight(1f),
+                        onClick = { filterTab = 0 }
+                    )
+                    MapFilterTab(
+                        label = "CITIES ($cityCount)",
+                        selected = filterTab == 1,
+                        accent = AegisCyan,
+                        tag = "maps_filter_cities",
+                        modifier = Modifier.weight(1f),
+                        onClick = { filterTab = 1 }
+                    )
+                    MapFilterTab(
+                        label = "WILDS ($wildCount)",
+                        selected = filterTab == 2,
+                        accent = SupplyEmerald,
+                        tag = "maps_filter_wilds",
+                        modifier = Modifier.weight(1f),
+                        onClick = { filterTab = 2 }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    items(BattleMap.entries, key = { it.name }) { map ->
+                    items(visibleMaps, key = { it.name }) { map ->
                         val active = map == selectedMap
                         val accent = Color(map.accentHex.toInt())
                         Surface(
@@ -161,7 +207,7 @@ fun MapsOverlay(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(86.dp)
+                                        .height(82.dp)
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = map.bannerRes,
@@ -184,14 +230,28 @@ fun MapsOverlay(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .padding(8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(5.dp))
-                                                .background(ObsidianBackdrop.copy(alpha = 0.78f))
+                                                .background(if (map.isCity) accent.copy(alpha = 0.9f) else ObsidianBackdrop.copy(alpha = 0.82f))
                                                 .border(1.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(5.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (map.isCity) "3D CITY" else "WILD",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (map.isCity) ObsidianBackdrop else accent,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(ObsidianBackdrop.copy(alpha = 0.78f))
+                                                .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
@@ -295,6 +355,35 @@ fun MapsOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MapFilterTab(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
+            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) accent else HudTextSecondary,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 

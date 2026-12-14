@@ -18,11 +18,11 @@ import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class ActiveModal {
@@ -38,8 +38,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
-    private val database = AtomStrikeDatabase.getInstance(application)
-    private val repository = GameRepository(database.highScoreDao(), database.careerProfileDao())
+    private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
+    private val repository: GameRepository by lazy {
+        GameRepository(database.highScoreDao(), database.careerProfileDao())
+    }
 
     private val _hudState = MutableStateFlow(GameHudState())
     val hudState: StateFlow<GameHudState> = _hudState.asStateFlow()
@@ -47,19 +49,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _activeModal = MutableStateFlow(ActiveModal.NONE)
     val activeModal: StateFlow<ActiveModal> = _activeModal.asStateFlow()
 
-    val careerProfile: StateFlow<CareerProfile> = repository.careerProfile
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CareerProfile())
+    private val _careerProfile = MutableStateFlow(CareerProfile())
+    val careerProfile: StateFlow<CareerProfile> = _careerProfile.asStateFlow()
 
-    val topScores: StateFlow<List<HighScoreRecord>> = repository.topScores
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
+    val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
     init {
         simulation.listener = this
-        viewModelScope.launch {
+        // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(140L)
             val initial = repository.ensureProfileInitialized()
+            _careerProfile.value = initial
             syncProfileToEngine(initial)
-            repository.careerProfile.collect { profile ->
-                syncProfileToEngine(profile)
+            launch {
+                repository.careerProfile.collect { profile ->
+                    _careerProfile.value = profile
+                    syncProfileToEngine(profile)
+                }
+            }
+            launch {
+                repository.topScores.collect { scores ->
+                    _topScores.value = scores
+                }
             }
         }
     }

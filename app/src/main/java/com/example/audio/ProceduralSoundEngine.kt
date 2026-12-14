@@ -52,10 +52,13 @@ class ProceduralSoundEngine(private val context: Context) {
     var hapticsEnabled: Boolean = true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val soundPool: SoundPool
+    @Volatile
+    private var soundPool: SoundPool? = null
     private val soundIds = mutableMapOf<SoundEffect, Int>()
     @Volatile
     private var isReady = false
+    @Volatile
+    private var isReleased = false
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -68,27 +71,29 @@ class ProceduralSoundEngine(private val context: Context) {
     }
 
     init {
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(12)
-            .setAudioAttributes(attrs)
-            .build()
-
         scope.launch {
-            kotlinx.coroutines.delay(900L)
-            generateAndLoadAll()
+            kotlinx.coroutines.delay(950L)
+            if (isReleased) return@launch
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(12)
+                .setAudioAttributes(attrs)
+                .build()
+            soundPool = pool
+            generateAndLoadAll(pool)
             isReady = true
         }
     }
 
     fun play(effect: SoundEffect, volume: Float = 0.85f, pitchVariance: Float = 0.08f) {
-        if (!sfxEnabled || !isReady) return
+        if (!sfxEnabled || !isReady || isReleased) return
+        val pool = soundPool ?: return
         val id = soundIds[effect] ?: return
         val rate = (1.0f + (Random.nextFloat() * 2f - 1f) * pitchVariance).coerceIn(0.6f, 1.5f)
-        soundPool.play(id, volume, volume, 1, 0, rate)
+        pool.play(id, volume, volume, 1, 0, rate)
     }
 
     fun triggerHaptic(event: HapticEvent) {
@@ -135,31 +140,34 @@ class ProceduralSoundEngine(private val context: Context) {
     }
 
     fun release() {
+        isReleased = true
         try {
-            soundPool.release()
+            soundPool?.release()
+            soundPool = null
         } catch (_: Throwable) {
         }
     }
 
-    private fun generateAndLoadAll() {
+    private fun generateAndLoadAll(pool: SoundPool) {
         val sampleRate = 22050
-        loadGenerated(SoundEffect.LAUNCH, synthesizeLaunch(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.EXPLOSION, synthesizeExplosion(sampleRate, 0.52f, 1.0f), sampleRate)
-        loadGenerated(SoundEffect.NUKE, synthesizeNuke(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.TURRET, synthesizeTurret(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.EMP, synthesizeEmp(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.LASER, synthesizeLaser(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.SHIELD_HIT, synthesizeShieldHit(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.SUPPLY_POD, synthesizeSupplyPod(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.BOSS_ALARM, synthesizeBossAlarm(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.UPGRADE_CHIME, synthesizeUpgradeChime(sampleRate), sampleRate)
-        loadGenerated(SoundEffect.UI_CLICK, synthesizeUiClick(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.LAUNCH, synthesizeLaunch(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.EXPLOSION, synthesizeExplosion(sampleRate, 0.52f, 1.0f), sampleRate)
+        loadGenerated(pool, SoundEffect.NUKE, synthesizeNuke(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.TURRET, synthesizeTurret(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.EMP, synthesizeEmp(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.LASER, synthesizeLaser(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.SHIELD_HIT, synthesizeShieldHit(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.SUPPLY_POD, synthesizeSupplyPod(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.BOSS_ALARM, synthesizeBossAlarm(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.UPGRADE_CHIME, synthesizeUpgradeChime(sampleRate), sampleRate)
+        loadGenerated(pool, SoundEffect.UI_CLICK, synthesizeUiClick(sampleRate), sampleRate)
     }
 
-    private fun loadGenerated(effect: SoundEffect, pcm: ShortArray, sampleRate: Int) {
+    private fun loadGenerated(pool: SoundPool, effect: SoundEffect, pcm: ShortArray, sampleRate: Int) {
+        if (isReleased) return
         val file = File(context.cacheDir, "sfx_${effect.name.lowercase()}.wav")
         writeWavFile(file, pcm, sampleRate)
-        val id = soundPool.load(file.absolutePath, 1)
+        val id = pool.load(file.absolutePath, 1)
         soundIds[effect] = id
     }
 

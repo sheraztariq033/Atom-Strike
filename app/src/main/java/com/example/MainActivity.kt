@@ -13,11 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
@@ -38,6 +39,8 @@ import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
+import com.example.ui.theme.ObsidianBackdrop
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -46,7 +49,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        configureImmersiveLandscape()
 
         setContent {
             AtomStrikeTheme {
@@ -58,13 +60,11 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            hideSystemBars()
+            // Post system-bar hiding after initial SurfaceSyncGroup frame completes to prevent wmsSync races
+            window.decorView.post {
+                hideSystemBars()
+            }
         }
-    }
-
-    private fun configureImmersiveLandscape() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        hideSystemBars()
     }
 
     private fun hideSystemBars() {
@@ -82,16 +82,23 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
 
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val glView = remember {
-        AtomStrikeGlView(context, viewModel.simulation)
+    // Defer GLSurfaceView creation until Compose's first two frames have committed so
+    // ViewRootImpl's initial SurfaceSyncGroup (wmsSync-VRI) finishes in <30ms without EGL contention.
+    var glMounted by remember { mutableStateOf(false) }
+    var glView by remember { mutableStateOf<AtomStrikeGlView?>(null) }
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        withFrameNanos { }
+        delay(160L)
+        glMounted = true
     }
 
     // Sync Armory live 3D close-up camera mode
-    LaunchedEffect(activeModal) {
-        glView.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
+    LaunchedEffect(activeModal, glView) {
+        glView?.renderer?.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
     }
 
     // Lifecycle binding for GLSurfaceView & auto-pause on background
@@ -101,14 +108,14 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     if (wasPaused) {
-                        glView.onResume()
+                        glView?.onResume()
                         wasPaused = false
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     wasPaused = true
                     viewModel.pauseIfPlaying()
-                    glView.onPause()
+                    glView?.onPause()
                 }
                 else -> Unit
             }
@@ -130,12 +137,23 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport
-        AndroidView(
-            factory = { glView },
-            modifier = Modifier.fillMaxSize()
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBackdrop)
+    ) {
+        // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
+        if (glMounted) {
+            AndroidView(
+                factory = { ctx ->
+                    AtomStrikeGlView(ctx, viewModel.simulation).also { created ->
+                        created.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
+                        glView = created
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Cinematic incandescent flash overlay during Atom Strike Nuke detonation
         if (hud.nukeFlashAlpha > 0.01f) {

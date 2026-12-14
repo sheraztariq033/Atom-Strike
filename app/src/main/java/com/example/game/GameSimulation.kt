@@ -41,7 +41,7 @@ class GameSimulation(
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
-    var selectedMap: BattleMap = BattleMap.RED_CANYON
+    var selectedMap: BattleMap = BattleMap.NEO_TOKYO
         private set
     var difficulty: DifficultyMode = DifficultyMode.STANDARD
         private set
@@ -184,28 +184,202 @@ class GameSimulation(
 
     private fun buildCanyonProps(): List<CanyonProp> {
         val list = mutableListOf<CanyonProp>()
-        // Two iconic industrial Outpost Radar Lattice Towers flanking the silo canyon
-        list.add(CanyonProp(-14.8f, TerrainHeightfield.getHeight(-14.8f, 9.5f), 9.5f, 1.15f, 1.35f, 1.15f, 22f, isTower = true))
-        list.add(CanyonProp(14.5f, TerrainHeightfield.getHeight(14.5f, 5.2f), 5.2f, 1.0f, 1.2f, 1.0f, -35f, isTower = true))
+        fun addProp(
+            x: Float, z: Float,
+            sx: Float, sy: Float, sz: Float,
+            yaw: Float, kind: PropKind, variant: Int = 0
+        ) {
+            list.add(CanyonProp(x, TerrainHeightfield.getHeight(x, z), z, sx, sy, sz, yaw, kind, variant))
+        }
 
-        // Craggy red-sandstone boulders & rock spires framing canyon shelves and flanks
-        val boulderCoords = arrayOf(
-            floatArrayOf(15.5f, -5.5f, 2.8f, 1.9f, 2.4f, 18f),
-            floatArrayOf(17.2f, -15.0f, 3.4f, 2.6f, 3.1f, 64f),
-            floatArrayOf(13.8f, -24.5f, 2.5f, 1.6f, 2.2f, 112f),
-            floatArrayOf(-17.8f, -6.5f, 3.1f, 2.1f, 2.7f, 45f),
-            floatArrayOf(-19.2f, -19.5f, 3.8f, 2.9f, 3.2f, 140f),
-            floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
-            floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
-            floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
-            floatArrayOf(6.8f, -33.5f, 2.6f, 1.9f, 2.1f, 15f),
-            floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f),
-            floatArrayOf(19.5f, 3.2f, 3.2f, 2.2f, 2.9f, 55f),
-            floatArrayOf(-18.5f, 12.0f, 2.6f, 1.8f, 2.4f, 70f)
-        )
-        for (b in boulderCoords) {
-            val y = TerrainHeightfield.getHeight(b[0], b[1])
-            list.add(CanyonProp(b[0], y, b[1], b[2], b[3], b[4], b[5], isTower = false))
+        when (selectedMap) {
+            BattleMap.NEO_TOKYO -> {
+                // Iconic coastal skyscraper avenue + glowing red/cyan harbor suspension bridge portals
+                val towers = arrayOf(
+                    // Right-side harbor skyline
+                    floatArrayOf(18.5f, 4.0f, 4.2f, 13.5f, 4.4f, 0f, 0f),
+                    floatArrayOf(19.2f, -6.5f, 4.8f, 18.5f, 4.6f, 0f, 1f),
+                    floatArrayOf(20.5f, -17.5f, 5.2f, 22.0f, 5.0f, 0f, 2f),
+                    floatArrayOf(19.8f, -29.0f, 4.6f, 16.5f, 4.8f, 0f, 0f),
+                    floatArrayOf(27.5f, -12.0f, 5.6f, 25.0f, 5.4f, 0f, 1f),
+                    // Left-side metropolitan skyline
+                    floatArrayOf(-19.0f, 5.0f, 4.5f, 14.0f, 4.4f, 0f, 1f),
+                    floatArrayOf(-20.2f, -6.0f, 5.0f, 19.5f, 4.8f, 0f, 0f),
+                    floatArrayOf(-21.0f, -18.5f, 5.4f, 23.0f, 5.2f, 0f, 2f),
+                    floatArrayOf(-19.5f, -31.0f, 4.8f, 17.5f, 4.6f, 0f, 1f),
+                    floatArrayOf(-28.0f, -13.0f, 5.8f, 26.0f, 5.5f, 0f, 0f),
+                    // Far northern bay skyline silhouette
+                    floatArrayOf(-13.5f, -45.5f, 5.6f, 21.0f, 5.0f, 0f, 2f),
+                    floatArrayOf(0.0f, -47.5f, 6.4f, 27.5f, 5.4f, 0f, 1f),
+                    floatArrayOf(13.5f, -45.0f, 5.4f, 22.5f, 5.0f, 0f, 0f)
+                )
+                for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
+                // Monumental Bay Suspension Bridge Gate across the far avenue & flank overpass
+                addProp(0.0f, -37.5f, 1.35f, 1.25f, 1.2f, 0f, PropKind.BRIDGE_ARCH, 1)
+                addProp(16.2f, -23.0f, 0.72f, 0.85f, 0.85f, 90f, PropKind.BRIDGE_ARCH, 0)
+                // Illuminated urban street lamp pylons lining both curbs
+                for (z in floatArrayOf(6.0f, -7.0f, -21.0f)) {
+                    addProp(-13.8f, z, 1.0f, 1.0f, 1.0f, 90f, PropKind.STREET_PYLON, 0)
+                    addProp(13.8f, z, 1.0f, 1.0f, 1.0f, -90f, PropKind.STREET_PYLON, 1)
+                }
+            }
+
+            BattleMap.SOLAR_CITADEL -> {
+                // Symmetrical white-and-gold sunlit arcology skyscrapers + sweeping skybridges
+                val towers = arrayOf(
+                    floatArrayOf(18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
+                    floatArrayOf(19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
+                    floatArrayOf(20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
+                    floatArrayOf(19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
+                    floatArrayOf(-18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
+                    floatArrayOf(-19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
+                    floatArrayOf(-20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
+                    floatArrayOf(-19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
+                    floatArrayOf(-11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f),
+                    floatArrayOf(0.0f, -48.0f, 7.0f, 30.0f, 6.0f, 0f, 2f),
+                    floatArrayOf(11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f)
+                )
+                for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
+                // Twin monumental golden skybridges spanning the central arcology canyon
+                addProp(0.0f, -38.5f, 1.45f, 1.35f, 1.25f, 0f, PropKind.BRIDGE_ARCH, 2)
+                addProp(0.0f, -23.5f, 1.38f, 1.15f, 1.10f, 0f, PropKind.BRIDGE_ARCH, 2)
+                for (z in floatArrayOf(7.5f, -6.5f, -19.5f)) {
+                    addProp(-13.6f, z, 1.0f, 1.05f, 1.0f, 90f, PropKind.STREET_PYLON, 2)
+                    addProp(13.6f, z, 1.0f, 1.05f, 1.0f, -90f, PropKind.STREET_PYLON, 2)
+                }
+            }
+
+            BattleMap.IRON_METROPOLIS -> {
+                // Heavy steel foundry skyscrapers + glowing industrial blast-furnace smokestacks + highway overpass
+                val blocks = arrayOf(
+                    floatArrayOf(19.0f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 0f),
+                    floatArrayOf(20.5f, -11.0f, 5.8f, 16.5f, 5.6f, 0f, 1f),
+                    floatArrayOf(19.5f, -27.5f, 5.4f, 15.0f, 5.2f, 0f, 0f),
+                    floatArrayOf(-19.5f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 1f),
+                    floatArrayOf(-20.5f, -11.5f, 5.8f, 17.5f, 5.6f, 0f, 0f),
+                    floatArrayOf(-19.5f, -28.0f, 5.4f, 15.5f, 5.2f, 0f, 1f),
+                    floatArrayOf(-12.0f, -45.5f, 6.2f, 19.5f, 5.6f, 0f, 0f),
+                    floatArrayOf(2.0f, -47.0f, 6.8f, 22.0f, 5.8f, 0f, 1f),
+                    floatArrayOf(14.5f, -45.0f, 5.8f, 18.0f, 5.4f, 0f, 0f)
+                )
+                for (b in blocks) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.SKYSCRAPER, b[6].toInt())
+                // 4 towering glowing foundry smokestacks
+                addProp(17.2f, -2.5f, 1.2f, 1.35f, 1.2f, 15f, PropKind.INDUSTRIAL_STACK, 0)
+                addProp(-17.8f, -3.0f, 1.25f, 1.45f, 1.25f, -20f, PropKind.INDUSTRIAL_STACK, 1)
+                addProp(18.0f, -19.5f, 1.3f, 1.55f, 1.3f, 35f, PropKind.INDUSTRIAL_STACK, 0)
+                addProp(-18.2f, -20.5f, 1.3f, 1.50f, 1.3f, -12f, PropKind.INDUSTRIAL_STACK, 1)
+                // Armored highway overpass gate
+                addProp(0.0f, -37.0f, 1.40f, 1.15f, 1.30f, 0f, PropKind.BRIDGE_ARCH, 3)
+                for (z in floatArrayOf(6.5f, -8.5f, -22.0f)) {
+                    addProp(-13.8f, z, 1.05f, 0.95f, 1.05f, 90f, PropKind.STREET_PYLON, 3)
+                    addProp(13.8f, z, 1.05f, 0.95f, 1.05f, -90f, PropKind.STREET_PYLON, 3)
+                }
+            }
+
+            BattleMap.NEON_MEGACITY -> {
+                // Ultra-dense cyberpunk downtown monoliths + neon sky-gates + violet/cyan avenue lamps
+                val towers = arrayOf(
+                    floatArrayOf(18.0f, 5.0f, 4.4f, 16.0f, 4.4f, 0f, 2f),
+                    floatArrayOf(19.0f, -5.5f, 4.8f, 22.5f, 4.6f, 0f, 0f),
+                    floatArrayOf(19.5f, -16.5f, 5.2f, 26.0f, 5.0f, 0f, 1f),
+                    floatArrayOf(18.8f, -28.5f, 4.8f, 20.5f, 4.6f, 0f, 2f),
+                    floatArrayOf(27.0f, -10.5f, 5.8f, 28.0f, 5.4f, 0f, 0f),
+                    floatArrayOf(-18.5f, 5.0f, 4.4f, 15.5f, 4.4f, 0f, 1f),
+                    floatArrayOf(-19.5f, -5.5f, 5.0f, 23.0f, 4.8f, 0f, 2f),
+                    floatArrayOf(-20.0f, -17.0f, 5.4f, 26.5f, 5.0f, 0f, 0f),
+                    floatArrayOf(-19.0f, -29.5f, 4.8f, 20.0f, 4.8f, 0f, 1f),
+                    floatArrayOf(-27.5f, -12.0f, 5.8f, 28.5f, 5.4f, 0f, 2f),
+                    floatArrayOf(-13.0f, -45.5f, 5.4f, 25.0f, 5.0f, 0f, 0f),
+                    floatArrayOf(0.0f, -47.0f, 6.6f, 31.0f, 5.6f, 0f, 2f),
+                    floatArrayOf(13.0f, -45.5f, 5.4f, 24.5f, 5.0f, 0f, 1f)
+                )
+                for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
+                addProp(0.0f, -38.0f, 1.40f, 1.30f, 1.15f, 0f, PropKind.BRIDGE_ARCH, 0)
+                for (z in floatArrayOf(6.0f, -7.5f, -21.5f)) {
+                    addProp(-13.6f, z, 1.0f, 1.1f, 1.0f, 90f, PropKind.STREET_PYLON, 0)
+                    addProp(13.6f, z, 1.0f, 1.1f, 1.0f, -90f, PropKind.STREET_PYLON, 1)
+                }
+            }
+
+            BattleMap.GLACIER_OUTPOST -> {
+                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
+                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
+                val crystals = arrayOf(
+                    floatArrayOf(15.5f, -5.5f, 2.2f, 5.8f, 2.2f, 18f),
+                    floatArrayOf(17.8f, -15.5f, 2.8f, 7.6f, 2.6f, 64f),
+                    floatArrayOf(14.2f, -25.0f, 2.1f, 5.2f, 2.1f, 112f),
+                    floatArrayOf(-17.8f, -6.5f, 2.6f, 6.8f, 2.4f, 45f),
+                    floatArrayOf(-19.5f, -19.5f, 3.1f, 8.4f, 2.9f, 140f),
+                    floatArrayOf(-14.8f, -29.0f, 2.2f, 5.6f, 2.2f, 82f),
+                    floatArrayOf(11.6f, -6.2f, 1.5f, 3.8f, 1.5f, 32f),
+                    floatArrayOf(-12.6f, -14.8f, 1.4f, 3.5f, 1.4f, 95f),
+                    floatArrayOf(7.2f, -34.0f, 2.5f, 6.4f, 2.3f, 15f),
+                    floatArrayOf(-7.8f, -35.5f, 2.7f, 6.9f, 2.5f, 128f)
+                )
+                for (c in crystals) addProp(c[0], c[1], c[2], c[3], c[4], c[5], PropKind.CRYSTAL_SPIRE)
+            }
+
+            BattleMap.OBSIDIAN_CALDERA -> {
+                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
+                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
+                val vents = arrayOf(
+                    floatArrayOf(15.5f, -5.8f, 2.6f, 3.4f, 2.6f, 18f),
+                    floatArrayOf(17.5f, -17.5f, 3.2f, 4.6f, 3.2f, 64f),
+                    floatArrayOf(-17.6f, -7.2f, 2.8f, 3.8f, 2.8f, 45f),
+                    floatArrayOf(-18.8f, -21.0f, 3.4f, 5.0f, 3.4f, 140f),
+                    floatArrayOf(8.2f, -33.5f, 2.9f, 4.2f, 2.9f, 15f),
+                    floatArrayOf(-8.5f, -35.0f, 3.0f, 4.4f, 3.0f, 128f)
+                )
+                for (v in vents) addProp(v[0], v[1], v[2], v[3], v[4], v[5], PropKind.LAVA_VENT)
+                val rocks = arrayOf(
+                    floatArrayOf(13.8f, -24.5f, 2.5f, 1.8f, 2.2f, 112f),
+                    floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
+                    floatArrayOf(11.4f, -6.2f, 1.8f, 1.35f, 1.7f, 32f),
+                    floatArrayOf(-12.6f, -14.8f, 1.7f, 1.25f, 1.6f, 95f)
+                )
+                for (r in rocks) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER)
+            }
+
+            BattleMap.EMERALD_WASTELAND -> {
+                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
+                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
+                val ruins = arrayOf(
+                    floatArrayOf(15.6f, -5.5f, 2.2f, 5.8f, 2.2f, 12f),
+                    floatArrayOf(17.5f, -16.0f, 2.6f, 7.2f, 2.6f, -15f),
+                    floatArrayOf(-17.5f, -6.5f, 2.4f, 6.4f, 2.4f, 24f),
+                    floatArrayOf(-19.0f, -19.5f, 2.8f, 7.8f, 2.8f, -20f),
+                    floatArrayOf(13.6f, -26.5f, 2.2f, 5.4f, 2.2f, 35f),
+                    floatArrayOf(-14.2f, -29.5f, 2.3f, 5.9f, 2.3f, -28f),
+                    floatArrayOf(7.4f, -34.0f, 2.5f, 6.8f, 2.5f, 8f)
+                )
+                for (r in ruins) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.ANCIENT_RUIN)
+                val rocks = arrayOf(
+                    floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
+                    floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
+                    floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f)
+                )
+                for (r in rocks) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER)
+            }
+
+            BattleMap.RED_CANYON -> {
+                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
+                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
+                val boulderCoords = arrayOf(
+                    floatArrayOf(15.5f, -5.5f, 2.8f, 1.9f, 2.4f, 18f),
+                    floatArrayOf(17.2f, -15.0f, 3.4f, 2.6f, 3.1f, 64f),
+                    floatArrayOf(13.8f, -24.5f, 2.5f, 1.6f, 2.2f, 112f),
+                    floatArrayOf(-17.8f, -6.5f, 3.1f, 2.1f, 2.7f, 45f),
+                    floatArrayOf(-19.2f, -19.5f, 3.8f, 2.9f, 3.2f, 140f),
+                    floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
+                    floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
+                    floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
+                    floatArrayOf(6.8f, -33.5f, 2.6f, 1.9f, 2.1f, 15f),
+                    floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f),
+                    floatArrayOf(19.5f, 3.2f, 3.2f, 2.2f, 2.9f, 55f),
+                    floatArrayOf(-18.5f, 12.0f, 2.6f, 1.8f, 2.4f, 70f)
+                )
+                for (b in boulderCoords) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.BOULDER)
+            }
         }
         return list
     }
@@ -266,8 +440,8 @@ class GameSimulation(
         overdriveTimer = 0f
         slowMoTimer = 0f
         warheadMode = WarheadMode.THERMOBARIC
-        maxHull = 100f
-        hull = 100f
+        maxHull = 100f * selectedMap.hullMultiplier
+        hull = maxHull
         maxShield = 100f * selectedMap.shieldMultiplier
         shield = maxShield
         shieldRegenDelay = 0f
@@ -1016,7 +1190,7 @@ class GameSimulation(
 
         val overdriveScoreMult = if (overdriveTimer > 0f) 2.0f else 1.0f
         val comboMult = 1f + (combo.coerceAtMost(20) - 1) * 0.1f
-        val gained = (e.archetype.scoreValue * difficulty.scoreMultiplier * comboMult * overdriveScoreMult).toInt()
+        val gained = (e.archetype.scoreValue * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * comboMult * overdriveScoreMult).toInt()
         score += gained
 
         val chargeBase = if (e.archetype.isBoss) 70f else 10f
@@ -1074,7 +1248,7 @@ class GameSimulation(
         val turretStacks = stacks(UpgradeId.CIWS_RAILGUNS)
         val overdriveMult = if (overdriveTimer > 0f) 1.5f else 1.0f
         val interval = (0.55f / ((1f + turretStacks * 0.28f) * overdriveMult)).coerceAtLeast(0.15f)
-        val turretDmg = 14f * (1f + turretStacks * 0.45f)
+        val turretDmg = 14f * (1f + turretStacks * 0.45f) * selectedMap.turretDpsMultiplier
 
         turretCooldownLeft -= dt
         turretCooldownRight -= dt
