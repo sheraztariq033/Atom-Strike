@@ -56,9 +56,11 @@ class AtomStrikeRenderer(
     private var skyProg = 0
     private var terrainProg = 0
     private var entityProg = 0
+    private var staticEntityProg = 0
     private var shieldProg = 0
     private var vfxProg = 0
     private var shadowProg = 0
+    private var staticShadowProg = 0
 
     // Cached uniform locations
     private var uSkyZenith = -1
@@ -85,6 +87,10 @@ class AtomStrikeRenderer(
     private var uEntityRoughness = -1
     private var uEntityTexMix = -1
 
+    private lateinit var staticEntityLights: LightUniforms
+    private var uStaticEntityViewProj = -1
+    private var uStaticEntityArmorTex = -1
+
     private var uShieldModel = -1
     private var uShieldViewProj = -1
     private var uShieldCameraPos = -1
@@ -104,6 +110,7 @@ class AtomStrikeRenderer(
     private var uShadowModel = -1
     private var uShadowViewProj = -1
     private var uShadowOpacity = -1
+    private var uStaticShadowViewProj = -1
 
     private var texGround = 0
     private var texCliff = 0
@@ -117,7 +124,10 @@ class AtomStrikeRenderer(
 
     private var skyVao = 0
     private var skyVbo = 0
-    private lateinit var terrainMesh: GlMesh
+    internal var terrainMesh: GlMesh? = null
+    internal var staticCliffMesh: GlMesh? = null
+    internal var staticArmorMesh: GlMesh? = null
+    internal var staticShadowMesh: GlMesh? = null
     private lateinit var boxMesh: GlMesh
     private lateinit var armoredHullMesh: GlMesh
     private lateinit var boulderMesh: GlMesh
@@ -187,7 +197,14 @@ class AtomStrikeRenderer(
             stale.bitmap.recycle()
         }
 
-        // Defer shader compilation & mesh generation across frames 1..3 so Frame 0 swaps
+        // Null out map-dependent GPU mesh references on EGL context reset (old handles are invalid)
+        terrainMesh = null
+        staticCliffMesh = null
+        staticArmorMesh = null
+        staticShadowMesh = null
+        loadedMap = null
+
+        // Defer shader compilation & mesh generation across frames 1..5 so Frame 0 swaps
         // in <10ms and immediately satisfies Android's SurfaceSyncGroup 1000ms deadline.
         initStage = 0
         lastFrameNanos = System.nanoTime()
@@ -235,7 +252,7 @@ class AtomStrikeRenderer(
                 initStage = 4
             }
             4 -> {
-                // Stage 4: Entity PBR shader + sculpted hull/boulder meshes
+                // Stage 4: Entity + Static Scenery/Shadow shaders + sculpted hull/boulder meshes
                 entityProg = GlShaders.createProgram(GlShaders.ENTITY_VERTEX, GlShaders.ENTITY_FRAGMENT)
                 entityLights = LightUniforms(entityProg)
                 uEntityModel = GLES30.glGetUniformLocation(entityProg, "uModel")
@@ -246,6 +263,15 @@ class AtomStrikeRenderer(
                 uEntityMetallic = GLES30.glGetUniformLocation(entityProg, "uMetallic")
                 uEntityRoughness = GLES30.glGetUniformLocation(entityProg, "uRoughness")
                 uEntityTexMix = GLES30.glGetUniformLocation(entityProg, "uTexMix")
+
+                staticEntityProg = GlShaders.createProgram(GlShaders.STATIC_ENTITY_VERTEX, GlShaders.STATIC_ENTITY_FRAGMENT)
+                staticEntityLights = LightUniforms(staticEntityProg)
+                uStaticEntityViewProj = GLES30.glGetUniformLocation(staticEntityProg, "uViewProj")
+                uStaticEntityArmorTex = GLES30.glGetUniformLocation(staticEntityProg, "uArmorTex")
+
+                staticShadowProg = GlShaders.createProgram(GlShaders.STATIC_SHADOW_VERTEX, GlShaders.STATIC_SHADOW_FRAGMENT)
+                uStaticShadowViewProj = GLES30.glGetUniformLocation(staticShadowProg, "uViewProj")
+
                 texArmor = createSolidFallbackTexture(88, 94, 102)
                 texMech = createSolidFallbackTexture(62, 66, 74)
                 armoredHullMesh = MeshBuilders.createArmoredHull(8, 0.74f)
@@ -253,7 +279,7 @@ class AtomStrikeRenderer(
                 initStage = 5
             }
             5 -> {
-                // Stage 5: Geodesic Shield shader + sphere mesh + async PBR texture decode
+                // Stage 5: Geodesic Shield shader + sphere mesh + baked static map meshes + async PBR texture decode
                 shieldProg = GlShaders.createProgram(GlShaders.SHIELD_VERTEX, GlShaders.SHIELD_FRAGMENT)
                 uShieldModel = GLES30.glGetUniformLocation(shieldProg, "uModel")
                 uShieldViewProj = GLES30.glGetUniformLocation(shieldProg, "uViewProj")
@@ -264,7 +290,13 @@ class AtomStrikeRenderer(
                 uShieldNumRipples = GLES30.glGetUniformLocation(shieldProg, "uNumRipples")
                 uShieldRipples = GLES30.glGetUniformLocation(shieldProg, "uRipples")
                 sphereMesh = MeshBuilders.createSphere(12, 18)
-                val map = loadedMap ?: simulation.selectedMap
+                val map = simulation.selectedMap
+                if (loadedMap != map) {
+                    terrainMesh?.release()
+                    loadedMap = map
+                    terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
+                }
+                rebuildStaticMapMeshes(map)
                 enqueueAsyncTextureDecode(texGround, map.groundTexRes)
                 enqueueAsyncTextureDecode(texCliff, map.cliffTexRes)
                 enqueueAsyncTextureDecode(texArmor, R.drawable.img_tex_armor_metal_1796816560847)
@@ -330,11 +362,13 @@ class AtomStrikeRenderer(
             return
         }
 
-        // Live 3D Map / Theater switching: swap terrain geometry & PBR ground/cliff textures cleanly
+        // Live 3D Map / Theater switching: release old GPU meshes and rebuild terrain + baked static meshes
         val activeMap = simulation.selectedMap
         if (loadedMap != activeMap) {
+            releaseMapMeshes()
             loadedMap = activeMap
             terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
+            rebuildStaticMapMeshes(activeMap)
             enqueueAsyncTextureDecode(texGround, activeMap.groundTexRes)
             enqueueAsyncTextureDecode(texCliff, activeMap.cliffTexRes)
         }
@@ -583,7 +617,26 @@ class AtomStrikeRenderer(
             GLES30.glUniform4fv(uTerrainCraters, numCraters, craterUniforms, 0)
         }
 
-        terrainMesh.draw()
+        terrainMesh?.draw()
+    }
+
+    internal fun releaseMapMeshes() {
+        terrainMesh?.release()
+        terrainMesh = null
+        staticCliffMesh?.release()
+        staticCliffMesh = null
+        staticArmorMesh?.release()
+        staticArmorMesh = null
+        staticShadowMesh?.release()
+        staticShadowMesh = null
+    }
+
+    private fun rebuildStaticMapMeshes(map: BattleMap) {
+        val props = synchronized(simulation.lock) { simulation.canyonProps.toList() }
+        val baked = StaticSceneryBaker.bakeMap(props, map)
+        staticCliffMesh = baked.cliffBuilder.build()
+        staticArmorMesh = baked.armorBuilder.build()
+        staticShadowMesh = baked.shadowBuilder.build()
     }
 
     /** Soft dark radial contact shadows grounding every 3D unit, boulder, and structure into the canyon floor. */
@@ -593,54 +646,43 @@ class AtomStrikeRenderer(
         GLES30.glDepthMask(false)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
-        GLES30.glUseProgram(shadowProg)
-        GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
-
-        fun drawShadowAt(x: Float, z: Float, radius: Float, opacity: Float) {
-            val gy = TerrainHeightfield.getHeight(x, z)
-            setTransform(x, gy + 0.06f, z, 0f, radius, 1f, radius)
-            GLES30.glUniformMatrix4fv(uShadowModel, 1, false, modelMatrix, 0)
-            GLES30.glUniform1f(uShadowOpacity, opacity)
-            shadowDiscMesh.draw()
+        // 1. Single batched draw call for all static map scenery props + silo bunker shadow
+        staticShadowMesh?.let { mesh ->
+            GLES30.glUseProgram(staticShadowProg)
+            GLES30.glUniformMatrix4fv(uStaticShadowViewProj, 1, false, viewProjMatrix, 0)
+            mesh.draw()
         }
 
-        // Silo bunker shadow
-        drawShadowAt(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, 5.2f, 0.52f)
+        // 2. Dynamic entities reuse cached terrain heights (0 TerrainHeightfield.getHeight calls per frame)
+        if (simulation.enemies.isNotEmpty() || simulation.fuelDepots.isNotEmpty() || simulation.supplyPods.isNotEmpty()) {
+            GLES30.glUseProgram(shadowProg)
+            GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
 
-        // City skyscrapers, bridges, streetlights & biome landmarks
-        for (prop in simulation.canyonProps) {
-            when (prop.kind) {
-                PropKind.SKYSCRAPER -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.96f, 0.54f)
-                PropKind.BRIDGE_ARCH -> {
-                    val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
-                    val cx = cos(rad) * 13.5f * prop.scaleX
-                    val sz = -sin(rad) * 13.5f * prop.scaleX
-                    drawShadowAt(prop.x - cx, prop.z - sz, 3.2f, 0.50f)
-                    drawShadowAt(prop.x + cx, prop.z + sz, 3.2f, 0.50f)
+            fun drawShadowAt(x: Float, y: Float, z: Float, radius: Float, opacity: Float) {
+                setTransform(x, y + 0.06f, z, 0f, radius, 1f, radius)
+                GLES30.glUniformMatrix4fv(uShadowModel, 1, false, modelMatrix, 0)
+                GLES30.glUniform1f(uShadowOpacity, opacity)
+                shadowDiscMesh.draw()
+            }
+
+            // Enemies (aerial drones cast softer shadow on the ground far below them)
+            for (e in simulation.enemies) {
+                val r = when (e.archetype) {
+                    EnemyArchetype.ARACHNID -> 1.5f
+                    EnemyArchetype.IRONCLAD -> 2.1f
+                    EnemyArchetype.VIPER -> 1.9f
+                    EnemyArchetype.MORTAR -> 2.3f
+                    EnemyArchetype.COLOSSUS -> 4.6f
                 }
-                PropKind.STREET_PYLON -> drawShadowAt(prop.x, prop.z, 1.05f, 0.40f)
-                PropKind.INDUSTRIAL_STACK -> drawShadowAt(prop.x, prop.z, 2.6f, 0.52f)
-                PropKind.RADAR_TOWER -> drawShadowAt(prop.x, prop.z, 2.2f, 0.48f)
-                else -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
+                val op = if (e.archetype.isAerial) 0.34f else 0.58f
+                val groundY = if (e.archetype.isAerial) e.groundY else e.y
+                drawShadowAt(e.x, groundY, e.z, r, op)
             }
-        }
 
-        // Enemies (aerial drones cast softer shadow on the ground far below them)
-        for (e in simulation.enemies) {
-            val r = when (e.archetype) {
-                EnemyArchetype.ARACHNID -> 1.5f
-                EnemyArchetype.IRONCLAD -> 2.1f
-                EnemyArchetype.VIPER -> 1.9f
-                EnemyArchetype.MORTAR -> 2.3f
-                EnemyArchetype.COLOSSUS -> 4.6f
-            }
-            val op = if (e.archetype.isAerial) 0.34f else 0.58f
-            drawShadowAt(e.x, e.z, r, op)
+            // Fuel depots & supply pods
+            for (depot in simulation.fuelDepots) drawShadowAt(depot.x, depot.y, depot.z, 1.85f, 0.52f)
+            for (pod in simulation.supplyPods) drawShadowAt(pod.x, pod.groundY, pod.z, 1.75f, if (pod.landed) 0.55f else 0.32f)
         }
-
-        // Fuel depots & supply pods
-        for (depot in simulation.fuelDepots) drawShadowAt(depot.x, depot.z, 1.85f, 0.52f)
-        for (pod in simulation.supplyPods) drawShadowAt(pod.x, pod.z, 1.75f, if (pod.landed) 0.55f else 0.32f)
 
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glDepthMask(true)
@@ -648,37 +690,49 @@ class AtomStrikeRenderer(
     }
 
     private fun drawEntitiesPass() {
+        // 0. Baked Static Scenery Pass (at most 2 draw calls: 1 texCliff + 1 texArmor)
+        if (staticCliffMesh != null || staticArmorMesh != null) {
+            GLES30.glUseProgram(staticEntityProg)
+            GLES30.glUniformMatrix4fv(uStaticEntityViewProj, 1, false, viewProjMatrix, 0)
+            bindLightingUniforms(staticEntityLights)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glUniform1i(uStaticEntityArmorTex, 0)
+
+            staticCliffMesh?.let { mesh ->
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCliff)
+                mesh.draw()
+            }
+            staticArmorMesh?.let { mesh ->
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texArmor)
+                mesh.draw()
+            }
+        }
+
         GLES30.glUseProgram(entityProg)
         GLES30.glUniformMatrix4fv(uEntityViewProj, 1, false, viewProjMatrix, 0)
         bindLightingUniforms(entityLights)
 
-        // 1. Theater Environmental Dressing (Skyscrapers with illuminated glass facade, Crystals, Lava Vents, Ruins, Boulders)
+        // 1. Dynamic time-dependent scenery sub-parts using texCliff (skyscrapers beacons, lava vents, ancient ruin rune bands)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCliff)
         GLES30.glUniform1i(uEntityArmorTex, 0)
         val bMap = simulation.selectedMap
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
-                PropKind.SKYSCRAPER -> drawSkyscraper(prop, bMap)
-                PropKind.BOULDER -> {
-                    setTransform(prop.x, prop.y + prop.scaleY * 0.32f, prop.z, prop.yawDeg, prop.scaleX, prop.scaleY, prop.scaleZ)
-                    drawMeshPbr(boulderMesh, bMap.boulderR, bMap.boulderG, bMap.boulderB, 0f, 0f, 0f, 0.05f, 0.88f, 0.92f)
-                }
-                PropKind.CRYSTAL_SPIRE -> drawCrystalSpire(prop, bMap)
+                PropKind.SKYSCRAPER -> drawSkyscraperDynamicBeacon(prop)
                 PropKind.LAVA_VENT -> drawLavaVent(prop)
-                PropKind.ANCIENT_RUIN -> drawAncientRuin(prop, bMap)
+                PropKind.ANCIENT_RUIN -> drawAncientRuinDynamicRune(prop)
                 else -> Unit
             }
         }
 
-        // 2. Silo Complex, Bridges, Streetlights, Smokestacks & Radar Towers (Brushed military steel/titanium)
+        // 2. Dynamic time-dependent scenery sub-parts using texArmor (radar dishes/beacons, bridge beacons, stack hazard crowns) + Nuclear Silo
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texArmor)
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
-                PropKind.RADAR_TOWER -> drawRadarTower(prop)
-                PropKind.BRIDGE_ARCH -> drawBridgeArch(prop, bMap)
-                PropKind.STREET_PYLON -> drawStreetPylon(prop, bMap)
-                PropKind.INDUSTRIAL_STACK -> drawIndustrialStack(prop, bMap)
+                PropKind.RADAR_TOWER -> drawRadarTowerDynamic(prop)
+                PropKind.BRIDGE_ARCH -> drawBridgeArchDynamicBeacons(prop, bMap)
+                PropKind.INDUSTRIAL_STACK -> drawIndustrialStackDynamic(prop)
                 else -> Unit
             }
         }
@@ -700,187 +754,45 @@ class AtomStrikeRenderer(
         }
     }
 
-    private fun cityNeonColor(map: BattleMap, variant: Int): Triple<Float, Float, Float> = when (map) {
-        BattleMap.NEO_TOKYO -> when (variant % 3) {
-            1 -> Triple(1.0f, 0.18f, 0.56f) // Neon magenta signage
-            2 -> Triple(1.0f, 0.58f, 0.14f) // Harbor amber beacon
-            else -> Triple(0.08f, 0.94f, 1.0f) // Electric cyan
-        }
-        BattleMap.SOLAR_CITADEL -> when (variant % 3) {
-            1 -> Triple(0.32f, 0.92f, 1.0f) // Solar cyan glass
-            else -> Triple(1.0f, 0.82f, 0.30f) // Gilded sun-gold
-        }
-        BattleMap.IRON_METROPOLIS -> when (variant % 2) {
-            1 -> Triple(1.0f, 0.28f, 0.10f) // Blast furnace red-orange
-            else -> Triple(1.0f, 0.58f, 0.14f) // Foundry hazard amber
-        }
-        BattleMap.NEON_MEGACITY -> when (variant % 3) {
-            1 -> Triple(0.10f, 0.94f, 1.0f) // Cyber cyan
-            2 -> Triple(1.0f, 0.24f, 0.74f) // Hot pink-magenta
-            else -> Triple(0.76f, 0.42f, 1.0f) // Ultraviolet
-        }
-        else -> Triple(map.neonR, map.neonG, map.neonB)
-    }
-
-    private fun drawSkyscraper(prop: CanyonProp, map: BattleMap) {
+    private fun drawSkyscraperDynamicBeacon(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
-        val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
-        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
-
-        // Base color tailored per metropolis architectural palette
-        val (br, bg, bb) = when (map) {
-            BattleMap.SOLAR_CITADEL -> Triple(0.84f, 0.80f, 0.72f)
-            BattleMap.IRON_METROPOLIS -> Triple(0.34f, 0.32f, 0.31f)
-            BattleMap.NEO_TOKYO -> Triple(0.36f, 0.44f, 0.56f)
-            else -> Triple(0.30f, 0.36f, 0.48f)
-        }
-
-        // 1. Wide reinforced ground podium
+        val h = prop.scaleY
         val podiumH = h * 0.16f
-        setTransform(x, y + podiumH * 0.5f, z, prop.yawDeg, w * 1.14f, podiumH, d * 1.14f)
-        drawMeshPbr(boxMesh, br * 0.62f, bg * 0.62f, bb * 0.64f, 0f, 0f, 0f, 0.55f, 0.52f, 0.72f)
-
-        // 2. Main illuminated glass-and-steel skyscraper shaft (uses texCliff facade texture!)
         val shaftH = h * 0.68f
-        val shaftCenterY = y + podiumH + shaftH * 0.5f
-        setTransform(x, shaftCenterY, z, prop.yawDeg, w, shaftH, d)
-        drawMeshPbr(
-            boxMesh,
-            br, bg, bb,
-            nr * 0.16f + 0.08f, ng * 0.16f + 0.08f, nb * 0.18f + 0.08f,
-            0.78f, 0.26f, 0.94f
-        )
-
-        // 3. Stepped upper crown penthouse
         val crownH = h * 0.18f
-        val crownCenterY = y + podiumH + shaftH + crownH * 0.5f
-        setTransform(x, crownCenterY, z, prop.yawDeg, w * 0.68f, crownH, d * 0.68f)
-        drawMeshPbr(boxMesh, br * 0.78f, bg * 0.78f, bb * 0.82f, nr * 0.10f, ng * 0.10f, nb * 0.12f, 0.82f, 0.24f, 0.85f)
-
-        // 4. Twin glowing neon architectural trim bands wrapping the building
-        val bandY1 = y + podiumH + shaftH * 0.52f
-        setTransform(x, bandY1, z, prop.yawDeg, w * 1.04f, 0.34f, d * 1.04f)
-        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.1f, ng * 2.1f, nb * 2.1f, 0.2f, 0.2f, 0f)
-
-        val bandY2 = y + podiumH + shaftH + crownH * 0.82f
-        setTransform(x, bandY2, z, prop.yawDeg, w * 0.74f, 0.38f, d * 0.74f)
-        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.5f, ng * 2.5f, nb * 2.5f, 0.2f, 0.2f, 0f)
-
-        // 5. Tall rooftop communications spire + blinking aviation warning beacon
         val spireBaseY = y + podiumH + shaftH + crownH
         val spireH = 3.2f + (prop.accentVariant % 3) * 1.4f
-        setTransform(x, spireBaseY + spireH * 0.5f, z, 0f, 0.24f, spireH, 0.24f)
-        drawMeshPbr(cylMesh, 0.55f, 0.58f, 0.64f, 0f, 0f, 0f, 0.9f, 0.25f, 0.3f)
-
         val blink = if (sin(simulation.worldTime * 3.8f + x * 0.3f + z * 0.2f) > 0.1f) 3.0f else 0.35f
         setTransform(x, spireBaseY + spireH + 0.15f, z, 0f, 0.38f, 0.38f, 0.38f)
         drawMeshPbr(sphereMesh, 1.0f, 0.18f, 0.22f, blink, blink * 0.15f, blink * 0.18f, 0.1f, 0.2f, 0f)
     }
 
-    private fun drawBridgeArch(prop: CanyonProp, map: BattleMap) {
+    private fun drawBridgeArchDynamicBeacons(prop: CanyonProp, map: BattleMap) {
         val x = prop.x; val y = prop.y; val z = prop.z
         val halfSpan = 13.5f * prop.scaleX
-        val deckH = 10.5f * prop.scaleY
         val towerH = 18.5f * prop.scaleY
         val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
         val cosA = cos(rad); val sinA = sin(rad)
-        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val (nr, ng, nb) = StaticSceneryBaker.cityNeonColor(map, prop.accentVariant)
 
-        // Bridge pier finish color: Tokyo Bay Vermilion Red, Aegis Ivory-Gold, Iron Gunmetal, Cyber Dark Steel
-        val (pr, pg, pb) = when (prop.accentVariant) {
-            1 -> Triple(0.84f, 0.20f, 0.18f) // Neo-Tokyo iconic vermilion suspension towers
-            2 -> Triple(0.90f, 0.86f, 0.78f) // Aegis white-gold skybridge
-            3 -> Triple(0.32f, 0.30f, 0.28f) // Iron Bastion dark steel overpass
-            else -> Triple(0.28f, 0.34f, 0.44f)
-        }
-
-        // Twin monumental bridge piers on left & right flanks
         for (side in floatArrayOf(-1f, 1f)) {
             val px = x + cosA * side * halfSpan
             val pz = z - sinA * side * halfSpan
-            // Concrete pier pedestal
-            setTransform(px, y + 1.4f, pz, prop.yawDeg, 3.2f, 2.8f, 3.6f * prop.scaleZ)
-            drawMeshPbr(armoredHullMesh, 0.30f, 0.32f, 0.36f, 0f, 0f, 0f, 0.55f, 0.55f, 0.85f)
-            // Towering main vertical bridge pylon
-            setTransform(px, y + towerH * 0.5f, pz, prop.yawDeg, 1.85f, towerH, 2.2f * prop.scaleZ)
-            drawMeshPbr(boxMesh, pr, pg, pb, nr * 0.08f, ng * 0.08f, nb * 0.08f, 0.82f, 0.30f, 0.72f)
-            // Beacon atop each pier
             val blink = if (sin(simulation.worldTime * 4.2f + side) > 0f) 2.8f else 0.4f
             setTransform(px, y + towerH + 0.45f, pz, 0f, 0.48f, 0.48f, 0.48f)
             drawMeshPbr(sphereMesh, nr, ng, nb, nr * blink, ng * blink, nb * blink, 0.1f, 0.2f, 0f)
         }
-
-        // Elevated highway / skybridge main deck spanning across both piers
-        val fullSpan = halfSpan * 2.18f
-        setTransform(x, y + deckH, z, prop.yawDeg, fullSpan, 1.35f, 3.4f * prop.scaleZ)
-        drawMeshPbr(boxMesh, pr * 0.78f, pg * 0.78f, pb * 0.80f, 0f, 0f, 0f, 0.78f, 0.34f, 0.80f)
-
-        // Upper suspension portal crossbar linking the tower tops
-        setTransform(x, y + towerH * 0.86f, z, prop.yawDeg, halfSpan * 2.02f, 0.95f, 1.35f * prop.scaleZ)
-        drawMeshPbr(boxMesh, pr, pg, pb, nr * 0.14f, ng * 0.14f, nb * 0.14f, 0.84f, 0.28f, 0.70f)
-
-        // Glowing neon underside & parapet light strip spanning the entire bridge
-        setTransform(x, y + deckH - 0.78f, z, prop.yawDeg, fullSpan * 0.96f, 0.30f, 3.55f * prop.scaleZ)
-        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.4f, ng * 2.4f, nb * 2.4f, 0.2f, 0.2f, 0f)
     }
 
-    private fun drawStreetPylon(prop: CanyonProp, map: BattleMap) {
-        val x = prop.x; val y = prop.y; val z = prop.z
-        val h = 5.4f * prop.scaleY
-        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
-        val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
-        val fwdX = sin(rad); val fwdZ = cos(rad)
-
-        // Curb base + sleek vertical pole
-        setTransform(x, y + 0.35f, z, prop.yawDeg, 0.72f, 0.70f, 0.72f)
-        drawMeshPbr(armoredHullMesh, 0.24f, 0.26f, 0.30f, 0f, 0f, 0f, 0.75f, 0.42f, 0.8f)
-        setTransform(x, y + h * 0.5f, z, 0f, 0.26f, h, 0.26f)
-        drawMeshPbr(cylMesh, 0.28f, 0.30f, 0.36f, 0f, 0f, 0f, 0.86f, 0.30f, 0.6f)
-        // Cantilevered lamp arm over the avenue
-        setTransform(x + fwdX * 1.05f, y + h - 0.15f, z + fwdZ * 1.05f, prop.yawDeg, 0.22f, 0.20f, 2.2f)
-        drawMeshPbr(boxMesh, 0.30f, 0.32f, 0.38f, 0f, 0f, 0f, 0.86f, 0.30f, 0.5f)
-        // Blazing streetlamp fixture
-        setTransform(x + fwdX * 1.95f, y + h - 0.30f, z + fwdZ * 1.95f, prop.yawDeg, 0.52f, 0.24f, 0.92f)
-        drawMeshPbr(boxMesh, nr, ng, nb, nr * 3.0f, ng * 3.0f, nb * 3.0f, 0.1f, 0.2f, 0f)
-    }
-
-    private fun drawIndustrialStack(prop: CanyonProp, map: BattleMap) {
+    private fun drawIndustrialStackDynamic(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
         val h = 11.5f * prop.scaleY
         val pulse = 0.72f + 0.28f * sin(simulation.worldTime * 3.2f + x)
-        // Heavy concrete furnace base
-        setTransform(x, y + 1.6f, z, prop.yawDeg, 3.8f * prop.scaleX, 3.2f, 3.8f * prop.scaleZ)
-        drawMeshPbr(armoredHullMesh, 0.28f, 0.26f, 0.25f, 0f, 0f, 0f, 0.70f, 0.52f, 0.90f)
-        // Main chimney stack
-        setTransform(x, y + 2.4f + h * 0.5f, z, 0f, 1.55f * prop.scaleX, h, 1.55f * prop.scaleZ)
-        drawMeshPbr(cylMesh, 0.26f, 0.24f, 0.23f, 0.15f, 0.05f, 0.02f, 0.82f, 0.45f, 0.85f)
         // Glowing furnace hazard ring + molten exhaust crown
         setTransform(x, y + 2.4f + h * 0.78f, z, 0f, 1.75f * prop.scaleX, 0.42f, 1.75f * prop.scaleZ)
         drawMeshPbr(cylMesh, 1.0f, 0.42f, 0.10f, 2.4f * pulse, 0.85f * pulse, 0.16f, 0.2f, 0.25f, 0f)
         setTransform(x, y + 2.4f + h + 0.25f, z, 0f, 1.25f * prop.scaleX, 0.65f, 1.25f * prop.scaleZ)
         drawMeshPbr(sphereMesh, 1.0f, 0.48f, 0.12f, 2.8f * pulse, 1.0f * pulse, 0.20f, 0.1f, 0.2f, 0f)
-    }
-
-    private fun drawCrystalSpire(prop: CanyonProp, map: BattleMap) {
-        val x = prop.x; val y = prop.y; val z = prop.z
-        val h = prop.scaleY
-        val w = prop.scaleX
-        // Central towering glacial crystal shard
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, x, y + h * 0.46f, z)
-        Matrix.rotateM(modelMatrix, 0, prop.yawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(modelMatrix, 0, 6f, 1f, 0f, 0f)
-        Matrix.scaleM(modelMatrix, 0, w, h, prop.scaleZ)
-        drawMeshPbr(coneMesh, 0.68f, 0.90f, 1.0f, 0.12f, 0.45f, 0.68f, 0.45f, 0.14f, 0.55f)
-        // Twin angled flanking crystal shards
-        for (side in floatArrayOf(-1f, 1f)) {
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, x + side * w * 0.52f, y + h * 0.28f, z + side * 0.35f)
-            Matrix.rotateM(modelMatrix, 0, prop.yawDeg + side * 38f, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, side * 22f, 0f, 0f, 1f)
-            Matrix.scaleM(modelMatrix, 0, w * 0.58f, h * 0.64f, prop.scaleZ * 0.58f)
-            drawMeshPbr(coneMesh, 0.58f, 0.84f, 0.98f, 0.10f, 0.38f, 0.62f, 0.45f, 0.16f, 0.50f)
-        }
     }
 
     private fun drawLavaVent(prop: CanyonProp) {
@@ -894,29 +806,17 @@ class AtomStrikeRenderer(
         drawMeshPbr(sphereMesh, 1.0f, 0.38f, 0.08f, 3.2f * pulse, 0.95f * pulse, 0.16f, 0.1f, 0.2f, 0f)
     }
 
-    private fun drawAncientRuin(prop: CanyonProp, map: BattleMap) {
+    private fun drawAncientRuinDynamicRune(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
         val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
         val pulse = 0.72f + 0.28f * sin(simulation.worldTime * 2.5f + z * 0.3f)
-        // Mossy stepped stone plinth
-        setTransform(x, y + 0.55f, z, prop.yawDeg, w * 1.25f, 1.1f, d * 1.25f)
-        drawMeshPbr(boxMesh, 0.36f, 0.48f, 0.34f, 0f, 0f, 0f, 0.08f, 0.88f, 0.94f)
-        // Carved stone obelisk monolith
-        setTransform(x, y + 1.0f + h * 0.44f, z, prop.yawDeg, w * 0.78f, h * 0.88f, d * 0.78f)
-        drawMeshPbr(armoredHullMesh, 0.40f, 0.52f, 0.38f, 0.02f, 0.12f, 0.06f, 0.12f, 0.84f, 0.95f)
         // Glowing emerald bio-rune energy band
         setTransform(x, y + 1.0f + h * 0.56f, z, prop.yawDeg, w * 0.84f, 0.32f, d * 0.84f)
         drawMeshPbr(boxMesh, 0.20f, 1.0f, 0.62f, 0.35f * pulse, 2.4f * pulse, 1.35f * pulse, 0.2f, 0.2f, 0f)
     }
 
-    private fun drawRadarTower(prop: CanyonProp) {
+    private fun drawRadarTowerDynamic(prop: CanyonProp) {
         val x = prop.x; val y = prop.y; val z = prop.z
-        // Concrete base
-        setTransform(x, y + 0.5f, z, prop.yawDeg, 2.4f, 1.0f, 2.4f)
-        drawMeshPbr(armoredHullMesh, 0.34f, 0.35f, 0.38f, 0f, 0f, 0f, 0.4f, 0.72f, 0.85f)
-        // Tall tapered pylon
-        setTransform(x, y + 3.4f, z, prop.yawDeg, 0.95f, 5.2f, 0.95f)
-        drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.34f, 0f, 0f, 0f, 0.78f, 0.42f, 0.9f)
         // Rotating radar dish bar
         val spin = simulation.worldTime * 48f + prop.yawDeg
         setTransform(x, y + 6.3f, z, spin, 2.8f, 0.65f, 0.35f)

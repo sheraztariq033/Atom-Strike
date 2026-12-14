@@ -140,4 +140,44 @@ class GlShadersTest {
         val rSqZero = 0.0f * 0.0f
         assertFalse("Strict dSq < rSq must reject zero-radius lights/craters", dSqAtOrigin < rSqZero)
     }
+
+    @Test
+    fun staticEntityShaders_readPerVertexAttributesAndUseExplicitGradients() {
+        val vs = GlShaders.STATIC_ENTITY_VERTEX
+        val fs = GlShaders.STATIC_ENTITY_FRAGMENT
+
+        assertTrue("STATIC_ENTITY_VERTEX must read aPos at location 0", vs.contains("layout(location = 0) in vec3 aPos;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aNormal at location 1", vs.contains("layout(location = 1) in vec3 aNormal;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aUv at location 2", vs.contains("layout(location = 2) in vec2 aUv;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aAlbedo at location 3", vs.contains("layout(location = 3) in vec3 aAlbedo;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aEmissive at location 4", vs.contains("layout(location = 4) in vec3 aEmissive;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aMaterial at location 5", vs.contains("layout(location = 5) in vec3 aMaterial;"))
+        assertFalse("STATIC_ENTITY_VERTEX must not declare uModel uniform", vs.contains("uModel"))
+
+        val ddxIdx = fs.indexOf("dFdx(uvScaled)")
+        val ddyIdx = fs.indexOf("dFdy(uvScaled)")
+        val branchIdx = fs.indexOf("if (texMix > 0.001)")
+        val sampleIdx = fs.indexOf("textureGrad(uArmorTex, uvScaled, uvDdx, uvDdy)")
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdx before branch", ddxIdx in 0 until branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdy before branch", ddyIdx in 0 until branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must sample uArmorTex via textureGrad inside texMix guard", sampleIdx > branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must normalize interpolated world normal", fs.contains("vec3 N = normalize(vNormal);"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must add vEmissive", fs.contains("color += vEmissive;"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must preserve output gamma encoding", fs.contains("pow(color, vec3(1.0 / 2.2))"))
+    }
+
+    @Test
+    fun staticShadowShaders_readWorldPosUvAndOpacityAttributes() {
+        val vs = GlShaders.STATIC_SHADOW_VERTEX
+        val fs = GlShaders.STATIC_SHADOW_FRAGMENT
+
+        assertTrue("STATIC_SHADOW_VERTEX must read aPos at location 0", vs.contains("layout(location = 0) in vec3 aPos;"))
+        assertTrue("STATIC_SHADOW_VERTEX must read aUv at location 1", vs.contains("layout(location = 1) in vec2 aUv;"))
+        assertTrue("STATIC_SHADOW_VERTEX must read aOpacity at location 2", vs.contains("layout(location = 2) in float aOpacity;"))
+        assertFalse("STATIC_SHADOW_VERTEX must not declare uModel uniform", vs.contains("uModel"))
+
+        assertTrue("STATIC_SHADOW_FRAGMENT must read interpolated vOpacity", fs.contains("in float vOpacity;"))
+        assertTrue("STATIC_SHADOW_FRAGMENT must scale alpha by vOpacity", fs.contains("(1.0 - smoothstep(0.15, 1.0, d)) * vOpacity"))
+        assertFalse("STATIC_SHADOW_FRAGMENT must not declare uOpacity uniform", fs.contains("uOpacity"))
+    }
 }

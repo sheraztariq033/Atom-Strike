@@ -145,6 +145,7 @@ class EnemyUnit(
     var x: Float,
     var y: Float,
     var z: Float,
+    var groundY: Float = y,
     var vx: Float = 0f,
     var vz: Float = 0f,
     var yaw: Float = 0f,

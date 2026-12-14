@@ -382,6 +382,168 @@ object GlShaders {
     """
 
     // =========================================================================
+    // 3B. BAKED STATIC SCENERY PBR SHADER (PER-VERTEX MATERIAL & WORLD SPACE)
+    // =========================================================================
+    const val STATIC_ENTITY_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec3 aAlbedo;
+        layout(location = 4) in vec3 aEmissive;
+        layout(location = 5) in vec3 aMaterial;
+
+        uniform mat4 uViewProj;
+
+        out vec3 vWorldPos;
+        out vec3 vNormal;
+        out vec2 vUv;
+        out vec3 vAlbedo;
+        out vec3 vEmissive;
+        out vec3 vMaterial;
+
+        void main() {
+            vWorldPos = aPos;
+            vNormal = aNormal;
+            vUv = aUv;
+            vAlbedo = aAlbedo;
+            vEmissive = aEmissive;
+            vMaterial = aMaterial;
+            gl_Position = uViewProj * vec4(aPos, 1.0);
+        }
+    """
+
+    const val STATIC_ENTITY_FRAGMENT = """#version 300 es
+        precision highp float;
+
+        in vec3 vWorldPos;
+        in vec3 vNormal;
+        in vec2 vUv;
+        in vec3 vAlbedo;
+        in vec3 vEmissive;
+        in vec3 vMaterial;
+
+        uniform sampler2D uArmorTex;
+
+        uniform vec3 uCameraPos;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunIntensity;
+        uniform vec3 uAmbientSky;
+        uniform vec3 uAmbientGround;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+
+        uniform int uNumLights;
+        uniform vec4 uLightPosRad[8];
+        uniform vec3 uLightCol[8];
+
+        out vec4 fragColor;
+
+        const float PI = 3.14159265;
+
+        vec3 acesFilm(vec3 x) {
+            return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        }
+
+        float distributionGGX(vec3 N, vec3 H, float roughness) {
+            float a = roughness * roughness;
+            float a2 = a * a;
+            float NdotH = max(dot(N, H), 0.0);
+            float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
+            return a2 / (PI * denom * denom + 0.0001);
+        }
+
+        float geometrySchlickGGX(float NdotV, float roughness) {
+            float r = roughness + 1.0;
+            float k = (r * r) / 8.0;
+            return NdotV / (NdotV * (1.0 - k) + k + 0.0001);
+        }
+
+        vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+            float x = clamp(1.0 - cosTheta, 0.0, 1.0);
+            float x2 = x * x;
+            return F0 + (1.0 - F0) * (x2 * x2 * x);
+        }
+
+        vec3 srgbToLinear(vec3 c) {
+            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
+        }
+
+        void main() {
+            vec3 N = normalize(vNormal);
+            vec3 V = normalize(uCameraPos - vWorldPos);
+
+            vec2 uvScaled = vUv * 1.4;
+            vec2 uvDdx = dFdx(uvScaled);
+            vec2 uvDdy = dFdy(uvScaled);
+
+            vec3 baseColor = vAlbedo;
+            float texMix = vMaterial.z;
+            if (texMix > 0.001) {
+                vec3 texSample = srgbToLinear(textureGrad(uArmorTex, uvScaled, uvDdx, uvDdy).rgb);
+                baseColor = mix(vAlbedo, vAlbedo * (texSample * 2.15 + 0.18), texMix);
+            }
+
+            float metallic = clamp(vMaterial.x, 0.0, 1.0);
+            float roughness = clamp(vMaterial.y, 0.12, 0.95);
+            vec3 F0 = mix(vec3(0.04), baseColor, metallic);
+
+            // Directional Sun PBR
+            vec3 L = normalize(uSunDir);
+            vec3 H = normalize(V + L);
+            float NdotL = max(dot(N, L), 0.0);
+            float NdotV = max(dot(N, V), 0.001);
+            float D = distributionGGX(N, H, roughness);
+            float G = geometrySchlickGGX(NdotV, roughness) * geometrySchlickGGX(NdotL, roughness);
+            vec3 F = fresnelSchlick(max(dot(H, V), 0.0), F0);
+
+            vec3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 0.001);
+            vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+            vec3 color = (kD * baseColor / PI + spec) * uSunColor * uSunIntensity * NdotL;
+
+            // Hemisphere environment reflection + metallic sky bounce
+            vec3 R = reflect(-V, N);
+            vec3 envRefl = mix(uAmbientGround, uAmbientSky * 1.45, R.y * 0.5 + 0.5);
+            vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
+            vec3 fresnelEnv = fresnelSchlick(NdotV, F0);
+            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65);
+
+            // Dynamic point lights
+            for (int i = 0; i < 8; i++) {
+                if (i >= uNumLights) break;
+                vec3 lPos = uLightPosRad[i].xyz;
+                float lRad = uLightPosRad[i].w;
+                vec3 toL = lPos - vWorldPos;
+                float dSq = dot(toL, toL);
+                float rSq = lRad * lRad;
+                if (dSq < rSq) {
+                    float dist = sqrt(dSq);
+                    vec3 lDir = toL / max(dist, 0.001);
+                    float ndl = dot(N, lDir);
+                    if (ndl > 0.0) {
+                        float atten = 1.0 - (dist / lRad);
+                        atten = atten * atten;
+                        vec3 pH = normalize(V + lDir);
+                        float pD = distributionGGX(N, pH, roughness);
+                        vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
+                        color += ((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8;
+                    }
+                }
+            }
+
+            color += vEmissive;
+
+            float camDist = length(uCameraPos - vWorldPos);
+            float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
+            color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
+
+            color = acesFilm(color);
+            color = pow(color, vec3(1.0 / 2.2));
+            fragColor = vec4(color, 1.0);
+        }
+    """
+
+    // =========================================================================
     // 4. GEODESIC FRESNEL ENERGY SHIELD DOME SHADER
     // =========================================================================
     const val SHIELD_VERTEX = """#version 300 es
@@ -536,6 +698,40 @@ object GlShaders {
         void main() {
             float d = length((vUv - vec2(0.5)) * 2.0);
             float alpha = (1.0 - smoothstep(0.15, 1.0, d)) * uOpacity;
+            if (alpha < 0.01) discard;
+            fragColor = vec4(0.03, 0.02, 0.02, alpha);
+        }
+    """
+
+    // =========================================================================
+    // 6B. BAKED STATIC CONTACT SHADOW SHADER (PER-VERTEX WORLD POS & OPACITY)
+    // =========================================================================
+    const val STATIC_SHADOW_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec2 aUv;
+        layout(location = 2) in float aOpacity;
+
+        uniform mat4 uViewProj;
+
+        out vec2 vUv;
+        out float vOpacity;
+
+        void main() {
+            vUv = aUv;
+            vOpacity = aOpacity;
+            gl_Position = uViewProj * vec4(aPos, 1.0);
+        }
+    """
+
+    const val STATIC_SHADOW_FRAGMENT = """#version 300 es
+        precision mediump float;
+        in vec2 vUv;
+        in float vOpacity;
+        out vec4 fragColor;
+
+        void main() {
+            float d = length((vUv - vec2(0.5)) * 2.0);
+            float alpha = (1.0 - smoothstep(0.15, 1.0, d)) * vOpacity;
             if (alpha < 0.01) discard;
             fragColor = vec4(0.03, 0.02, 0.02, alpha);
         }
