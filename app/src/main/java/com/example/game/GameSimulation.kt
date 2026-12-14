@@ -48,6 +48,7 @@ class GameSimulation(
         data object StartNewRun : SimulationCommand
         data object TogglePause : SimulationCommand
         data class SetPaused(val paused: Boolean) : SimulationCommand
+        data class SetReducedMotion(val enabled: Boolean, val clearedFlash: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
         data object RerollUpgradeDraft : SimulationCommand
         data object SkipUpgradeDraft : SimulationCommand
@@ -108,8 +109,10 @@ class GameSimulation(
 
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
@@ -128,16 +131,27 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
-        if (clearedFlash) {
+        commandQueue.offer(SimulationCommand.SetReducedMotion(enabled, clearedFlash))
+    }
+
+    private fun applySetReducedMotion(enabled: Boolean, clearedFlash: Boolean) {
+        reducedMotionEnabled = enabled
+        var shouldEmitHud = clearedFlash
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                shouldEmitHud = true
+            }
+        }
+        if (shouldEmitHud) {
             emitHudNow()
         }
     }
@@ -656,6 +670,7 @@ class GameSimulation(
             SimulationCommand.StartNewRun -> applyStartNewRun()
             SimulationCommand.TogglePause -> applyTogglePause()
             is SimulationCommand.SetPaused -> applySetPaused(command.paused)
+            is SimulationCommand.SetReducedMotion -> applySetReducedMotion(command.enabled, command.clearedFlash)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
             SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
             SimulationCommand.SkipUpgradeDraft -> applySkipUpgradeDraft()
