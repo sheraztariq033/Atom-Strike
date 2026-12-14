@@ -19,7 +19,7 @@
     <string name="installed_modules_label">INSTALLED MODULES</string>
     <string name="no_modules_installed">NO MODULES INSTALLED</string>
     <string name="draft_reroll_format">REROLL (%1$d LEFT)</string>
-    <string name="draft_skip_label">SKIP (+15% SHIELD)</string>
+    <string name="draft_skip_label" formatted="false">SKIP (+15% SHIELD)</string>
     <string name="meteor_warning">METEOR STORM DETECTED</string>
     <string name="boss_warning">COLOSSUS DREADNOUGHT APPROACHING</string>
     <string name="orbital_laser_hint">DRAG ACROSS BATTLEFIELD TO SWEEP ORBITAL BEAM</string>
