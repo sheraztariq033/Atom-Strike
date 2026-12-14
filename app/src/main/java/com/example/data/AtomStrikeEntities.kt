@@ -29,6 +29,7 @@ data class CareerProfile(
     val selectedMapName: String = BattleMap.NEO_TOKYO.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val reducedMotionEnabled: Boolean = false,
     val sfxVolume: Float = 1.0f,
     val reducedFlashAndShake: Boolean = false
 )

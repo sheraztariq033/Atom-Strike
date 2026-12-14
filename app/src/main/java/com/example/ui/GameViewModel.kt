@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ProceduralSoundEngine
@@ -56,8 +57,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
+    val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
+
+    private val _reducedMotionEnabled = MutableStateFlow(_systemReducedMotion.value)
+    val reducedMotionEnabled: StateFlow<Boolean> = _reducedMotionEnabled.asStateFlow()
+
     init {
         simulation.listener = this
+        simulation.setReducedMotion(_reducedMotionEnabled.value)
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
         viewModelScope.launch(Dispatchers.IO) {
             delay(140L)
@@ -89,6 +97,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
         simulation.setMap(map)
+        syncMotionPolicy(profile)
+    }
+
+    private fun syncMotionPolicy(profile: CareerProfile = _careerProfile.value) {
+        val effective = resolveReducedMotion(_systemReducedMotion.value, profile.reducedMotionEnabled)
+        _reducedMotionEnabled.value = effective
+        simulation.setReducedMotion(effective)
+    }
+
+    fun refreshSystemMotionScale(context: Context = getApplication()) {
+        val systemEnabled = isSystemReducedMotionEnabled(context)
+        _systemReducedMotion.value = systemEnabled
+        syncMotionPolicy()
     }
 
     override fun onHudSnapshot(state: GameHudState) {
@@ -223,6 +244,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         viewModelScope.launch {
             repository.setReducedFlashAndShake(next)
+        }
+    }
+
+    fun toggleReducedMotion() {
+        val next = !careerProfile.value.reducedMotionEnabled
+        val updated = _careerProfile.value.copy(reducedMotionEnabled = next)
+        _careerProfile.value = updated
+        syncMotionPolicy(updated)
+        viewModelScope.launch {
+            repository.setReducedMotionEnabled(next)
         }
     }
 

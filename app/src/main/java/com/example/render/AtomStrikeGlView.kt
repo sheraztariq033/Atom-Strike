@@ -14,9 +14,7 @@ class AtomStrikeGlView(
 
     val renderer: AtomStrikeRenderer
 
-    private val rayBuffer = FloatArray(6)
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
-
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
@@ -32,40 +30,24 @@ class AtomStrikeGlView(
             MotionEvent.ACTION_DOWN -> {
                 val index = event.actionIndex
                 activePointerId = event.getPointerId(index)
-                if (renderer.screenToRay(event.getX(index), event.getY(index), rayBuffer)) {
-                    simulation.onBattlefieldRayDown(
-                        rayBuffer[0], rayBuffer[1], rayBuffer[2],
-                        rayBuffer[3], rayBuffer[4], rayBuffer[5]
-                    )
-                }
+                simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val index = event.actionIndex
                 if (activePointerId == MotionEvent.INVALID_POINTER_ID) {
                     activePointerId = event.getPointerId(index)
-                    if (renderer.screenToRay(event.getX(index), event.getY(index), rayBuffer)) {
-                        simulation.onBattlefieldRayDown(
-                            rayBuffer[0], rayBuffer[1], rayBuffer[2],
-                            rayBuffer[3], rayBuffer[4], rayBuffer[5]
-                        )
-                    }
-                } else if (renderer.screenToRay(event.getX(index), event.getY(index), rayBuffer)) {
-                    simulation.onBattlefieldSecondaryTapRay(
-                        rayBuffer[0], rayBuffer[1], rayBuffer[2],
-                        rayBuffer[3], rayBuffer[4], rayBuffer[5]
-                    )
+                    simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
+                } else {
+                    simulation.onBattlefieldScreenSecondaryTap(event.getX(index), event.getY(index))
                 }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
                     val index = event.findPointerIndex(activePointerId)
-                    if (index >= 0 && renderer.screenToRay(event.getX(index), event.getY(index), rayBuffer)) {
-                        simulation.onBattlefieldRayMove(
-                            rayBuffer[0], rayBuffer[1], rayBuffer[2],
-                            rayBuffer[3], rayBuffer[4], rayBuffer[5]
-                        )
+                    if (index >= 0) {
+                        simulation.onBattlefieldScreenTouchMove(event.getX(index), event.getY(index))
                     }
                 }
                 return true
@@ -77,12 +59,7 @@ class AtomStrikeGlView(
                     val newIndex = if (actionIndex == 0) 1 else 0
                     if (newIndex < event.pointerCount) {
                         activePointerId = event.getPointerId(newIndex)
-                        if (renderer.screenToRay(event.getX(newIndex), event.getY(newIndex), rayBuffer)) {
-                            simulation.onBattlefieldRayMove(
-                                rayBuffer[0], rayBuffer[1], rayBuffer[2],
-                                rayBuffer[3], rayBuffer[4], rayBuffer[5]
-                            )
-                        }
+                        simulation.onBattlefieldScreenTouchMove(event.getX(newIndex), event.getY(newIndex))
                     } else {
                         activePointerId = MotionEvent.INVALID_POINTER_ID
                         simulation.onBattlefieldTouchUp()
