@@ -58,6 +58,10 @@ class GameSimulation(
         private set
 
     // World time, cinematic slow-mo & camera trauma
+    @Volatile
+    var reducedMotionEnabled: Boolean = false
+        private set
+
     var worldTime: Float = 0f
         private set
     var cameraShake: Float = 0f
@@ -67,6 +71,65 @@ class GameSimulation(
     var siloRecoil: Float = 0f
         private set
     private var slowMoTimer: Float = 0f
+    private var flashClockSec: Float = 0f
+    private var lastFlashTimeSec: Float = Float.NEGATIVE_INFINITY
+    private val recentFlashTimes = ArrayDeque<Float>()
+
+    companion object {
+        internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
+        internal const val MAX_FLASHES_PER_SECOND = 2
+        internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+    }
+
+    fun setReducedMotion(enabled: Boolean) {
+        reducedMotionEnabled = enabled
+        var clearedFlash = false
+        synchronized(lock) {
+            if (enabled) {
+                cameraShake = 0f
+                if (nukeFlashAlpha > 0f) {
+                    nukeFlashAlpha = 0f
+                    clearedFlash = true
+                }
+            }
+        }
+        if (clearedFlash) {
+            emitHudNow()
+        }
+    }
+
+    internal fun triggerCameraShake(amount: Float) {
+        if (reducedMotionEnabled) {
+            cameraShake = 0f
+            return
+        }
+        cameraShake = maxOf(cameraShake, amount)
+    }
+
+    /**
+     * Triggers a screen flash while respecting reduced-motion mode and WCAG 2.3.1 (G19):
+     * suppresses flashes completely when reduced motion is active, and in default mode enforces
+     * a minimum cooldown and strictly fewer than 3 flashes in any 1-second window.
+     */
+    internal fun triggerFlash(requestedAlpha: Float): Boolean {
+        if (reducedMotionEnabled) {
+            nukeFlashAlpha = 0f
+            return false
+        }
+        while (recentFlashTimes.isNotEmpty() && flashClockSec - recentFlashTimes.first() >= 1.0f) {
+            recentFlashTimes.removeFirst()
+        }
+        if (recentFlashTimes.size >= MAX_FLASHES_PER_SECOND) {
+            return false
+        }
+        if (lastFlashTimeSec.isFinite() && (flashClockSec - lastFlashTimeSec) < MIN_FLASH_COOLDOWN_SEC) {
+            return false
+        }
+        recentFlashTimes.addLast(flashClockSec)
+        lastFlashTimeSec = flashClockSec
+        nukeFlashAlpha = maxOf(nukeFlashAlpha, requestedAlpha.coerceAtMost(DEFAULT_MAX_FLASH_ALPHA))
+        return true
+    }
 
     val shieldFraction: Float
         get() = (shield / maxShield.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -762,11 +825,17 @@ class GameSimulation(
         val dt = clamped * timeScale
 
         worldTime += dt
+        flashClockSec += clamped
         updateAtmosphere(clamped)
         updateAmbientDust(dt)
 
-        cameraShake = (cameraShake - clamped * 2.1f).coerceAtLeast(0f)
-        nukeFlashAlpha = (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
+        if (reducedMotionEnabled) {
+            cameraShake = 0f
+            nukeFlashAlpha = 0f
+        } else {
+            cameraShake = (cameraShake - clamped * 2.1f).coerceAtLeast(0f)
+            nukeFlashAlpha = (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
+        }
         siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
 
         if (phase == GamePhase.TITLE) {
@@ -1293,7 +1362,7 @@ class GameSimulation(
             }
         }
         enemyShots.clear()
-        cameraShake = maxOf(cameraShake, 0.8f)
+        triggerCameraShake(0.8f)
         showCallout("EMP SHOCKWAVE DISCHARGED")
         soundEngine.play(SoundEffect.EMP, 0.95f, 0.04f)
         soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
@@ -1322,7 +1391,7 @@ class GameSimulation(
 
         if (orbitalDamageTick <= 0f) {
             orbitalDamageTick = 0.13f
-            cameraShake = maxOf(cameraShake, 0.28f)
+            triggerCameraShake(0.28f)
             addCrater(orbitalLaserX, orbitalLaserZ, 2.5f)
             soundEngine.play(SoundEffect.LASER, 0.42f, 0.12f)
             soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
@@ -1416,8 +1485,8 @@ class GameSimulation(
 
     private fun detonateMissile(m: MissileProjectile, clusterOut: MutableList<MissileProjectile>) {
         if (m.kind == WarheadKind.NUKE) {
-            nukeFlashAlpha = 0.94f
-            cameraShake = 1.9f
+            triggerFlash(0.94f)
+            triggerCameraShake(1.9f)
             slowMoTimer = 0.65f
             explosions.add(ExplosionVfx(m.targetX, m.targetY, m.targetZ, 19f, 2.3f, 1.0f, 0.72f, 0.25f, isNuke = true))
             shockwaves.add(ShockwaveRing(m.targetX, m.targetY + 0.5f, m.targetZ, 46f, 1.6f, 1.0f, 0.68f, 0.22f))
@@ -1439,7 +1508,7 @@ class GameSimulation(
         if (m.kind != WarheadKind.CRYO) {
             addCrater(m.targetX, m.targetZ, m.blastRadius * 0.72f)
         }
-        cameraShake = maxOf(cameraShake, if (isCluster) 0.25f else 0.50f)
+        triggerCameraShake(if (isCluster) 0.25f else 0.50f)
         damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, m.kind, allowAir = true)
         checkSupplyPodsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.15f)
         checkFuelDepotsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.12f)
@@ -1552,7 +1621,7 @@ class GameSimulation(
 
         if (e.archetype.isBoss) {
             bossesDefeated += 1
-            cameraShake = 1.65f
+            triggerCameraShake(1.65f)
             slowMoTimer = 0.65f
             showCallout("COLOSSUS OBLITERATED! +$gained")
             spawnFloatingText("BOSS SLAIN!", e.x, e.y + 4.5f, e.z, 0xFFFFD166, isLarge = true)
@@ -1575,7 +1644,7 @@ class GameSimulation(
             spawnExplosionVfx(depot.x, depot.y + 0.6f, depot.z, 7.6f, 1.0f, 0.36f, 0.08f)
             shockwaves.add(ShockwaveRing(depot.x, depot.y + 0.3f, depot.z, 13.5f, 0.72f, 1.0f, 0.55f, 0.14f))
             addCrater(depot.x, depot.z, 6.0f)
-            cameraShake = maxOf(cameraShake, 0.85f)
+            triggerCameraShake(0.85f)
             combo += 3
             if (combo > peakCombo) peakCombo = combo
             comboTimer = 4.0f
@@ -1792,7 +1861,7 @@ class GameSimulation(
         } else {
             hull -= amount
             soundEngine.play(SoundEffect.EXPLOSION, 0.72f, 0.1f)
-            cameraShake = maxOf(cameraShake, 0.65f)
+            triggerCameraShake(0.65f)
         }
         soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
 
@@ -1913,7 +1982,7 @@ class GameSimulation(
             if (t >= 1f) {
                 spawnExplosionVfx(met.targetX, met.targetY, met.targetZ, 6.4f, 1.0f, 0.36f, 0.12f)
                 addCrater(met.targetX, met.targetZ, 4.6f)
-                cameraShake = maxOf(cameraShake, 0.72f)
+                triggerCameraShake(0.72f)
                 damageEnemiesInRadius(met.targetX, met.targetY, met.targetZ, 6.8f, 95f, WarheadKind.STANDARD, allowAir = true)
                 checkSupplyPodsInRadius(met.targetX, met.targetZ, 6.2f)
                 checkFuelDepotsInRadius(met.targetX, met.targetZ, 6.5f)
@@ -1950,8 +2019,8 @@ class GameSimulation(
         pointerActive = false
         orbitalLaserActive = false
         overdriveTimer = 0f
-        cameraShake = 1.8f
-        nukeFlashAlpha = 0.7f
+        triggerCameraShake(1.8f)
+        triggerFlash(0.7f)
         spawnExplosionVfx(TerrainHeightfield.SILO_X, 2.2f, TerrainHeightfield.SILO_Z, 11f, 1.0f, 0.42f, 0.12f)
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
