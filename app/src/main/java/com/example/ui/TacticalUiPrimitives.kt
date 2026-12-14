@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -108,19 +110,30 @@ internal fun GlassIconButton(
     tint: Color,
     onClick: () -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    borderColor: Color = CarbonBorder,
+    stateDescription: String? = null
 ) {
     Surface(
         modifier = modifier,
         color = CarbonGlass,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, CarbonBorder)
+        border = BorderStroke(1.dp, borderColor)
     ) {
         IconButton(
             onClick = onClick,
             modifier = Modifier
                 .size(48.dp)
                 .testTag(testTag)
+                .then(
+                    if (stateDescription != null) {
+                        Modifier.semantics {
+                            this.stateDescription = stateDescription
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Icon(
                 imageVector = icon,
