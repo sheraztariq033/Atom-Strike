@@ -123,6 +123,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 Lifecycle.Event.ON_PAUSE -> {
                     wasPaused = true
                     viewModel.pauseIfPlaying()
+                    glView?.queueEvent { viewModel.simulation.drainPendingCommands() }
                     glView?.onPause()
                 }
                 else -> Unit

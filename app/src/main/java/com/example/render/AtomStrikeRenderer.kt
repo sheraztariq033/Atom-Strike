@@ -133,8 +133,7 @@ class AtomStrikeRenderer(
     private var initStage = 0
     private var loadedMap: BattleMap? = null
 
-    // Camera state & matrices (synchronized under cameraLock for touch raycasting & 3D->2D projection)
-    private val cameraLock = Any()
+    // Camera state & matrices (owned exclusively by the GL thread)
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val viewProjMatrix = FloatArray(16)
@@ -144,6 +143,7 @@ class AtomStrikeRenderer(
     private var hasValidUnshakenInv = false
     private val modelMatrix = FloatArray(16)
     private val scratchClip = FloatArray(4)
+    private val scratchInputVec = FloatArray(4)
     private val unprojectNear = FloatArray(4)
     private val unprojectFar = FloatArray(4)
     private val scratchRay = FloatArray(6)
@@ -173,6 +173,8 @@ class AtomStrikeRenderer(
 
     init {
         simulation.screenProjector = ::projectWorldToScreen
+        simulation.screenRaycaster = ::screenToTerrain
+        simulation.screenRayUnprojector = ::screenToRay
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -302,12 +304,10 @@ class AtomStrikeRenderer(
         viewportH = height.coerceAtLeast(1)
         GLES30.glViewport(0, 0, viewportW, viewportH)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
-        synchronized(cameraLock) {
-            Matrix.perspectiveM(projMatrix, 0, 46f, aspect, 0.5f, 180f)
-            if (hasValidUnshakenInv) {
-                Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
-                hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
-            }
+        Matrix.perspectiveM(projMatrix, 0, 46f, aspect, 0.5f, 180f)
+        if (hasValidUnshakenInv) {
+            Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
+            hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
         }
     }
 
@@ -315,16 +315,16 @@ class AtomStrikeRenderer(
         GLES30.glClearColor(0.05f, 0.06f, 0.09f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
+        simulation.drainPendingCommands()
+
         if (initStage < 6) {
             advanceInitStage()
             if (initStage >= 2) {
-                synchronized(simulation.lock) {
-                    updateCamera(0.016f)
-                    drawSky()
-                    if (initStage >= 4) {
-                        collectDynamicLights()
-                        drawTerrain()
-                    }
+                updateCamera(0.016f)
+                drawSky()
+                if (initStage >= 4) {
+                    collectDynamicLights()
+                    drawTerrain()
                 }
             }
             return
@@ -351,22 +351,22 @@ class AtomStrikeRenderer(
 
         simulation.step(dt)
 
-        synchronized(simulation.lock) {
-            updateCamera(dt)
-            collectDynamicLights()
-            drawSky()
-            drawTerrain()
-            drawContactShadows()
-            drawEntitiesPass()
-            drawShieldDome()
-            drawVfxPass()
-        }
+        updateCamera(dt)
+        collectDynamicLights()
+        drawSky()
+        drawTerrain()
+        drawContactShadows()
+        drawEntitiesPass()
+        drawShieldDome()
+        drawVfxPass()
     }
 
     fun projectWorldToScreen(wx: Float, wy: Float, wz: Float, outNormXY: FloatArray): Boolean {
-        synchronized(cameraLock) {
-            Matrix.multiplyMV(scratchClip, 0, viewProjMatrix, 0, floatArrayOf(wx, wy, wz, 1f), 0)
-        }
+        scratchInputVec[0] = wx
+        scratchInputVec[1] = wy
+        scratchInputVec[2] = wz
+        scratchInputVec[3] = 1f
+        Matrix.multiplyMV(scratchClip, 0, viewProjMatrix, 0, scratchInputVec, 0)
         val w = scratchClip[3]
         if (w <= 0.1f) return false
         val nx = (scratchClip[0] / w) * 0.5f + 0.5f
@@ -387,19 +387,17 @@ class AtomStrikeRenderer(
         val h = viewportH
         if (w <= 1 || h <= 1) return false
 
-        synchronized(cameraLock) {
-            if (!hasValidUnshakenInv) return false
-            return RayPickingMath.unprojectScreenToRay(
-                screenX = screenX,
-                screenY = screenY,
-                viewportW = w,
-                viewportH = h,
-                invViewProj = invViewProjMatrix,
-                scratchNear = unprojectNear,
-                scratchFar = unprojectFar,
-                outRay = outRay
-            )
-        }
+        if (!hasValidUnshakenInv) return false
+        return RayPickingMath.unprojectScreenToRay(
+            screenX = screenX,
+            screenY = screenY,
+            viewportW = w,
+            viewportH = h,
+            invViewProj = invViewProjMatrix,
+            scratchNear = unprojectNear,
+            scratchFar = unprojectFar,
+            outRay = outRay
+        )
     }
 
     fun screenToTerrain(screenX: Float, screenY: Float, outHit: FloatArray): Boolean {
@@ -495,25 +493,23 @@ class AtomStrikeRenderer(
 
         val (shakeX, shakeY) = computeCameraShakeOffset(t, simulation.cameraShake, reducedMotion)
 
-        synchronized(cameraLock) {
-            Matrix.setLookAtM(
-                viewMatrix, 0,
-                currentCamX + shakeX, currentCamY + shakeY, currentCamZ,
-                currentLookX + shakeX * 0.4f, currentLookY + shakeY * 0.4f, currentLookZ,
-                0f, 1f, 0f
-            )
-            Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
+        Matrix.setLookAtM(
+            viewMatrix, 0,
+            currentCamX + shakeX, currentCamY + shakeY, currentCamZ,
+            currentLookX + shakeX * 0.4f, currentLookY + shakeY * 0.4f, currentLookZ,
+            0f, 1f, 0f
+        )
+        Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-            // Maintain an unshaken view-projection inverse for stable touch unprojection
-            Matrix.setLookAtM(
-                unshakenViewMatrix, 0,
-                currentCamX, currentCamY, currentCamZ,
-                currentLookX, currentLookY, currentLookZ,
-                0f, 1f, 0f
-            )
-            Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
-            hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
-        }
+        // Maintain an unshaken view-projection inverse for stable touch unprojection
+        Matrix.setLookAtM(
+            unshakenViewMatrix, 0,
+            currentCamX, currentCamY, currentCamZ,
+            currentLookX, currentLookY, currentLookZ,
+            0f, 1f, 0f
+        )
+        Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
+        hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
     }
 
     private fun collectDynamicLights() {
