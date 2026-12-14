@@ -409,7 +409,10 @@ class OverlaySemanticsTest {
             AtomStrikeTheme {
                 GameOverOverlay(
                     hud = GameHudState(score = 9000, wave = 6, kills = 42, bossesDefeated = 1),
+                    profile = CareerProfile(),
+                    onEquipSkin = {},
                     onRestart = {},
+                    onOpenArmory = {},
                     onReturnMenu = {}
                 )
             }
