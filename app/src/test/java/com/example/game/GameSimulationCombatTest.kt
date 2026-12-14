@@ -58,6 +58,7 @@ class GameSimulationCombatTest {
         }
         simulation.selectMap(BattleMap.NEO_TOKYO)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         clearFieldWithAnchorEnemy()
     }
 
@@ -69,58 +70,54 @@ class GameSimulationCombatTest {
 
     /** Clears active entities and keeps one distant immortal enemy so the wave stays active. */
     private fun clearFieldWithAnchorEnemy() {
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            simulation.missiles.clear()
-            simulation.enemyShots.clear()
-            simulation.fuelDepots.clear()
-            simulation.supplyPods.clear()
-            simulation.meteors.clear()
-            anchorEnemyId = nextTestId++
-            simulation.enemies.add(
-                EnemyUnit(
-                    id = anchorEnemyId,
-                    archetype = EnemyArchetype.COLOSSUS,
-                    x = 0f,
-                    y = 0f,
-                    z = -42f,
-                    hp = 100_000f,
-                    maxHp = 100_000f,
-                    attackCooldown = 999f
-                )
+        simulation.enemies.clear()
+        simulation.missiles.clear()
+        simulation.enemyShots.clear()
+        simulation.fuelDepots.clear()
+        simulation.supplyPods.clear()
+        simulation.meteors.clear()
+        anchorEnemyId = nextTestId++
+        simulation.enemies.add(
+            EnemyUnit(
+                id = anchorEnemyId,
+                archetype = EnemyArchetype.COLOSSUS,
+                x = 0f,
+                y = 0f,
+                z = -42f,
+                hp = 100_000f,
+                maxHp = 100_000f,
+                attackCooldown = 999f
             )
-        }
+        )
     }
 
     private fun killEnemies(count: Int, x: Float = 0f, z: Float = -18f) {
-        synchronized(simulation.lock) {
-            repeat(count) {
-                simulation.enemies.add(
-                    EnemyUnit(
-                        id = nextTestId++,
-                        archetype = EnemyArchetype.ARACHNID,
-                        x = x,
-                        y = TerrainHeightfield.getHeight(x, z),
-                        z = z,
-                        hp = 10f,
-                        maxHp = 10f,
-                        attackCooldown = 99f
-                    )
-                )
-            }
-            simulation.missiles.add(
-                MissileProjectile(
+        repeat(count) {
+            simulation.enemies.add(
+                EnemyUnit(
                     id = nextTestId++,
-                    kind = WarheadKind.STANDARD,
-                    startX = x, startY = 4f, startZ = z,
-                    targetX = x, targetY = TerrainHeightfield.getHeight(x, z), targetZ = z,
-                    apexHeight = 2f,
-                    duration = 0.02f,
-                    damage = 100f,
-                    blastRadius = 4f
+                    archetype = EnemyArchetype.ARACHNID,
+                    x = x,
+                    y = TerrainHeightfield.getHeight(x, z),
+                    z = z,
+                    hp = 10f,
+                    maxHp = 10f,
+                    attackCooldown = 99f
                 )
             )
         }
+        simulation.missiles.add(
+            MissileProjectile(
+                id = nextTestId++,
+                kind = WarheadKind.STANDARD,
+                startX = x, startY = 4f, startZ = z,
+                targetX = x, targetY = TerrainHeightfield.getHeight(x, z), targetZ = z,
+                apexHeight = 2f,
+                duration = 0.02f,
+                damage = 100f,
+                blastRadius = 4f
+            )
+        )
         simulation.step(0.05f)
     }
 
@@ -145,23 +142,21 @@ class GameSimulationCombatTest {
         val x = 0f
         val z = -15f
         val y = TerrainHeightfield.getHeight(x, z)
-        synchronized(simulation.lock) {
-            // Two adjacent fuel depots that will chain-detonate in the same blast (+3 and +3 combo)
-            simulation.fuelDepots.add(FuelDepot(id = nextTestId++, x = x, y = y, z = z))
-            simulation.fuelDepots.add(FuelDepot(id = nextTestId++, x = x + 3f, y = y, z = z))
-            simulation.missiles.add(
-                MissileProjectile(
-                    id = nextTestId++,
-                    kind = WarheadKind.STANDARD,
-                    startX = x, startY = 4f, startZ = z,
-                    targetX = x, targetY = y, targetZ = z,
-                    apexHeight = 2f,
-                    duration = 0.02f,
-                    damage = 50f,
-                    blastRadius = 4f
-                )
+        // Two adjacent fuel depots that will chain-detonate in the same blast (+3 and +3 combo)
+        simulation.fuelDepots.add(FuelDepot(id = nextTestId++, x = x, y = y, z = z))
+        simulation.fuelDepots.add(FuelDepot(id = nextTestId++, x = x + 3f, y = y, z = z))
+        simulation.missiles.add(
+            MissileProjectile(
+                id = nextTestId++,
+                kind = WarheadKind.STANDARD,
+                startX = x, startY = 4f, startZ = z,
+                targetX = x, targetY = y, targetZ = z,
+                apexHeight = 2f,
+                duration = 0.02f,
+                damage = 50f,
+                blastRadius = 4f
             )
-        }
+        )
 
         simulation.step(0.05f)
 
@@ -173,9 +168,7 @@ class GameSimulationCombatTest {
     }
 
     private fun stepKeepingOnlyAnchor(dt: Float = 0.05f) {
-        synchronized(simulation.lock) {
-            simulation.enemies.removeAll { it.id != anchorEnemyId }
-        }
+        simulation.enemies.removeAll { it.id != anchorEnemyId }
         simulation.step(dt)
     }
 
@@ -199,13 +192,13 @@ class GameSimulationCombatTest {
         assertTrue("Combo should remain active after Overdrive expires", comboAtExpiry >= 8)
 
         // 7 more kills should not retrigger Overdrive yet
-        synchronized(simulation.lock) { simulation.enemies.removeAll { it.id != anchorEnemyId } }
+        simulation.enemies.removeAll { it.id != anchorEnemyId }
         killEnemies(7)
         assertEquals(comboAtExpiry + 7, latestHud.combo)
         assertFalse(latestHud.overdriveActive)
 
         // 8th new combo point retriggers Overdrive
-        synchronized(simulation.lock) { simulation.enemies.removeAll { it.id != anchorEnemyId } }
+        simulation.enemies.removeAll { it.id != anchorEnemyId }
         killEnemies(1)
         assertEquals(comboAtExpiry + 8, latestHud.combo)
         assertTrue(latestHud.overdriveActive)
@@ -215,7 +208,7 @@ class GameSimulationCombatTest {
         assertEquals(0, latestHud.combo)
         assertFalse(latestHud.overdriveActive)
 
-        synchronized(simulation.lock) { simulation.enemies.removeAll { it.id != anchorEnemyId } }
+        simulation.enemies.removeAll { it.id != anchorEnemyId }
         killEnemies(8)
         assertEquals(8, latestHud.combo)
         assertTrue(latestHud.overdriveActive)
@@ -226,29 +219,34 @@ class GameSimulationCombatTest {
         // Emerald Wasteland has fireRateMultiplier = 1.0f; Thermobaric cooldownMult = 1.0f -> base cooldown = 0.44s.
         simulation.selectMap(BattleMap.EMERALD_WASTELAND)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         clearFieldWithAnchorEnemy()
         simulation.selectWarheadMode(WarheadMode.THERMOBARIC)
+        simulation.drainPendingCommands()
 
         // Without Overdrive: firing sets cooldown to 0.44s, so after 0.25s a second shot is blocked.
         simulation.onBattlefieldTouchDown(0f, 0f, -14f)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         assertEquals(1, simulation.missiles.size)
 
         repeat(5) { stepKeepingOnlyAnchor(0.05f) } // 0.25s elapsed
         simulation.onBattlefieldTouchDown(0f, 0f, -14f)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         assertEquals("Second shot should still be on cooldown without Overdrive", 1, simulation.missiles.size)
 
         // Wait for cooldown to finish and clear missiles, then activate Overdrive.
         repeat(10) { stepKeepingOnlyAnchor(0.05f) }
-        synchronized(simulation.lock) { simulation.missiles.clear() }
+        simulation.missiles.clear()
         killEnemies(8)
         assertTrue(latestHud.overdriveActive)
-        synchronized(simulation.lock) { simulation.missiles.clear() }
+        simulation.missiles.clear()
 
         // During Overdrive (2.0x fire rate): cooldown = 0.44f / 2.0f = 0.22s.
         simulation.onBattlefieldTouchDown(0f, 0f, -14f)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         assertEquals(1, simulation.missiles.size)
 
         // After 0.10s (2 steps of 0.05s), reloadProgress = 1 - (0.12 / 0.22) ~= 0.4545
@@ -262,6 +260,7 @@ class GameSimulationCombatTest {
         repeat(3) { stepKeepingOnlyAnchor(0.05f) }
         simulation.onBattlefieldTouchDown(0f, 0f, -14f)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
         assertEquals("Second shot should fire at 2.0x Overdrive fire rate", 2, simulation.missiles.size)
     }
 
@@ -279,21 +278,19 @@ class GameSimulationCombatTest {
             hp = 1000f, maxHp = 1000f,
             attackCooldown = 99f
         )
-        synchronized(simulation.lock) {
-            simulation.enemies.add(normalTarget)
-            simulation.missiles.add(
-                MissileProjectile(
-                    id = nextTestId++,
-                    kind = WarheadKind.RAIL,
-                    startX = x, startY = 4f, startZ = z,
-                    targetX = x, targetY = y, targetZ = z,
-                    apexHeight = 2f,
-                    duration = 0.02f,
-                    damage = baseDamage,
-                    blastRadius = 4f
-                )
+        simulation.enemies.add(normalTarget)
+        simulation.missiles.add(
+            MissileProjectile(
+                id = nextTestId++,
+                kind = WarheadKind.RAIL,
+                startX = x, startY = 4f, startZ = z,
+                targetX = x, targetY = y, targetZ = z,
+                apexHeight = 2f,
+                duration = 0.02f,
+                damage = baseDamage,
+                blastRadius = 4f
             )
-        }
+        )
         simulation.step(0.05f)
 
         val expectedCritDamage = baseDamage * GameSimulation.RAIL_CRIT_MULT
@@ -313,21 +310,19 @@ class GameSimulationCombatTest {
             freezeTimer = 4.0f,
             attackCooldown = 99f
         )
-        synchronized(simulation.lock) {
-            simulation.enemies.add(frozenTarget)
-            simulation.missiles.add(
-                MissileProjectile(
-                    id = nextTestId++,
-                    kind = WarheadKind.RAIL,
-                    startX = frozenTarget.x, startY = 4f, startZ = z,
-                    targetX = frozenTarget.x, targetY = frozenTarget.y, targetZ = z,
-                    apexHeight = 2f,
-                    duration = 0.02f,
-                    damage = baseDamage,
-                    blastRadius = 4f
-                )
+        simulation.enemies.add(frozenTarget)
+        simulation.missiles.add(
+            MissileProjectile(
+                id = nextTestId++,
+                kind = WarheadKind.RAIL,
+                startX = frozenTarget.x, startY = 4f, startZ = z,
+                targetX = frozenTarget.x, targetY = frozenTarget.y, targetZ = z,
+                apexHeight = 2f,
+                duration = 0.02f,
+                damage = baseDamage,
+                blastRadius = 4f
             )
-        }
+        )
         simulation.step(0.05f)
 
         val expectedShatterRailDamage = baseDamage * 1.55f * GameSimulation.RAIL_CRIT_MULT
@@ -342,6 +337,7 @@ class GameSimulationCombatTest {
     fun emeraldWastelandPreservesSupplyPodRateMultiplierAcrossRespawns() {
         simulation.selectMap(BattleMap.EMERALD_WASTELAND)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         clearFieldWithAnchorEnemy()
 
         // Initial wave supply pod timer: 8.0f / 1.5f = 5.333s
@@ -357,7 +353,7 @@ class GameSimulationCombatTest {
         val minExpected = 10f / BattleMap.EMERALD_WASTELAND.supplyPodRateMultiplier - 0.1f
         val maxExpected = 17f / BattleMap.EMERALD_WASTELAND.supplyPodRateMultiplier + 0.15f
         repeat(10) { attempt ->
-            synchronized(simulation.lock) { simulation.supplyPods.clear() }
+            simulation.supplyPods.clear()
             var respawnElapsed = 0f
             while (simulation.supplyPods.isEmpty() && respawnElapsed < 20f) {
                 simulation.step(0.05f)
