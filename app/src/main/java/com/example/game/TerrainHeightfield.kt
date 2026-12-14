@@ -163,8 +163,8 @@ object TerrainHeightfield {
             prevDiff = diff
             t += step
         }
-        // Fallback plane intersection at y = 0 if looking near horizon
-        if (abs(dy) > 0.01f) {
+        // Fallback plane intersection at y = 0 if looking downward near horizon
+        if (dy < -0.01f) {
             val pt = -oy / dy
             if (pt > 0f && pt < 140f) {
                 val hx = (ox + dx * pt).coerceIn(PLAYABLE_MIN_X, PLAYABLE_MAX_X)
@@ -175,6 +175,24 @@ object TerrainHeightfield {
                 return true
             }
         }
-        return false
+        // Horizon / above-horizon fallback: intersect far (or near) playable boundary plane
+        if (abs(dz) > 0.0001f) {
+            val boundaryZ = if (dz < 0f) PLAYABLE_MIN_Z else PLAYABLE_MAX_Z
+            val planeT = (boundaryZ - oz) / dz
+            if (planeT > 0f) {
+                val hx = (ox + dx * planeT).coerceIn(PLAYABLE_MIN_X, PLAYABLE_MAX_X)
+                outHit[0] = hx
+                outHit[1] = getHeight(hx, boundaryZ)
+                outHit[2] = boundaryZ
+                return true
+            }
+        }
+        // Final clamped fallback for degenerate horizontal rays
+        val hx = (ox + dx * 60f).coerceIn(PLAYABLE_MIN_X, PLAYABLE_MAX_X)
+        val hz = (oz + dz * 60f).coerceIn(PLAYABLE_MIN_Z, PLAYABLE_MAX_Z)
+        outHit[0] = hx
+        outHit[1] = getHeight(hx, hz)
+        outHit[2] = hz
+        return true
     }
 }
