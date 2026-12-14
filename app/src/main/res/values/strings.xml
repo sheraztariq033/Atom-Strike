@@ -18,7 +18,14 @@
     <string name="upgrade_draft_subtitle">Select one ordnance module before the next wave arrives</string>
     <string name="meteor_warning">METEOR STORM DETECTED</string>
     <string name="boss_warning">COLOSSUS DREADNOUGHT APPROACHING</string>
-    <string name="orbital_laser_hint">DRAG ACROSS BATTLEFIELD TO SWEEP ORBITAL BEAM</string>
+    <string name="orbital_laser_hint">TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
+    <string name="orbital_auto_sweep_on">AUTO-SWEEP: ON</string>
+    <string name="orbital_auto_sweep_off">AUTO-SWEEP: OFF</string>
+    <string name="battlefield_content_description">Battlefield tactical targeting area</string>
+    <string name="action_cycle_next_target">Cycle next target</string>
+    <string name="action_cycle_previous_target">Cycle previous target</string>
+    <string name="action_fire_salvo">Fire salvo</string>
+    <string name="action_redirect_orbital_beam">Redirect orbital beam</string>
     <string name="mission_failed">SILO COMPROMISED</string>
     <string name="new_high_score">NEW RECORD</string>
     <string name="no_scores_title">NO MISSION RECORDS YET</string>

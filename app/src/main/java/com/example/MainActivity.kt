@@ -29,6 +29,7 @@ import com.example.game.GamePhase
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.ArmoryOverlay
+import com.example.ui.BattlefieldAssistiveLayer
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.GameOverOverlay
@@ -155,6 +156,21 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             )
         }
 
+        // Reusable keyboard, D-pad, Switch Access, and TalkBack command layer over the GL viewport
+        if (hud.phase == GamePhase.PLAYING) {
+            BattlefieldAssistiveLayer(
+                hud = hud,
+                onFocusChanged = viewModel::setReticleFocusActive,
+                onMoveReticle = viewModel::moveReticle,
+                onCycleTarget = viewModel::cycleReticleTarget,
+                onFireAtReticle = viewModel::fireAtReticle,
+                onRedirectOrbitalBeam = viewModel::redirectOrbitalBeamToReticle,
+                onSelectWarhead = viewModel::selectWarhead,
+                onFireSuperweapon = viewModel::fireSuperweapon,
+                onPause = viewModel::togglePause
+            )
+        }
+
         // Cinematic incandescent flash overlay during Atom Strike Nuke detonation
         if (hud.nukeFlashAlpha > 0.01f) {
             Box(
@@ -213,7 +229,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
+                    onSelectWarhead = viewModel::selectWarhead,
+                    onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                 )
             }
 
@@ -224,7 +241,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
+                    onSelectWarhead = viewModel::selectWarhead,
+                    onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                 )
                 PauseOverlay(
                     sfxEnabled = profile.sfxEnabled,

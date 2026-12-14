@@ -64,6 +64,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -98,7 +103,8 @@ fun CombatHud(
     onPause: () -> Unit,
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
-    onSelectWarhead: (WarheadMode) -> Unit
+    onSelectWarhead: (WarheadMode) -> Unit,
+    onToggleOrbitalAutoSweep: () -> Unit = {}
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
     val density = LocalDensity.current
@@ -427,6 +433,9 @@ fun CombatHud(
 
                 AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
                     Surface(
+                        modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag("combat_alert_banner"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
@@ -448,6 +457,46 @@ fun CombatHud(
                                 text = alertText.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = alertColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Single-tap non-drag Orbital Beam Auto-Sweep toggle chip
+                AnimatedVisibility(visible = hud.orbitalLaserActive, enter = fadeIn(), exit = fadeOut()) {
+                    val autoSweepOn = hud.orbitalLaserAutoSweep
+                    val sweepAccent = if (autoSweepOn) SupplyEmerald else AegisCyan
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .semantics { selected = autoSweepOn }
+                            .clickable(role = Role.Switch, onClick = onToggleOrbitalAutoSweep)
+                            .testTag("orbital_auto_sweep_toggle"),
+                        color = if (autoSweepOn) SupplyEmerald.copy(alpha = 0.24f) else CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            width = if (autoSweepOn) 1.5.dp else 1.dp,
+                            color = sweepAccent
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GpsFixed,
+                                contentDescription = null,
+                                tint = sweepAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (autoSweepOn) R.string.orbital_auto_sweep_on else R.string.orbital_auto_sweep_off
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
