@@ -1,5 +1,6 @@
 package com.example.game
 
+import androidx.annotation.VisibleForTesting
 import com.example.audio.HapticEvent
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
@@ -170,6 +171,7 @@ class GameSimulation(
     // Ordnance & upgrade stacks
     private val upgradeStacks = mutableMapOf<UpgradeId, Int>()
     private var currentUpgradeChoices: List<UpgradeDefinition> = emptyList()
+    private var draftRerollsRemaining: Int = 0
     private var fireCooldown: Float = 0f
     private var turretCooldownLeft: Float = 0.25f
     private var turretCooldownRight: Float = 0.5f
@@ -452,6 +454,8 @@ class GameSimulation(
     fun returnToTitle() = synchronized(lock) {
         phase = GamePhase.TITLE
         clearDynamicEntities()
+        currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
         orbitalLaserActive = false
         meteorStormActive = false
         overdriveTimer = 0f
@@ -483,6 +487,7 @@ class GameSimulation(
         shieldRegenDelay = 0f
         upgradeStacks.clear()
         currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
         fireCooldown = 0f
         empCharge = 50f
         laserCharge = 35f
@@ -543,9 +548,66 @@ class GameSimulation(
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.9f, 0.03f)
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
         currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
         phase = GamePhase.PLAYING
         wave += 1
         beginWave(wave)
+        emitHudNow()
+    }
+
+    fun rerollUpgradeDraft() = synchronized(lock) {
+        if (phase != GamePhase.UPGRADE_DRAFT || draftRerollsRemaining <= 0) return@synchronized
+        val eligible = eligibleUpgrades()
+        if (eligible.size <= 3) return@synchronized
+
+        val currentIds = currentUpgradeChoices.map { it.id }.toSet()
+        val freshPool = eligible.filter { it.id !in currentIds }.shuffled()
+        currentUpgradeChoices = if (freshPool.size >= 3) {
+            freshPool.take(3)
+        } else {
+            val remainder = eligible.filter { it.id in currentIds }.shuffled().take(3 - freshPool.size)
+            freshPool + remainder
+        }
+        draftRerollsRemaining = (draftRerollsRemaining - 1).coerceAtLeast(0)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.05f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    fun skipUpgradeDraft() = synchronized(lock) {
+        if (phase != GamePhase.UPGRADE_DRAFT) return@synchronized
+        shield = (shield + maxShield * 0.15f).coerceAtMost(maxShield)
+        currentUpgradeChoices = emptyList()
+        draftRerollsRemaining = 0
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.04f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        phase = GamePhase.PLAYING
+        wave += 1
+        beginWave(wave)
+        emitHudNow()
+    }
+
+    private fun eligibleUpgrades(): List<UpgradeDefinition> =
+        UpgradeCatalog.all.filter { def ->
+            (upgradeStacks[def.id] ?: 0) < def.maxStacks
+        }
+
+    private fun canRerollCurrentDraft(): Boolean =
+        phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining > 0 && eligibleUpgrades().size > 3
+
+    @VisibleForTesting
+    internal fun setShieldForTest(value: Float) = synchronized(lock) {
+        shield = value.coerceIn(0f, maxShield)
+        emitHudNow()
+    }
+
+    @VisibleForTesting
+    internal fun setUpgradeStackForTest(id: UpgradeId, stacks: Int) = synchronized(lock) {
+        if (stacks <= 0) {
+            upgradeStacks.remove(id)
+        } else {
+            upgradeStacks[id] = stacks
+        }
         emitHudNow()
     }
 
@@ -1865,15 +1927,16 @@ class GameSimulation(
         }
     }
 
-    private fun openUpgradeDraft() {
-        val eligible = UpgradeCatalog.all.filter { def ->
-            (upgradeStacks[def.id] ?: 0) < def.maxStacks
-        }
+    @VisibleForTesting
+    internal fun openUpgradeDraft() = synchronized(lock) {
+        val eligible = eligibleUpgrades()
         currentUpgradeChoices = eligible.shuffled().take(3)
         if (currentUpgradeChoices.isEmpty()) {
+            draftRerollsRemaining = 0
             wave += 1
             beginWave(wave)
         } else {
+            draftRerollsRemaining = 1
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
             orbitalLaserActive = false
@@ -2215,6 +2278,8 @@ class GameSimulation(
             waveBannerText = waveBannerText,
             upgradeChoices = currentUpgradeChoices,
             activeUpgrades = upgradeStacks.toMap(),
+            draftRerollsRemaining = draftRerollsRemaining,
+            canRerollDraft = canRerollCurrentDraft(),
             selectedSkin = selectedSkin,
             selectedMap = selectedMap,
             difficulty = difficulty,
