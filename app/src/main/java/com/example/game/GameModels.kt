@@ -17,6 +17,53 @@ enum class GamePhase {
     GAME_OVER
 }
 
+enum class DefeatSource(
+    val displayName: String,
+    val tacticalTip: String,
+    val archetype: EnemyArchetype?
+) {
+    ARACHNID(
+        displayName = EnemyArchetype.ARACHNID.label,
+        tacticalTip = EnemyArchetype.ARACHNID.tacticalTip,
+        archetype = EnemyArchetype.ARACHNID
+    ),
+    IRONCLAD(
+        displayName = EnemyArchetype.IRONCLAD.label,
+        tacticalTip = EnemyArchetype.IRONCLAD.tacticalTip,
+        archetype = EnemyArchetype.IRONCLAD
+    ),
+    VIPER(
+        displayName = EnemyArchetype.VIPER.label,
+        tacticalTip = EnemyArchetype.VIPER.tacticalTip,
+        archetype = EnemyArchetype.VIPER
+    ),
+    MORTAR(
+        displayName = EnemyArchetype.MORTAR.label,
+        tacticalTip = EnemyArchetype.MORTAR.tacticalTip,
+        archetype = EnemyArchetype.MORTAR
+    ),
+    COLOSSUS(
+        displayName = EnemyArchetype.COLOSSUS.label,
+        tacticalTip = EnemyArchetype.COLOSSUS.tacticalTip,
+        archetype = EnemyArchetype.COLOSSUS
+    ),
+    METEOR_STRIKE(
+        displayName = "Meteor Strike",
+        tacticalTip = "Intercept falling meteors mid-air with Rail-Lance or Thermobaric HE before they impact near the silo.",
+        archetype = null
+    );
+
+    companion object {
+        fun fromArchetype(archetype: EnemyArchetype): DefeatSource = when (archetype) {
+            EnemyArchetype.ARACHNID -> ARACHNID
+            EnemyArchetype.IRONCLAD -> IRONCLAD
+            EnemyArchetype.VIPER -> VIPER
+            EnemyArchetype.MORTAR -> MORTAR
+            EnemyArchetype.COLOSSUS -> COLOSSUS
+        }
+    }
+}
+
 data class ProjectedEnemyBar(
     val id: Int,
     val screenX: Float,
@@ -55,6 +102,7 @@ data class GameHudState(
     val kills: Int = 0,
     val bossesDefeated: Int = 0,
     val combo: Int = 0,
+    val peakCombo: Int = 0,
     val comboTimerFraction: Float = 0f,
     val overdriveActive: Boolean = false,
     val overdriveFraction: Float = 0f,
@@ -89,6 +137,7 @@ data class GameHudState(
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
+    val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
@@ -158,6 +207,7 @@ class EnemyShot(
     val duration: Float,
     val damage: Float,
     val isLaserBolt: Boolean,
+    val source: DefeatSource = DefeatSource.ARACHNID,
     var elapsed: Float = 0f
 )
 
