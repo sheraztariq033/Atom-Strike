@@ -38,6 +38,7 @@ class GameSimulation(
 
     var phase: GamePhase = GamePhase.TITLE
         private set
+    private var phaseBeforePause: GamePhase = GamePhase.PLAYING
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
@@ -418,6 +419,7 @@ class GameSimulation(
 
     fun returnToTitle() = synchronized(lock) {
         phase = GamePhase.TITLE
+        phaseBeforePause = GamePhase.PLAYING
         clearDynamicEntities()
         orbitalLaserActive = false
         meteorStormActive = false
@@ -455,6 +457,7 @@ class GameSimulation(
         orbitalLaserRemaining = 0f
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        phaseBeforePause = GamePhase.PLAYING
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
@@ -462,13 +465,14 @@ class GameSimulation(
 
     fun togglePause() = synchronized(lock) {
         when (phase) {
-            GamePhase.PLAYING -> {
+            GamePhase.PLAYING, GamePhase.UPGRADE_DRAFT -> {
+                phaseBeforePause = phase
                 phase = GamePhase.PAUSED
                 pointerActive = false
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
-                phase = GamePhase.PLAYING
+                phase = phaseBeforePause
                 emitHudNow()
             }
             else -> Unit
@@ -477,11 +481,12 @@ class GameSimulation(
 
     fun setPaused(paused: Boolean) = synchronized(lock) {
         if (paused && phase == GamePhase.PLAYING) {
+            phaseBeforePause = GamePhase.PLAYING
             phase = GamePhase.PAUSED
             pointerActive = false
             emitHudNow()
         } else if (!paused && phase == GamePhase.PAUSED) {
-            phase = GamePhase.PLAYING
+            phase = phaseBeforePause
             emitHudNow()
         }
     }

@@ -130,7 +130,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     BackHandler(enabled = activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
         when {
             activeModal != ActiveModal.NONE -> viewModel.closeModal()
-            hud.phase == GamePhase.PLAYING -> viewModel.togglePause()
+            hud.phase == GamePhase.PLAYING || hud.phase == GamePhase.UPGRADE_DRAFT -> viewModel.togglePause()
             hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
             hud.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
             else -> Unit

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -617,6 +619,11 @@ private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit)
 // =========================================================================
 // 4. PAUSE OVERLAY
 // =========================================================================
+private enum class PauseConfirmAction {
+    RESTART,
+    RETURN_MENU
+}
+
 @Composable
 fun PauseOverlay(
     sfxEnabled: Boolean,
@@ -627,6 +634,12 @@ fun PauseOverlay(
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    var pendingAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
+
+    BackHandler(enabled = pendingAction != null) {
+        pendingAction = null
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -671,40 +684,120 @@ fun PauseOverlay(
                     Switch(checked = hapticsEnabled, onCheckedChange = { onToggleHaptics() })
                 }
 
-                Button(
-                    onClick = onResume,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("resume_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop)
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.resume), style = MaterialTheme.typography.labelLarge)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onRestart,
+                val activeConfirmation = pendingAction
+                if (activeConfirmation == null) {
+                    Button(
+                        onClick = onResume,
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("pause_restart_button")
+                            .testTag("resume_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop)
                     ) {
-                        Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.resume), style = MaterialTheme.typography.labelLarge)
                     }
-                    OutlinedButton(
-                        onClick = onReturnMenu,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("pause_menu_button")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("MENU", style = MaterialTheme.typography.labelLarge)
+                        OutlinedButton(
+                            onClick = { pendingAction = PauseConfirmAction.RESTART },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("pause_restart_button")
+                        ) {
+                            Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("pause_menu_button")
+                        ) {
+                            Text("MENU", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                } else {
+                    HorizontalDivider(color = CarbonBorder)
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_confirm_panel"),
+                        color = CarbonElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SignalCrimson)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val titleRes = when (activeConfirmation) {
+                                PauseConfirmAction.RESTART -> R.string.pause_confirm_redeploy_title
+                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_abandon_title
+                            }
+                            val confirmLabelRes = when (activeConfirmation) {
+                                PauseConfirmAction.RESTART -> R.string.restart
+                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_leave
+                            }
+
+                            Text(
+                                text = stringResource(titleRes),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SignalCrimson
+                            )
+                            Text(
+                                text = stringResource(R.string.pause_confirm_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HudTextSecondary
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { pendingAction = null },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("pause_confirm_cancel_button")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.pause_confirm_cancel),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        pendingAction = null
+                                        when (activeConfirmation) {
+                                            PauseConfirmAction.RESTART -> onRestart()
+                                            PauseConfirmAction.RETURN_MENU -> onReturnMenu()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("pause_confirm_action_button"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SignalCrimson,
+                                        contentColor = HudTextPrimary
+                                    )
+                                ) {
+                                    Text(
+                                        text = stringResource(confirmLabelRes),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
