@@ -17,6 +17,7 @@ import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +146,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     fun openArmory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
         _activeModal.value = ActiveModal.ARMORY
     }
 
@@ -179,6 +183,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun equipSkin(skin: SiloSkin) {
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
         simulation.setSkin(skin)
+        _careerProfile.value = _careerProfile.value.copy(selectedSkinName = skin.name)
         viewModelScope.launch {
             repository.selectSkin(skin)
         }
