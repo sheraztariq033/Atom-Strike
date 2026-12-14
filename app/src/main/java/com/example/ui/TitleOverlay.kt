@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MotionPhotosAuto
+import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
@@ -48,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +81,7 @@ fun TitleOverlay(
     profile: CareerProfile,
     selectedMap: BattleMap,
     selectedDifficulty: DifficultyMode,
+    reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
     onOpenMaps: () -> Unit,
@@ -85,6 +90,7 @@ fun TitleOverlay(
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleReducedMotion: () -> Unit = {},
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
@@ -251,6 +257,41 @@ fun TitleOverlay(
                                 imageVector = Icons.Filled.Vibration,
                                 contentDescription = stringResource(R.string.haptics_label),
                                 tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
+                            )
+                        }
+                    }
+                    val reducedMotionStateLabel =
+                        stringResource(
+                            if (reducedMotionEnabled) R.string.state_on else R.string.state_off,
+                        )
+                    Surface(
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(10.dp),
+                        border =
+                            BorderStroke(
+                                width = 1.dp,
+                                color = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
+                            ),
+                    ) {
+                        IconButton(
+                            onClick = onToggleReducedMotion,
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .testTag("title_reduced_motion_toggle")
+                                    .semantics {
+                                        stateDescription = reducedMotionStateLabel
+                                    },
+                        ) {
+                            Icon(
+                                imageVector =
+                                    if (reducedMotionEnabled) {
+                                        Icons.Filled.MotionPhotosOff
+                                    } else {
+                                        Icons.Filled.MotionPhotosAuto
+                                    },
+                                contentDescription = stringResource(R.string.reduced_motion_label),
+                                tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
                             )
                         }
                     }

@@ -445,28 +445,70 @@ class AtomStrikeRenderer(
         )
     }
 
-    internal fun updateCamera(dt: Float) {
-        val t = simulation.worldTime
-        val isShowcase = simulation.phase == GamePhase.TITLE
-        if (isShowcase) {
+    internal data class CameraPose(
+        val eyeX: Float,
+        val eyeY: Float,
+        val eyeZ: Float,
+        val targetX: Float,
+        val targetY: Float,
+        val targetZ: Float,
+    )
+
+    companion object {
+        internal fun computeShowcaseCamera(
+            worldTime: Float,
+            armoryShowcaseActive: Boolean,
+            reducedMotion: Boolean,
+        ): CameraPose =
             if (armoryShowcaseActive) {
-                val orbit = t * 0.35f
-                camEyeX = 3.2f + sin(orbit) * 6.5f
-                camEyeY = 5.4f
-                camEyeZ = TerrainHeightfield.SILO_Z + 8.5f + cos(orbit) * 3.5f
-                camTargetX = -1.8f
-                camTargetY = 2.0f
-                camTargetZ = TerrainHeightfield.SILO_Z - 0.5f
+                val orbit = if (reducedMotion) 0f else worldTime * 0.35f
+                CameraPose(
+                    eyeX = 3.2f + sin(orbit) * 6.5f,
+                    eyeY = 5.4f,
+                    eyeZ = TerrainHeightfield.SILO_Z + 8.5f + cos(orbit) * 3.5f,
+                    targetX = -1.8f,
+                    targetY = 2.0f,
+                    targetZ = TerrainHeightfield.SILO_Z - 0.5f,
+                )
             } else {
                 // Centered widescreen showcase framing the entire 3D city skyline, bridge, and nuclear silo
-                val sway = sin(t * 0.20f)
-                camEyeX = sway * 5.6f
-                camEyeY = 10.6f + cos(t * 0.16f) * 0.9f
-                camEyeZ = 25.8f + cos(t * 0.20f) * 1.4f
-                camTargetX = 0f
-                camTargetY = 2.8f
-                camTargetZ = -4.5f
+                val sway = if (reducedMotion) 0f else sin(worldTime * 0.20f)
+                val cosY = if (reducedMotion) 1f else cos(worldTime * 0.16f)
+                val cosZ = if (reducedMotion) 1f else cos(worldTime * 0.20f)
+                CameraPose(
+                    eyeX = sway * 5.6f,
+                    eyeY = 10.6f + cosY * 0.9f,
+                    eyeZ = 25.8f + cosZ * 1.4f,
+                    targetX = 0f,
+                    targetY = 2.8f,
+                    targetZ = -4.5f,
+                )
             }
+
+        internal fun computeCameraShakeOffset(
+            worldTime: Float,
+            shake: Float,
+            reducedMotion: Boolean,
+        ): Pair<Float, Float> {
+            if (reducedMotion || shake <= 0.01f) return 0f to 0f
+            val shakeX = sin(worldTime * 63f) * shake * 0.65f
+            val shakeY = cos(worldTime * 77f) * shake * 0.55f
+            return shakeX to shakeY
+        }
+    }
+
+    internal fun updateCamera(dt: Float) {
+        val t = simulation.worldTime
+        val reducedMotion = simulation.reducedMotionEnabled
+        val isShowcase = simulation.phase == GamePhase.TITLE
+        if (isShowcase) {
+            val pose = computeShowcaseCamera(t, armoryShowcaseActive, reducedMotion)
+            camEyeX = pose.eyeX
+            camEyeY = pose.eyeY
+            camEyeZ = pose.eyeZ
+            camTargetX = pose.targetX
+            camTargetY = pose.targetY
+            camTargetZ = pose.targetZ
         } else {
             camEyeX = 0f
             camEyeY = 16.0f
@@ -484,9 +526,7 @@ class AtomStrikeRenderer(
         currentLookY += (camTargetY - currentLookY) * lerpK
         currentLookZ += (camTargetZ - currentLookZ) * lerpK
 
-        val shake = simulation.cameraShake
-        val shakeX = if (shake > 0.01f) sin(t * 63f) * shake * 0.65f else 0f
-        val shakeY = if (shake > 0.01f) cos(t * 77f) * shake * 0.55f else 0f
+        val (shakeX, shakeY) = computeCameraShakeOffset(t, simulation.cameraShake, reducedMotion)
 
         synchronized(cameraLock) {
             Matrix.setLookAtM(
@@ -661,86 +701,78 @@ class AtomStrikeRenderer(
     }
 
     /** Soft dark radial contact shadows grounding every 3D unit, boulder, and structure into the canyon floor. */
-    private fun drawContactShadows() {
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-        GLES30.glDepthMask(false)
-        GLES30.glDisable(GLES30.GL_CULL_FACE)
+    private fun drawContactShadows() =
+        withBlendPass(GLES30.GL_ONE_MINUS_SRC_ALPHA) {
+            GLES30.glUseProgram(shadowProg)
+            GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
 
-        GLES30.glUseProgram(shadowProg)
-        GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
+            fun drawShadowAt(
+                x: Float,
+                z: Float,
+                radius: Float,
+                opacity: Float,
+            ) {
+                val gy = TerrainHeightfield.getHeight(x, z)
+                setTransform(x, gy + 0.06f, z, 0f, radius, 1f, radius)
+                GLES30.glUniformMatrix4fv(uShadowModel, 1, false, modelMatrix, 0)
+                GLES30.glUniform1f(uShadowOpacity, opacity)
+                shadowDiscMesh.draw()
+            }
 
-        fun drawShadowAt(
-            x: Float,
-            z: Float,
-            radius: Float,
-            opacity: Float,
-        ) {
-            val gy = TerrainHeightfield.getHeight(x, z)
-            setTransform(x, gy + 0.06f, z, 0f, radius, 1f, radius)
-            GLES30.glUniformMatrix4fv(uShadowModel, 1, false, modelMatrix, 0)
-            GLES30.glUniform1f(uShadowOpacity, opacity)
-            shadowDiscMesh.draw()
-        }
+            // Silo bunker shadow
+            drawShadowAt(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, 5.2f, 0.52f)
 
-        // Silo bunker shadow
-        drawShadowAt(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, 5.2f, 0.52f)
+            // City skyscrapers, bridges, streetlights & biome landmarks
+            for (prop in simulation.canyonProps) {
+                when (prop.kind) {
+                    PropKind.SKYSCRAPER -> {
+                        drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.96f, 0.54f)
+                    }
 
-        // City skyscrapers, bridges, streetlights & biome landmarks
-        for (prop in simulation.canyonProps) {
-            when (prop.kind) {
-                PropKind.SKYSCRAPER -> {
-                    drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.96f, 0.54f)
-                }
+                    PropKind.BRIDGE_ARCH -> {
+                        val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
+                        val cx = cos(rad) * 13.5f * prop.scaleX
+                        val sz = -sin(rad) * 13.5f * prop.scaleX
+                        drawShadowAt(prop.x - cx, prop.z - sz, 3.2f, 0.50f)
+                        drawShadowAt(prop.x + cx, prop.z + sz, 3.2f, 0.50f)
+                    }
 
-                PropKind.BRIDGE_ARCH -> {
-                    val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
-                    val cx = cos(rad) * 13.5f * prop.scaleX
-                    val sz = -sin(rad) * 13.5f * prop.scaleX
-                    drawShadowAt(prop.x - cx, prop.z - sz, 3.2f, 0.50f)
-                    drawShadowAt(prop.x + cx, prop.z + sz, 3.2f, 0.50f)
-                }
+                    PropKind.STREET_PYLON -> {
+                        drawShadowAt(prop.x, prop.z, 1.05f, 0.40f)
+                    }
 
-                PropKind.STREET_PYLON -> {
-                    drawShadowAt(prop.x, prop.z, 1.05f, 0.40f)
-                }
+                    PropKind.INDUSTRIAL_STACK -> {
+                        drawShadowAt(prop.x, prop.z, 2.6f, 0.52f)
+                    }
 
-                PropKind.INDUSTRIAL_STACK -> {
-                    drawShadowAt(prop.x, prop.z, 2.6f, 0.52f)
-                }
+                    PropKind.RADAR_TOWER -> {
+                        drawShadowAt(prop.x, prop.z, 2.2f, 0.48f)
+                    }
 
-                PropKind.RADAR_TOWER -> {
-                    drawShadowAt(prop.x, prop.z, 2.2f, 0.48f)
-                }
-
-                else -> {
-                    drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
+                    else -> {
+                        drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
+                    }
                 }
             }
+
+            // Enemies (aerial drones cast softer shadow on the ground far below them)
+            for (e in simulation.enemies) {
+                val r =
+                    when (e.archetype) {
+                        EnemyArchetype.ARACHNID -> 1.5f
+                        EnemyArchetype.IRONCLAD -> 2.1f
+                        EnemyArchetype.VIPER -> 1.9f
+                        EnemyArchetype.MORTAR -> 2.3f
+                        EnemyArchetype.COLOSSUS -> 4.6f
+                    }
+                val op = if (e.archetype.isAerial) 0.34f else 0.58f
+                drawShadowAt(e.x, e.z, r, op)
+            }
+
+            // Fuel depots & supply pods
+            for (depot in simulation.fuelDepots) drawShadowAt(depot.x, depot.z, 1.85f, 0.52f)
+            for (pod in simulation.supplyPods) drawShadowAt(pod.x, pod.z, 1.75f, if (pod.landed) 0.55f else 0.32f)
         }
-
-        // Enemies (aerial drones cast softer shadow on the ground far below them)
-        for (e in simulation.enemies) {
-            val r =
-                when (e.archetype) {
-                    EnemyArchetype.ARACHNID -> 1.5f
-                    EnemyArchetype.IRONCLAD -> 2.1f
-                    EnemyArchetype.VIPER -> 1.9f
-                    EnemyArchetype.MORTAR -> 2.3f
-                    EnemyArchetype.COLOSSUS -> 4.6f
-                }
-            val op = if (e.archetype.isAerial) 0.34f else 0.58f
-            drawShadowAt(e.x, e.z, r, op)
-        }
-
-        // Fuel depots & supply pods
-        for (depot in simulation.fuelDepots) drawShadowAt(depot.x, depot.z, 1.85f, 0.52f)
-        for (pod in simulation.supplyPods) drawShadowAt(pod.x, pod.z, 1.75f, if (pod.landed) 0.55f else 0.32f)
-
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glDepthMask(true)
-        GLES30.glDisable(GLES30.GL_BLEND)
-    }
 
     private fun drawEntitiesPass() {
         GLES30.glUseProgram(entityProg)
@@ -1049,19 +1081,20 @@ class AtomStrikeRenderer(
         val h = prop.scaleY
         val w = prop.scaleX
         // Central towering glacial crystal shard
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, x, y + h * 0.46f, z)
-        Matrix.rotateM(modelMatrix, 0, prop.yawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(modelMatrix, 0, 6f, 1f, 0f, 0f)
-        Matrix.scaleM(modelMatrix, 0, w, h, prop.scaleZ)
+        setTransform(x, y + h * 0.46f, z, prop.yawDeg, w, h, prop.scaleZ, pitchDeg = 6f)
         drawMeshPbr(coneMesh, 0.68f, 0.90f, 1.0f, 0.12f, 0.45f, 0.68f, 0.45f, 0.14f, 0.55f)
         // Twin angled flanking crystal shards
         for (side in floatArrayOf(-1f, 1f)) {
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, x + side * w * 0.52f, y + h * 0.28f, z + side * 0.35f)
-            Matrix.rotateM(modelMatrix, 0, prop.yawDeg + side * 38f, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, side * 22f, 0f, 0f, 1f)
-            Matrix.scaleM(modelMatrix, 0, w * 0.58f, h * 0.64f, prop.scaleZ * 0.58f)
+            setTransform(
+                x + side * w * 0.52f,
+                y + h * 0.28f,
+                z + side * 0.35f,
+                prop.yawDeg + side * 38f,
+                w * 0.58f,
+                h * 0.64f,
+                prop.scaleZ * 0.58f,
+                rollDeg = side * 22f,
+            )
             drawMeshPbr(coneMesh, 0.58f, 0.84f, 0.98f, 0.10f, 0.38f, 0.62f, 0.45f, 0.16f, 0.50f)
         }
     }
@@ -1246,11 +1279,7 @@ class AtomStrikeRenderer(
         for (side in floatArrayOf(-0.28f, 0.28f)) {
             val bx = x + cosY * side + sinY * 0.9f
             val bz = z - sinY * side + cosY * 0.9f
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, bx, 2.10f, bz)
-            Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.16f, 1.35f, 0.16f)
+            setTransform(bx, 2.10f, bz, yawDeg, 0.16f, 1.35f, 0.16f, pitchDeg = 90f)
             drawMeshPbr(cylMesh, 0.25f, 0.28f, 0.32f, glowR * 0.55f, glowG * 0.55f, glowB * 0.55f, 0.92f, 0.22f, 0.5f)
         }
     }
@@ -1332,20 +1361,30 @@ class AtomStrikeRenderer(
                         val kz = e.z - s * side * 0.82f + c * (legIdx * 0.38f + stride * 0.6f)
                         val ky = e.y + 0.96f + lift
                         // Upper femur
-                        Matrix.setIdentityM(modelMatrix, 0)
-                        Matrix.translateM(modelMatrix, 0, (e.x + kx) * 0.5f, (e.y + 0.82f + ky) * 0.5f, (e.z + kz) * 0.5f)
-                        Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                        Matrix.rotateM(modelMatrix, 0, side * -58f, 0f, 0f, 1f)
-                        Matrix.scaleM(modelMatrix, 0, 0.13f, 0.62f, 0.13f)
+                        setTransform(
+                            (e.x + kx) * 0.5f,
+                            (e.y + 0.82f + ky) * 0.5f,
+                            (e.z + kz) * 0.5f,
+                            yawDeg,
+                            0.13f,
+                            0.62f,
+                            0.13f,
+                            rollDeg = side * -58f,
+                        )
                         drawMeshPbr(boxMesh, 0.20f, 0.22f, 0.26f, emR * 0.35f, emG * 0.35f, emB * 0.35f, 0.85f, 0.36f, 0.6f)
                         // Lower tibia down to ground
                         val fx = e.x + c * side * 1.24f + s * (legIdx * 0.52f + stride)
                         val fz = e.z - s * side * 1.24f + c * (legIdx * 0.52f + stride)
-                        Matrix.setIdentityM(modelMatrix, 0)
-                        Matrix.translateM(modelMatrix, 0, (kx + fx) * 0.5f, (ky + e.y + lift * 0.4f) * 0.5f, (kz + fz) * 0.5f)
-                        Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                        Matrix.rotateM(modelMatrix, 0, side * 24f, 0f, 0f, 1f)
-                        Matrix.scaleM(modelMatrix, 0, 0.11f, 0.98f, 0.11f)
+                        setTransform(
+                            (kx + fx) * 0.5f,
+                            (ky + e.y + lift * 0.4f) * 0.5f,
+                            (kz + fz) * 0.5f,
+                            yawDeg,
+                            0.11f,
+                            0.98f,
+                            0.11f,
+                            rollDeg = side * 24f,
+                        )
                         drawMeshPbr(boxMesh, 0.15f, 0.16f, 0.20f, emR * 0.25f, emG * 0.25f, emB * 0.25f, 0.82f, 0.40f, 0.5f)
                     }
                 }
@@ -1366,11 +1405,16 @@ class AtomStrikeRenderer(
                 drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.2f, 3.0f, 0.25f, 0.28f, 0.1f, 0.2f, 0f)
                 // Twin arm autocannons & heavy legs
                 for (side in floatArrayOf(-0.98f, 0.98f)) {
-                    Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, e.x + c * side + s * 0.55f, e.y + 1.55f, e.z - s * side + c * 0.55f)
-                    Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                    Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
-                    Matrix.scaleM(modelMatrix, 0, 0.26f, 1.35f, 0.26f)
+                    setTransform(
+                        e.x + c * side + s * 0.55f,
+                        e.y + 1.55f,
+                        e.z - s * side + c * 0.55f,
+                        yawDeg,
+                        0.26f,
+                        1.35f,
+                        0.26f,
+                        pitchDeg = 90f,
+                    )
                     drawMeshPbr(cylMesh, 0.22f, 0.24f, 0.28f, 0.6f, 0.12f, 0.12f, 0.90f, 0.26f, 0.7f)
                 }
                 for (side in floatArrayOf(-0.62f, 0.62f)) {
@@ -1383,25 +1427,22 @@ class AtomStrikeRenderer(
             EnemyArchetype.VIPER -> {
                 val bank = sin(simulation.worldTime * 2.2f + e.id) * 24f
                 // Sleek fighter fuselage
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, e.x, e.y, e.z)
-                Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                Matrix.rotateM(modelMatrix, 0, bank, 0f, 0f, 1f)
-                Matrix.scaleM(modelMatrix, 0, 0.75f, 0.42f, 2.45f)
+                setTransform(e.x, e.y, e.z, yawDeg, 0.75f, 0.42f, 2.45f, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.24f, 0.26f, 0.35f, emR, emG, emB, 0.90f, 0.22f, 0.95f)
                 // Swept forward nose cone
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, e.x + sin(e.yaw) * 1.45f, e.y, e.z + cos(e.yaw) * 1.45f)
-                Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
-                Matrix.scaleM(modelMatrix, 0, 0.68f, 1.15f, 0.40f)
+                setTransform(
+                    e.x + sin(e.yaw) * 1.45f,
+                    e.y,
+                    e.z + cos(e.yaw) * 1.45f,
+                    yawDeg,
+                    0.68f,
+                    1.15f,
+                    0.40f,
+                    pitchDeg = 90f,
+                )
                 drawMeshPbr(coneMesh, 0.30f, 0.32f, 0.42f, emR * 0.5f, emG * 0.5f, emB * 0.5f, 0.9f, 0.22f, 0.8f)
                 // Wide delta wings
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, e.x, e.y, e.z)
-                Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                Matrix.rotateM(modelMatrix, 0, bank, 0f, 0f, 1f)
-                Matrix.scaleM(modelMatrix, 0, 3.15f, 0.12f, 1.05f)
+                setTransform(e.x, e.y, e.z, yawDeg, 3.15f, 0.12f, 1.05f, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.40f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.24f, 0.9f)
                 // Twin glowing magenta thruster nacelles
                 val c = cos(e.yaw)
@@ -1415,11 +1456,7 @@ class AtomStrikeRenderer(
             EnemyArchetype.MORTAR -> {
                 setTransform(e.x, e.y + 0.68f, e.z, yawDeg, 2.2f, 0.85f, 2.45f)
                 drawMeshPbr(armoredHullMesh, 0.38f, 0.33f, 0.27f, emR, emG, emB, 0.78f, 0.38f, 0.95f)
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, e.x, e.y + 1.48f, e.z)
-                Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                Matrix.rotateM(modelMatrix, 0, 42f, 1f, 0f, 0f)
-                Matrix.scaleM(modelMatrix, 0, 0.48f, 2.0f, 0.48f)
+                setTransform(e.x, e.y + 1.48f, e.z, yawDeg, 0.48f, 2.0f, 0.48f, pitchDeg = 42f)
                 drawMeshPbr(cylMesh, 0.24f, 0.24f, 0.28f, 1.6f, 0.48f, 0.12f, 0.88f, 0.26f, 0.65f)
             }
 
@@ -1445,11 +1482,16 @@ class AtomStrikeRenderer(
                 for (side in floatArrayOf(-2.45f, 2.45f)) {
                     setTransform(e.x + c * side, e.y + 4.15f, e.z - s * side, yawDeg, 1.65f, 1.95f, 2.35f)
                     drawMeshPbr(armoredHullMesh, 0.42f, 0.16f, 0.18f, emR * 0.8f, emG * 0.4f, emB * 0.4f, 0.88f, 0.28f, 0.92f)
-                    Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, e.x + c * side + s * 1.5f, e.y + 3.45f, e.z - s * side + c * 1.5f)
-                    Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                    Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
-                    Matrix.scaleM(modelMatrix, 0, 0.48f, 2.9f, 0.48f)
+                    setTransform(
+                        e.x + c * side + s * 1.5f,
+                        e.y + 3.45f,
+                        e.z - s * side + c * 1.5f,
+                        yawDeg,
+                        0.48f,
+                        2.9f,
+                        0.48f,
+                        pitchDeg = 90f,
+                    )
                     drawMeshPbr(cylMesh, 0.18f, 0.18f, 0.22f, 1.5f * pulse, 0.18f, 0.18f, 0.92f, 0.22f, 0.7f)
                 }
 
@@ -1501,36 +1543,7 @@ class AtomStrikeRenderer(
         val ux = m.dirX / upLen
         val uy = m.dirY / upLen
         val uz = m.dirZ / upLen
-        val refX = if (abs(uy) > 0.9f) 1f else 0f
-        val refY = if (abs(uy) > 0.9f) 0f else 1f
-        val refZ = 0f
-        var rx = refY * uz - refZ * uy
-        var ry = refZ * ux - refX * uz
-        var rz = refX * uy - refY * ux
-        val rLen = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(0.0001f)
-        rx /= rLen
-        ry /= rLen
-        rz /= rLen
-        val fx = uy * rz - uz * ry
-        val fy = uz * rx - ux * rz
-        val fz = ux * ry - uy * rx
-
-        modelMatrix[0] = rx * 0.36f * scale
-        modelMatrix[1] = ry * 0.36f * scale
-        modelMatrix[2] = rz * 0.36f * scale
-        modelMatrix[3] = 0f
-        modelMatrix[4] = ux * 1.95f * scale
-        modelMatrix[5] = uy * 1.95f * scale
-        modelMatrix[6] = uz * 1.95f * scale
-        modelMatrix[7] = 0f
-        modelMatrix[8] = fx * 0.36f * scale
-        modelMatrix[9] = fy * 0.36f * scale
-        modelMatrix[10] = fz * 0.36f * scale
-        modelMatrix[11] = 0f
-        modelMatrix[12] = m.x
-        modelMatrix[13] = m.y
-        modelMatrix[14] = m.z
-        modelMatrix[15] = 1f
+        setAlignedBasisTransform(m.x, m.y, m.z, ux, uy, uz, 0.36f * scale, 1.95f * scale)
 
         val (er, eg, eb) =
             when (m.kind) {
@@ -1561,218 +1574,201 @@ class AtomStrikeRenderer(
                 val frac = simulation.shieldFraction
                 if (frac <= 0.01f) 0.08f else 0.25f + 0.75f * frac
             }
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
-        GLES30.glDepthMask(false)
-        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        withBlendPass(GLES30.GL_ONE) {
+            GLES30.glUseProgram(shieldProg)
+            setTransform(TerrainHeightfield.SILO_X, 0.1f, TerrainHeightfield.SILO_Z, 0f, 5.45f, 4.65f, 5.45f)
 
-        GLES30.glUseProgram(shieldProg)
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, TerrainHeightfield.SILO_X, 0.1f, TerrainHeightfield.SILO_Z)
-        Matrix.scaleM(modelMatrix, 0, 5.45f, 4.65f, 5.45f)
+            GLES30.glUniformMatrix4fv(uShieldModel, 1, false, modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(uShieldViewProj, 1, false, viewProjMatrix, 0)
+            GLES30.glUniform3f(uShieldCameraPos, currentCamX, currentCamY, currentCamZ)
+            val skin = simulation.selectedSkin
+            val overdriveGold = simulation.overdriveTimer > 0f
+            GLES30.glUniform3f(
+                uShieldColor,
+                if (overdriveGold) 1.0f else skin.shieldR,
+                if (overdriveGold) 0.80f else skin.shieldG,
+                if (overdriveGold) 0.22f else skin.shieldB,
+            )
+            GLES30.glUniform1f(uShieldStrength, shieldRatio)
+            GLES30.glUniform1f(uShieldTime, simulation.worldTime)
 
-        GLES30.glUniformMatrix4fv(uShieldModel, 1, false, modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(uShieldViewProj, 1, false, viewProjMatrix, 0)
-        GLES30.glUniform3f(uShieldCameraPos, currentCamX, currentCamY, currentCamZ)
-        val skin = simulation.selectedSkin
-        val overdriveGold = simulation.overdriveTimer > 0f
-        GLES30.glUniform3f(
-            uShieldColor,
-            if (overdriveGold) 1.0f else skin.shieldR,
-            if (overdriveGold) 0.80f else skin.shieldG,
-            if (overdriveGold) 0.22f else skin.shieldB,
-        )
-        GLES30.glUniform1f(uShieldStrength, shieldRatio)
-        GLES30.glUniform1f(uShieldTime, simulation.worldTime)
+            val numRip = simulation.shieldRipples.size.coerceAtMost(4)
+            for (i in 0 until numRip) {
+                val r = simulation.shieldRipples[i]
+                rippleUniforms[i * 4] = r.dirX
+                rippleUniforms[i * 4 + 1] = r.dirY
+                rippleUniforms[i * 4 + 2] = r.dirZ
+                rippleUniforms[i * 4 + 3] = (r.elapsed / r.duration).coerceIn(0f, 1f)
+            }
+            GLES30.glUniform1i(uShieldNumRipples, numRip)
+            if (numRip > 0) {
+                GLES30.glUniform4fv(uShieldRipples, numRip, rippleUniforms, 0)
+            }
 
-        val numRip = simulation.shieldRipples.size.coerceAtMost(4)
-        for (i in 0 until numRip) {
-            val r = simulation.shieldRipples[i]
-            rippleUniforms[i * 4] = r.dirX
-            rippleUniforms[i * 4 + 1] = r.dirY
-            rippleUniforms[i * 4 + 2] = r.dirZ
-            rippleUniforms[i * 4 + 3] = (r.elapsed / r.duration).coerceIn(0f, 1f)
+            sphereMesh.draw()
         }
-        GLES30.glUniform1i(uShieldNumRipples, numRip)
-        if (numRip > 0) {
-            GLES30.glUniform4fv(uShieldRipples, numRip, rippleUniforms, 0)
-        }
-
-        sphereMesh.draw()
-
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glDepthMask(true)
-        GLES30.glDisable(GLES30.GL_BLEND)
     }
 
-    private fun drawVfxPass() {
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
-        GLES30.glDepthMask(false)
-        GLES30.glDisable(GLES30.GL_CULL_FACE)
+    private fun drawVfxPass() =
+        withBlendPass(GLES30.GL_ONE) {
+            GLES30.glUseProgram(vfxProg)
+            GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
+            GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
 
-        GLES30.glUseProgram(vfxProg)
-        GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
-        GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
+            // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS!
+            for (m in simulation.missiles) {
+                drawMissileParabolicRibbon(m)
+            }
 
-        // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS!
-        for (m in simulation.missiles) {
-            drawMissileParabolicRibbon(m)
-        }
-
-        // 2. Live Finger Aim Blast-Radius Preview Ring + Dotted Trajectory Arc while dragging
-        if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
-            val (pr, pg, pb) =
-                when (simulation.warheadMode) {
-                    WarheadMode.CRYO_SHATTER -> Triple(0.24f, 0.92f, 1.0f)
-                    WarheadMode.RAIL_LANCE -> Triple(0.88f, 0.36f, 1.0f)
-                    WarheadMode.THERMOBARIC -> Triple(1.0f, 0.68f, 0.16f)
-                }
-            val rPreview = simulation.currentPreviewRadius
-            setTransform(
-                simulation.pointerTargetX,
-                simulation.pointerTargetY + 0.16f,
-                simulation.pointerTargetZ,
-                simulation.worldTime * 75f,
-                rPreview,
-                1f,
-                rPreview,
-            )
-            drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
-            setTransform(
-                simulation.pointerTargetX,
-                simulation.pointerTargetY + 0.18f,
-                simulation.pointerTargetZ,
-                -simulation.worldTime * 110f,
-                rPreview * 0.42f,
-                1f,
-                rPreview * 0.42f,
-            )
-            drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
-        }
-
-        // 3. Pulsing Danger Rings around Explosive Canyon Fuel Depots
-        for (depot in simulation.fuelDepots) {
-            val pulse = 0.55f + 0.45f * sin(depot.pulsePhase)
-            setTransform(depot.x, depot.y + 0.14f, depot.z, simulation.worldTime * 35f, 2.35f, 1f, 2.35f)
-            drawMeshVfx(ringMesh, 1.0f, 0.34f, 0.12f, 0.55f * pulse, 0.4f)
-        }
-
-        // 4. Colossus Boss Telegraphed Laser Charge Warning Line
-        for (e in simulation.enemies) {
-            if (e.archetype.isBoss && e.telegraphTimer > 0f) {
-                val p = (e.telegraphTimer / 0.75f).coerceIn(0f, 1f)
-                drawBeamSegment(
-                    e.x,
-                    e.y + 3.4f,
-                    e.z,
-                    TerrainHeightfield.SILO_X,
-                    2.0f,
-                    TerrainHeightfield.SILO_Z,
-                    0.12f + p * 0.18f,
-                    1.0f,
-                    0.12f,
-                    0.16f,
-                    0.35f + p * 0.55f,
+            // 2. Live Finger Aim Blast-Radius Preview Ring + Dotted Trajectory Arc while dragging
+            if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
+                val (pr, pg, pb) =
+                    when (simulation.warheadMode) {
+                        WarheadMode.CRYO_SHATTER -> Triple(0.24f, 0.92f, 1.0f)
+                        WarheadMode.RAIL_LANCE -> Triple(0.88f, 0.36f, 1.0f)
+                        WarheadMode.THERMOBARIC -> Triple(1.0f, 0.68f, 0.16f)
+                    }
+                val rPreview = simulation.currentPreviewRadius
+                setTransform(
+                    simulation.pointerTargetX,
+                    simulation.pointerTargetY + 0.16f,
+                    simulation.pointerTargetZ,
+                    simulation.worldTime * 75f,
+                    rPreview,
+                    1f,
+                    rPreview,
                 )
+                drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
+                setTransform(
+                    simulation.pointerTargetX,
+                    simulation.pointerTargetY + 0.18f,
+                    simulation.pointerTargetZ,
+                    -simulation.worldTime * 110f,
+                    rPreview * 0.42f,
+                    1f,
+                    rPreview * 0.42f,
+                )
+                drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
+            }
+
+            // 3. Pulsing Danger Rings around Explosive Canyon Fuel Depots
+            for (depot in simulation.fuelDepots) {
+                val pulse = 0.55f + 0.45f * sin(depot.pulsePhase)
+                setTransform(depot.x, depot.y + 0.14f, depot.z, simulation.worldTime * 35f, 2.35f, 1f, 2.35f)
+                drawMeshVfx(ringMesh, 1.0f, 0.34f, 0.12f, 0.55f * pulse, 0.4f)
+            }
+
+            // 4. Colossus Boss Telegraphed Laser Charge Warning Line
+            for (e in simulation.enemies) {
+                if (e.archetype.isBoss && e.telegraphTimer > 0f) {
+                    val p = (e.telegraphTimer / 0.75f).coerceIn(0f, 1f)
+                    drawBeamSegment(
+                        e.x,
+                        e.y + 3.4f,
+                        e.z,
+                        TerrainHeightfield.SILO_X,
+                        2.0f,
+                        TerrainHeightfield.SILO_Z,
+                        0.12f + p * 0.18f,
+                        1.0f,
+                        0.12f,
+                        0.16f,
+                        0.35f + p * 0.55f,
+                    )
+                }
+            }
+
+            // 5. Crimson Concentric Meteor Target Warning Rings on Terrain
+            for (met in simulation.meteors) {
+                val p = (met.elapsed / met.duration).coerceIn(0f, 1f)
+                val pulse = 0.65f + 0.35f * sin(simulation.worldTime * 16f)
+                for (ringScale in floatArrayOf(5.8f, 3.8f, 1.8f)) {
+                    setTransform(met.targetX, met.targetY + 0.14f, met.targetZ, 0f, ringScale, 1f, ringScale)
+                    drawMeshVfx(ringMesh, 1.0f, 0.14f, 0.20f, (0.35f + p * 0.55f) * pulse, 0.2f)
+                }
+            }
+
+            // 6. Player Lock-on Target Reticles
+            for (ret in simulation.reticles) {
+                val t = (ret.elapsed / ret.duration).coerceIn(0f, 1f)
+                val rad = ret.radius * (1.15f - t * 0.45f)
+                setTransform(ret.x, ret.y + 0.12f, ret.z, simulation.worldTime * 90f, rad, 1f, rad)
+                drawMeshVfx(ringMesh, ret.r, ret.g, ret.b, (1f - t) * 0.85f, 0.5f)
+            }
+
+            // 7. Expanding Shockwave Rings
+            for (sw in simulation.shockwaves) {
+                val t = (sw.elapsed / sw.duration).coerceIn(0f, 1f)
+                val eased = 1f - (1f - t) * (1f - t)
+                val rad = 0.8f + sw.maxRadius * eased
+                setTransform(sw.x, sw.y + 0.15f, sw.z, 0f, rad, 1f, rad)
+                drawMeshVfx(ringMesh, sw.r, sw.g, sw.b, (1f - t) * 0.92f, 0.7f)
+            }
+
+            // 8. Volumetric Multi-Shell Explosions & Nuclear Mushroom Plume
+            for (ex in simulation.explosions) {
+                val t = (ex.elapsed / ex.duration).coerceIn(0f, 1f)
+                val grow = sin(t * PI * 0.65).toFloat().coerceAtLeast(0.1f)
+                val fade = (1f - t) * (1f - t * 0.35f)
+                val rOuter = ex.maxRadius * grow
+                setTransform(ex.x, ex.y + rOuter * 0.35f, ex.z, 0f, rOuter, rOuter * 0.85f, rOuter)
+                drawMeshVfx(sphereMesh, ex.r, ex.g * 0.7f, ex.b * 0.4f, fade * 0.85f, 0.65f)
+                setTransform(ex.x, ex.y + rOuter * 0.32f, ex.z, 0f, rOuter * 0.56f, rOuter * 0.52f, rOuter * 0.56f)
+                drawMeshVfx(sphereMesh, 1.0f, 0.96f, 0.78f, fade * 0.95f, 1.0f)
+
+                if (ex.isNuke) {
+                    val stemH = 14f * grow
+                    setTransform(ex.x, ex.y + stemH * 0.5f, ex.z, 0f, 3.2f, stemH, 3.2f)
+                    drawMeshVfx(cylMesh, 1.0f, 0.55f, 0.18f, fade * 0.82f, 0.6f)
+                    setTransform(ex.x, ex.y + stemH, ex.z, 0f, 11.5f * grow, 4.8f * grow, 11.5f * grow)
+                    drawMeshVfx(sphereMesh, 1.0f, 0.72f, 0.25f, fade * 0.9f, 0.85f)
+                }
+            }
+
+            // 9. Orbital Laser Sky-to-Ground Beam
+            if (simulation.orbitalLaserActive) {
+                val lx = simulation.orbitalLaserX
+                val lz = simulation.orbitalLaserZ
+                val gy = TerrainHeightfield.getHeight(lx, lz)
+                val pulse = 0.85f + 0.15f * sin(simulation.worldTime * 35f)
+                setTransform(lx, gy + 24f, lz, 0f, 3.4f * pulse, 48f, 3.4f * pulse)
+                drawMeshVfx(cylMesh, 0.18f, 0.86f, 1.0f, 0.48f, 0.65f)
+                setTransform(lx, gy + 24f, lz, 0f, 1.25f * pulse, 48f, 1.25f * pulse)
+                drawMeshVfx(cylMesh, 0.95f, 0.98f, 1.0f, 0.95f, 1.0f)
+                setTransform(lx, gy + 0.5f, lz, 0f, 3.6f * pulse, 2.2f * pulse, 3.6f * pulse)
+                drawMeshVfx(sphereMesh, 0.45f, 0.94f, 1.0f, 0.88f, 1.0f)
+                setTransform(lx, gy + 0.18f, lz, simulation.worldTime * 120f, 5.4f, 1f, 5.4f)
+                drawMeshVfx(ringMesh, 0.35f, 0.92f, 1.0f, 0.82f, 0.8f)
+            }
+
+            // 10. CIWS Auto-Turret & Boss Laser Beam Tracers
+            for (tr in simulation.tracers) {
+                val alpha = (1f - tr.elapsed / tr.duration).coerceIn(0f, 1f)
+                drawBeamSegment(tr.x1, tr.y1, tr.z1, tr.x2, tr.y2, tr.z2, tr.width, tr.r, tr.g, tr.b, alpha)
+            }
+
+            // 11. Enemy Mortar/Plasma Projectiles
+            for (shot in simulation.enemyShots) {
+                setTransform(shot.x, shot.y, shot.z, 0f, 0.44f, 0.44f, 0.44f)
+                drawMeshVfx(sphereMesh, 1.0f, 0.24f, 0.28f, 0.92f, 0.85f)
+            }
+
+            // 12. Fire Trails, Sparks & Debris Particles
+            for (p in simulation.particles) {
+                val fade = (1f - p.elapsed / p.lifetime).coerceIn(0f, 1f)
+                val s = p.size * (0.45f + 0.55f * fade)
+                setTransform(p.x, p.y, p.z, 0f, s, s, s)
+                drawMeshVfx(sphereMesh, p.r, p.g, p.b, fade * 0.85f, 0.7f)
+            }
+
+            // 13. Atmospheric Desert Dust Motes
+            val atm = simulation.atmosphere
+            val dustAlpha = (0.14f + atm.dustIntensity * 0.32f)
+            for (d in simulation.ambientDust) {
+                setTransform(d[0], d[1], d[2], 0f, 0.18f * d[3], 0.10f * d[3], 0.18f * d[3])
+                drawMeshVfx(sphereMesh, atm.skyHorizonR, atm.skyHorizonG, atm.skyHorizonB, dustAlpha, 0.1f)
             }
         }
-
-        // 5. Crimson Concentric Meteor Target Warning Rings on Terrain
-        for (met in simulation.meteors) {
-            val p = (met.elapsed / met.duration).coerceIn(0f, 1f)
-            val pulse = 0.65f + 0.35f * sin(simulation.worldTime * 16f)
-            for (ringScale in floatArrayOf(5.8f, 3.8f, 1.8f)) {
-                setTransform(met.targetX, met.targetY + 0.14f, met.targetZ, 0f, ringScale, 1f, ringScale)
-                drawMeshVfx(ringMesh, 1.0f, 0.14f, 0.20f, (0.35f + p * 0.55f) * pulse, 0.2f)
-            }
-        }
-
-        // 6. Player Lock-on Target Reticles
-        for (ret in simulation.reticles) {
-            val t = (ret.elapsed / ret.duration).coerceIn(0f, 1f)
-            val rad = ret.radius * (1.15f - t * 0.45f)
-            setTransform(ret.x, ret.y + 0.12f, ret.z, simulation.worldTime * 90f, rad, 1f, rad)
-            drawMeshVfx(ringMesh, ret.r, ret.g, ret.b, (1f - t) * 0.85f, 0.5f)
-        }
-
-        // 7. Expanding Shockwave Rings
-        for (sw in simulation.shockwaves) {
-            val t = (sw.elapsed / sw.duration).coerceIn(0f, 1f)
-            val eased = 1f - (1f - t) * (1f - t)
-            val rad = 0.8f + sw.maxRadius * eased
-            setTransform(sw.x, sw.y + 0.15f, sw.z, 0f, rad, 1f, rad)
-            drawMeshVfx(ringMesh, sw.r, sw.g, sw.b, (1f - t) * 0.92f, 0.7f)
-        }
-
-        // 8. Volumetric Multi-Shell Explosions & Nuclear Mushroom Plume
-        for (ex in simulation.explosions) {
-            val t = (ex.elapsed / ex.duration).coerceIn(0f, 1f)
-            val grow = sin(t * PI * 0.65).toFloat().coerceAtLeast(0.1f)
-            val fade = (1f - t) * (1f - t * 0.35f)
-            val rOuter = ex.maxRadius * grow
-            setTransform(ex.x, ex.y + rOuter * 0.35f, ex.z, 0f, rOuter, rOuter * 0.85f, rOuter)
-            drawMeshVfx(sphereMesh, ex.r, ex.g * 0.7f, ex.b * 0.4f, fade * 0.85f, 0.65f)
-            setTransform(ex.x, ex.y + rOuter * 0.32f, ex.z, 0f, rOuter * 0.56f, rOuter * 0.52f, rOuter * 0.56f)
-            drawMeshVfx(sphereMesh, 1.0f, 0.96f, 0.78f, fade * 0.95f, 1.0f)
-
-            if (ex.isNuke) {
-                val stemH = 14f * grow
-                setTransform(ex.x, ex.y + stemH * 0.5f, ex.z, 0f, 3.2f, stemH, 3.2f)
-                drawMeshVfx(cylMesh, 1.0f, 0.55f, 0.18f, fade * 0.82f, 0.6f)
-                setTransform(ex.x, ex.y + stemH, ex.z, 0f, 11.5f * grow, 4.8f * grow, 11.5f * grow)
-                drawMeshVfx(sphereMesh, 1.0f, 0.72f, 0.25f, fade * 0.9f, 0.85f)
-            }
-        }
-
-        // 9. Orbital Laser Sky-to-Ground Beam
-        if (simulation.orbitalLaserActive) {
-            val lx = simulation.orbitalLaserX
-            val lz = simulation.orbitalLaserZ
-            val gy = TerrainHeightfield.getHeight(lx, lz)
-            val pulse = 0.85f + 0.15f * sin(simulation.worldTime * 35f)
-            setTransform(lx, gy + 24f, lz, 0f, 3.4f * pulse, 48f, 3.4f * pulse)
-            drawMeshVfx(cylMesh, 0.18f, 0.86f, 1.0f, 0.48f, 0.65f)
-            setTransform(lx, gy + 24f, lz, 0f, 1.25f * pulse, 48f, 1.25f * pulse)
-            drawMeshVfx(cylMesh, 0.95f, 0.98f, 1.0f, 0.95f, 1.0f)
-            setTransform(lx, gy + 0.5f, lz, 0f, 3.6f * pulse, 2.2f * pulse, 3.6f * pulse)
-            drawMeshVfx(sphereMesh, 0.45f, 0.94f, 1.0f, 0.88f, 1.0f)
-            setTransform(lx, gy + 0.18f, lz, simulation.worldTime * 120f, 5.4f, 1f, 5.4f)
-            drawMeshVfx(ringMesh, 0.35f, 0.92f, 1.0f, 0.82f, 0.8f)
-        }
-
-        // 10. CIWS Auto-Turret & Boss Laser Beam Tracers
-        for (tr in simulation.tracers) {
-            val alpha = (1f - tr.elapsed / tr.duration).coerceIn(0f, 1f)
-            drawBeamSegment(tr.x1, tr.y1, tr.z1, tr.x2, tr.y2, tr.z2, tr.width, tr.r, tr.g, tr.b, alpha)
-        }
-
-        // 11. Enemy Mortar/Plasma Projectiles
-        for (shot in simulation.enemyShots) {
-            setTransform(shot.x, shot.y, shot.z, 0f, 0.44f, 0.44f, 0.44f)
-            drawMeshVfx(sphereMesh, 1.0f, 0.24f, 0.28f, 0.92f, 0.85f)
-        }
-
-        // 12. Fire Trails, Sparks & Debris Particles
-        for (p in simulation.particles) {
-            val fade = (1f - p.elapsed / p.lifetime).coerceIn(0f, 1f)
-            val s = p.size * (0.45f + 0.55f * fade)
-            setTransform(p.x, p.y, p.z, 0f, s, s, s)
-            drawMeshVfx(sphereMesh, p.r, p.g, p.b, fade * 0.85f, 0.7f)
-        }
-
-        // 13. Atmospheric Desert Dust Motes
-        val atm = simulation.atmosphere
-        val dustAlpha = (0.14f + atm.dustIntensity * 0.32f)
-        for (d in simulation.ambientDust) {
-            setTransform(d[0], d[1], d[2], 0f, 0.18f * d[3], 0.10f * d[3], 0.18f * d[3])
-            drawMeshVfx(sphereMesh, atm.skyHorizonR, atm.skyHorizonG, atm.skyHorizonB, dustAlpha, 0.1f)
-        }
-
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glDepthMask(true)
-        GLES30.glDisable(GLES30.GL_BLEND)
-    }
 
     /** Renders the iconic luminous glowing parabolic trajectory ribbon trailing behind every flying missile. */
     private fun drawMissileParabolicRibbon(m: MissileProjectile) {
@@ -1842,36 +1838,7 @@ class AtomStrikeRenderer(
         val ux = dx / length
         val uy = dy / length
         val uz = dz / length
-        val refX = if (abs(uy) > 0.9f) 1f else 0f
-        val refY = if (abs(uy) > 0.9f) 0f else 1f
-        val refZ = 0f
-        var rx = refY * uz - refZ * uy
-        var ry = refZ * ux - refX * uz
-        var rz = refX * uy - refY * ux
-        val rLen = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(0.0001f)
-        rx /= rLen
-        ry /= rLen
-        rz /= rLen
-        val fx = uy * rz - uz * ry
-        val fy = uz * rx - ux * rz
-        val fz = ux * ry - uy * rx
-
-        modelMatrix[0] = rx * width
-        modelMatrix[1] = ry * width
-        modelMatrix[2] = rz * width
-        modelMatrix[3] = 0f
-        modelMatrix[4] = ux * length
-        modelMatrix[5] = uy * length
-        modelMatrix[6] = uz * length
-        modelMatrix[7] = 0f
-        modelMatrix[8] = fx * width
-        modelMatrix[9] = fy * width
-        modelMatrix[10] = fz * width
-        modelMatrix[11] = 0f
-        modelMatrix[12] = (x1 + x2) * 0.5f
-        modelMatrix[13] = (y1 + y2) * 0.5f
-        modelMatrix[14] = (z1 + z2) * 0.5f
-        modelMatrix[15] = 1f
+        setAlignedBasisTransform((x1 + x2) * 0.5f, (y1 + y2) * 0.5f, (z1 + z2) * 0.5f, ux, uy, uz, width, length)
 
         drawMeshVfx(cylMesh, r, g, b, alpha, 0.9f)
     }
@@ -1893,6 +1860,65 @@ class AtomStrikeRenderer(
         }
     }
 
+    private inline fun withBlendPass(
+        dstFactor: Int,
+        block: () -> Unit,
+    ) {
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, dstFactor)
+        GLES30.glDepthMask(false)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        try {
+            block()
+        } finally {
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
+        }
+    }
+
+    private fun setAlignedBasisTransform(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        ux: Float,
+        uy: Float,
+        uz: Float,
+        radialScale: Float,
+        axialScale: Float,
+    ) {
+        val refX = if (abs(uy) > 0.9f) 1f else 0f
+        val refY = if (abs(uy) > 0.9f) 0f else 1f
+        val refZ = 0f
+        var rx = refY * uz - refZ * uy
+        var ry = refZ * ux - refX * uz
+        var rz = refX * uy - refY * ux
+        val rLen = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(0.0001f)
+        rx /= rLen
+        ry /= rLen
+        rz /= rLen
+        val fx = uy * rz - uz * ry
+        val fy = uz * rx - ux * rz
+        val fz = ux * ry - uy * rx
+
+        modelMatrix[0] = rx * radialScale
+        modelMatrix[1] = ry * radialScale
+        modelMatrix[2] = rz * radialScale
+        modelMatrix[3] = 0f
+        modelMatrix[4] = ux * axialScale
+        modelMatrix[5] = uy * axialScale
+        modelMatrix[6] = uz * axialScale
+        modelMatrix[7] = 0f
+        modelMatrix[8] = fx * radialScale
+        modelMatrix[9] = fy * radialScale
+        modelMatrix[10] = fz * radialScale
+        modelMatrix[11] = 0f
+        modelMatrix[12] = cx
+        modelMatrix[13] = cy
+        modelMatrix[14] = cz
+        modelMatrix[15] = 1f
+    }
+
     private fun setTransform(
         x: Float,
         y: Float,
@@ -1901,10 +1927,14 @@ class AtomStrikeRenderer(
         sx: Float,
         sy: Float,
         sz: Float,
+        pitchDeg: Float = 0f,
+        rollDeg: Float = 0f,
     ) {
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, x, y, z)
         if (yawDeg != 0f) Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        if (pitchDeg != 0f) Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+        if (rollDeg != 0f) Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
         Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
     }
 

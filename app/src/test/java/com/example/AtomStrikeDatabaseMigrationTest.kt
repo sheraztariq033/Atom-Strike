@@ -86,7 +86,7 @@ class AtomStrikeDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(AtomStrikeDatabase.MIGRATION_1_2)
+                    .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
                     .allowMainThreadQueries()
                     .build()
 
@@ -121,7 +121,7 @@ class AtomStrikeDatabaseMigrationTest {
             val reopenedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(AtomStrikeDatabase.MIGRATION_1_2)
+                    .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
                     .allowMainThreadQueries()
                     .build()
 

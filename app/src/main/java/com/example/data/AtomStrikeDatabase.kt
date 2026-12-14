@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -18,7 +18,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun careerProfileDao(): CareerProfileDao
 
     companion object {
-        val MIGRATION_1_2 =
+        val MIGRATION_1_2: Migration =
             object : Migration(1, 2) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
@@ -26,6 +26,15 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     )
                     db.execSQL(
                         "ALTER TABLE high_scores ADD COLUMN mapName TEXT NOT NULL DEFAULT ''",
+                    )
+                }
+            }
+
+        val MIGRATION_2_3: Migration =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE career_profile ADD COLUMN reducedMotionEnabled INTEGER NOT NULL DEFAULT 0",
                     )
                 }
             }
@@ -40,8 +49,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                         context.applicationContext,
                         AtomStrikeDatabase::class.java,
                         "atom_strike_local.db",
-                    ).addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

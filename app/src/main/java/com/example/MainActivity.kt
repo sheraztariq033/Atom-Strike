@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -34,6 +38,7 @@ import com.example.ui.CombatHud
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
 import com.example.ui.LeaderboardOverlay
+import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
@@ -80,6 +85,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
+    val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
+    val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -107,6 +114,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
+                        viewModel.refreshSystemMotionScale()
                         if (wasPaused) {
                             glView?.onResume()
                             wasPaused = false
@@ -141,141 +149,154 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         }
     }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop),
-    ) {
-        // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
-        if (glMounted) {
-            AndroidView(
-                factory = { ctx ->
-                    AtomStrikeGlView(ctx, viewModel.simulation).also { created ->
-                        created.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
-                        glView = created
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+        val isReducedMotion = LocalReducedMotion.current
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBackdrop),
+        ) {
+            // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
+            if (glMounted) {
+                AndroidView(
+                    factory = { ctx ->
+                        AtomStrikeGlView(ctx, viewModel.simulation).also { created ->
+                            created.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
+                            glView = created
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
-        // Cinematic incandescent flash overlay during Atom Strike Nuke detonation
-        if (hud.nukeFlashAlpha > 0.01f) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            androidx.compose.ui.graphics
-                                .Color(1f, 0.94f, 0.78f, hud.nukeFlashAlpha * 0.75f),
-                        ),
-            )
-        }
+            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion
+            if (!isReducedMotion && hud.nukeFlashAlpha > 0.01f) {
+                val cappedAlpha = (hud.nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("nuke_flash_overlay")
+                            .background(
+                                Brush.radialGradient(
+                                    0.0f to Color(1f, 0.94f, 0.78f, cappedAlpha),
+                                    0.38f to Color(1f, 0.94f, 0.78f, cappedAlpha * 0.35f),
+                                    0.72f to Color.Transparent,
+                                ),
+                            ),
+                )
+            }
 
-        // Compose Tactical UI Layer
-        when (hud.phase) {
-            GamePhase.TITLE -> {
-                when (activeModal) {
-                    ActiveModal.NONE -> {
-                        TitleOverlay(
-                            profile = profile,
-                            selectedMap = hud.selectedMap,
-                            selectedDifficulty = hud.difficulty,
-                            onSelectDifficulty = viewModel::selectDifficulty,
-                            onPlayNow = viewModel::startGame,
-                            onOpenMaps = viewModel::openMaps,
-                            onOpenArmory = viewModel::openArmory,
-                            onOpenCodex = viewModel::openCodex,
-                            onOpenLeaderboard = viewModel::openLeaderboard,
-                            onToggleSfx = viewModel::toggleSfx,
-                            onToggleHaptics = viewModel::toggleHaptics,
-                        )
-                    }
+            // Compose Tactical UI Layer
+            when (hud.phase) {
+                GamePhase.TITLE -> {
+                    when (activeModal) {
+                        ActiveModal.NONE -> {
+                            TitleOverlay(
+                                profile = profile,
+                                selectedMap = hud.selectedMap,
+                                selectedDifficulty = hud.difficulty,
+                                reducedMotionEnabled = isReducedMotion,
+                                onSelectDifficulty = viewModel::selectDifficulty,
+                                onPlayNow = viewModel::startGame,
+                                onOpenMaps = viewModel::openMaps,
+                                onOpenArmory = viewModel::openArmory,
+                                onOpenCodex = viewModel::openCodex,
+                                onOpenLeaderboard = viewModel::openLeaderboard,
+                                onToggleSfx = viewModel::toggleSfx,
+                                onToggleHaptics = viewModel::toggleHaptics,
+                                onToggleReducedMotion = viewModel::toggleReducedMotion,
+                            )
+                        }
 
-                    ActiveModal.MAPS -> {
-                        MapsOverlay(
-                            selectedMap = hud.selectedMap,
-                            onSelectMap = viewModel::selectMap,
-                            onDeployNow = viewModel::startGame,
-                            onClose = viewModel::closeModal,
-                        )
-                    }
+                        ActiveModal.MAPS -> {
+                            MapsOverlay(
+                                selectedMap = hud.selectedMap,
+                                onSelectMap = viewModel::selectMap,
+                                onDeployNow = viewModel::startGame,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
 
-                    ActiveModal.ARMORY -> {
-                        ArmoryOverlay(
-                            profile = profile,
-                            previewedSkin = hud.selectedSkin,
-                            onPreviewSkin = viewModel::previewSkinLive,
-                            onEquipSkin = viewModel::equipSkin,
-                            onClose = viewModel::closeModal,
-                        )
-                    }
+                        ActiveModal.ARMORY -> {
+                            ArmoryOverlay(
+                                profile = profile,
+                                previewedSkin = hud.selectedSkin,
+                                onPreviewSkin = viewModel::previewSkinLive,
+                                onEquipSkin = viewModel::equipSkin,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
 
-                    ActiveModal.CODEX -> {
-                        CodexOverlay(
-                            onClose = viewModel::closeModal,
-                        )
-                    }
+                        ActiveModal.CODEX -> {
+                            CodexOverlay(
+                                onClose = viewModel::closeModal,
+                            )
+                        }
 
-                    ActiveModal.LEADERBOARD -> {
-                        LeaderboardOverlay(
-                            scores = topScores,
-                            onClose = viewModel::closeModal,
-                        )
+                        ActiveModal.LEADERBOARD -> {
+                            LeaderboardOverlay(
+                                scores = topScores,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
                     }
                 }
-            }
 
-            GamePhase.PLAYING -> {
-                CombatHud(
-                    hud = hud,
-                    sfxEnabled = profile.sfxEnabled,
-                    onPause = viewModel::togglePause,
-                    onToggleSfx = viewModel::toggleSfx,
-                    onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead,
-                )
-            }
+                GamePhase.PLAYING -> {
+                    CombatHud(
+                        hud = hud,
+                        sfxEnabled = profile.sfxEnabled,
+                        onPause = viewModel::togglePause,
+                        onToggleSfx = viewModel::toggleSfx,
+                        onFireSuperweapon = viewModel::fireSuperweapon,
+                        onSelectWarhead = viewModel::selectWarhead,
+                    )
+                }
 
-            GamePhase.PAUSED -> {
-                CombatHud(
-                    hud = hud,
-                    sfxEnabled = profile.sfxEnabled,
-                    onPause = viewModel::togglePause,
-                    onToggleSfx = viewModel::toggleSfx,
-                    onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead,
-                )
-                PauseOverlay(
-                    sfxEnabled = profile.sfxEnabled,
-                    hapticsEnabled = profile.hapticsEnabled,
-                    onToggleSfx = viewModel::toggleSfx,
-                    onToggleHaptics = viewModel::toggleHaptics,
-                    onResume = viewModel::togglePause,
-                    onRestart = viewModel::startGame,
-                    onReturnMenu = viewModel::returnToMenu,
-                )
-            }
+                GamePhase.PAUSED -> {
+                    CombatHud(
+                        hud = hud,
+                        sfxEnabled = profile.sfxEnabled,
+                        onPause = viewModel::togglePause,
+                        onToggleSfx = viewModel::toggleSfx,
+                        onFireSuperweapon = viewModel::fireSuperweapon,
+                        onSelectWarhead = viewModel::selectWarhead,
+                    )
+                    PauseOverlay(
+                        sfxEnabled = profile.sfxEnabled,
+                        hapticsEnabled = profile.hapticsEnabled,
+                        reducedMotionEnabled = isReducedMotion,
+                        systemReducedMotion = systemReducedMotion,
+                        onToggleSfx = viewModel::toggleSfx,
+                        onToggleHaptics = viewModel::toggleHaptics,
+                        onToggleReducedMotion = viewModel::toggleReducedMotion,
+                        onResume = viewModel::togglePause,
+                        onRestart = viewModel::startGame,
+                        onReturnMenu = viewModel::returnToMenu,
+                    )
+                }
 
-            GamePhase.UPGRADE_DRAFT -> {
-                UpgradeDraftOverlay(
-                    hud = hud,
-                    onPickUpgrade = viewModel::pickUpgrade,
-                    onReroll = viewModel::rerollUpgradeDraft,
-                    onSkip = viewModel::skipUpgradeDraft,
-                )
-            }
+                GamePhase.UPGRADE_DRAFT -> {
+                    UpgradeDraftOverlay(
+                        hud = hud,
+                        onPickUpgrade = viewModel::pickUpgrade,
+                        onReroll = viewModel::rerollUpgradeDraft,
+                        onSkip = viewModel::skipUpgradeDraft,
+                    )
+                }
 
-            GamePhase.GAME_OVER -> {
-                GameOverOverlay(
-                    hud = hud,
-                    profile = profile,
-                    onEquipSkin = viewModel::equipSkin,
-                    onRestart = viewModel::startGame,
-                    onOpenArmory = viewModel::openArmory,
-                    onReturnMenu = viewModel::returnToMenu,
-                )
+                GamePhase.GAME_OVER -> {
+                    GameOverOverlay(
+                        hud = hud,
+                        profile = profile,
+                        onEquipSkin = viewModel::equipSkin,
+                        onRestart = viewModel::startGame,
+                        onOpenArmory = viewModel::openArmory,
+                        onReturnMenu = viewModel::returnToMenu,
+                    )
+                }
             }
         }
     }
