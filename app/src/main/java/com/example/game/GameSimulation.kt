@@ -5,8 +5,10 @@ import com.example.audio.HapticEvent
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.BattleMap
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
+import com.example.data.HangarUpgradeRanks
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
@@ -39,11 +41,17 @@ class GameSimulation(
 ) {
     sealed interface SimulationCommand {
         data class SetSkin(val skin: SiloSkin) : SimulationCommand
+        data class SetShip(val ship: DefenseShip) : SimulationCommand
+        data class SetHangarUpgrades(val upgrades: HangarUpgradeRanks) : SimulationCommand
         data class SetMap(val map: BattleMap) : SimulationCommand
         data class SelectMap(val map: BattleMap) : SimulationCommand
         data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
         data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
-        data class MarkRunSaveResult(val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
+        data class MarkRunSaveResult(
+            val isNewBest: Boolean,
+            val unlocked: List<SiloSkin>,
+            val alloyEarned: Int = 0
+        ) : SimulationCommand
         data object ReturnToTitle : SimulationCommand
         data object StartNewRun : SimulationCommand
         data object TogglePause : SimulationCommand
@@ -94,6 +102,10 @@ class GameSimulation(
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
+    var selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO
+        private set
+    var hangarUpgrades: HangarUpgradeRanks = HangarUpgradeRanks()
+        private set
     var selectedMap: BattleMap = BattleMap.NEO_TOKYO
         private set
     var difficulty: DifficultyMode = DifficultyMode.STANDARD
@@ -108,8 +120,10 @@ class GameSimulation(
 
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
@@ -128,13 +142,11 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -305,6 +317,7 @@ class GameSimulation(
     // Debrief extras
     private var isNewHighScore: Boolean = false
     private var newlyUnlockedSkins: List<SiloSkin> = emptyList()
+    private var lastRunAlloyEarned: Int = 0
     private var defeatSource: DefeatSource? = null
 
     private var hudEmitAccumulator: Float = 0f
@@ -522,6 +535,14 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SetSkin(skin))
     }
 
+    fun setShip(ship: DefenseShip) {
+        commandQueue.offer(SimulationCommand.SetShip(ship))
+    }
+
+    fun setHangarUpgrades(upgrades: HangarUpgradeRanks) {
+        commandQueue.offer(SimulationCommand.SetHangarUpgrades(upgrades))
+    }
+
     fun setMap(map: BattleMap) {
         commandQueue.offer(SimulationCommand.SetMap(map))
     }
@@ -538,8 +559,8 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SelectWarheadMode(mode))
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
-        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList()))
+    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>, alloyEarned: Int = 0) {
+        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList(), alloyEarned))
     }
 
     fun returnToTitle() {
@@ -647,11 +668,17 @@ class GameSimulation(
     private fun executeCommand(command: SimulationCommand) {
         when (command) {
             is SimulationCommand.SetSkin -> applySetSkin(command.skin)
+            is SimulationCommand.SetShip -> applySetShip(command.ship)
+            is SimulationCommand.SetHangarUpgrades -> applySetHangarUpgrades(command.upgrades)
             is SimulationCommand.SetMap -> applySetMap(command.map)
             is SimulationCommand.SelectMap -> applySelectMap(command.map)
             is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
             is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
-            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.isNewBest, command.unlocked)
+            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(
+                command.isNewBest,
+                command.unlocked,
+                command.alloyEarned
+            )
             SimulationCommand.ReturnToTitle -> applyReturnToTitle()
             SimulationCommand.StartNewRun -> applyStartNewRun()
             SimulationCommand.TogglePause -> applyTogglePause()
@@ -721,6 +748,15 @@ class GameSimulation(
         emitHudNow()
     }
 
+    private fun applySetShip(ship: DefenseShip) {
+        selectedShip = ship
+        emitHudNow()
+    }
+
+    private fun applySetHangarUpgrades(upgrades: HangarUpgradeRanks) {
+        hangarUpgrades = upgrades
+    }
+
     private fun applySetMap(map: BattleMap) {
         if (selectedMap == map) return
         applyMapSelection(map)
@@ -752,9 +788,10 @@ class GameSimulation(
         emitHudNow()
     }
 
-    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
+    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>, alloyEarned: Int) {
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
+        lastRunAlloyEarned = alloyEarned
         emitHudNow()
     }
 
@@ -787,22 +824,27 @@ class GameSimulation(
         overdriveTimer = 0f
         slowMoTimer = 0f
         warheadMode = WarheadMode.THERMOBARIC
-        maxHull = 100f * selectedMap.hullMultiplier
+        maxHull = 100f * selectedMap.hullMultiplier * selectedShip.hullMultiplier * (1f + hangarUpgrades.hullBonus())
         hull = maxHull
-        maxShield = 100f * selectedMap.shieldMultiplier
+        maxShield = 100f * selectedMap.shieldMultiplier * selectedShip.shieldMultiplier * (1f + hangarUpgrades.shieldBonus())
         shield = maxShield
         shieldRegenDelay = 0f
         upgradeStacks.clear()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         fireCooldown = 0f
-        empCharge = 50f
-        laserCharge = 35f
-        nukeCharge = 25f
+        val bonusFrac = selectedShip.startingChargeBonusFraction
+        empCharge = (50f + SuperweaponType.EMP_PULSE.chargeRequired * bonusFrac)
+            .coerceAtMost(SuperweaponType.EMP_PULSE.chargeRequired)
+        laserCharge = (35f + SuperweaponType.ORBITAL_LASER.chargeRequired * bonusFrac)
+            .coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
+        nukeCharge = (25f + SuperweaponType.ATOM_STRIKE.chargeRequired * bonusFrac)
+            .coerceAtMost(SuperweaponType.ATOM_STRIKE.chargeRequired)
         orbitalLaserActive = false
         orbitalLaserRemaining = 0f
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        lastRunAlloyEarned = 0
         defeatSource = null
         phase = GamePhase.PLAYING
         beginWave(1)
@@ -1115,12 +1157,15 @@ class GameSimulation(
             overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
         }
 
-        // Shield regeneration (boosted on Emerald Wasteland)
+        // Shield regeneration (boosted on Emerald Wasteland, Aegis Cruiser perk, and Aegis Capacitor meta-upgrade)
         if (shieldRegenDelay > 0f) {
             shieldRegenDelay -= dt
         } else if (shield < maxShield) {
             val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
-            val regenRate = (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) * mapRegen
+            val regenRate = (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) *
+                mapRegen *
+                selectedShip.shieldRegenMultiplier *
+                (1f + hangarUpgrades.shieldBonus())
             shield = (shield + regenRate * dt).coerceAtMost(maxShield)
         }
 
@@ -1464,7 +1509,11 @@ class GameSimulation(
     ) {
         if (fireCooldown > 0f) return
         val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
-        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
+        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) *
+            overdriveMult *
+            selectedMap.fireRateMultiplier *
+            selectedShip.fireRateMultiplier *
+            (1f + hangarUpgrades.fireRateBonus())
         fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
         var aimX = tx; var aimY = ty; var aimZ = tz
@@ -1493,9 +1542,14 @@ class GameSimulation(
             }
         }
 
-        val baseDamage = 46f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f) * warheadMode.damageMult * selectedMap.damageMultiplier
+        val baseDamage = 46f *
+            (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f) *
+            warheadMode.damageMult *
+            selectedMap.damageMultiplier *
+            selectedShip.warheadDamageMultiplier *
+            (1f + hangarUpgrades.warheadBonus())
         val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
-        val salvoCount = 1 + stacks(UpgradeId.TWIN_SALVO)
+        val salvoCount = 1 + selectedShip.startingBonusSalvo + stacks(UpgradeId.TWIN_SALVO)
 
         val kind = currentWarheadKind()
 
@@ -1909,7 +1963,11 @@ class GameSimulation(
         val turretStacks = stacks(UpgradeId.CIWS_RAILGUNS)
         val overdriveMult = if (overdriveTimer > 0f) 1.5f else 1.0f
         val interval = (0.55f / ((1f + turretStacks * 0.28f) * overdriveMult)).coerceAtLeast(0.15f)
-        val turretDmg = 14f * (1f + turretStacks * 0.45f) * selectedMap.turretDpsMultiplier
+        val turretDmg = 14f *
+            (1f + turretStacks * 0.45f) *
+            selectedMap.turretDpsMultiplier *
+            selectedShip.turretDpsMultiplier *
+            (1f + hangarUpgrades.turretBonus())
 
         turretCooldownLeft -= dt
         turretCooldownRight -= dt
@@ -2381,7 +2439,10 @@ class GameSimulation(
     }
 
     private fun gainSuperweaponCharge(amount: Float) {
-        val mult = (1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f) * selectedMap.chargeMultiplier
+        val mult = (1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f) *
+            selectedMap.chargeMultiplier *
+            selectedShip.chargeMultiplier *
+            (1f + hangarUpgrades.reactorBonus())
         empCharge = (empCharge + amount * mult).coerceAtMost(SuperweaponType.EMP_PULSE.chargeRequired)
         laserCharge = (laserCharge + amount * mult).coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
         nukeCharge = (nukeCharge + amount * mult).coerceAtMost(SuperweaponType.ATOM_STRIKE.chargeRequired)
@@ -2508,7 +2569,11 @@ class GameSimulation(
     fun emitHudNow() {
         val boss = enemies.firstOrNull { it.archetype.isBoss }
         val odMult = if (overdriveTimer > 0f) 1.85f else 1.0f
-        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * odMult * selectedMap.fireRateMultiplier
+        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) *
+            odMult *
+            selectedMap.fireRateMultiplier *
+            selectedShip.fireRateMultiplier *
+            (1f + hangarUpgrades.fireRateBonus())
         val maxCd = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
         // Project 3D enemy health bars & floating damage popups into [0..1] screen coords
@@ -2594,10 +2659,12 @@ class GameSimulation(
             draftRerollsRemaining = draftRerollsRemaining,
             canRerollDraft = canRerollCurrentDraft(),
             selectedSkin = selectedSkin,
+            selectedShip = selectedShip,
             selectedMap = selectedMap,
             difficulty = difficulty,
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,
+            lastRunAlloyEarned = lastRunAlloyEarned,
             defeatSource = defeatSource,
             calloutBanner = calloutBanner,
             nukeFlashAlpha = nukeFlashAlpha,

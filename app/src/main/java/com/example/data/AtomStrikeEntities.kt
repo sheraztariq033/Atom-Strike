@@ -29,5 +29,61 @@ data class CareerProfile(
     val selectedMapName: String = BattleMap.NEO_TOKYO.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val reducedMotionEnabled: Boolean = false
-)
+    val reducedMotionEnabled: Boolean = false,
+    val alloyBalance: Int = 0,
+    val selectedShipName: String = DefenseShip.VANGUARD_SILO.name,
+    val unlockedShipNames: String = DefenseShip.VANGUARD_SILO.name,
+    val hullUpgradeRank: Int = 0,
+    val shieldUpgradeRank: Int = 0,
+    val fireRateUpgradeRank: Int = 0,
+    val turretUpgradeRank: Int = 0,
+    val warheadUpgradeRank: Int = 0,
+    val reactorUpgradeRank: Int = 0
+) {
+    fun unlockedShips(): Set<DefenseShip> {
+        val parsed = unlockedShipNames
+            .split(',')
+            .mapNotNull { token ->
+                val trimmed = token.trim()
+                DefenseShip.entries.firstOrNull { it.name == trimmed }
+            }
+            .toSet()
+        return parsed + DefenseShip.VANGUARD_SILO
+    }
+
+    fun selectedShip(): DefenseShip {
+        val unlocked = unlockedShips()
+        val candidate = DefenseShip.entries.firstOrNull { it.name == selectedShipName }
+        return if (candidate != null && candidate in unlocked) candidate else DefenseShip.VANGUARD_SILO
+    }
+
+    fun upgradeRank(upgrade: HangarUpgrade): Int = when (upgrade) {
+        HangarUpgrade.REINFORCED_HULL -> hullUpgradeRank
+        HangarUpgrade.AEGIS_CAPACITOR -> shieldUpgradeRank
+        HangarUpgrade.AUTOLOADER_SERVOS -> fireRateUpgradeRank
+        HangarUpgrade.TURRET_SERVOS -> turretUpgradeRank
+        HangarUpgrade.WARHEAD_ALLOY -> warheadUpgradeRank
+        HangarUpgrade.REACTOR_CORE -> reactorUpgradeRank
+    }.coerceIn(0, upgrade.maxRank)
+
+    fun withUpgradeRank(upgrade: HangarUpgrade, newRank: Int): CareerProfile {
+        val clamped = newRank.coerceIn(0, upgrade.maxRank)
+        return when (upgrade) {
+            HangarUpgrade.REINFORCED_HULL -> copy(hullUpgradeRank = clamped)
+            HangarUpgrade.AEGIS_CAPACITOR -> copy(shieldUpgradeRank = clamped)
+            HangarUpgrade.AUTOLOADER_SERVOS -> copy(fireRateUpgradeRank = clamped)
+            HangarUpgrade.TURRET_SERVOS -> copy(turretUpgradeRank = clamped)
+            HangarUpgrade.WARHEAD_ALLOY -> copy(warheadUpgradeRank = clamped)
+            HangarUpgrade.REACTOR_CORE -> copy(reactorUpgradeRank = clamped)
+        }
+    }
+
+    fun hangarUpgradesSnapshot(): HangarUpgradeRanks = HangarUpgradeRanks(
+        hullRank = hullUpgradeRank.coerceIn(0, HangarUpgrade.REINFORCED_HULL.maxRank),
+        shieldRank = shieldUpgradeRank.coerceIn(0, HangarUpgrade.AEGIS_CAPACITOR.maxRank),
+        fireRateRank = fireRateUpgradeRank.coerceIn(0, HangarUpgrade.AUTOLOADER_SERVOS.maxRank),
+        turretRank = turretUpgradeRank.coerceIn(0, HangarUpgrade.TURRET_SERVOS.maxRank),
+        warheadRank = warheadUpgradeRank.coerceIn(0, HangarUpgrade.WARHEAD_ALLOY.maxRank),
+        reactorRank = reactorUpgradeRank.coerceIn(0, HangarUpgrade.REACTOR_CORE.maxRank)
+    )
+}

@@ -32,11 +32,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GamePhase
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
-import com.example.ui.ArmoryOverlay
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
+import com.example.ui.HangarOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
@@ -208,9 +208,15 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onDeployNow = viewModel::startGame,
                             onClose = viewModel::closeModal
                         )
-                        ActiveModal.ARMORY -> ArmoryOverlay(
+                        ActiveModal.ARMORY -> HangarOverlay(
                             profile = profile,
+                            previewedShip = hud.selectedShip,
                             previewedSkin = hud.selectedSkin,
+                            onPreviewShip = viewModel::previewShipLive,
+                            onUnlockShip = viewModel::unlockShip,
+                            onEquipShip = viewModel::equipShip,
+                            onDeployShip = viewModel::deployShip,
+                            onPurchaseUpgrade = viewModel::purchaseHangarUpgrade,
                             onPreviewSkin = viewModel::previewSkinLive,
                             onEquipSkin = viewModel::equipSkin,
                             onClose = viewModel::closeModal

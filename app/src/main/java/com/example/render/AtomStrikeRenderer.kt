@@ -9,7 +9,9 @@ import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.R
 import com.example.data.BattleMap
+import com.example.data.DefenseShip
 import com.example.data.EnemyArchetype
+import com.example.data.SiloSkin
 import com.example.data.WarheadMode
 import com.example.game.CanyonProp
 import com.example.game.EnemyUnit
@@ -956,8 +958,18 @@ class AtomStrikeRenderer(
         val sx = TerrainHeightfield.SILO_X
         val sz = TerrainHeightfield.SILO_Z
         val skin = simulation.selectedSkin
+        val ship = simulation.selectedShip
         val recoil = simulation.siloRecoil
 
+        when (ship) {
+            DefenseShip.VANGUARD_SILO -> drawVanguardSilo(sx, sz, skin, recoil)
+            DefenseShip.VALKYRIE_GUNSHIP -> drawValkyrieGunship(sx, sz, skin, recoil)
+            DefenseShip.AEGIS_CRUISER -> drawAegisCruiser(sx, sz, skin, recoil)
+            DefenseShip.TITAN_DREADNOUGHT -> drawTitanDreadnought(sx, sz, skin, recoil)
+        }
+    }
+
+    private fun drawVanguardSilo(sx: Float, sz: Float, skin: SiloSkin, recoil: Float) {
         // Massive octagonal reinforced armored bunker base
         setTransform(sx, 0.48f, sz, 0f, 6.2f, 0.96f, 6.2f)
         drawMeshPbr(armoredHullMesh, skin.armorR * 0.65f, skin.armorG * 0.65f, skin.armorB * 0.68f, 0f, 0f, 0f, skin.metallic, 0.48f, 0.9f)
@@ -992,6 +1004,129 @@ class AtomStrikeRenderer(
         // Left & Right CIWS Auto-Turret Pylons
         drawCiwsTurret(sx - 3.3f, sz + 0.15f, simulation.leftTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
         drawCiwsTurret(sx + 3.3f, sz + 0.15f, simulation.rightTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
+    }
+
+    private fun drawValkyrieGunship(sx: Float, sz: Float, skin: SiloSkin, recoil: Float) {
+        // Low-profile landing pad cradle
+        setTransform(sx, 0.32f, sz, 0f, 5.4f, 0.62f, 5.8f)
+        drawMeshPbr(armoredHullMesh, skin.armorR * 0.52f, skin.armorG * 0.52f, skin.armorB * 0.56f, 0f, 0f, 0f, skin.metallic, 0.52f, 0.9f)
+
+        // Sleek elongated gunship fuselage
+        setTransform(sx, 1.38f, sz - 0.35f, 0f, 2.35f, 1.15f, 5.6f)
+        drawMeshPbr(boxMesh, skin.armorR, skin.armorG, skin.armorB, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.94f)
+
+        // Forward armored nose cockpit canopy
+        setTransform(sx, 1.52f, sz - 3.45f, 0f, 1.65f, 0.88f, 1.85f)
+        drawMeshPbr(armoredHullMesh, skin.armorR * 0.88f, skin.armorG * 0.88f, skin.armorB * 0.92f, skin.shieldR * 0.28f, skin.shieldG * 0.28f, skin.shieldB * 0.28f, 0.92f, 0.18f, 0.55f)
+
+        // Swept delta wing sponsons (left & right)
+        setTransform(sx - 2.65f, 1.25f, sz + 0.15f, -18f, 3.3f, 0.42f, 2.4f)
+        drawMeshPbr(boxMesh, skin.armorR * 0.86f, skin.armorG * 0.86f, skin.armorB * 0.90f, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.92f)
+        setTransform(sx + 2.65f, 1.25f, sz + 0.15f, 18f, 3.3f, 0.42f, 2.4f)
+        drawMeshPbr(boxMesh, skin.armorR * 0.86f, skin.armorG * 0.86f, skin.armorB * 0.90f, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.92f)
+
+        // Dorsal twin-salvo missile pods (recoil visibly on launch)
+        val podY = 2.35f - recoil * 0.65f
+        for (side in floatArrayOf(-0.85f, 0.85f)) {
+            setTransform(sx + side, podY, sz - 0.15f, 0f, 0.82f, 1.35f, 0.82f)
+            drawMeshPbr(cylMesh, 0.72f, 0.75f, 0.80f, skin.trimR * 0.22f, skin.trimG * 0.22f, skin.trimB * 0.22f, 0.92f, 0.20f, 0.65f)
+            setTransform(sx + side, podY + 1.02f, sz - 0.15f, 0f, 0.82f, 0.88f, 0.82f)
+            drawMeshPbr(coneMesh, skin.trimR, skin.trimG, skin.trimB, skin.trimR * 0.45f, skin.trimG * 0.45f, skin.trimB * 0.45f, 0.90f, 0.18f, 0.45f)
+        }
+
+        // Rear twin vertical stabilizers + glowing thruster exhausts
+        val thrustGlow = 1.15f + recoil * 2.4f
+        for (side in floatArrayOf(-1.25f, 1.25f)) {
+            setTransform(sx + side, 2.05f, sz + 2.15f, 0f, 0.26f, 1.45f, 1.35f)
+            drawMeshPbr(boxMesh, skin.armorR * 0.78f, skin.armorG * 0.78f, skin.armorB * 0.82f, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.9f)
+            setTransform(sx + side * 0.78f, 1.30f, sz + 2.68f, 0f, 0.72f, 0.75f, 0.72f, pitchDeg = 90f)
+            drawMeshPbr(cylMesh, 0.18f, 0.20f, 0.24f, skin.shieldR * thrustGlow, skin.shieldG * thrustGlow, skin.shieldB * thrustGlow, 0.85f, 0.22f, 0.2f)
+        }
+
+        // Wing-mounted CIWS turrets
+        drawCiwsTurret(sx - 3.85f, sz + 0.35f, simulation.leftTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
+        drawCiwsTurret(sx + 3.85f, sz + 0.35f, simulation.rightTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
+    }
+
+    private fun drawAegisCruiser(sx: Float, sz: Float, skin: SiloSkin, recoil: Float) {
+        // Broad octagonal fortified cruiser deck
+        setTransform(sx, 0.56f, sz, 0f, 7.2f, 1.12f, 6.8f)
+        drawMeshPbr(armoredHullMesh, skin.armorR * 0.72f, skin.armorG * 0.72f, skin.armorB * 0.76f, 0f, 0f, 0f, skin.metallic, 0.42f, 0.92f)
+
+        // Stepped armored citadel bridge
+        setTransform(sx, 1.55f, sz + 0.35f, 0f, 4.6f, 1.25f, 3.9f)
+        drawMeshPbr(boxMesh, skin.armorR, skin.armorG, skin.armorB, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.95f)
+
+        // Upper command superstructure
+        setTransform(sx, 2.48f, sz + 0.65f, 0f, 2.8f, 0.95f, 2.3f)
+        drawMeshPbr(armoredHullMesh, skin.armorR * 0.92f, skin.armorG * 0.92f, skin.armorB * 0.96f, 0f, 0f, 0f, skin.metallic, 0.28f, 0.90f)
+
+        // Four perimeter glowing shield-emitter pylons in a defensive diamond
+        val emitterGlow = 1.25f + recoil * 1.8f
+        val pylonOffsets = arrayOf(
+            floatArrayOf(-2.45f, -2.15f),
+            floatArrayOf(2.45f, -2.15f),
+            floatArrayOf(-2.45f, 2.35f),
+            floatArrayOf(2.45f, 2.35f)
+        )
+        for (offset in pylonOffsets) {
+            setTransform(sx + offset[0], 1.75f, sz + offset[1], 0f, 0.62f, 1.75f, 0.62f)
+            drawMeshPbr(cylMesh, skin.armorR * 0.75f, skin.armorG * 0.75f, skin.armorB * 0.80f, 0f, 0f, 0f, skin.metallic, 0.32f, 0.85f)
+            setTransform(sx + offset[0], 2.92f, sz + offset[1], 0f, 0.68f, 0.78f, 0.68f)
+            drawMeshPbr(coneMesh, skin.shieldR, skin.shieldG, skin.shieldB, skin.shieldR * emitterGlow, skin.shieldG * emitterGlow, skin.shieldB * emitterGlow, 0.75f, 0.20f, 0.2f)
+        }
+
+        // Recessed forward VLS missile tube & primed interceptor
+        val vlsY = 2.45f - recoil * 0.85f
+        setTransform(sx, vlsY, sz - 1.25f, 0f, 1.15f, 1.35f, 1.15f)
+        drawMeshPbr(cylMesh, 0.74f, 0.78f, 0.84f, skin.trimR * 0.18f, skin.trimG * 0.18f, skin.trimB * 0.18f, 0.90f, 0.22f, 0.6f)
+        setTransform(sx, vlsY + 1.10f, sz - 1.25f, 0f, 1.15f, 0.98f, 1.15f)
+        drawMeshPbr(coneMesh, skin.trimR, skin.trimG, skin.trimB, skin.trimR * 0.35f, skin.trimG * 0.35f, skin.trimB * 0.35f, 0.88f, 0.20f, 0.45f)
+
+        // Elevated point-defense CIWS turrets
+        drawCiwsTurret(sx - 3.55f, sz - 0.15f, simulation.leftTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
+        drawCiwsTurret(sx + 3.55f, sz - 0.15f, simulation.rightTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
+    }
+
+    private fun drawTitanDreadnought(sx: Float, sz: Float, skin: SiloSkin, recoil: Float) {
+        // Massive armored dreadnought fortress hull
+        setTransform(sx, 0.68f, sz, 0f, 7.8f, 1.36f, 7.2f)
+        drawMeshPbr(armoredHullMesh, skin.armorR * 0.62f, skin.armorG * 0.62f, skin.armorB * 0.66f, 0f, 0f, 0f, skin.metallic, 0.45f, 0.92f)
+
+        // Heavy side armor sponsons
+        setTransform(sx - 3.15f, 1.52f, sz + 0.15f, 0f, 1.55f, 1.45f, 4.9f)
+        drawMeshPbr(boxMesh, skin.armorR * 0.84f, skin.armorG * 0.84f, skin.armorB * 0.88f, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.94f)
+        setTransform(sx + 3.15f, 1.52f, sz + 0.15f, 0f, 1.55f, 1.45f, 4.9f)
+        drawMeshPbr(boxMesh, skin.armorR * 0.84f, skin.armorG * 0.84f, skin.armorB * 0.88f, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.94f)
+
+        // Central dreadnought bastion core
+        setTransform(sx, 1.85f, sz, 0f, 4.5f, 1.95f, 4.8f)
+        drawMeshPbr(armoredHullMesh, skin.armorR, skin.armorG, skin.armorB, 0f, 0f, 0f, skin.metallic, skin.roughness, 0.96f)
+
+        // Towering twin-rail orbital siege gantry
+        val railSpread = 1.05f + recoil * 0.25f
+        setTransform(sx - railSpread, 3.25f, sz - 0.25f, 0f, 0.58f, 3.35f, 1.25f)
+        drawMeshPbr(boxMesh, skin.armorR * 0.90f, skin.armorG * 0.90f, skin.armorB * 0.95f, 0f, 0f, 0f, 0.92f, 0.22f, 0.9f)
+        setTransform(sx + railSpread, 3.25f, sz - 0.25f, 0f, 0.58f, 3.35f, 1.25f)
+        drawMeshPbr(boxMesh, skin.armorR * 0.90f, skin.armorG * 0.90f, skin.armorB * 0.95f, 0f, 0f, 0f, 0.92f, 0.22f, 0.9f)
+
+        // Glowing central siege railgun core + heavy warhead nose cone
+        val coreGlow = 1.25f + recoil * 3.0f
+        val coreY = 3.25f - recoil * 0.85f
+        setTransform(sx, coreY, sz - 0.25f, 0f, 1.05f, 2.35f, 1.05f)
+        drawMeshPbr(cylMesh, 0.22f, 0.24f, 0.28f, skin.trimR * coreGlow, skin.trimG * coreGlow, skin.trimB * coreGlow, 0.92f, 0.18f, 0.25f)
+        setTransform(sx, coreY + 1.65f, sz - 0.25f, 0f, 1.25f, 1.35f, 1.25f)
+        drawMeshPbr(coneMesh, skin.trimR, skin.trimG, skin.trimB, skin.trimR * 0.55f, skin.trimG * 0.55f, skin.trimB * 0.55f, 0.92f, 0.16f, 0.4f)
+
+        // Rear fusion reactor stacks
+        for (side in floatArrayOf(-1.65f, 1.65f)) {
+            setTransform(sx + side, 2.35f, sz + 2.25f, 0f, 0.95f, 1.85f, 0.95f)
+            drawMeshPbr(cylMesh, skin.armorR * 0.72f, skin.armorG * 0.72f, skin.armorB * 0.76f, skin.trimR * 0.35f, skin.trimG * 0.35f, skin.trimB * 0.35f, 0.88f, 0.26f, 0.6f)
+        }
+
+        // Heavy broadside CIWS turrets
+        drawCiwsTurret(sx - 4.15f, sz + 0.10f, simulation.leftTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
+        drawCiwsTurret(sx + 4.15f, sz + 0.10f, simulation.rightTurretYaw, skin.armorR, skin.armorG, skin.armorB, skin.shieldR, skin.shieldG, skin.shieldB)
     }
 
     private fun drawCiwsTurret(
