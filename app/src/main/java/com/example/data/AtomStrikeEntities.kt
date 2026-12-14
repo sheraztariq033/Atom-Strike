@@ -26,5 +26,7 @@ data class CareerProfile(
     val selectedSkinName: String = SiloSkin.DESERT_VANGUARD.name,
     val selectedDifficultyName: String = DifficultyMode.STANDARD.name,
     val sfxEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val sfxVolume: Float = 1.0f,
+    val reducedFlashAndShake: Boolean = false
 )

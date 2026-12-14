@@ -156,7 +156,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         }
 
         // Cinematic incandescent flash overlay during Atom Strike Nuke detonation
-        if (hud.nukeFlashAlpha > 0.01f) {
+        if (!profile.reducedFlashAndShake && hud.nukeFlashAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -228,9 +228,14 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 )
                 PauseOverlay(
                     sfxEnabled = profile.sfxEnabled,
+                    sfxVolume = profile.sfxVolume,
                     hapticsEnabled = profile.hapticsEnabled,
+                    reducedFlashAndShake = profile.reducedFlashAndShake,
                     onToggleSfx = viewModel::toggleSfx,
+                    onSfxVolumeChange = viewModel::previewSfxVolume,
+                    onSfxVolumeChangeFinished = viewModel::setSfxVolume,
                     onToggleHaptics = viewModel::toggleHaptics,
+                    onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                     onResume = viewModel::togglePause,
                     onRestart = viewModel::startGame,
                     onReturnMenu = viewModel::returnToMenu

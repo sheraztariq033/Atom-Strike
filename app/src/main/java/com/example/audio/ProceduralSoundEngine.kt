@@ -49,6 +49,9 @@ class ProceduralSoundEngine(private val context: Context) {
     var sfxEnabled: Boolean = true
 
     @Volatile
+    var sfxVolume: Float = 1.0f
+
+    @Volatile
     var hapticsEnabled: Boolean = true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -88,12 +91,20 @@ class ProceduralSoundEngine(private val context: Context) {
         }
     }
 
+    internal fun computeEffectiveVolume(effectVolume: Float): Float {
+        val safeEffect = if (effectVolume.isNaN()) 0f else effectVolume.coerceIn(0f, 1f)
+        val safeMaster = if (sfxVolume.isNaN()) 0f else sfxVolume.coerceIn(0f, 1f)
+        return (safeEffect * safeMaster).coerceIn(0f, 1f)
+    }
+
     fun play(effect: SoundEffect, volume: Float = 0.85f, pitchVariance: Float = 0.08f) {
         if (!sfxEnabled || !isReady || isReleased) return
+        val effectiveVolume = computeEffectiveVolume(volume)
+        if (effectiveVolume <= 0f) return
         val pool = soundPool ?: return
         val id = soundIds[effect] ?: return
         val rate = (1.0f + (Random.nextFloat() * 2f - 1f) * pitchVariance).coerceIn(0.6f, 1.5f)
-        pool.play(id, volume, volume, 1, 0, rate)
+        pool.play(id, effectiveVolume, effectiveVolume, 1, 0, rate)
     }
 
     fun triggerHaptic(event: HapticEvent) {

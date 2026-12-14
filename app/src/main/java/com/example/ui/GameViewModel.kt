@@ -81,7 +81,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         soundEngine.sfxEnabled = profile.sfxEnabled
+        soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
+        simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
     }
@@ -185,6 +187,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         soundEngine.hapticsEnabled = next
         viewModelScope.launch {
             repository.setHapticsEnabled(next)
+        }
+    }
+
+    fun previewSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+        _careerProfile.value = _careerProfile.value.copy(sfxVolume = clamped)
+        viewModelScope.launch {
+            repository.setSfxVolume(clamped)
+        }
+    }
+
+    fun toggleReducedFlashAndShake() {
+        val next = !careerProfile.value.reducedFlashAndShake
+        simulation.reducedFlashAndShake = next
+        _careerProfile.value = _careerProfile.value.copy(reducedFlashAndShake = next)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        viewModelScope.launch {
+            repository.setReducedFlashAndShake(next)
         }
     }
 

@@ -30,5 +30,7 @@
     <string name="locked">LOCKED</string>
     <string name="close">CLOSE</string>
     <string name="sfx_label">SFX Audio</string>
+    <string name="sfx_volume_label">SFX Volume</string>
     <string name="haptics_label">Haptic Blast</string>
+    <string name="reduced_flash_shake_label">Reduce Flash &amp; Shake</string>
 </resources>

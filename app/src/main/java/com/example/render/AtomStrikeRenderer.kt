@@ -429,7 +429,7 @@ class AtomStrikeRenderer(
         currentLookY += (camTargetY - currentLookY) * lerpK
         currentLookZ += (camTargetZ - currentLookZ) * lerpK
 
-        val shake = simulation.cameraShake
+        val shake = if (simulation.reducedFlashAndShake) 0f else simulation.cameraShake
         val shakeX = if (shake > 0.01f) sin(t * 63f) * shake * 0.65f else 0f
         val shakeY = if (shake > 0.01f) cos(t * 77f) * shake * 0.55f else 0f
 

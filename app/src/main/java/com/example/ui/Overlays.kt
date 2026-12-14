@@ -46,11 +46,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,6 +94,7 @@ import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // =========================================================================
 // 1. 3-CARD ROGUELITE UPGRADE DRAFT MODAL
@@ -620,13 +624,20 @@ private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 fun PauseOverlay(
     sfxEnabled: Boolean,
+    sfxVolume: Float,
     hapticsEnabled: Boolean,
+    reducedFlashAndShake: Boolean,
     onToggleSfx: () -> Unit,
+    onSfxVolumeChange: (Float) -> Unit,
+    onSfxVolumeChangeFinished: (Float) -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleReducedFlashAndShake: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    var sliderVolume by remember(sfxVolume) { mutableFloatStateOf(sfxVolume.coerceIn(0f, 1f)) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -636,14 +647,16 @@ fun PauseOverlay(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 380.dp)
+                .widthIn(max = 400.dp)
                 .fillMaxWidth(0.85f),
             color = CarbonSurface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, CarbonBorder)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -658,8 +671,59 @@ fun PauseOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.sfx_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = sfxEnabled, onCheckedChange = { onToggleSfx() })
+                    Text(
+                        stringResource(R.string.sfx_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HudTextPrimary
+                    )
+                    Switch(
+                        checked = sfxEnabled,
+                        onCheckedChange = { onToggleSfx() },
+                        modifier = Modifier.testTag("pause_sfx_switch")
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.sfx_volume_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary
+                        )
+                        Text(
+                            text = "${(sliderVolume * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OrdnanceAmber,
+                            modifier = Modifier.testTag("pause_sfx_volume_percent")
+                        )
+                    }
+                    Slider(
+                        value = sliderVolume,
+                        onValueChange = { next ->
+                            val clamped = next.coerceIn(0f, 1f)
+                            sliderVolume = clamped
+                            onSfxVolumeChange(clamped)
+                        },
+                        onValueChangeFinished = {
+                            onSfxVolumeChangeFinished(sliderVolume)
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_sfx_volume_slider"),
+                        colors = SliderDefaults.colors(
+                            thumbColor = OrdnanceAmber,
+                            activeTrackColor = OrdnanceAmber,
+                            inactiveTrackColor = CarbonBorder
+                        )
+                    )
                 }
 
                 Row(
@@ -667,8 +731,33 @@ fun PauseOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.haptics_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = hapticsEnabled, onCheckedChange = { onToggleHaptics() })
+                    Text(
+                        stringResource(R.string.haptics_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HudTextPrimary
+                    )
+                    Switch(
+                        checked = hapticsEnabled,
+                        onCheckedChange = { onToggleHaptics() },
+                        modifier = Modifier.testTag("pause_haptics_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.reduced_flash_shake_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HudTextPrimary
+                    )
+                    Switch(
+                        checked = reducedFlashAndShake,
+                        onCheckedChange = { onToggleReducedFlashAndShake() },
+                        modifier = Modifier.testTag("pause_reduced_flash_switch")
+                    )
                 }
 
                 Button(

@@ -45,6 +45,17 @@ class GameRepository(
         careerProfileDao.upsertProfile(current.copy(hapticsEnabled = enabled))
     }
 
+    suspend fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        val current = ensureProfileInitialized()
+        careerProfileDao.upsertProfile(current.copy(sfxVolume = clamped))
+    }
+
+    suspend fun setReducedFlashAndShake(enabled: Boolean) {
+        val current = ensureProfileInitialized()
+        careerProfileDao.upsertProfile(current.copy(reducedFlashAndShake = enabled))
+    }
+
     suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
