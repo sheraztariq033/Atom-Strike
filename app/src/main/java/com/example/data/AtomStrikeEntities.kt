@@ -12,6 +12,7 @@ data class HighScoreRecord(
     val bossesDefeated: Int,
     val difficultyName: String,
     val skinName: String,
+    val mapName: String = BattleMap.NEO_TOKYO.name,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -25,6 +26,7 @@ data class CareerProfile(
     val totalRuns: Int = 0,
     val selectedSkinName: String = SiloSkin.DESERT_VANGUARD.name,
     val selectedDifficultyName: String = DifficultyMode.STANDARD.name,
+    val selectedMapName: String = BattleMap.NEO_TOKYO.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val reducedMotionEnabled: Boolean = false
