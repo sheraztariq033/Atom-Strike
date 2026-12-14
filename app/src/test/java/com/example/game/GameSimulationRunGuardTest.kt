@@ -58,6 +58,7 @@ class GameSimulationRunGuardTest {
     @Test
     fun `matching runId updates game over badges`() {
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         simulation.triggerGameOverForTest()
 
         assertEquals(1, endedRunIds.size)
@@ -68,6 +69,7 @@ class GameSimulationRunGuardTest {
             isNewBest = true,
             unlocked = listOf(SiloSkin.OBSIDIAN_STEALTH)
         )
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.GAME_OVER, latestHud.phase)
         assertTrue(latestHud.isNewHighScore)
@@ -77,6 +79,7 @@ class GameSimulationRunGuardTest {
     @Test
     fun `calling startNewRun before markRunSaveResult discards late callback`() {
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         simulation.triggerGameOverForTest()
         val firstRunId = endedRunIds.single()
 
@@ -87,6 +90,7 @@ class GameSimulationRunGuardTest {
             isNewBest = true,
             unlocked = listOf(SiloSkin.ARCTIC_AEGIS)
         )
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.PLAYING, latestHud.phase)
         assertFalse(latestHud.isNewHighScore)
@@ -102,6 +106,7 @@ class GameSimulationRunGuardTest {
             isNewBest = true,
             unlocked = listOf(SiloSkin.SOLAR_TITAN)
         )
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.GAME_OVER, latestHud.phase)
         assertFalse(latestHud.isNewHighScore)
@@ -111,6 +116,7 @@ class GameSimulationRunGuardTest {
     @Test
     fun `calling returnToTitle before markRunSaveResult discards late callback`() {
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         simulation.triggerGameOverForTest()
         val firstRunId = endedRunIds.single()
 
@@ -121,6 +127,7 @@ class GameSimulationRunGuardTest {
             isNewBest = true,
             unlocked = listOf(SiloSkin.SOLAR_TITAN)
         )
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.TITLE, latestHud.phase)
         assertFalse(latestHud.isNewHighScore)

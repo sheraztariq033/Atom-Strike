@@ -79,6 +79,11 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(hapticsEnabled = enabled)
         }
 
+        override suspend fun setReducedMotionEnabled(enabled: Boolean) {
+            if (failOnWrites) throw SQLiteException("Simulated setReducedMotionEnabled failure")
+            profileFlow.value = profileFlow.value.copy(reducedMotionEnabled = enabled)
+        }
+
         override suspend fun recordCompletedRun(
             score: Int,
             waveReached: Int,
@@ -109,6 +114,7 @@ class GameViewModelTest {
         override suspend fun updateSelectedMap(mapName: String) = Unit
         override suspend fun updateSfxEnabled(enabled: Boolean) = Unit
         override suspend fun updateHapticsEnabled(enabled: Boolean) = Unit
+        override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
         override suspend fun recordRunAggregates(score: Int, waveReached: Int, kills: Int, bossesDefeated: Int) = Unit
     }
 

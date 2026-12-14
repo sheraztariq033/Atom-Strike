@@ -64,6 +64,11 @@ open class GameRepository(
         careerProfileDao.updateHapticsEnabled(enabled)
     }
 
+    open suspend fun setReducedMotionEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateReducedMotionEnabled(enabled)
+    }
+
     open suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,

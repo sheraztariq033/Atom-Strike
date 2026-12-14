@@ -52,22 +52,21 @@ class GameSimulationDebriefTest {
     @Test
     fun enemyBeamDestroyingSiloRecordsExactDefeatSource() {
         simulation.startNewRun()
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            repeat(8) { idx ->
-                simulation.enemies.add(
-                    EnemyUnit(
-                        id = 990 + idx,
-                        archetype = EnemyArchetype.COLOSSUS,
-                        x = TerrainHeightfield.SILO_X,
-                        y = 0f,
-                        z = TerrainHeightfield.SILO_Z - 5f,
-                        hp = 50_000f,
-                        maxHp = 50_000f,
-                        attackCooldown = 0.01f
-                    )
+        simulation.drainPendingCommands()
+        simulation.enemies.clear()
+        repeat(8) { idx ->
+            simulation.enemies.add(
+                EnemyUnit(
+                    id = 990 + idx,
+                    archetype = EnemyArchetype.COLOSSUS,
+                    x = TerrainHeightfield.SILO_X,
+                    y = 0f,
+                    z = TerrainHeightfield.SILO_Z - 5f,
+                    hp = 50_000f,
+                    maxHp = 50_000f,
+                    attackCooldown = 0.01f
                 )
-            }
+            )
         }
 
         // Step until Colossus beam destroys shield + hull
@@ -86,27 +85,26 @@ class GameSimulationDebriefTest {
     @Test
     fun enemyShotDestroyingSiloRecordsExactDefeatSource() {
         simulation.startNewRun()
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            simulation.enemyShots.clear()
-            simulation.enemyShots.add(
-                EnemyShot(
-                    x = TerrainHeightfield.SILO_X,
-                    y = 2f,
-                    z = TerrainHeightfield.SILO_Z - 4f,
-                    targetX = TerrainHeightfield.SILO_X,
-                    targetY = 1.6f,
-                    targetZ = TerrainHeightfield.SILO_Z,
-                    startX = TerrainHeightfield.SILO_X,
-                    startY = 2f,
-                    startZ = TerrainHeightfield.SILO_Z - 4f,
-                    duration = 0.02f,
-                    damage = 500f,
-                    isLaserBolt = false,
-                    source = DefeatSource.MORTAR
-                )
+        simulation.drainPendingCommands()
+        simulation.enemies.clear()
+        simulation.enemyShots.clear()
+        simulation.enemyShots.add(
+            EnemyShot(
+                x = TerrainHeightfield.SILO_X,
+                y = 2f,
+                z = TerrainHeightfield.SILO_Z - 4f,
+                targetX = TerrainHeightfield.SILO_X,
+                targetY = 1.6f,
+                targetZ = TerrainHeightfield.SILO_Z,
+                startX = TerrainHeightfield.SILO_X,
+                startY = 2f,
+                startZ = TerrainHeightfield.SILO_Z - 4f,
+                duration = 0.02f,
+                damage = 500f,
+                isLaserBolt = false,
+                source = DefeatSource.MORTAR
             )
-        }
+        )
 
         simulation.step(0.05f)
 
@@ -118,24 +116,23 @@ class GameSimulationDebriefTest {
     @Test
     fun meteorStrikeDestroyingSiloRecordsMeteorDefeatSource() {
         simulation.startNewRun()
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            simulation.meteors.clear()
-            // Spawn enough near-silo meteors to deplete shield + hull in one step
-            repeat(12) { idx ->
-                simulation.meteors.add(
-                    MeteorStrike(
-                        id = 1000 + idx,
-                        targetX = TerrainHeightfield.SILO_X,
-                        targetY = 0f,
-                        targetZ = TerrainHeightfield.SILO_Z - 2f,
-                        startX = TerrainHeightfield.SILO_X,
-                        startY = 10f,
-                        startZ = TerrainHeightfield.SILO_Z - 2f,
-                        duration = 0.02f
-                    )
+        simulation.drainPendingCommands()
+        simulation.enemies.clear()
+        simulation.meteors.clear()
+        // Spawn enough near-silo meteors to deplete shield + hull in one step
+        repeat(12) { idx ->
+            simulation.meteors.add(
+                MeteorStrike(
+                    id = 1000 + idx,
+                    targetX = TerrainHeightfield.SILO_X,
+                    targetY = 0f,
+                    targetZ = TerrainHeightfield.SILO_Z - 2f,
+                    startX = TerrainHeightfield.SILO_X,
+                    startY = 10f,
+                    startZ = TerrainHeightfield.SILO_Z - 2f,
+                    duration = 0.02f
                 )
-            }
+            )
         }
 
         simulation.step(0.05f)
@@ -148,37 +145,36 @@ class GameSimulationDebriefTest {
     @Test
     fun peakComboPersistsAfterComboExpiresAndResetsOnRedeploy() {
         simulation.startNewRun()
-        synchronized(simulation.lock) {
-            simulation.enemies.clear()
-            simulation.fuelDepots.clear()
-            simulation.fuelDepots.add(FuelDepot(id = 500, x = 0f, y = 0f, z = -10f))
-            // Keep an alive enemy far away so wave doesn't end immediately
-            simulation.enemies.add(
-                EnemyUnit(
-                    id = 501,
-                    archetype = EnemyArchetype.COLOSSUS,
-                    x = 0f,
-                    y = 0f,
-                    z = -40f,
-                    hp = 9999f,
-                    maxHp = 9999f,
-                    attackCooldown = 99f
-                )
+        simulation.drainPendingCommands()
+        simulation.enemies.clear()
+        simulation.fuelDepots.clear()
+        simulation.fuelDepots.add(FuelDepot(id = 500, x = 0f, y = 0f, z = -10f))
+        // Keep an alive enemy far away so wave doesn't end immediately
+        simulation.enemies.add(
+            EnemyUnit(
+                id = 501,
+                archetype = EnemyArchetype.COLOSSUS,
+                x = 0f,
+                y = 0f,
+                z = -40f,
+                hp = 9999f,
+                maxHp = 9999f,
+                attackCooldown = 99f
             )
-            // Fire a warhead directly onto the fuel depot (adds +3 combo)
-            simulation.missiles.add(
-                MissileProjectile(
-                    id = 502,
-                    kind = WarheadKind.STANDARD,
-                    startX = 0f, startY = 3f, startZ = 0f,
-                    targetX = 0f, targetY = 0f, targetZ = -10f,
-                    apexHeight = 5f,
-                    duration = 0.02f,
-                    damage = 50f,
-                    blastRadius = 4f
-                )
+        )
+        // Fire a warhead directly onto the fuel depot (adds +3 combo)
+        simulation.missiles.add(
+            MissileProjectile(
+                id = 502,
+                kind = WarheadKind.STANDARD,
+                startX = 0f, startY = 3f, startZ = 0f,
+                targetX = 0f, targetY = 0f, targetZ = -10f,
+                apexHeight = 5f,
+                duration = 0.02f,
+                damage = 50f,
+                blastRadius = 4f
             )
-        }
+        )
 
         simulation.step(0.05f)
         assertTrue("Expected peakCombo >= 3, got ${latestHud.peakCombo}", latestHud.peakCombo >= 3)
@@ -191,6 +187,7 @@ class GameSimulationDebriefTest {
 
         // Redeploy resets peakCombo and defeatSource
         simulation.startNewRun()
+        simulation.drainPendingCommands()
         assertEquals(0, latestHud.peakCombo)
         assertNull(latestHud.defeatSource)
     }

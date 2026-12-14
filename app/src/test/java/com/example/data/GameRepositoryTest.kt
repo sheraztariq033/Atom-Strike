@@ -45,7 +45,7 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `schema json v1 and v2 are exported and database exposes migration registry`() {
+    fun `schema json v1 v2 and v3 are exported and database exposes migration registry`() {
         val schemaV1 = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
         assertTrue(
             "Expected exported Room schema v1 at ${schemaV1.absolutePath}",
@@ -66,8 +66,19 @@ class GameRepositoryTest {
         assertTrue(contentV2.contains("\"columnName\": \"selectedMapName\""))
         assertTrue(contentV2.contains("\"columnName\": \"mapName\""))
 
-        assertEquals(1, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV3 = File("schemas/com.example.data.AtomStrikeDatabase/3.json")
+        assertTrue(
+            "Expected exported Room schema v3 at ${schemaV3.absolutePath}",
+            schemaV3.exists()
+        )
+        val contentV3 = schemaV3.readText()
+        assertTrue(contentV3.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV3.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV3.contains("\"columnName\": \"reducedMotionEnabled\""))
+
+        assertEquals(2, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
     }
 
     @Test
@@ -80,6 +91,7 @@ class GameRepositoryTest {
             async(Dispatchers.IO) { repository.selectMap(BattleMap.GLACIER_OUTPOST) },
             async(Dispatchers.IO) { repository.setSfxEnabled(false) },
             async(Dispatchers.IO) { repository.setHapticsEnabled(false) },
+            async(Dispatchers.IO) { repository.setReducedMotionEnabled(true) },
             async(Dispatchers.IO) {
                 repository.recordCompletedRun(
                     score = 12500,
@@ -112,6 +124,7 @@ class GameRepositoryTest {
         assertEquals(BattleMap.GLACIER_OUTPOST.name, profile.selectedMapName)
         assertFalse(profile.sfxEnabled)
         assertFalse(profile.hapticsEnabled)
+        assertTrue(profile.reducedMotionEnabled)
         assertEquals(70, profile.totalKills)
         assertEquals(1, profile.totalBossesDefeated)
         assertEquals(5, profile.highestWave)

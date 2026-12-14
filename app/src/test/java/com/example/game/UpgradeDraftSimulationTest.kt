@@ -50,6 +50,7 @@ class UpgradeDraftSimulationTest {
             ) = Unit
         }
         simulation.startNewRun()
+        simulation.drainPendingCommands()
     }
 
     @After
@@ -74,6 +75,7 @@ class UpgradeDraftSimulationTest {
         val initialIds = latestHud.upgradeChoices.map { it.id }.toSet()
 
         simulation.rerollUpgradeDraft()
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.UPGRADE_DRAFT, latestHud.phase)
         assertEquals(0, latestHud.draftRerollsRemaining)
@@ -90,6 +92,7 @@ class UpgradeDraftSimulationTest {
         // Calling reroll again should be a no-op
         val choicesBeforeSecondAttempt = latestHud.upgradeChoices
         simulation.rerollUpgradeDraft()
+        simulation.drainPendingCommands()
         assertEquals(0, latestHud.draftRerollsRemaining)
         assertEquals(choicesBeforeSecondAttempt, latestHud.upgradeChoices)
     }
@@ -107,6 +110,7 @@ class UpgradeDraftSimulationTest {
         val remainingFourthId = UpgradeCatalog.all.take(4).map { it.id }.first { it !in initialIds }
 
         simulation.rerollUpgradeDraft()
+        simulation.drainPendingCommands()
 
         assertEquals(0, latestHud.draftRerollsRemaining)
         assertFalse(latestHud.canRerollDraft)
@@ -134,6 +138,7 @@ class UpgradeDraftSimulationTest {
 
         val choicesBefore = latestHud.upgradeChoices
         simulation.rerollUpgradeDraft()
+        simulation.drainPendingCommands()
 
         // No-op when eligible pool <= 3
         assertEquals(1, latestHud.draftRerollsRemaining)
@@ -148,6 +153,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(1, latestHud.wave)
 
         simulation.skipUpgradeDraft()
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.PLAYING, latestHud.phase)
         assertEquals(2, latestHud.wave)
@@ -164,6 +170,7 @@ class UpgradeDraftSimulationTest {
         simulation.openUpgradeDraft()
 
         simulation.skipUpgradeDraft()
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.PLAYING, latestHud.phase)
         assertEquals(maxShield, latestHud.shield, 0.01f)
@@ -177,6 +184,7 @@ class UpgradeDraftSimulationTest {
 
         simulation.rerollUpgradeDraft()
         simulation.skipUpgradeDraft()
+        simulation.drainPendingCommands()
 
         assertEquals(GamePhase.PLAYING, latestHud.phase)
         assertEquals(initialWave, latestHud.wave)

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,8 +74,15 @@ class GameViewModel internal constructor(
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
+    val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
+
+    private val _reducedMotionEnabled = MutableStateFlow(_systemReducedMotion.value)
+    val reducedMotionEnabled: StateFlow<Boolean> = _reducedMotionEnabled.asStateFlow()
+
     init {
         simulation.listener = this
+        simulation.setReducedMotion(_reducedMotionEnabled.value)
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
         viewModelScope.launch(ioDispatcher) {
             if (bootstrapDelayMs > 0L) {
@@ -131,6 +139,19 @@ class GameViewModel internal constructor(
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
         simulation.setMap(map)
+        syncMotionPolicy(profile)
+    }
+
+    private fun syncMotionPolicy(profile: CareerProfile = _careerProfile.value) {
+        val effective = resolveReducedMotion(_systemReducedMotion.value, profile.reducedMotionEnabled)
+        _reducedMotionEnabled.value = effective
+        simulation.setReducedMotion(effective)
+    }
+
+    fun refreshSystemMotionScale(context: Context = getApplication()) {
+        val systemEnabled = isSystemReducedMotionEnabled(context)
+        _systemReducedMotion.value = systemEnabled
+        syncMotionPolicy()
     }
 
     override fun onHudSnapshot(state: GameHudState) {
@@ -252,6 +273,18 @@ class GameViewModel internal constructor(
         soundEngine.hapticsEnabled = next
         launchPersistence("setHapticsEnabled") {
             repository.setHapticsEnabled(next)
+        }
+    }
+
+    fun toggleReducedMotion() {
+        var updated = _careerProfile.value
+        _careerProfile.update { current ->
+            updated = current.copy(reducedMotionEnabled = !current.reducedMotionEnabled)
+            updated
+        }
+        syncMotionPolicy(updated)
+        launchPersistence("setReducedMotionEnabled") {
+            repository.setReducedMotionEnabled(updated.reducedMotionEnabled)
         }
     }
 

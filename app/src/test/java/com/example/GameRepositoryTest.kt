@@ -84,6 +84,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
         }
 
+        override suspend fun updateReducedMotionEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
+        }
+
         override suspend fun recordRunAggregates(
             score: Int,
             waveReached: Int,
