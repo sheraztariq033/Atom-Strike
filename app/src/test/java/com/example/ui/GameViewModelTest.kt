@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.CareerProfileDao
 import com.example.data.DifficultyMode
@@ -61,6 +62,11 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(selectedDifficultyName = difficulty.name)
         }
 
+        override suspend fun selectMap(map: BattleMap) {
+            if (failOnWrites) throw SQLiteException("Simulated selectMap failure")
+            profileFlow.value = profileFlow.value.copy(selectedMapName = map.name)
+        }
+
         override suspend fun setSfxEnabled(enabled: Boolean) {
             sfxWriteHistory.add(enabled)
             if (failOnWrites) throw SQLiteException("Simulated setSfxEnabled failure")
@@ -79,7 +85,8 @@ class GameViewModelTest {
             kills: Int,
             bossesDefeated: Int,
             difficulty: DifficultyMode,
-            skin: SiloSkin
+            skin: SiloSkin,
+            map: BattleMap
         ): RunSaveResult {
             if (failOnWrites) throw SQLiteException("Simulated recordCompletedRun failure")
             return RunSaveResult(isNewHighScore = true, newlyUnlockedSkins = emptyList())
@@ -99,6 +106,7 @@ class GameViewModelTest {
         override suspend fun insertProfileIfMissing(profile: CareerProfile): Long = 0L
         override suspend fun updateSelectedSkin(skinName: String) = Unit
         override suspend fun updateSelectedDifficulty(difficultyName: String) = Unit
+        override suspend fun updateSelectedMap(mapName: String) = Unit
         override suspend fun updateSfxEnabled(enabled: Boolean) = Unit
         override suspend fun updateHapticsEnabled(enabled: Boolean) = Unit
         override suspend fun recordRunAggregates(score: Int, waveReached: Int, kills: Int, bossesDefeated: Int) = Unit
@@ -175,6 +183,9 @@ class GameViewModelTest {
         viewModel.selectDifficulty(DifficultyMode.HARDCORE)
         assertEquals(DifficultyMode.HARDCORE.name, viewModel.careerProfile.value.selectedDifficultyName)
 
+        viewModel.selectMap(BattleMap.GLACIER_OUTPOST)
+        assertEquals(BattleMap.GLACIER_OUTPOST.name, viewModel.careerProfile.value.selectedMapName)
+
         viewModel.onRunEnded(
             runId = 1L,
             score = 5000,
@@ -182,7 +193,8 @@ class GameViewModelTest {
             kills = 30,
             bossesDefeated = 1,
             difficulty = DifficultyMode.HARDCORE,
-            skin = SiloSkin.ARCTIC_AEGIS
+            skin = SiloSkin.ARCTIC_AEGIS,
+            map = BattleMap.GLACIER_OUTPOST
         )
 
         advanceUntilIdle()

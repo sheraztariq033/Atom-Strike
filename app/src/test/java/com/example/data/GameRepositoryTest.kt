@@ -45,16 +45,29 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `schema json v1 is exported and database exposes migration registry`() {
-        val schemaFile = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
+    fun `schema json v1 and v2 are exported and database exposes migration registry`() {
+        val schemaV1 = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
         assertTrue(
-            "Expected exported Room schema at ${schemaFile.absolutePath}",
-            schemaFile.exists()
+            "Expected exported Room schema v1 at ${schemaV1.absolutePath}",
+            schemaV1.exists()
         )
-        val content = schemaFile.readText()
-        assertTrue(content.contains("\"tableName\": \"high_scores\""))
-        assertTrue(content.contains("\"tableName\": \"career_profile\""))
-        assertEquals(0, AtomStrikeDatabase.MIGRATIONS.size)
+        val contentV1 = schemaV1.readText()
+        assertTrue(contentV1.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV1.contains("\"tableName\": \"career_profile\""))
+
+        val schemaV2 = File("schemas/com.example.data.AtomStrikeDatabase/2.json")
+        assertTrue(
+            "Expected exported Room schema v2 at ${schemaV2.absolutePath}",
+            schemaV2.exists()
+        )
+        val contentV2 = schemaV2.readText()
+        assertTrue(contentV2.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV2.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV2.contains("\"columnName\": \"selectedMapName\""))
+        assertTrue(contentV2.contains("\"columnName\": \"mapName\""))
+
+        assertEquals(1, AtomStrikeDatabase.MIGRATIONS.size)
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
     }
 
     @Test
@@ -64,6 +77,7 @@ class GameRepositoryTest {
         val jobs = listOf(
             async(Dispatchers.IO) { repository.selectSkin(SiloSkin.OBSIDIAN_STEALTH) },
             async(Dispatchers.IO) { repository.selectDifficulty(DifficultyMode.OVERDRIVE) },
+            async(Dispatchers.IO) { repository.selectMap(BattleMap.GLACIER_OUTPOST) },
             async(Dispatchers.IO) { repository.setSfxEnabled(false) },
             async(Dispatchers.IO) { repository.setHapticsEnabled(false) },
             async(Dispatchers.IO) {
@@ -95,6 +109,7 @@ class GameRepositoryTest {
 
         assertEquals(SiloSkin.OBSIDIAN_STEALTH.name, profile.selectedSkinName)
         assertEquals(DifficultyMode.OVERDRIVE.name, profile.selectedDifficultyName)
+        assertEquals(BattleMap.GLACIER_OUTPOST.name, profile.selectedMapName)
         assertFalse(profile.sfxEnabled)
         assertFalse(profile.hapticsEnabled)
         assertEquals(70, profile.totalKills)

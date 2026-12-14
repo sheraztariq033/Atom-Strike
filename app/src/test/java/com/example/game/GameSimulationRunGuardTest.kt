@@ -3,6 +3,7 @@ package com.example.game
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
+import com.example.data.BattleMap
 import com.example.data.DifficultyMode
 import com.example.data.SiloSkin
 import org.junit.After
@@ -41,7 +42,8 @@ class GameSimulationRunGuardTest {
                 kills: Int,
                 bossesDefeated: Int,
                 difficulty: DifficultyMode,
-                skin: SiloSkin
+                skin: SiloSkin,
+                map: BattleMap
             ) {
                 endedRunIds.add(runId)
             }

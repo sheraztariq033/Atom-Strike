@@ -20,6 +20,15 @@ open class GameRepository(
         careerProfileDao = database.careerProfileDao()
     )
 
+    constructor(
+        highScoreDao: HighScoreDao,
+        careerProfileDao: CareerProfileDao
+    ) : this(
+        database = null,
+        highScoreDao = highScoreDao,
+        careerProfileDao = careerProfileDao
+    )
+
     open val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
 
     open val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
@@ -40,6 +49,11 @@ open class GameRepository(
         careerProfileDao.updateSelectedDifficulty(difficulty.name)
     }
 
+    open suspend fun selectMap(map: BattleMap) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSelectedMap(map.name)
+    }
+
     open suspend fun setSfxEnabled(enabled: Boolean) {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
         careerProfileDao.updateSfxEnabled(enabled)
@@ -56,7 +70,8 @@ open class GameRepository(
         kills: Int,
         bossesDefeated: Int,
         difficulty: DifficultyMode,
-        skin: SiloSkin
+        skin: SiloSkin,
+        map: BattleMap = BattleMap.NEO_TOKYO
     ): RunSaveResult {
         val runBlock: suspend () -> RunSaveResult = {
             careerProfileDao.insertProfileIfMissing(CareerProfile())
@@ -80,7 +95,8 @@ open class GameRepository(
                         kills = kills,
                         bossesDefeated = bossesDefeated,
                         difficultyName = difficulty.name,
-                        skinName = skin.name
+                        skinName = skin.name,
+                        mapName = map.name
                     )
                 )
             }

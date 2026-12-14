@@ -38,6 +38,9 @@ interface CareerProfileDao {
     @Query("UPDATE career_profile SET selectedDifficultyName = :difficultyName WHERE id = 1")
     suspend fun updateSelectedDifficulty(difficultyName: String)
 
+    @Query("UPDATE career_profile SET selectedMapName = :mapName WHERE id = 1")
+    suspend fun updateSelectedMap(mapName: String)
+
     @Query("UPDATE career_profile SET sfxEnabled = :enabled WHERE id = 1")
     suspend fun updateSfxEnabled(enabled: Boolean)
 
