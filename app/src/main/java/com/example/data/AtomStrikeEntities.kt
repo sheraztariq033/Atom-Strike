@@ -12,7 +12,7 @@ data class HighScoreRecord(
     val bossesDefeated: Int,
     val difficultyName: String,
     val skinName: String,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
 )
 
 @Entity(tableName = "career_profile")
@@ -26,5 +26,5 @@ data class CareerProfile(
     val selectedSkinName: String = SiloSkin.DESERT_VANGUARD.name,
     val selectedDifficultyName: String = DifficultyMode.STANDARD.name,
     val sfxEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
 )

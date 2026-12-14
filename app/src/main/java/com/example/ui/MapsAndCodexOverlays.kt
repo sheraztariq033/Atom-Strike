@@ -80,70 +80,74 @@ fun MapsOverlay(
     selectedMap: BattleMap,
     onSelectMap: (BattleMap) -> Unit,
     onDeployNow: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
 ) {
     // 0 = ALL (8), 1 = CITIES (4), 2 = WILDS (4)
     var filterTab by remember { mutableStateOf(0) }
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }
-    val visibleMaps = remember(filterTab) {
-        when (filterTab) {
-            1 -> BattleMap.entries.filter { it.isCity }
-            2 -> BattleMap.entries.filter { !it.isCity }
-            else -> BattleMap.entries
+    val visibleMaps =
+        remember(filterTab) {
+            when (filterTab) {
+                1 -> BattleMap.entries.filter { it.isCity }
+                2 -> BattleMap.entries.filter { !it.isCity }
+                else -> BattleMap.entries
+            }
         }
-    }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(max = 465.dp)
-                .fillMaxWidth(0.56f)
-                .padding(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = 465.dp)
+                    .fillMaxWidth(0.56f)
+                    .padding(12.dp),
             color = CarbonSurface.copy(alpha = 0.94f),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(selectedMap.accentHex.toInt()).copy(alpha = 0.65f))
+            border = BorderStroke(1.dp, Color(selectedMap.accentHex.toInt()).copy(alpha = 0.65f)),
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
                             imageVector = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
                             contentDescription = null,
                             tint = Color(selectedMap.accentHex.toInt()),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(22.dp),
                         )
                         Column {
                             Text(
                                 text = "CITIES & ZONES",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = HudTextPrimary
+                                color = HudTextPrimary,
                             )
                             Text(
                                 text = "$cityCount 3D Cities • $wildCount Wilds — live 3D preview on right",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = HudTextSecondary
+                                color = HudTextSecondary,
                             )
                         }
                     }
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("maps_close_button")
+                        modifier =
+                            Modifier
+                                .size(48.dp)
+                                .testTag("maps_close_button"),
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
                     }
@@ -154,7 +158,7 @@ fun MapsOverlay(
                 // Category filter tabs: ALL / CITIES / WILDS
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     MapFilterTab(
                         label = "ALL (${BattleMap.entries.size})",
@@ -162,7 +166,7 @@ fun MapsOverlay(
                         accent = OrdnanceAmber,
                         tag = "maps_filter_all",
                         modifier = Modifier.weight(1f),
-                        onClick = { filterTab = 0 }
+                        onClick = { filterTab = 0 },
                     )
                     MapFilterTab(
                         label = "CITIES ($cityCount)",
@@ -170,7 +174,7 @@ fun MapsOverlay(
                         accent = AegisCyan,
                         tag = "maps_filter_cities",
                         modifier = Modifier.weight(1f),
-                        onClick = { filterTab = 1 }
+                        onClick = { filterTab = 1 },
                     )
                     MapFilterTab(
                         label = "WILDS ($wildCount)",
@@ -178,7 +182,7 @@ fun MapsOverlay(
                         accent = SupplyEmerald,
                         tag = "maps_filter_wilds",
                         modifier = Modifier.weight(1f),
-                        onClick = { filterTab = 2 }
+                        onClick = { filterTab = 2 },
                     )
                 }
 
@@ -186,104 +190,113 @@ fun MapsOverlay(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     items(visibleMaps, key = { it.name }) { map ->
                         val active = map == selectedMap
                         val accent = Color(map.accentHex.toInt())
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectMap(map) }
-                                .testTag("map_card_${map.name.lowercase()}"),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectMap(map) }
+                                    .testTag("map_card_${map.name.lowercase()}"),
                             color = if (active) CarbonElevated else CarbonGlass,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(
-                                width = if (active) 2.dp else 1.dp,
-                                color = if (active) accent else CarbonBorder
-                            )
+                            border =
+                                BorderStroke(
+                                    width = if (active) 2.dp else 1.dp,
+                                    color = if (active) accent else CarbonBorder,
+                                ),
                         ) {
                             Column {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(82.dp)
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(82.dp),
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = map.bannerRes,
                                         contentDescription = "${map.displayName} battlefield preview",
                                         modifier = Modifier.fillMaxSize(),
-                                        maxDimensionPx = 640
+                                        maxDimensionPx = 640,
                                     )
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    0.0f to ObsidianBackdrop.copy(alpha = 0.18f),
-                                                    0.55f to ObsidianBackdrop.copy(alpha = 0.50f),
-                                                    1.0f to CarbonSurface.copy(alpha = 0.96f)
-                                                )
-                                            )
+                                        modifier =
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        0.0f to ObsidianBackdrop.copy(alpha = 0.18f),
+                                                        0.55f to ObsidianBackdrop.copy(alpha = 0.50f),
+                                                        1.0f to CarbonSurface.copy(alpha = 0.96f),
+                                                    ),
+                                                ),
                                     )
                                     Row(
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(8.dp),
+                                        modifier =
+                                            Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(if (map.isCity) accent.copy(alpha = 0.9f) else ObsidianBackdrop.copy(alpha = 0.82f))
-                                                .border(1.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(5.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            modifier =
+                                                Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(
+                                                        if (map.isCity) accent.copy(alpha = 0.9f) else ObsidianBackdrop.copy(alpha = 0.82f),
+                                                    ).border(1.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(5.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
                                         ) {
                                             Text(
                                                 text = if (map.isCity) "3D CITY" else "WILD",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (map.isCity) ObsidianBackdrop else accent,
-                                                fontWeight = FontWeight.ExtraBold
+                                                fontWeight = FontWeight.ExtraBold,
                                             )
                                         }
                                         Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(ObsidianBackdrop.copy(alpha = 0.78f))
-                                                .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            modifier =
+                                                Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(ObsidianBackdrop.copy(alpha = 0.78f))
+                                                    .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
                                         ) {
                                             Text(
                                                 text = "${map.sectorCode} • ${map.biomeLabel}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = accent,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
                                             )
                                         }
                                     }
                                     if (active) {
                                         Row(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(8.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(accent)
-                                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                                            modifier =
+                                                Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(8.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(accent)
+                                                    .padding(horizontal = 7.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.CheckCircle,
                                                 contentDescription = null,
                                                 tint = ObsidianBackdrop,
-                                                modifier = Modifier.size(13.dp)
+                                                modifier = Modifier.size(13.dp),
                                             )
                                             Text(
                                                 text = "SELECTED",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = ObsidianBackdrop,
-                                                fontWeight = FontWeight.ExtraBold
+                                                fontWeight = FontWeight.ExtraBold,
                                             )
                                         }
                                     }
@@ -292,36 +305,38 @@ fun MapsOverlay(
                                         style = MaterialTheme.typography.titleMedium,
                                         color = HudTextPrimary,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        modifier =
+                                            Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
                                 }
 
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     Text(
                                         text = map.description,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = HudTextSecondary,
                                         maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(accent.copy(alpha = 0.14f))
-                                            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(accent.copy(alpha = 0.14f))
+                                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
                                         Text(
                                             text = map.tacticalBonusLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = accent,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
                                         )
                                     }
                                 }
@@ -334,23 +349,25 @@ fun MapsOverlay(
 
                 Button(
                     onClick = onDeployNow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("maps_deploy_button"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("maps_deploy_button"),
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(selectedMap.accentHex.toInt()),
-                        contentColor = ObsidianBackdrop
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = Color(selectedMap.accentHex.toInt()),
+                            contentColor = ObsidianBackdrop,
+                        ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "DEPLOY TO ${selectedMap.displayName.uppercase()}",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -365,24 +382,25 @@ private fun MapFilterTab(
     accent: Color,
     tag: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .height(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
+                .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
+                .clickable(onClick = onClick)
+                .testTag(tag),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) accent else HudTextSecondary,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            maxLines = 1,
         )
     }
 }
@@ -397,111 +415,124 @@ private data class ArsenalIntelEntry(
     val accent: Color,
     @DrawableRes val imageRes: Int,
     val summary: String,
-    val statsLine: String
+    val statsLine: String,
 )
 
-private val arsenalIntelEntries = listOf(
-    ArsenalIntelEntry(
-        id = "warheads",
-        title = "Tri-Warhead Silo Rack",
-        badge = "PRIMARY ORDNANCE",
-        accent = OrdnanceAmber,
-        imageRes = R.drawable.img_wpn_warheads_1796907689640,
-        summary = "Switch live mid-battle between Thermobaric HE (wide blast), Cryo-Shatter (freezes targets for +55% shatter crits), and high-velocity Rail-Lance (2.15x precision armor pierce).",
-        statsLine = "SYNERGY: CRYO FREEZE -> RAIL/HE SHATTER = +55% CRIT"
-    ),
-    ArsenalIntelEntry(
-        id = "emp",
-        title = "EMP Shockwave Dome",
-        badge = "SUPERWEAPON • 100 CHARGE",
-        accent = AegisCyan,
-        imageRes = R.drawable.img_wpn_emp_1796907724945,
-        summary = "Discharges a canyon-wide electromagnetic wave from the silo bunker, erasing all enemy projectiles, restoring 35% geodesic shield, and freezing/stunning every hostile.",
-        statsLine = "STUN: 5.8s STANDARD / 3.4s BOSS • +35% SHIELD RESTORE"
-    ),
-    ArsenalIntelEntry(
-        id = "orbital",
-        title = "Orbital Plasma Beam",
-        badge = "SUPERWEAPON • 140 CHARGE",
-        accent = SupplyEmerald,
-        imageRes = R.drawable.img_wpn_orbital_1796907724952,
-        summary = "Links your tactical touch visor to an orbital defense satellite. Drag your finger anywhere across the 3D terrain for 4.8 seconds to slice through armored columns and bosses.",
-        statsLine = "DURATION: 4.8s DRAG-GUIDED • VAPORIZES AIR & GROUND"
-    ),
-    ArsenalIntelEntry(
-        id = "nuke",
-        title = "Atom Strike ICBM",
-        badge = "SUPERWEAPON • 220 CHARGE",
-        accent = WarheadOrange,
-        imageRes = R.drawable.img_wpn_nuke_1796907730011,
-        summary = "Launches a high-arc strategic nuclear warhead that detonates in cinematic slow-motion, obliterating meteors, triggering every fuel depot, and dealing 640 area damage.",
-        statsLine = "DAMAGE: 640 MASSIVE AOE • CLEARS METEOR STORMS"
+private val arsenalIntelEntries =
+    listOf(
+        ArsenalIntelEntry(
+            id = "warheads",
+            title = "Tri-Warhead Silo Rack",
+            badge = "PRIMARY ORDNANCE",
+            accent = OrdnanceAmber,
+            imageRes = R.drawable.img_wpn_warheads_1796907689640,
+            summary =
+                "Switch live mid-battle between Thermobaric HE (wide blast), " +
+                    "Cryo-Shatter (freezes targets for +55% shatter crits), " +
+                    "and high-velocity Rail-Lance (2.15x precision armor pierce).",
+            statsLine = "SYNERGY: CRYO FREEZE -> RAIL/HE SHATTER = +55% CRIT",
+        ),
+        ArsenalIntelEntry(
+            id = "emp",
+            title = "EMP Shockwave Dome",
+            badge = "SUPERWEAPON • 100 CHARGE",
+            accent = AegisCyan,
+            imageRes = R.drawable.img_wpn_emp_1796907724945,
+            summary =
+                "Discharges a canyon-wide electromagnetic wave from the silo bunker, " +
+                    "erasing all enemy projectiles, restoring 35% geodesic shield, " +
+                    "and freezing/stunning every hostile.",
+            statsLine = "STUN: 5.8s STANDARD / 3.4s BOSS • +35% SHIELD RESTORE",
+        ),
+        ArsenalIntelEntry(
+            id = "orbital",
+            title = "Orbital Plasma Beam",
+            badge = "SUPERWEAPON • 140 CHARGE",
+            accent = SupplyEmerald,
+            imageRes = R.drawable.img_wpn_orbital_1796907724952,
+            summary =
+                "Links your tactical touch visor to an orbital defense satellite. " +
+                    "Drag your finger anywhere across the 3D terrain for 4.8 seconds " +
+                    "to slice through armored columns and bosses.",
+            statsLine = "DURATION: 4.8s DRAG-GUIDED • VAPORIZES AIR & GROUND",
+        ),
+        ArsenalIntelEntry(
+            id = "nuke",
+            title = "Atom Strike ICBM",
+            badge = "SUPERWEAPON • 220 CHARGE",
+            accent = WarheadOrange,
+            imageRes = R.drawable.img_wpn_nuke_1796907730011,
+            summary =
+                "Launches a high-arc strategic nuclear warhead that detonates in cinematic slow-motion, " +
+                    "obliterating meteors, triggering every fuel depot, and dealing 640 area damage.",
+            statsLine = "DAMAGE: 640 MASSIVE AOE • CLEARS METEOR STORMS",
+        ),
     )
-)
 
 @Composable
-fun CodexOverlay(
-    onClose: () -> Unit
-) {
+fun CodexOverlay(onClose: () -> Unit) {
     var activeTab by remember { mutableStateOf(0) } // 0 = Hostiles, 1 = Arsenal
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.80f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(ObsidianBackdrop.copy(alpha = 0.80f))
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(16.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxHeight(0.94f)
-                .widthIn(max = 780.dp)
-                .fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxHeight(0.94f)
+                    .widthIn(max = 780.dp)
+                    .fillMaxWidth(),
             color = CarbonSurface.copy(alpha = 0.97f),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.6f))
+            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.6f)),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Filled.MenuBook, contentDescription = null, tint = AegisCyan)
                         Text(
                             text = "TACTICAL FIELD INTEL",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = HudTextPrimary
+                            color = HudTextPrimary,
                         )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CodexTabPill(
                             label = "HOSTILES (${EnemyArchetype.entries.size})",
                             selected = activeTab == 0,
                             accent = SignalCrimson,
                             tag = "codex_tab_hostiles",
-                            onClick = { activeTab = 0 }
+                            onClick = { activeTab = 0 },
                         )
                         CodexTabPill(
                             label = "ARSENAL (${arsenalIntelEntries.size})",
                             selected = activeTab == 1,
                             accent = OrdnanceAmber,
                             tag = "codex_tab_arsenal",
-                            onClick = { activeTab = 1 }
+                            onClick = { activeTab = 1 },
                         )
                         IconButton(
                             onClick = onClose,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("codex_close_button")
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .testTag("codex_close_button"),
                         ) {
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
                         }
@@ -513,72 +544,77 @@ fun CodexOverlay(
                 if (activeTab == 0) {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(EnemyArchetype.entries, key = { it.name }) { unit ->
-                            val accent = when {
-                                unit.isBoss -> SignalCrimson
-                                unit.isAerial -> AegisCyan
-                                else -> OrdnanceAmber
-                            }
+                            val accent =
+                                when {
+                                    unit.isBoss -> SignalCrimson
+                                    unit.isAerial -> AegisCyan
+                                    else -> OrdnanceAmber
+                                }
                             Surface(
                                 color = CarbonElevated.copy(alpha = 0.92f),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = unit.portraitRes,
                                         contentDescription = "${unit.label} tactical dossier render",
-                                        modifier = Modifier
-                                            .width(146.dp)
-                                            .height(106.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                        maxDimensionPx = 480
+                                        modifier =
+                                            Modifier
+                                                .width(146.dp)
+                                                .height(106.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                        maxDimensionPx = 480,
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
                                                 text = unit.label.uppercase(),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = HudTextPrimary,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
                                             )
                                             Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(accent.copy(alpha = 0.2f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                modifier =
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(accent.copy(alpha = 0.2f))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                             ) {
                                                 Text(
-                                                    text = when {
-                                                        unit.isBoss -> "BOSS TITAN"
-                                                        unit.isAerial -> "AERIAL DRONE"
-                                                        else -> "GROUND MECH"
-                                                    },
+                                                    text =
+                                                        when {
+                                                            unit.isBoss -> "BOSS TITAN"
+                                                            unit.isAerial -> "AERIAL DRONE"
+                                                            else -> "GROUND MECH"
+                                                        },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = accent,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Bold,
                                                 )
                                             }
                                         }
                                         Text(
                                             text = unit.tacticalTip,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = HudTextSecondary
+                                            color = HudTextSecondary,
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             IntelStatChip("HP", "${unit.baseHp.toInt()}", SignalCrimson)
@@ -594,69 +630,72 @@ fun CodexOverlay(
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(arsenalIntelEntries, key = { it.id }) { entry ->
                             Surface(
                                 color = CarbonElevated.copy(alpha = 0.92f),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, entry.accent.copy(alpha = 0.6f))
+                                border = BorderStroke(1.dp, entry.accent.copy(alpha = 0.6f)),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = entry.imageRes,
                                         contentDescription = "${entry.title} blueprint artwork",
-                                        modifier = Modifier
-                                            .width(146.dp)
-                                            .height(106.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                        maxDimensionPx = 480
+                                        modifier =
+                                            Modifier
+                                                .width(146.dp)
+                                                .height(106.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                        maxDimensionPx = 480,
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
                                                 text = entry.title.uppercase(),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = HudTextPrimary,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
                                             )
                                             Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(entry.accent.copy(alpha = 0.18f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                modifier =
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(entry.accent.copy(alpha = 0.18f))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                             ) {
                                                 Text(
                                                     text = entry.badge,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = entry.accent,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Bold,
                                                 )
                                             }
                                         }
                                         Text(
                                             text = entry.summary,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = HudTextSecondary
+                                            color = HudTextSecondary,
                                         )
                                         Text(
                                             text = entry.statsLine,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = entry.accent,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
                                         )
                                     }
                                 }
@@ -675,37 +714,43 @@ private fun CodexTabPill(
     selected: Boolean,
     accent: Color,
     tag: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .testTag(tag),
-        contentAlignment = Alignment.Center
+        modifier =
+            Modifier
+                .height(40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
+                .border(1.dp, if (selected) accent else CarbonBorder, RoundedCornerShape(8.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp)
+                .testTag(tag),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) accent else HudTextSecondary,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
     }
 }
 
 @Composable
-private fun IntelStatChip(label: String, value: String, color: Color) {
+private fun IntelStatChip(
+    label: String,
+    value: String,
+    color: Color,
+) {
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(CarbonSurface)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(5.dp))
+                .background(CarbonSurface)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = HudTextMuted)
         Text(text = value, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)

@@ -21,11 +21,19 @@ import kotlin.random.Random
 
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
-    fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+
+    fun onRunEnded(
+        score: Int,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+        difficulty: DifficultyMode,
+        skin: SiloSkin,
+    )
 }
 
 class GameSimulation(
-    private val soundEngine: ProceduralSoundEngine
+    private val soundEngine: ProceduralSoundEngine,
 ) {
     val lock = Any()
 
@@ -102,15 +110,16 @@ class GameSimulation(
     private val floatingTexts = mutableListOf<FloatingTextEvent>()
 
     // Ambient floating dust/ember particles for realism
-    val ambientDust = Array(68) {
-        FloatArray(5).apply {
-            this[0] = Random.nextFloat() * 54f - 27f
-            this[1] = Random.nextFloat() * 14f + 0.6f
-            this[2] = Random.nextFloat() * 58f - 40f
-            this[3] = Random.nextFloat() * 0.6f + 0.4f
-            this[4] = Random.nextFloat() * 6.28f
+    val ambientDust =
+        Array(68) {
+            FloatArray(5).apply {
+                this[0] = Random.nextFloat() * 54f - 27f
+                this[1] = Random.nextFloat() * 14f + 0.6f
+                this[2] = Random.nextFloat() * 58f - 40f
+                this[3] = Random.nextFloat() * 0.6f + 0.4f
+                this[4] = Random.nextFloat() * 6.28f
+            }
         }
-    }
 
     // Atmosphere & weather
     var weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON
@@ -184,10 +193,16 @@ class GameSimulation(
 
     private fun buildCanyonProps(): List<CanyonProp> {
         val list = mutableListOf<CanyonProp>()
+
         fun addProp(
-            x: Float, z: Float,
-            sx: Float, sy: Float, sz: Float,
-            yaw: Float, kind: PropKind, variant: Int = 0
+            x: Float,
+            z: Float,
+            sx: Float,
+            sy: Float,
+            sz: Float,
+            yaw: Float,
+            kind: PropKind,
+            variant: Int = 0,
         ) {
             list.add(CanyonProp(x, TerrainHeightfield.getHeight(x, z), z, sx, sy, sz, yaw, kind, variant))
         }
@@ -195,24 +210,25 @@ class GameSimulation(
         when (selectedMap) {
             BattleMap.NEO_TOKYO -> {
                 // Iconic coastal skyscraper avenue + glowing red/cyan harbor suspension bridge portals
-                val towers = arrayOf(
-                    // Right-side harbor skyline
-                    floatArrayOf(18.5f, 4.0f, 4.2f, 13.5f, 4.4f, 0f, 0f),
-                    floatArrayOf(19.2f, -6.5f, 4.8f, 18.5f, 4.6f, 0f, 1f),
-                    floatArrayOf(20.5f, -17.5f, 5.2f, 22.0f, 5.0f, 0f, 2f),
-                    floatArrayOf(19.8f, -29.0f, 4.6f, 16.5f, 4.8f, 0f, 0f),
-                    floatArrayOf(27.5f, -12.0f, 5.6f, 25.0f, 5.4f, 0f, 1f),
-                    // Left-side metropolitan skyline
-                    floatArrayOf(-19.0f, 5.0f, 4.5f, 14.0f, 4.4f, 0f, 1f),
-                    floatArrayOf(-20.2f, -6.0f, 5.0f, 19.5f, 4.8f, 0f, 0f),
-                    floatArrayOf(-21.0f, -18.5f, 5.4f, 23.0f, 5.2f, 0f, 2f),
-                    floatArrayOf(-19.5f, -31.0f, 4.8f, 17.5f, 4.6f, 0f, 1f),
-                    floatArrayOf(-28.0f, -13.0f, 5.8f, 26.0f, 5.5f, 0f, 0f),
-                    // Far northern bay skyline silhouette
-                    floatArrayOf(-13.5f, -45.5f, 5.6f, 21.0f, 5.0f, 0f, 2f),
-                    floatArrayOf(0.0f, -47.5f, 6.4f, 27.5f, 5.4f, 0f, 1f),
-                    floatArrayOf(13.5f, -45.0f, 5.4f, 22.5f, 5.0f, 0f, 0f)
-                )
+                val towers =
+                    arrayOf(
+                        // Right-side harbor skyline
+                        floatArrayOf(18.5f, 4.0f, 4.2f, 13.5f, 4.4f, 0f, 0f),
+                        floatArrayOf(19.2f, -6.5f, 4.8f, 18.5f, 4.6f, 0f, 1f),
+                        floatArrayOf(20.5f, -17.5f, 5.2f, 22.0f, 5.0f, 0f, 2f),
+                        floatArrayOf(19.8f, -29.0f, 4.6f, 16.5f, 4.8f, 0f, 0f),
+                        floatArrayOf(27.5f, -12.0f, 5.6f, 25.0f, 5.4f, 0f, 1f),
+                        // Left-side metropolitan skyline
+                        floatArrayOf(-19.0f, 5.0f, 4.5f, 14.0f, 4.4f, 0f, 1f),
+                        floatArrayOf(-20.2f, -6.0f, 5.0f, 19.5f, 4.8f, 0f, 0f),
+                        floatArrayOf(-21.0f, -18.5f, 5.4f, 23.0f, 5.2f, 0f, 2f),
+                        floatArrayOf(-19.5f, -31.0f, 4.8f, 17.5f, 4.6f, 0f, 1f),
+                        floatArrayOf(-28.0f, -13.0f, 5.8f, 26.0f, 5.5f, 0f, 0f),
+                        // Far northern bay skyline silhouette
+                        floatArrayOf(-13.5f, -45.5f, 5.6f, 21.0f, 5.0f, 0f, 2f),
+                        floatArrayOf(0.0f, -47.5f, 6.4f, 27.5f, 5.4f, 0f, 1f),
+                        floatArrayOf(13.5f, -45.0f, 5.4f, 22.5f, 5.0f, 0f, 0f),
+                    )
                 for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
                 // Monumental Bay Suspension Bridge Gate across the far avenue & flank overpass
                 addProp(0.0f, -37.5f, 1.35f, 1.25f, 1.2f, 0f, PropKind.BRIDGE_ARCH, 1)
@@ -226,19 +242,20 @@ class GameSimulation(
 
             BattleMap.SOLAR_CITADEL -> {
                 // Symmetrical white-and-gold sunlit arcology skyscrapers + sweeping skybridges
-                val towers = arrayOf(
-                    floatArrayOf(18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
-                    floatArrayOf(19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
-                    floatArrayOf(19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
-                    floatArrayOf(-18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
-                    floatArrayOf(-19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(-20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
-                    floatArrayOf(-19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
-                    floatArrayOf(-11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(0.0f, -48.0f, 7.0f, 30.0f, 6.0f, 0f, 2f),
-                    floatArrayOf(11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f)
-                )
+                val towers =
+                    arrayOf(
+                        floatArrayOf(18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
+                        floatArrayOf(19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
+                        floatArrayOf(20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
+                        floatArrayOf(19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
+                        floatArrayOf(-18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
+                        floatArrayOf(-19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
+                        floatArrayOf(-20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
+                        floatArrayOf(-19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
+                        floatArrayOf(-11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f),
+                        floatArrayOf(0.0f, -48.0f, 7.0f, 30.0f, 6.0f, 0f, 2f),
+                        floatArrayOf(11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f),
+                    )
                 for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
                 // Twin monumental golden skybridges spanning the central arcology canyon
                 addProp(0.0f, -38.5f, 1.45f, 1.35f, 1.25f, 0f, PropKind.BRIDGE_ARCH, 2)
@@ -251,17 +268,18 @@ class GameSimulation(
 
             BattleMap.IRON_METROPOLIS -> {
                 // Heavy steel foundry skyscrapers + glowing industrial blast-furnace smokestacks + highway overpass
-                val blocks = arrayOf(
-                    floatArrayOf(19.0f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 0f),
-                    floatArrayOf(20.5f, -11.0f, 5.8f, 16.5f, 5.6f, 0f, 1f),
-                    floatArrayOf(19.5f, -27.5f, 5.4f, 15.0f, 5.2f, 0f, 0f),
-                    floatArrayOf(-19.5f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 1f),
-                    floatArrayOf(-20.5f, -11.5f, 5.8f, 17.5f, 5.6f, 0f, 0f),
-                    floatArrayOf(-19.5f, -28.0f, 5.4f, 15.5f, 5.2f, 0f, 1f),
-                    floatArrayOf(-12.0f, -45.5f, 6.2f, 19.5f, 5.6f, 0f, 0f),
-                    floatArrayOf(2.0f, -47.0f, 6.8f, 22.0f, 5.8f, 0f, 1f),
-                    floatArrayOf(14.5f, -45.0f, 5.8f, 18.0f, 5.4f, 0f, 0f)
-                )
+                val blocks =
+                    arrayOf(
+                        floatArrayOf(19.0f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 0f),
+                        floatArrayOf(20.5f, -11.0f, 5.8f, 16.5f, 5.6f, 0f, 1f),
+                        floatArrayOf(19.5f, -27.5f, 5.4f, 15.0f, 5.2f, 0f, 0f),
+                        floatArrayOf(-19.5f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 1f),
+                        floatArrayOf(-20.5f, -11.5f, 5.8f, 17.5f, 5.6f, 0f, 0f),
+                        floatArrayOf(-19.5f, -28.0f, 5.4f, 15.5f, 5.2f, 0f, 1f),
+                        floatArrayOf(-12.0f, -45.5f, 6.2f, 19.5f, 5.6f, 0f, 0f),
+                        floatArrayOf(2.0f, -47.0f, 6.8f, 22.0f, 5.8f, 0f, 1f),
+                        floatArrayOf(14.5f, -45.0f, 5.8f, 18.0f, 5.4f, 0f, 0f),
+                    )
                 for (b in blocks) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.SKYSCRAPER, b[6].toInt())
                 // 4 towering glowing foundry smokestacks
                 addProp(17.2f, -2.5f, 1.2f, 1.35f, 1.2f, 15f, PropKind.INDUSTRIAL_STACK, 0)
@@ -278,21 +296,22 @@ class GameSimulation(
 
             BattleMap.NEON_MEGACITY -> {
                 // Ultra-dense cyberpunk downtown monoliths + neon sky-gates + violet/cyan avenue lamps
-                val towers = arrayOf(
-                    floatArrayOf(18.0f, 5.0f, 4.4f, 16.0f, 4.4f, 0f, 2f),
-                    floatArrayOf(19.0f, -5.5f, 4.8f, 22.5f, 4.6f, 0f, 0f),
-                    floatArrayOf(19.5f, -16.5f, 5.2f, 26.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(18.8f, -28.5f, 4.8f, 20.5f, 4.6f, 0f, 2f),
-                    floatArrayOf(27.0f, -10.5f, 5.8f, 28.0f, 5.4f, 0f, 0f),
-                    floatArrayOf(-18.5f, 5.0f, 4.4f, 15.5f, 4.4f, 0f, 1f),
-                    floatArrayOf(-19.5f, -5.5f, 5.0f, 23.0f, 4.8f, 0f, 2f),
-                    floatArrayOf(-20.0f, -17.0f, 5.4f, 26.5f, 5.0f, 0f, 0f),
-                    floatArrayOf(-19.0f, -29.5f, 4.8f, 20.0f, 4.8f, 0f, 1f),
-                    floatArrayOf(-27.5f, -12.0f, 5.8f, 28.5f, 5.4f, 0f, 2f),
-                    floatArrayOf(-13.0f, -45.5f, 5.4f, 25.0f, 5.0f, 0f, 0f),
-                    floatArrayOf(0.0f, -47.0f, 6.6f, 31.0f, 5.6f, 0f, 2f),
-                    floatArrayOf(13.0f, -45.5f, 5.4f, 24.5f, 5.0f, 0f, 1f)
-                )
+                val towers =
+                    arrayOf(
+                        floatArrayOf(18.0f, 5.0f, 4.4f, 16.0f, 4.4f, 0f, 2f),
+                        floatArrayOf(19.0f, -5.5f, 4.8f, 22.5f, 4.6f, 0f, 0f),
+                        floatArrayOf(19.5f, -16.5f, 5.2f, 26.0f, 5.0f, 0f, 1f),
+                        floatArrayOf(18.8f, -28.5f, 4.8f, 20.5f, 4.6f, 0f, 2f),
+                        floatArrayOf(27.0f, -10.5f, 5.8f, 28.0f, 5.4f, 0f, 0f),
+                        floatArrayOf(-18.5f, 5.0f, 4.4f, 15.5f, 4.4f, 0f, 1f),
+                        floatArrayOf(-19.5f, -5.5f, 5.0f, 23.0f, 4.8f, 0f, 2f),
+                        floatArrayOf(-20.0f, -17.0f, 5.4f, 26.5f, 5.0f, 0f, 0f),
+                        floatArrayOf(-19.0f, -29.5f, 4.8f, 20.0f, 4.8f, 0f, 1f),
+                        floatArrayOf(-27.5f, -12.0f, 5.8f, 28.5f, 5.4f, 0f, 2f),
+                        floatArrayOf(-13.0f, -45.5f, 5.4f, 25.0f, 5.0f, 0f, 0f),
+                        floatArrayOf(0.0f, -47.0f, 6.6f, 31.0f, 5.6f, 0f, 2f),
+                        floatArrayOf(13.0f, -45.5f, 5.4f, 24.5f, 5.0f, 0f, 1f),
+                    )
                 for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
                 addProp(0.0f, -38.0f, 1.40f, 1.30f, 1.15f, 0f, PropKind.BRIDGE_ARCH, 0)
                 for (z in floatArrayOf(6.0f, -7.5f, -21.5f)) {
@@ -304,243 +323,276 @@ class GameSimulation(
             BattleMap.GLACIER_OUTPOST -> {
                 addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
                 addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
-                val crystals = arrayOf(
-                    floatArrayOf(15.5f, -5.5f, 2.2f, 5.8f, 2.2f, 18f),
-                    floatArrayOf(17.8f, -15.5f, 2.8f, 7.6f, 2.6f, 64f),
-                    floatArrayOf(14.2f, -25.0f, 2.1f, 5.2f, 2.1f, 112f),
-                    floatArrayOf(-17.8f, -6.5f, 2.6f, 6.8f, 2.4f, 45f),
-                    floatArrayOf(-19.5f, -19.5f, 3.1f, 8.4f, 2.9f, 140f),
-                    floatArrayOf(-14.8f, -29.0f, 2.2f, 5.6f, 2.2f, 82f),
-                    floatArrayOf(11.6f, -6.2f, 1.5f, 3.8f, 1.5f, 32f),
-                    floatArrayOf(-12.6f, -14.8f, 1.4f, 3.5f, 1.4f, 95f),
-                    floatArrayOf(7.2f, -34.0f, 2.5f, 6.4f, 2.3f, 15f),
-                    floatArrayOf(-7.8f, -35.5f, 2.7f, 6.9f, 2.5f, 128f)
-                )
+                val crystals =
+                    arrayOf(
+                        floatArrayOf(15.5f, -5.5f, 2.2f, 5.8f, 2.2f, 18f),
+                        floatArrayOf(17.8f, -15.5f, 2.8f, 7.6f, 2.6f, 64f),
+                        floatArrayOf(14.2f, -25.0f, 2.1f, 5.2f, 2.1f, 112f),
+                        floatArrayOf(-17.8f, -6.5f, 2.6f, 6.8f, 2.4f, 45f),
+                        floatArrayOf(-19.5f, -19.5f, 3.1f, 8.4f, 2.9f, 140f),
+                        floatArrayOf(-14.8f, -29.0f, 2.2f, 5.6f, 2.2f, 82f),
+                        floatArrayOf(11.6f, -6.2f, 1.5f, 3.8f, 1.5f, 32f),
+                        floatArrayOf(-12.6f, -14.8f, 1.4f, 3.5f, 1.4f, 95f),
+                        floatArrayOf(7.2f, -34.0f, 2.5f, 6.4f, 2.3f, 15f),
+                        floatArrayOf(-7.8f, -35.5f, 2.7f, 6.9f, 2.5f, 128f),
+                    )
                 for (c in crystals) addProp(c[0], c[1], c[2], c[3], c[4], c[5], PropKind.CRYSTAL_SPIRE)
             }
 
             BattleMap.OBSIDIAN_CALDERA -> {
                 addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
                 addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
-                val vents = arrayOf(
-                    floatArrayOf(15.5f, -5.8f, 2.6f, 3.4f, 2.6f, 18f),
-                    floatArrayOf(17.5f, -17.5f, 3.2f, 4.6f, 3.2f, 64f),
-                    floatArrayOf(-17.6f, -7.2f, 2.8f, 3.8f, 2.8f, 45f),
-                    floatArrayOf(-18.8f, -21.0f, 3.4f, 5.0f, 3.4f, 140f),
-                    floatArrayOf(8.2f, -33.5f, 2.9f, 4.2f, 2.9f, 15f),
-                    floatArrayOf(-8.5f, -35.0f, 3.0f, 4.4f, 3.0f, 128f)
-                )
+                val vents =
+                    arrayOf(
+                        floatArrayOf(15.5f, -5.8f, 2.6f, 3.4f, 2.6f, 18f),
+                        floatArrayOf(17.5f, -17.5f, 3.2f, 4.6f, 3.2f, 64f),
+                        floatArrayOf(-17.6f, -7.2f, 2.8f, 3.8f, 2.8f, 45f),
+                        floatArrayOf(-18.8f, -21.0f, 3.4f, 5.0f, 3.4f, 140f),
+                        floatArrayOf(8.2f, -33.5f, 2.9f, 4.2f, 2.9f, 15f),
+                        floatArrayOf(-8.5f, -35.0f, 3.0f, 4.4f, 3.0f, 128f),
+                    )
                 for (v in vents) addProp(v[0], v[1], v[2], v[3], v[4], v[5], PropKind.LAVA_VENT)
-                val rocks = arrayOf(
-                    floatArrayOf(13.8f, -24.5f, 2.5f, 1.8f, 2.2f, 112f),
-                    floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
-                    floatArrayOf(11.4f, -6.2f, 1.8f, 1.35f, 1.7f, 32f),
-                    floatArrayOf(-12.6f, -14.8f, 1.7f, 1.25f, 1.6f, 95f)
-                )
+                val rocks =
+                    arrayOf(
+                        floatArrayOf(13.8f, -24.5f, 2.5f, 1.8f, 2.2f, 112f),
+                        floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
+                        floatArrayOf(11.4f, -6.2f, 1.8f, 1.35f, 1.7f, 32f),
+                        floatArrayOf(-12.6f, -14.8f, 1.7f, 1.25f, 1.6f, 95f),
+                    )
                 for (r in rocks) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER)
             }
 
             BattleMap.EMERALD_WASTELAND -> {
                 addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
                 addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
-                val ruins = arrayOf(
-                    floatArrayOf(15.6f, -5.5f, 2.2f, 5.8f, 2.2f, 12f),
-                    floatArrayOf(17.5f, -16.0f, 2.6f, 7.2f, 2.6f, -15f),
-                    floatArrayOf(-17.5f, -6.5f, 2.4f, 6.4f, 2.4f, 24f),
-                    floatArrayOf(-19.0f, -19.5f, 2.8f, 7.8f, 2.8f, -20f),
-                    floatArrayOf(13.6f, -26.5f, 2.2f, 5.4f, 2.2f, 35f),
-                    floatArrayOf(-14.2f, -29.5f, 2.3f, 5.9f, 2.3f, -28f),
-                    floatArrayOf(7.4f, -34.0f, 2.5f, 6.8f, 2.5f, 8f)
-                )
+                val ruins =
+                    arrayOf(
+                        floatArrayOf(15.6f, -5.5f, 2.2f, 5.8f, 2.2f, 12f),
+                        floatArrayOf(17.5f, -16.0f, 2.6f, 7.2f, 2.6f, -15f),
+                        floatArrayOf(-17.5f, -6.5f, 2.4f, 6.4f, 2.4f, 24f),
+                        floatArrayOf(-19.0f, -19.5f, 2.8f, 7.8f, 2.8f, -20f),
+                        floatArrayOf(13.6f, -26.5f, 2.2f, 5.4f, 2.2f, 35f),
+                        floatArrayOf(-14.2f, -29.5f, 2.3f, 5.9f, 2.3f, -28f),
+                        floatArrayOf(7.4f, -34.0f, 2.5f, 6.8f, 2.5f, 8f),
+                    )
                 for (r in ruins) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.ANCIENT_RUIN)
-                val rocks = arrayOf(
-                    floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
-                    floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
-                    floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f)
-                )
+                val rocks =
+                    arrayOf(
+                        floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
+                        floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
+                        floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f),
+                    )
                 for (r in rocks) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER)
             }
 
             BattleMap.RED_CANYON -> {
                 addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
                 addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
-                val boulderCoords = arrayOf(
-                    floatArrayOf(15.5f, -5.5f, 2.8f, 1.9f, 2.4f, 18f),
-                    floatArrayOf(17.2f, -15.0f, 3.4f, 2.6f, 3.1f, 64f),
-                    floatArrayOf(13.8f, -24.5f, 2.5f, 1.6f, 2.2f, 112f),
-                    floatArrayOf(-17.8f, -6.5f, 3.1f, 2.1f, 2.7f, 45f),
-                    floatArrayOf(-19.2f, -19.5f, 3.8f, 2.9f, 3.2f, 140f),
-                    floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
-                    floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
-                    floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
-                    floatArrayOf(6.8f, -33.5f, 2.6f, 1.9f, 2.1f, 15f),
-                    floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f),
-                    floatArrayOf(19.5f, 3.2f, 3.2f, 2.2f, 2.9f, 55f),
-                    floatArrayOf(-18.5f, 12.0f, 2.6f, 1.8f, 2.4f, 70f)
-                )
+                val boulderCoords =
+                    arrayOf(
+                        floatArrayOf(15.5f, -5.5f, 2.8f, 1.9f, 2.4f, 18f),
+                        floatArrayOf(17.2f, -15.0f, 3.4f, 2.6f, 3.1f, 64f),
+                        floatArrayOf(13.8f, -24.5f, 2.5f, 1.6f, 2.2f, 112f),
+                        floatArrayOf(-17.8f, -6.5f, 3.1f, 2.1f, 2.7f, 45f),
+                        floatArrayOf(-19.2f, -19.5f, 3.8f, 2.9f, 3.2f, 140f),
+                        floatArrayOf(-14.5f, -29.0f, 2.4f, 1.7f, 2.3f, 82f),
+                        floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
+                        floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
+                        floatArrayOf(6.8f, -33.5f, 2.6f, 1.9f, 2.1f, 15f),
+                        floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f),
+                        floatArrayOf(19.5f, 3.2f, 3.2f, 2.2f, 2.9f, 55f),
+                        floatArrayOf(-18.5f, 12.0f, 2.6f, 1.8f, 2.4f, 70f),
+                    )
                 for (b in boulderCoords) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.BOULDER)
             }
         }
         return list
     }
 
-    fun setSkin(skin: SiloSkin) = synchronized(lock) {
-        selectedSkin = skin
-        emitHudNow()
-    }
+    fun setSkin(skin: SiloSkin) =
+        synchronized(lock) {
+            selectedSkin = skin
+            emitHudNow()
+        }
 
-    fun selectMap(map: BattleMap) = synchronized(lock) {
-        selectedMap = map
-        TerrainHeightfield.activeMap = map
-        canyonProps = buildCanyonProps()
-        craters.clear()
-        applyWeatherTarget(weatherPhase, instant = false)
-        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
-        emitHudNow()
-    }
+    fun selectMap(map: BattleMap) =
+        synchronized(lock) {
+            selectedMap = map
+            TerrainHeightfield.activeMap = map
+            canyonProps = buildCanyonProps()
+            craters.clear()
+            applyWeatherTarget(weatherPhase, instant = false)
+            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.04f)
+            emitHudNow()
+        }
 
-    fun setDifficulty(mode: DifficultyMode) = synchronized(lock) {
-        difficulty = mode
-        emitHudNow()
-    }
+    fun setDifficulty(mode: DifficultyMode) =
+        synchronized(lock) {
+            difficulty = mode
+            emitHudNow()
+        }
 
-    fun selectWarheadMode(mode: WarheadMode) = synchronized(lock) {
-        warheadMode = mode
-        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.06f)
-        emitHudNow()
-    }
+    fun selectWarheadMode(mode: WarheadMode) =
+        synchronized(lock) {
+            warheadMode = mode
+            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.06f)
+            emitHudNow()
+        }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) = synchronized(lock) {
+    fun markRunSaveResult(
+        isNewBest: Boolean,
+        unlocked: List<SiloSkin>,
+    ) = synchronized(lock) {
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
         emitHudNow()
     }
 
-    fun returnToTitle() = synchronized(lock) {
-        phase = GamePhase.TITLE
-        clearDynamicEntities()
-        orbitalLaserActive = false
-        meteorStormActive = false
-        overdriveTimer = 0f
-        slowMoTimer = 0f
-        waveBannerText = null
-        calloutBanner = null
-        applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
-        emitHudNow()
-    }
+    fun returnToTitle() =
+        synchronized(lock) {
+            phase = GamePhase.TITLE
+            clearDynamicEntities()
+            orbitalLaserActive = false
+            meteorStormActive = false
+            overdriveTimer = 0f
+            slowMoTimer = 0f
+            waveBannerText = null
+            calloutBanner = null
+            applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
+            emitHudNow()
+        }
 
-    fun startNewRun() = synchronized(lock) {
-        clearDynamicEntities()
-        wave = 1
-        score = 0
-        kills = 0
-        bossesDefeated = 0
-        combo = 0
-        comboTimer = 0f
-        overdriveTimer = 0f
-        slowMoTimer = 0f
-        warheadMode = WarheadMode.THERMOBARIC
-        maxHull = 100f * selectedMap.hullMultiplier
-        hull = maxHull
-        maxShield = 100f * selectedMap.shieldMultiplier
-        shield = maxShield
-        shieldRegenDelay = 0f
-        upgradeStacks.clear()
-        currentUpgradeChoices = emptyList()
-        fireCooldown = 0f
-        empCharge = 50f
-        laserCharge = 35f
-        nukeCharge = 25f
-        orbitalLaserActive = false
-        orbitalLaserRemaining = 0f
-        isNewHighScore = false
-        newlyUnlockedSkins = emptyList()
-        phase = GamePhase.PLAYING
-        beginWave(1)
-        emitHudNow()
-    }
+    fun startNewRun() =
+        synchronized(lock) {
+            clearDynamicEntities()
+            wave = 1
+            score = 0
+            kills = 0
+            bossesDefeated = 0
+            combo = 0
+            comboTimer = 0f
+            overdriveTimer = 0f
+            slowMoTimer = 0f
+            warheadMode = WarheadMode.THERMOBARIC
+            maxHull = 100f * selectedMap.hullMultiplier
+            hull = maxHull
+            maxShield = 100f * selectedMap.shieldMultiplier
+            shield = maxShield
+            shieldRegenDelay = 0f
+            upgradeStacks.clear()
+            currentUpgradeChoices = emptyList()
+            fireCooldown = 0f
+            empCharge = 50f
+            laserCharge = 35f
+            nukeCharge = 25f
+            orbitalLaserActive = false
+            orbitalLaserRemaining = 0f
+            isNewHighScore = false
+            newlyUnlockedSkins = emptyList()
+            phase = GamePhase.PLAYING
+            beginWave(1)
+            emitHudNow()
+        }
 
-    fun togglePause() = synchronized(lock) {
-        when (phase) {
-            GamePhase.PLAYING -> {
+    fun togglePause() =
+        synchronized(lock) {
+            when (phase) {
+                GamePhase.PLAYING -> {
+                    phase = GamePhase.PAUSED
+                    pointerActive = false
+                    emitHudNow()
+                }
+
+                GamePhase.PAUSED -> {
+                    phase = GamePhase.PLAYING
+                    emitHudNow()
+                }
+
+                else -> {
+                    Unit
+                }
+            }
+        }
+
+    fun setPaused(paused: Boolean) =
+        synchronized(lock) {
+            if (paused && phase == GamePhase.PLAYING) {
                 phase = GamePhase.PAUSED
                 pointerActive = false
                 emitHudNow()
-            }
-            GamePhase.PAUSED -> {
+            } else if (!paused && phase == GamePhase.PAUSED) {
                 phase = GamePhase.PLAYING
                 emitHudNow()
             }
-            else -> Unit
         }
-    }
 
-    fun setPaused(paused: Boolean) = synchronized(lock) {
-        if (paused && phase == GamePhase.PLAYING) {
-            phase = GamePhase.PAUSED
-            pointerActive = false
-            emitHudNow()
-        } else if (!paused && phase == GamePhase.PAUSED) {
+    fun selectUpgrade(upgrade: UpgradeDefinition) =
+        synchronized(lock) {
+            if (phase != GamePhase.UPGRADE_DRAFT) return@synchronized
+            val prev = upgradeStacks[upgrade.id] ?: 0
+            upgradeStacks[upgrade.id] = (prev + 1).coerceAtMost(upgrade.maxStacks)
+
+            when (upgrade.id) {
+                UpgradeId.AEGIS_CAPACITOR -> {
+                    maxShield += 40f
+                    shield = (shield + 50f).coerceAtMost(maxShield)
+                }
+
+                UpgradeId.REPAIR_NANOBOTS -> {
+                    maxHull += 25f
+                    hull = (hull + maxHull * 0.45f).coerceAtMost(maxHull)
+                }
+
+                else -> {
+                    Unit
+                }
+            }
+
+            soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.9f, 0.03f)
+            soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+            currentUpgradeChoices = emptyList()
             phase = GamePhase.PLAYING
+            wave += 1
+            beginWave(wave)
             emitHudNow()
         }
-    }
 
-    fun selectUpgrade(upgrade: UpgradeDefinition) = synchronized(lock) {
-        if (phase != GamePhase.UPGRADE_DRAFT) return@synchronized
-        val prev = upgradeStacks[upgrade.id] ?: 0
-        upgradeStacks[upgrade.id] = (prev + 1).coerceAtMost(upgrade.maxStacks)
+    fun activateSuperweapon(type: SuperweaponType) =
+        synchronized(lock) {
+            if (phase != GamePhase.PLAYING) return@synchronized
+            when (type) {
+                SuperweaponType.EMP_PULSE -> {
+                    if (empCharge < type.chargeRequired) return@synchronized
+                    empCharge = 0f
+                    triggerEmpPulse()
+                }
 
-        when (upgrade.id) {
-            UpgradeId.AEGIS_CAPACITOR -> {
-                maxShield += 40f
-                shield = (shield + 50f).coerceAtMost(maxShield)
+                SuperweaponType.ORBITAL_LASER -> {
+                    if (laserCharge < type.chargeRequired || orbitalLaserActive) return@synchronized
+                    laserCharge = 0f
+                    orbitalLaserActive = true
+                    orbitalLaserRemaining = 4.8f
+                    orbitalLaserX = 0f
+                    orbitalLaserZ = -12f
+                    showCallout("ORBITAL BEAM ENGAGED")
+                    soundEngine.play(SoundEffect.LASER, 0.9f, 0.04f)
+                    soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
+                }
+
+                SuperweaponType.ATOM_STRIKE -> {
+                    if (nukeCharge < type.chargeRequired) return@synchronized
+                    nukeCharge = 0f
+                    launchAtomNuke()
+                }
             }
-            UpgradeId.REPAIR_NANOBOTS -> {
-                maxHull += 25f
-                hull = (hull + maxHull * 0.45f).coerceAtMost(maxHull)
-            }
-            else -> Unit
+            emitHudNow()
         }
 
-        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.9f, 0.03f)
-        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
-        currentUpgradeChoices = emptyList()
-        phase = GamePhase.PLAYING
-        wave += 1
-        beginWave(wave)
-        emitHudNow()
-    }
-
-    fun activateSuperweapon(type: SuperweaponType) = synchronized(lock) {
-        if (phase != GamePhase.PLAYING) return@synchronized
-        when (type) {
-            SuperweaponType.EMP_PULSE -> {
-                if (empCharge < type.chargeRequired) return@synchronized
-                empCharge = 0f
-                triggerEmpPulse()
-            }
-            SuperweaponType.ORBITAL_LASER -> {
-                if (laserCharge < type.chargeRequired || orbitalLaserActive) return@synchronized
-                laserCharge = 0f
-                orbitalLaserActive = true
-                orbitalLaserRemaining = 4.8f
-                orbitalLaserX = 0f
-                orbitalLaserZ = -12f
-                showCallout("ORBITAL BEAM ENGAGED")
-                soundEngine.play(SoundEffect.LASER, 0.9f, 0.04f)
-                soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
-            }
-            SuperweaponType.ATOM_STRIKE -> {
-                if (nukeCharge < type.chargeRequired) return@synchronized
-                nukeCharge = 0f
-                launchAtomNuke()
-            }
-        }
-        emitHudNow()
-    }
-
-    fun onBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
+    fun onBattlefieldTouchDown(
+        worldX: Float,
+        worldY: Float,
+        worldZ: Float,
+    ) = synchronized(lock) {
         if (phase != GamePhase.PLAYING) return@synchronized
         pointerActive = true
         pointerTargetX = worldX
@@ -554,7 +606,11 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldTouchMove(worldX: Float, worldY: Float, worldZ: Float) = synchronized(lock) {
+    fun onBattlefieldTouchMove(
+        worldX: Float,
+        worldY: Float,
+        worldZ: Float,
+    ) = synchronized(lock) {
         if (phase != GamePhase.PLAYING) return@synchronized
         pointerActive = true
         pointerTargetX = worldX
@@ -566,98 +622,101 @@ class GameSimulation(
         }
     }
 
-    fun onBattlefieldTouchUp() = synchronized(lock) {
-        pointerActive = false
-    }
-
-    fun step(rawDt: Float) = synchronized(lock) {
-        val clamped = rawDt.coerceIn(0.001f, 0.05f)
-        val timeScale = if (slowMoTimer > 0f) {
-            slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
-            0.30f
-        } else {
-            1.0f
+    fun onBattlefieldTouchUp() =
+        synchronized(lock) {
+            pointerActive = false
         }
-        val dt = clamped * timeScale
 
-        worldTime += dt
-        updateAtmosphere(clamped)
-        updateAmbientDust(dt)
+    fun step(rawDt: Float) =
+        synchronized(lock) {
+            val clamped = rawDt.coerceIn(0.001f, 0.05f)
+            val timeScale =
+                if (slowMoTimer > 0f) {
+                    slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
+                    0.30f
+                } else {
+                    1.0f
+                }
+            val dt = clamped * timeScale
 
-        cameraShake = (cameraShake - clamped * 2.1f).coerceAtLeast(0f)
-        nukeFlashAlpha = (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
-        siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
+            worldTime += dt
+            updateAtmosphere(clamped)
+            updateAmbientDust(dt)
 
-        if (phase == GamePhase.TITLE) {
-            stepTitleAttract(dt)
+            cameraShake = (cameraShake - clamped * 2.1f).coerceAtLeast(0f)
+            nukeFlashAlpha = (nukeFlashAlpha - clamped * 1.65f).coerceAtLeast(0f)
+            siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
+
+            if (phase == GamePhase.TITLE) {
+                stepTitleAttract(dt)
+                updateVfx(dt)
+                return@synchronized
+            }
+
+            if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
+                updateShieldRipples(clamped)
+                return@synchronized
+            }
+
+            if (phase == GamePhase.GAME_OVER) {
+                updateVfx(dt)
+                return@synchronized
+            }
+
+            // === ACTIVE GAMEPLAY ===
+            if (waveBannerTimer > 0f) {
+                waveBannerTimer -= clamped
+                if (waveBannerTimer <= 0f) waveBannerText = null
+            }
+            if (calloutTimer > 0f) {
+                calloutTimer -= clamped
+                if (calloutTimer <= 0f) calloutBanner = null
+            }
+            if (comboTimer > 0f) {
+                comboTimer -= clamped
+                if (comboTimer <= 0f) combo = 0
+            }
+            if (overdriveTimer > 0f) {
+                overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            }
+
+            // Shield regeneration (boosted on Emerald Wasteland)
+            if (shieldRegenDelay > 0f) {
+                shieldRegenDelay -= dt
+            } else if (shield < maxShield) {
+                val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
+                val regenRate = (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) * mapRegen
+                shield = (shield + regenRate * dt).coerceAtMost(maxShield)
+            }
+
+            // Fire cooldown & continuous drag salvo
+            if (fireCooldown > 0f) fireCooldown -= dt
+            if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
+                tryFirePlayerSalvo(pointerTargetX, pointerTargetY, pointerTargetZ)
+            }
+
+            if (orbitalLaserActive) stepOrbitalLaser(dt)
+
+            stepSpawner(dt)
+            stepSupplyPods(dt)
+            for (depot in fuelDepots) depot.pulsePhase += dt * 4.2f
+            stepMeteors(dt)
+            stepAutoTurrets(dt)
+            stepMissiles(dt)
+            stepEnemies(dt)
+            stepEnemyShots(dt)
             updateVfx(dt)
-            return@synchronized
-        }
 
-        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
-            updateShieldRipples(clamped)
-            return@synchronized
-        }
+            if (pendingSpawns.isEmpty() && enemies.isEmpty() && phase == GamePhase.PLAYING) {
+                openUpgradeDraft()
+            }
 
-        if (phase == GamePhase.GAME_OVER) {
-            updateVfx(dt)
-            return@synchronized
+            hudEmitAccumulator += clamped
+            if (hudEmitAccumulator >= 0.05f) {
+                hudEmitAccumulator = 0f
+                emitHudNow()
+            }
         }
-
-        // === ACTIVE GAMEPLAY ===
-        if (waveBannerTimer > 0f) {
-            waveBannerTimer -= clamped
-            if (waveBannerTimer <= 0f) waveBannerText = null
-        }
-        if (calloutTimer > 0f) {
-            calloutTimer -= clamped
-            if (calloutTimer <= 0f) calloutBanner = null
-        }
-        if (comboTimer > 0f) {
-            comboTimer -= clamped
-            if (comboTimer <= 0f) combo = 0
-        }
-        if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
-        }
-
-        // Shield regeneration (boosted on Emerald Wasteland)
-        if (shieldRegenDelay > 0f) {
-            shieldRegenDelay -= dt
-        } else if (shield < maxShield) {
-            val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
-            val regenRate = (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) * mapRegen
-            shield = (shield + regenRate * dt).coerceAtMost(maxShield)
-        }
-
-        // Fire cooldown & continuous drag salvo
-        if (fireCooldown > 0f) fireCooldown -= dt
-        if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
-            tryFirePlayerSalvo(pointerTargetX, pointerTargetY, pointerTargetZ)
-        }
-
-        if (orbitalLaserActive) stepOrbitalLaser(dt)
-
-        stepSpawner(dt)
-        stepSupplyPods(dt)
-        for (depot in fuelDepots) depot.pulsePhase += dt * 4.2f
-        stepMeteors(dt)
-        stepAutoTurrets(dt)
-        stepMissiles(dt)
-        stepEnemies(dt)
-        stepEnemyShots(dt)
-        updateVfx(dt)
-
-        if (pendingSpawns.isEmpty() && enemies.isEmpty() && phase == GamePhase.PLAYING) {
-            openUpgradeDraft()
-        }
-
-        hudEmitAccumulator += clamped
-        if (hudEmitAccumulator >= 0.05f) {
-            hudEmitAccumulator = 0f
-            emitHudNow()
-        }
-    }
 
     private fun stepTitleAttract(dt: Float) {
         leftTurretYaw = sin(worldTime * 0.55f) * 0.7f
@@ -675,12 +734,14 @@ class GameSimulation(
                     startX = TerrainHeightfield.SILO_X,
                     startY = 3.6f,
                     startZ = TerrainHeightfield.SILO_Z,
-                    targetX = tx, targetY = ty, targetZ = tz,
+                    targetX = tx,
+                    targetY = ty,
+                    targetZ = tz,
                     apexHeight = 14.5f,
                     duration = 0.98f,
                     damage = 0f,
-                    blastRadius = 4.2f
-                )
+                    blastRadius = 4.2f,
+                ),
             )
             siloRecoil = 0.75f
         }
@@ -714,12 +775,13 @@ class GameSimulation(
 
         for (i in 0 until totalUnits) {
             val r = Random.nextFloat()
-            val archetype = when {
-                waveNum >= 3 && r < 0.16f -> EnemyArchetype.MORTAR
-                waveNum >= 2 && r < 0.36f -> EnemyArchetype.VIPER
-                r < 0.58f -> EnemyArchetype.IRONCLAD
-                else -> EnemyArchetype.ARACHNID
-            }
+            val archetype =
+                when {
+                    waveNum >= 3 && r < 0.16f -> EnemyArchetype.MORTAR
+                    waveNum >= 2 && r < 0.36f -> EnemyArchetype.VIPER
+                    r < 0.58f -> EnemyArchetype.IRONCLAD
+                    else -> EnemyArchetype.ARACHNID
+                }
             pendingSpawns.addLast(archetype)
         }
         if (isBossWave) {
@@ -744,13 +806,14 @@ class GameSimulation(
     private fun spawnWaveFuelDepots() {
         fuelDepots.clear()
         val depotCount = (3 + selectedMap.extraFuelDepots).coerceAtMost(5)
-        val spots = listOf(
-            Pair(-7.5f, -6.5f),
-            Pair(7.2f, -10.5f),
-            Pair(-2.5f, -19.5f),
-            Pair(9.0f, -24.0f),
-            Pair(-9.5f, -25.0f)
-        ).shuffled().take(depotCount)
+        val spots =
+            listOf(
+                Pair(-7.5f, -6.5f),
+                Pair(7.2f, -10.5f),
+                Pair(-2.5f, -19.5f),
+                Pair(9.0f, -24.0f),
+                Pair(-9.5f, -25.0f),
+            ).shuffled().take(depotCount)
         for ((bx, bz) in spots) {
             val x = bx + (Random.nextFloat() - 0.5f) * 3.0f
             val z = bz + (Random.nextFloat() - 0.5f) * 3.0f
@@ -760,8 +823,8 @@ class GameSimulation(
                     x = x,
                     y = TerrainHeightfield.getHeight(x, z),
                     z = z,
-                    pulsePhase = Random.nextFloat() * 6.28f
-                )
+                    pulsePhase = Random.nextFloat() * 6.28f,
+                ),
             )
         }
     }
@@ -778,11 +841,12 @@ class GameSimulation(
     }
 
     private fun spawnEnemy(archetype: EnemyArchetype) {
-        val x = if (archetype.isBoss) {
-            Random.nextFloat() * 8f - 4f
-        } else {
-            Random.nextFloat() * 32f - 16f
-        }
+        val x =
+            if (archetype.isBoss) {
+                Random.nextFloat() * 8f - 4f
+            } else {
+                Random.nextFloat() * 32f - 16f
+            }
         val z = if (archetype.isAerial) -44f else Random.nextFloat() * -8f - 33f
         val groundY = TerrainHeightfield.getHeight(x, z)
         val y = if (archetype.isAerial) groundY + 6.5f + Random.nextFloat() * 2.2f else groundY
@@ -792,62 +856,85 @@ class GameSimulation(
             EnemyUnit(
                 id = nextEntityId++,
                 archetype = archetype,
-                x = x, y = y, z = z,
-                hp = hp, maxHp = hp,
+                x = x,
+                y = y,
+                z = z,
+                hp = hp,
+                maxHp = hp,
                 animPhase = Random.nextFloat() * 6.28f,
                 attackCooldown = Random.nextFloat() * 1.1f + 0.9f,
-                strafeSign = if (Random.nextBoolean()) 1f else -1f
-            )
+                strafeSign = if (Random.nextBoolean()) 1f else -1f,
+            ),
         )
     }
 
-    private fun tryFirePlayerSalvo(tx: Float, ty: Float, tz: Float) {
+    private fun tryFirePlayerSalvo(
+        tx: Float,
+        ty: Float,
+        tz: Float,
+    ) {
         if (fireCooldown > 0f) return
         val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
         // Smart target assist for fuel depots, supply pods, aerial jets & meteors near tap
-        var aimX = tx; var aimY = ty; var aimZ = tz
+        var aimX = tx
+        var aimY = ty
+        var aimZ = tz
         var lockedSpecial = false
         for (depot in fuelDepots) {
             if (distXZ(depot.x, depot.z, tx, tz) < 3.0f) {
-                aimX = depot.x; aimY = depot.y; aimZ = depot.z; lockedSpecial = true; break
+                aimX = depot.x
+                aimY = depot.y
+                aimZ = depot.z
+                lockedSpecial = true
+                break
             }
         }
         if (!lockedSpecial) {
             for (pod in supplyPods) {
                 if (distXZ(pod.x, pod.z, tx, tz) < 3.4f) {
-                    aimX = pod.x; aimY = pod.y; aimZ = pod.z; lockedSpecial = true; break
+                    aimX = pod.x
+                    aimY = pod.y
+                    aimZ = pod.z
+                    lockedSpecial = true
+                    break
                 }
             }
         }
         if (!lockedSpecial) {
             for (e in enemies) {
                 if (e.archetype.isAerial && distXZ(e.x, e.z, tx, tz) < 3.8f) {
-                    aimX = e.x; aimY = e.y; aimZ = e.z; break
+                    aimX = e.x
+                    aimY = e.y
+                    aimZ = e.z
+                    break
                 }
             }
         }
 
         val baseDamage = 46f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f) * warheadMode.damageMult * selectedMap.damageMultiplier
-        val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
+        val blastRadius =
+            4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
         val salvoCount = 1 + stacks(UpgradeId.TWIN_SALVO)
 
-        val kind = when (warheadMode) {
-            WarheadMode.THERMOBARIC -> WarheadKind.STANDARD
-            WarheadMode.CRYO_SHATTER -> WarheadKind.CRYO
-            WarheadMode.RAIL_LANCE -> WarheadKind.RAIL
-        }
+        val kind =
+            when (warheadMode) {
+                WarheadMode.THERMOBARIC -> WarheadKind.STANDARD
+                WarheadMode.CRYO_SHATTER -> WarheadKind.CRYO
+                WarheadMode.RAIL_LANCE -> WarheadKind.RAIL
+            }
 
         launchSingleMissile(aimX, aimY, aimZ, baseDamage, blastRadius, kind, 0f)
         val (rr, rg, rb) = warheadColor(kind)
         reticles.add(TargetReticle(aimX, TerrainHeightfield.getHeight(aimX, aimZ) + 0.08f, aimZ, rr, rg, rb, blastRadius))
 
         if (salvoCount > 1) {
-            val nearby = enemies
-                .sortedBy { distXZ(it.x, it.z, aimX, aimZ) }
-                .take(salvoCount - 1)
+            val nearby =
+                enemies
+                    .sortedBy { distXZ(it.x, it.z, aimX, aimZ) }
+                    .take(salvoCount - 1)
             for (i in 1 until salvoCount) {
                 val extraTarget = nearby.getOrNull(i - 1)
                 val ox = extraTarget?.x ?: (aimX + cos(i * 2.1f) * 3.8f)
@@ -862,17 +949,22 @@ class GameSimulation(
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
     }
 
-    private fun warheadColor(kind: WarheadKind): Triple<Float, Float, Float> = when (kind) {
-        WarheadKind.CRYO -> Triple(0.24f, 0.92f, 1.0f)
-        WarheadKind.RAIL -> Triple(0.88f, 0.36f, 1.0f)
-        WarheadKind.NUKE -> Triple(1.0f, 0.85f, 0.28f)
-        else -> Triple(1.0f, 0.68f, 0.16f)
-    }
+    private fun warheadColor(kind: WarheadKind): Triple<Float, Float, Float> =
+        when (kind) {
+            WarheadKind.CRYO -> Triple(0.24f, 0.92f, 1.0f)
+            WarheadKind.RAIL -> Triple(0.88f, 0.36f, 1.0f)
+            WarheadKind.NUKE -> Triple(1.0f, 0.85f, 0.28f)
+            else -> Triple(1.0f, 0.68f, 0.16f)
+        }
 
     private fun launchSingleMissile(
-        tx: Float, ty: Float, tz: Float,
-        damage: Float, blastRadius: Float,
-        kind: WarheadKind, launchOffsetX: Float
+        tx: Float,
+        ty: Float,
+        tz: Float,
+        damage: Float,
+        blastRadius: Float,
+        kind: WarheadKind,
+        launchOffsetX: Float,
     ) {
         val sx = TerrainHeightfield.SILO_X + launchOffsetX
         val sy = 3.4f
@@ -886,13 +978,17 @@ class GameSimulation(
             MissileProjectile(
                 id = nextEntityId++,
                 kind = kind,
-                startX = sx, startY = sy, startZ = sz,
-                targetX = tx, targetY = ty, targetZ = tz,
+                startX = sx,
+                startY = sy,
+                startZ = sz,
+                targetX = tx,
+                targetY = ty,
+                targetZ = tz,
                 apexHeight = apex,
                 duration = duration,
                 damage = damage,
-                blastRadius = blastRadius
-            )
+                blastRadius = blastRadius,
+            ),
         )
     }
 
@@ -907,12 +1003,14 @@ class GameSimulation(
                 startX = TerrainHeightfield.SILO_X,
                 startY = 3.8f,
                 startZ = TerrainHeightfield.SILO_Z,
-                targetX = tx, targetY = ty, targetZ = tz,
+                targetX = tx,
+                targetY = ty,
+                targetZ = tz,
                 apexHeight = 29f,
                 duration = 1.35f,
                 damage = 640f,
-                blastRadius = 40f
-            )
+                blastRadius = 40f,
+            ),
         )
         siloRecoil = 1.5f
         showCallout("ATOM STRIKE LAUNCHED!")
@@ -928,8 +1026,10 @@ class GameSimulation(
                 z = TerrainHeightfield.SILO_Z,
                 maxRadius = 48f,
                 duration = 1.15f,
-                r = 0.18f, g = 0.92f, b = 1.0f
-            )
+                r = 0.18f,
+                g = 0.92f,
+                b = 1.0f,
+            ),
         )
         shield = (shield + maxShield * 0.35f).coerceAtMost(maxShield)
         val it = enemies.iterator()
@@ -968,8 +1068,12 @@ class GameSimulation(
                         vx = (Random.nextFloat() - 0.5f) * 9f,
                         vy = Random.nextFloat() * 7f + 3f,
                         vz = (Random.nextFloat() - 0.5f) * 9f,
-                        size = 0.28f, r = 0.45f, g = 0.92f, b = 1.0f, lifetime = 0.42f
-                    )
+                        size = 0.28f,
+                        r = 0.45f,
+                        g = 0.92f,
+                        b = 1.0f,
+                        lifetime = 0.42f,
+                    ),
                 )
             }
         }
@@ -1035,17 +1139,28 @@ class GameSimulation(
         missiles.addAll(clusterToAdd)
     }
 
-    private fun updateMissileParabola(m: MissileProjectile, t: Float) {
-        val prevX = m.x; val prevY = m.y; val prevZ = m.z
+    private fun updateMissileParabola(
+        m: MissileProjectile,
+        t: Float,
+    ) {
+        val prevX = m.x
+        val prevY = m.y
+        val prevZ = m.z
         val nx = m.startX + (m.targetX - m.startX) * t
         val nz = m.startZ + (m.targetZ - m.startZ) * t
         val baseLineY = m.startY + (m.targetY - m.startY) * t
         val arc = 4f * m.apexHeight * t * (1f - t)
         val ny = baseLineY + arc
-        m.x = nx; m.y = ny; m.z = nz
-        val dx = nx - prevX; val dy = ny - prevY; val dz = nz - prevZ
+        m.x = nx
+        m.y = ny
+        m.z = nz
+        val dx = nx - prevX
+        val dy = ny - prevY
+        val dz = nz - prevZ
         val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.0001f)
-        m.dirX = dx / len; m.dirY = dy / len; m.dirZ = dz / len
+        m.dirX = dx / len
+        m.dirY = dy / len
+        m.dirZ = dz / len
     }
 
     private fun spawnTrailParticle(m: MissileProjectile) {
@@ -1061,14 +1176,19 @@ class GameSimulation(
                 vy = Random.nextFloat() * 0.8f,
                 vz = (Random.nextFloat() - 0.5f) * 1.1f,
                 size = if (isNuke) 0.55f else 0.28f,
-                r = r, g = g, b = b,
+                r = r,
+                g = g,
+                b = b,
                 lifetime = if (isNuke) 0.65f else 0.30f,
-                affectedByGravity = false
-            )
+                affectedByGravity = false,
+            ),
         )
     }
 
-    private fun detonateMissile(m: MissileProjectile, clusterOut: MutableList<MissileProjectile>) {
+    private fun detonateMissile(
+        m: MissileProjectile,
+        clusterOut: MutableList<MissileProjectile>,
+    ) {
         if (m.kind == WarheadKind.NUKE) {
             nukeFlashAlpha = 0.94f
             cameraShake = 1.9f
@@ -1113,30 +1233,40 @@ class GameSimulation(
                     MissileProjectile(
                         id = nextEntityId++,
                         kind = WarheadKind.CLUSTER_CHILD,
-                        startX = m.targetX, startY = m.targetY + 0.8f, startZ = m.targetZ,
-                        targetX = cx, targetY = cy, targetZ = cz,
+                        startX = m.targetX,
+                        startY = m.targetY + 0.8f,
+                        startZ = m.targetZ,
+                        targetX = cx,
+                        targetY = cy,
+                        targetZ = cz,
                         apexHeight = 4.2f,
                         duration = 0.40f,
                         damage = m.damage * 0.48f,
-                        blastRadius = m.blastRadius * 0.65f
-                    )
+                        blastRadius = m.blastRadius * 0.65f,
+                    ),
                 )
             }
         }
     }
 
     private fun damageEnemiesInRadius(
-        cx: Float, cy: Float, cz: Float,
-        radius: Float, maxDamage: Float, kind: WarheadKind, allowAir: Boolean
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        radius: Float,
+        maxDamage: Float,
+        kind: WarheadKind,
+        allowAir: Boolean,
     ) {
         val it = enemies.iterator()
         while (it.hasNext()) {
             val e = it.next()
-            val d = if (allowAir && e.archetype.isAerial) {
-                minOf(dist3D(cx, cy, cz, e.x, e.y, e.z), distXZ(cx, cz, e.x, e.z) * 1.15f)
-            } else {
-                distXZ(cx, cz, e.x, e.z)
-            }
+            val d =
+                if (allowAir && e.archetype.isAerial) {
+                    minOf(dist3D(cx, cy, cz, e.x, e.y, e.z), distXZ(cx, cz, e.x, e.z) * 1.15f)
+                } else {
+                    distXZ(cx, cz, e.x, e.z)
+                }
             val effectiveR = radius + e.archetype.hitRadius
             if (d <= effectiveR) {
                 val falloff = (1f - (d / effectiveR) * 0.50f).coerceIn(0.40f, 1f)
@@ -1190,16 +1320,22 @@ class GameSimulation(
 
         val overdriveScoreMult = if (overdriveTimer > 0f) 2.0f else 1.0f
         val comboMult = 1f + (combo.coerceAtMost(20) - 1) * 0.1f
-        val gained = (e.archetype.scoreValue * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * comboMult * overdriveScoreMult).toInt()
+        val gained =
+            (e.archetype.scoreValue * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * comboMult * overdriveScoreMult)
+                .toInt()
         score += gained
 
         val chargeBase = if (e.archetype.isBoss) 70f else 10f
         gainSuperweaponCharge(chargeBase * if (overdriveTimer > 0f) 1.5f else 1f)
 
         spawnExplosionVfx(
-            e.x, e.y + 0.6f, e.z,
+            e.x,
+            e.y + 0.6f,
+            e.z,
             if (e.archetype.isBoss) 8.5f else 2.4f,
-            1.0f, 0.48f, 0.14f
+            1.0f,
+            0.48f,
+            0.14f,
         )
         spawnFloatingText("+$gained", e.x, e.y + 1.9f, e.z, if (overdriveTimer > 0f) 0xFFFFD166 else 0xFFF3F6FA)
 
@@ -1214,7 +1350,11 @@ class GameSimulation(
         }
     }
 
-    private fun checkFuelDepotsInRadius(cx: Float, cz: Float, radius: Float) {
+    private fun checkFuelDepotsInRadius(
+        cx: Float,
+        cz: Float,
+        radius: Float,
+    ) {
         val triggered = mutableListOf<FuelDepot>()
         val it = fuelDepots.iterator()
         while (it.hasNext()) {
@@ -1271,7 +1411,10 @@ class GameSimulation(
         }
     }
 
-    private fun findTurretTarget(tx: Float, tz: Float): EnemyUnit? {
+    private fun findTurretTarget(
+        tx: Float,
+        tz: Float,
+    ): EnemyUnit? {
         var best: EnemyUnit? = null
         var bestDist = 30f
         for (e in enemies) {
@@ -1285,18 +1428,28 @@ class GameSimulation(
         return best
     }
 
-    private fun fireTurretShot(sx: Float, sy: Float, sz: Float, target: EnemyUnit, dmg: Float) {
+    private fun fireTurretShot(
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        target: EnemyUnit,
+        dmg: Float,
+    ) {
         val finalDmg = if (target.freezeTimer > 0f) dmg * 1.4f else dmg
         tracers.add(
             BeamTracer(
-                x1 = sx, y1 = sy, z1 = sz,
-                x2 = target.x, y2 = target.y + 0.9f, z2 = target.z,
+                x1 = sx,
+                y1 = sy,
+                z1 = sz,
+                x2 = target.x,
+                y2 = target.y + 0.9f,
+                z2 = target.z,
                 r = if (overdriveTimer > 0f) 1.0f else selectedSkin.shieldR,
                 g = if (overdriveTimer > 0f) 0.85f else selectedSkin.shieldG,
                 b = if (overdriveTimer > 0f) 0.25f else selectedSkin.shieldB,
                 width = 0.14f,
-                duration = 0.14f
-            )
+                duration = 0.14f,
+            ),
         )
         target.hp -= finalDmg
         target.hitFlash = 0.65f
@@ -1328,9 +1481,14 @@ class GameSimulation(
             val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * slowMult
             if (e.archetype.isAerial) {
                 val strafe = sin(worldTime * 1.8f + e.id) * 4.5f * e.strafeSign
-                val dirX = dx / dist; val dirZ = dz / dist
+                val dirX = dx / dist
+                val dirZ = dz / dist
                 val moveZ = if (dist > e.archetype.attackRange) speed else 0.8f
-                e.x = (e.x + (dirX * moveZ + strafe * 0.4f) * dt).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                e.x =
+                    (e.x + (dirX * moveZ + strafe * 0.4f) * dt).coerceIn(
+                        TerrainHeightfield.PLAYABLE_MIN_X,
+                        TerrainHeightfield.PLAYABLE_MAX_X,
+                    )
                 e.z += dirZ * moveZ * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.y = gY + 5.8f + sin(worldTime * 3.1f + e.id) * 0.8f
@@ -1338,11 +1496,19 @@ class GameSimulation(
                 if (particles.size < 220 && Random.nextFloat() < 0.6f) {
                     particles.add(
                         DebrisParticle(
-                            x = e.x, y = e.y, z = e.z - 0.8f,
-                            vx = 0f, vy = 0f, vz = -1.5f,
-                            size = 0.26f, r = 0.90f, g = 0.22f, b = 0.98f,
-                            lifetime = 0.32f, affectedByGravity = false
-                        )
+                            x = e.x,
+                            y = e.y,
+                            z = e.z - 0.8f,
+                            vx = 0f,
+                            vy = 0f,
+                            vz = -1.5f,
+                            size = 0.26f,
+                            r = 0.90f,
+                            g = 0.22f,
+                            b = 0.98f,
+                            lifetime = 0.32f,
+                            affectedByGravity = false,
+                        ),
                     )
                 }
             } else if (dist > e.archetype.attackRange) {
@@ -1361,13 +1527,14 @@ class GameSimulation(
                     e.telegraphTimer = 0f
                 }
                 if (e.attackCooldown <= 0f) {
-                    e.attackCooldown = when (e.archetype) {
-                        EnemyArchetype.ARACHNID -> 1.35f
-                        EnemyArchetype.VIPER -> 1.5f
-                        EnemyArchetype.IRONCLAD -> 1.9f
-                        EnemyArchetype.MORTAR -> 2.7f
-                        EnemyArchetype.COLOSSUS -> 1.95f
-                    }
+                    e.attackCooldown =
+                        when (e.archetype) {
+                            EnemyArchetype.ARACHNID -> 1.35f
+                            EnemyArchetype.VIPER -> 1.5f
+                            EnemyArchetype.IRONCLAD -> 1.9f
+                            EnemyArchetype.MORTAR -> 2.7f
+                            EnemyArchetype.COLOSSUS -> 1.95f
+                        }
                     fireEnemyAttack(e)
                 }
             }
@@ -1385,24 +1552,36 @@ class GameSimulation(
         if (e.archetype == EnemyArchetype.COLOSSUS || e.archetype == EnemyArchetype.VIPER) {
             tracers.add(
                 BeamTracer(
-                    x1 = sx, y1 = sy, z1 = sz,
-                    x2 = tx, y2 = ty, z2 = tz,
-                    r = 1.0f, g = 0.22f, b = 0.30f,
+                    x1 = sx,
+                    y1 = sy,
+                    z1 = sz,
+                    x2 = tx,
+                    y2 = ty,
+                    z2 = tz,
+                    r = 1.0f,
+                    g = 0.22f,
+                    b = 0.30f,
                     width = if (e.archetype.isBoss) 0.42f else 0.16f,
-                    duration = 0.28f
-                )
+                    duration = 0.28f,
+                ),
             )
             damageSilo(e.archetype.damagePerHit, sx, sy, sz)
         } else {
             enemyShots.add(
                 EnemyShot(
-                    x = sx, y = sy, z = sz,
-                    startX = sx, startY = sy, startZ = sz,
-                    targetX = tx, targetY = ty, targetZ = tz,
+                    x = sx,
+                    y = sy,
+                    z = sz,
+                    startX = sx,
+                    startY = sy,
+                    startZ = sz,
+                    targetX = tx,
+                    targetY = ty,
+                    targetZ = tz,
                     duration = if (e.archetype == EnemyArchetype.MORTAR) 1.35f else 0.55f,
                     damage = e.archetype.damagePerHit,
-                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR
-                )
+                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR,
+                ),
             )
         }
     }
@@ -1424,7 +1603,12 @@ class GameSimulation(
         }
     }
 
-    private fun damageSilo(amount: Float, fromX: Float, fromY: Float, fromZ: Float) {
+    private fun damageSilo(
+        amount: Float,
+        fromX: Float,
+        fromY: Float,
+        fromZ: Float,
+    ) {
         if (phase != GamePhase.PLAYING) return
         shieldRegenDelay = 3.0f
 
@@ -1481,7 +1665,11 @@ class GameSimulation(
         }
     }
 
-    private fun checkSupplyPodsInRadius(cx: Float, cz: Float, radius: Float) {
+    private fun checkSupplyPodsInRadius(
+        cx: Float,
+        cz: Float,
+        radius: Float,
+    ) {
         val it = supplyPods.iterator()
         while (it.hasNext()) {
             val pod = it.next()
@@ -1525,10 +1713,14 @@ class GameSimulation(
                 meteors.add(
                     MeteorStrike(
                         id = nextEntityId++,
-                        targetX = tx, targetY = ty, targetZ = tz,
-                        startX = tx - 14f, startY = ty + 34f, startZ = tz - 16f,
-                        duration = 2.35f
-                    )
+                        targetX = tx,
+                        targetY = ty,
+                        targetZ = tz,
+                        startX = tx - 14f,
+                        startY = ty + 34f,
+                        startZ = tz - 16f,
+                        duration = 2.35f,
+                    ),
                 )
             }
             if (meteorStormTimer <= 0f) {
@@ -1550,13 +1742,19 @@ class GameSimulation(
             if (particles.size < 230) {
                 particles.add(
                     DebrisParticle(
-                        x = met.x, y = met.y, z = met.z,
+                        x = met.x,
+                        y = met.y,
+                        z = met.z,
                         vx = (Random.nextFloat() - 0.5f) * 2f,
                         vy = Random.nextFloat() * 2f,
                         vz = (Random.nextFloat() - 0.5f) * 2f,
-                        size = 0.45f, r = 1.0f, g = 0.42f, b = 0.12f,
-                        lifetime = 0.35f, affectedByGravity = false
-                    )
+                        size = 0.45f,
+                        r = 1.0f,
+                        g = 0.42f,
+                        b = 0.12f,
+                        lifetime = 0.35f,
+                        affectedByGravity = false,
+                    ),
                 )
             }
 
@@ -1578,9 +1776,10 @@ class GameSimulation(
     }
 
     private fun openUpgradeDraft() {
-        val eligible = UpgradeCatalog.all.filter { def ->
-            (upgradeStacks[def.id] ?: 0) < def.maxStacks
-        }
+        val eligible =
+            UpgradeCatalog.all.filter { def ->
+                (upgradeStacks[def.id] ?: 0) < def.maxStacks
+            }
         currentUpgradeChoices = eligible.shuffled().take(3)
         if (currentUpgradeChoices.isEmpty()) {
             wave += 1
@@ -1608,13 +1807,27 @@ class GameSimulation(
         listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin)
     }
 
-    private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {
+    private fun spawnExplosionVfx(
+        x: Float,
+        y: Float,
+        z: Float,
+        radius: Float,
+        r: Float,
+        g: Float,
+        b: Float,
+    ) {
         explosions.add(ExplosionVfx(x, y, z, radius, 0.74f, r, g, b))
         shockwaves.add(ShockwaveRing(x, y + 0.2f, z, radius * 1.95f, 0.54f, r, g, b))
         spawnExplosionDebris(x, y, z, 16, radius * 2.3f)
     }
 
-    private fun spawnExplosionDebris(x: Float, y: Float, z: Float, count: Int, speed: Float) {
+    private fun spawnExplosionDebris(
+        x: Float,
+        y: Float,
+        z: Float,
+        count: Int,
+        speed: Float,
+    ) {
         repeat(count) {
             if (particles.size >= 250) return
             val ang = Random.nextFloat() * 6.283f
@@ -1622,7 +1835,9 @@ class GameSimulation(
             val hot = Random.nextFloat() < 0.62f
             particles.add(
                 DebrisParticle(
-                    x = x, y = y + 0.35f, z = z,
+                    x = x,
+                    y = y + 0.35f,
+                    z = z,
                     vx = cos(ang) * spd,
                     vy = (0.5f + Random.nextFloat() * 0.9f) * speed * 0.85f,
                     vz = sin(ang) * spd,
@@ -1631,13 +1846,20 @@ class GameSimulation(
                     g = if (hot) 0.56f else 0.13f,
                     b = if (hot) 0.14f else 0.13f,
                     lifetime = Random.nextFloat() * 0.55f + 0.45f,
-                    affectedByGravity = true
-                )
+                    affectedByGravity = true,
+                ),
             )
         }
     }
 
-    private fun spawnFloatingText(text: String, x: Float, y: Float, z: Float, colorHex: Long, isLarge: Boolean = false) {
+    private fun spawnFloatingText(
+        text: String,
+        x: Float,
+        y: Float,
+        z: Float,
+        colorHex: Long,
+        isLarge: Boolean = false,
+    ) {
         if (floatingTexts.size >= 14) floatingTexts.removeAt(0)
         floatingTexts.add(FloatingTextEvent(nextEntityId++, text, x, y, z, colorHex, isLarge))
     }
@@ -1662,10 +1884,13 @@ class GameSimulation(
             val p = pIt.next()
             p.elapsed += dt
             if (p.elapsed >= p.lifetime) {
-                pIt.remove(); continue
+                pIt.remove()
+                continue
             }
             if (p.affectedByGravity) p.vy -= 22f * dt
-            p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.z += p.vz * dt
         }
 
         val tIt = tracers.iterator()
@@ -1711,7 +1936,11 @@ class GameSimulation(
         }
     }
 
-    private fun addCrater(x: Float, z: Float, radius: Float) {
+    private fun addCrater(
+        x: Float,
+        z: Float,
+        radius: Float,
+    ) {
         if (craters.size >= 14) craters.removeAt(0)
         craters.add(ScorchCrater(x, z, radius, 1.0f))
     }
@@ -1735,48 +1964,118 @@ class GameSimulation(
 
     private fun stacks(id: UpgradeId): Int = upgradeStacks[id] ?: 0
 
-    private fun applyWeatherTarget(phase: WeatherPhase, instant: Boolean) {
+    private fun applyWeatherTarget(
+        phase: WeatherPhase,
+        instant: Boolean,
+    ) {
         weatherPhase = phase
         val dst = if (instant) atmosphere else targetAtmosphere
         when (phase) {
             WeatherPhase.CANYON_NOON -> {
-                dst.sunDirX = 0.42f; dst.sunDirY = 0.76f; dst.sunDirZ = 0.49f
-                dst.sunR = 1.0f; dst.sunG = 0.90f; dst.sunB = 0.74f; dst.sunIntensity = 3.5f
-                dst.skyZenithR = 0.16f; dst.skyZenithG = 0.28f; dst.skyZenithB = 0.46f
-                dst.skyHorizonR = 0.92f; dst.skyHorizonG = 0.62f; dst.skyHorizonB = 0.38f
-                dst.fogR = 0.78f; dst.fogG = 0.49f; dst.fogB = 0.30f; dst.fogDensity = 0.011f
-                dst.ambientSkyR = 0.38f; dst.ambientSkyG = 0.40f; dst.ambientSkyB = 0.48f
-                dst.ambientGroundR = 0.36f; dst.ambientGroundG = 0.20f; dst.ambientGroundB = 0.11f
+                dst.sunDirX = 0.42f
+                dst.sunDirY = 0.76f
+                dst.sunDirZ = 0.49f
+                dst.sunR = 1.0f
+                dst.sunG = 0.90f
+                dst.sunB = 0.74f
+                dst.sunIntensity = 3.5f
+                dst.skyZenithR = 0.16f
+                dst.skyZenithG = 0.28f
+                dst.skyZenithB = 0.46f
+                dst.skyHorizonR = 0.92f
+                dst.skyHorizonG = 0.62f
+                dst.skyHorizonB = 0.38f
+                dst.fogR = 0.78f
+                dst.fogG = 0.49f
+                dst.fogB = 0.30f
+                dst.fogDensity = 0.011f
+                dst.ambientSkyR = 0.38f
+                dst.ambientSkyG = 0.40f
+                dst.ambientSkyB = 0.48f
+                dst.ambientGroundR = 0.36f
+                dst.ambientGroundG = 0.20f
+                dst.ambientGroundB = 0.11f
                 dst.dustIntensity = 0.28f
             }
+
             WeatherPhase.CRIMSON_DUSK -> {
-                dst.sunDirX = -0.68f; dst.sunDirY = 0.34f; dst.sunDirZ = -0.64f
-                dst.sunR = 1.0f; dst.sunG = 0.46f; dst.sunB = 0.22f; dst.sunIntensity = 3.2f
-                dst.skyZenithR = 0.14f; dst.skyZenithG = 0.10f; dst.skyZenithB = 0.24f
-                dst.skyHorizonR = 0.96f; dst.skyHorizonG = 0.38f; dst.skyHorizonB = 0.20f
-                dst.fogR = 0.68f; dst.fogG = 0.29f; dst.fogB = 0.18f; dst.fogDensity = 0.014f
-                dst.ambientSkyR = 0.32f; dst.ambientSkyG = 0.20f; dst.ambientSkyB = 0.28f
-                dst.ambientGroundR = 0.28f; dst.ambientGroundG = 0.12f; dst.ambientGroundB = 0.08f
+                dst.sunDirX = -0.68f
+                dst.sunDirY = 0.34f
+                dst.sunDirZ = -0.64f
+                dst.sunR = 1.0f
+                dst.sunG = 0.46f
+                dst.sunB = 0.22f
+                dst.sunIntensity = 3.2f
+                dst.skyZenithR = 0.14f
+                dst.skyZenithG = 0.10f
+                dst.skyZenithB = 0.24f
+                dst.skyHorizonR = 0.96f
+                dst.skyHorizonG = 0.38f
+                dst.skyHorizonB = 0.20f
+                dst.fogR = 0.68f
+                dst.fogG = 0.29f
+                dst.fogB = 0.18f
+                dst.fogDensity = 0.014f
+                dst.ambientSkyR = 0.32f
+                dst.ambientSkyG = 0.20f
+                dst.ambientSkyB = 0.28f
+                dst.ambientGroundR = 0.28f
+                dst.ambientGroundG = 0.12f
+                dst.ambientGroundB = 0.08f
                 dst.dustIntensity = 0.45f
             }
+
             WeatherPhase.SANDSTORM -> {
-                dst.sunDirX = 0.32f; dst.sunDirY = 0.62f; dst.sunDirZ = 0.71f
-                dst.sunR = 0.96f; dst.sunG = 0.68f; dst.sunB = 0.38f; dst.sunIntensity = 2.4f
-                dst.skyZenithR = 0.48f; dst.skyZenithG = 0.32f; dst.skyZenithB = 0.18f
-                dst.skyHorizonR = 0.85f; dst.skyHorizonG = 0.56f; dst.skyHorizonB = 0.30f
-                dst.fogR = 0.76f; dst.fogG = 0.48f; dst.fogB = 0.25f; dst.fogDensity = 0.021f
-                dst.ambientSkyR = 0.48f; dst.ambientSkyG = 0.34f; dst.ambientSkyB = 0.20f
-                dst.ambientGroundR = 0.38f; dst.ambientGroundG = 0.22f; dst.ambientGroundB = 0.11f
+                dst.sunDirX = 0.32f
+                dst.sunDirY = 0.62f
+                dst.sunDirZ = 0.71f
+                dst.sunR = 0.96f
+                dst.sunG = 0.68f
+                dst.sunB = 0.38f
+                dst.sunIntensity = 2.4f
+                dst.skyZenithR = 0.48f
+                dst.skyZenithG = 0.32f
+                dst.skyZenithB = 0.18f
+                dst.skyHorizonR = 0.85f
+                dst.skyHorizonG = 0.56f
+                dst.skyHorizonB = 0.30f
+                dst.fogR = 0.76f
+                dst.fogG = 0.48f
+                dst.fogB = 0.25f
+                dst.fogDensity = 0.021f
+                dst.ambientSkyR = 0.48f
+                dst.ambientSkyG = 0.34f
+                dst.ambientSkyB = 0.20f
+                dst.ambientGroundR = 0.38f
+                dst.ambientGroundG = 0.22f
+                dst.ambientGroundB = 0.11f
                 dst.dustIntensity = 1.0f
             }
+
             WeatherPhase.TACTICAL_NIGHT -> {
-                dst.sunDirX = -0.35f; dst.sunDirY = 0.78f; dst.sunDirZ = 0.51f
-                dst.sunR = 0.48f; dst.sunG = 0.62f; dst.sunB = 0.95f; dst.sunIntensity = 1.55f
-                dst.skyZenithR = 0.03f; dst.skyZenithG = 0.05f; dst.skyZenithB = 0.11f
-                dst.skyHorizonR = 0.10f; dst.skyHorizonG = 0.16f; dst.skyHorizonB = 0.28f
-                dst.fogR = 0.07f; dst.fogG = 0.11f; dst.fogB = 0.20f; dst.fogDensity = 0.014f
-                dst.ambientSkyR = 0.12f; dst.ambientSkyG = 0.17f; dst.ambientSkyB = 0.28f
-                dst.ambientGroundR = 0.08f; dst.ambientGroundG = 0.07f; dst.ambientGroundB = 0.10f
+                dst.sunDirX = -0.35f
+                dst.sunDirY = 0.78f
+                dst.sunDirZ = 0.51f
+                dst.sunR = 0.48f
+                dst.sunG = 0.62f
+                dst.sunB = 0.95f
+                dst.sunIntensity = 1.55f
+                dst.skyZenithR = 0.03f
+                dst.skyZenithG = 0.05f
+                dst.skyZenithB = 0.11f
+                dst.skyHorizonR = 0.10f
+                dst.skyHorizonG = 0.16f
+                dst.skyHorizonB = 0.28f
+                dst.fogR = 0.07f
+                dst.fogG = 0.11f
+                dst.fogB = 0.20f
+                dst.fogDensity = 0.014f
+                dst.ambientSkyR = 0.12f
+                dst.ambientSkyG = 0.17f
+                dst.ambientSkyB = 0.28f
+                dst.ambientGroundR = 0.08f
+                dst.ambientGroundG = 0.07f
+                dst.ambientGroundB = 0.10f
                 dst.dustIntensity = 0.22f
             }
         }
@@ -1796,7 +2095,11 @@ class GameSimulation(
 
     private fun updateAtmosphere(dt: Float) {
         val k = (dt * 0.65f).coerceIn(0f, 1f)
-        fun lerp(a: Float, b: Float) = a + (b - a) * k
+
+        fun lerp(
+            a: Float,
+            b: Float,
+        ) = a + (b - a) * k
         atmosphere.sunDirX = lerp(atmosphere.sunDirX, targetAtmosphere.sunDirX)
         atmosphere.sunDirY = lerp(atmosphere.sunDirY, targetAtmosphere.sunDirY)
         atmosphere.sunDirZ = lerp(atmosphere.sunDirZ, targetAtmosphere.sunDirZ)
@@ -1849,103 +2152,128 @@ class GameSimulation(
 
         // Project 3D enemy health bars & floating damage popups into [0..1] screen coords
         val projector = screenProjector
-        val bars = if (projector != null && phase == GamePhase.PLAYING) {
-            val out = ArrayList<ProjectedEnemyBar>(12)
-            for (e in enemies) {
-                if (e.hp < e.maxHp || e.freezeTimer > 0f || e.archetype.isBoss) {
-                    val yOff = if (e.archetype.isBoss) 5.8f else if (e.archetype == EnemyArchetype.IRONCLAD) 3.1f else 1.8f
-                    if (projector(e.x, e.y + yOff, e.z, scratchProj)) {
+        val bars =
+            if (projector != null && phase == GamePhase.PLAYING) {
+                val out = ArrayList<ProjectedEnemyBar>(12)
+                for (e in enemies) {
+                    if (e.hp < e.maxHp || e.freezeTimer > 0f || e.archetype.isBoss) {
+                        val yOff =
+                            if (e.archetype.isBoss) {
+                                5.8f
+                            } else if (e.archetype == EnemyArchetype.IRONCLAD) {
+                                3.1f
+                            } else {
+                                1.8f
+                            }
+                        if (projector(e.x, e.y + yOff, e.z, scratchProj)) {
+                            out.add(
+                                ProjectedEnemyBar(
+                                    id = e.id,
+                                    screenX = scratchProj[0],
+                                    screenY = scratchProj[1],
+                                    hpFraction = (e.hp / e.maxHp).coerceIn(0f, 1f),
+                                    isFrozen = e.freezeTimer > 0f,
+                                    isBoss = e.archetype.isBoss,
+                                ),
+                            )
+                        }
+                        if (out.size >= 14) break
+                    }
+                }
+                out
+            } else {
+                emptyList()
+            }
+
+        val popups =
+            if (projector != null && phase == GamePhase.PLAYING) {
+                val out = ArrayList<ProjectedFloatingText>(floatingTexts.size)
+                for (ft in floatingTexts) {
+                    val p = (ft.elapsed / ft.duration).coerceIn(0f, 1f)
+                    if (projector(ft.worldX, ft.worldY + p * 3.0f, ft.worldZ, scratchProj)) {
                         out.add(
-                            ProjectedEnemyBar(
-                                id = e.id,
+                            ProjectedFloatingText(
+                                id = ft.id,
+                                text = ft.text,
                                 screenX = scratchProj[0],
                                 screenY = scratchProj[1],
-                                hpFraction = (e.hp / e.maxHp).coerceIn(0f, 1f),
-                                isFrozen = e.freezeTimer > 0f,
-                                isBoss = e.archetype.isBoss
-                            )
+                                alpha = (1f - p * p).coerceIn(0f, 1f),
+                                colorHex = ft.colorHex,
+                                isLarge = ft.isLarge,
+                            ),
                         )
                     }
-                    if (out.size >= 14) break
                 }
+                out
+            } else {
+                emptyList()
             }
-            out
-        } else {
-            emptyList()
-        }
 
-        val popups = if (projector != null && phase == GamePhase.PLAYING) {
-            val out = ArrayList<ProjectedFloatingText>(floatingTexts.size)
-            for (ft in floatingTexts) {
-                val p = (ft.elapsed / ft.duration).coerceIn(0f, 1f)
-                if (projector(ft.worldX, ft.worldY + p * 3.0f, ft.worldZ, scratchProj)) {
-                    out.add(
-                        ProjectedFloatingText(
-                            id = ft.id,
-                            text = ft.text,
-                            screenX = scratchProj[0],
-                            screenY = scratchProj[1],
-                            alpha = (1f - p * p).coerceIn(0f, 1f),
-                            colorHex = ft.colorHex,
-                            isLarge = ft.isLarge
-                        )
-                    )
-                }
-            }
-            out
-        } else {
-            emptyList()
-        }
-
-        val snapshot = GameHudState(
-            phase = phase,
-            wave = wave,
-            score = score,
-            kills = kills,
-            bossesDefeated = bossesDefeated,
-            combo = combo,
-            comboTimerFraction = (comboTimer / 4.0f).coerceIn(0f, 1f),
-            overdriveActive = overdriveTimer > 0f,
-            overdriveFraction = (overdriveTimer / overdriveDuration).coerceIn(0f, 1f),
-            warheadMode = warheadMode,
-            hull = hull,
-            maxHull = maxHull,
-            shield = shield,
-            maxShield = maxShield,
-            reloadProgress = (1f - (fireCooldown / maxCd)).coerceIn(0f, 1f),
-            empCharge = (empCharge / SuperweaponType.EMP_PULSE.chargeRequired).coerceIn(0f, 1f),
-            laserCharge = (laserCharge / SuperweaponType.ORBITAL_LASER.chargeRequired).coerceIn(0f, 1f),
-            nukeCharge = (nukeCharge / SuperweaponType.ATOM_STRIKE.chargeRequired).coerceIn(0f, 1f),
-            orbitalLaserActive = orbitalLaserActive,
-            orbitalLaserRemaining = orbitalLaserRemaining.coerceAtLeast(0f),
-            activeBossName = boss?.archetype?.label,
-            activeBossHpFraction = if (boss != null) (boss.hp / boss.maxHp).coerceIn(0f, 1f) else 0f,
-            meteorStormActive = meteorStormActive,
-            weatherPhase = weatherPhase,
-            waveEnemiesRemaining = enemies.size + pendingSpawns.size,
-            waveBannerText = waveBannerText,
-            upgradeChoices = currentUpgradeChoices,
-            activeUpgrades = upgradeStacks.toMap(),
-            selectedSkin = selectedSkin,
-            selectedMap = selectedMap,
-            difficulty = difficulty,
-            isNewHighScore = isNewHighScore,
-            newlyUnlockedSkins = newlyUnlockedSkins,
-            calloutBanner = calloutBanner,
-            nukeFlashAlpha = nukeFlashAlpha,
-            projectedBars = bars,
-            projectedPopups = popups
-        )
+        val snapshot =
+            GameHudState(
+                phase = phase,
+                wave = wave,
+                score = score,
+                kills = kills,
+                bossesDefeated = bossesDefeated,
+                combo = combo,
+                comboTimerFraction = (comboTimer / 4.0f).coerceIn(0f, 1f),
+                overdriveActive = overdriveTimer > 0f,
+                overdriveFraction = (overdriveTimer / overdriveDuration).coerceIn(0f, 1f),
+                warheadMode = warheadMode,
+                hull = hull,
+                maxHull = maxHull,
+                shield = shield,
+                maxShield = maxShield,
+                reloadProgress = (1f - (fireCooldown / maxCd)).coerceIn(0f, 1f),
+                empCharge = (empCharge / SuperweaponType.EMP_PULSE.chargeRequired).coerceIn(0f, 1f),
+                laserCharge = (laserCharge / SuperweaponType.ORBITAL_LASER.chargeRequired).coerceIn(0f, 1f),
+                nukeCharge = (nukeCharge / SuperweaponType.ATOM_STRIKE.chargeRequired).coerceIn(0f, 1f),
+                orbitalLaserActive = orbitalLaserActive,
+                orbitalLaserRemaining = orbitalLaserRemaining.coerceAtLeast(0f),
+                activeBossName = boss?.archetype?.label,
+                activeBossHpFraction = if (boss != null) (boss.hp / boss.maxHp).coerceIn(0f, 1f) else 0f,
+                meteorStormActive = meteorStormActive,
+                weatherPhase = weatherPhase,
+                waveEnemiesRemaining = enemies.size + pendingSpawns.size,
+                waveBannerText = waveBannerText,
+                upgradeChoices = currentUpgradeChoices,
+                activeUpgrades = upgradeStacks.toMap(),
+                selectedSkin = selectedSkin,
+                selectedMap = selectedMap,
+                difficulty = difficulty,
+                isNewHighScore = isNewHighScore,
+                newlyUnlockedSkins = newlyUnlockedSkins,
+                calloutBanner = calloutBanner,
+                nukeFlashAlpha = nukeFlashAlpha,
+                projectedBars = bars,
+                projectedPopups = popups,
+            )
         listener?.onHudSnapshot(snapshot)
     }
 
-    private fun distXZ(x1: Float, z1: Float, x2: Float, z2: Float): Float {
-        val dx = x1 - x2; val dz = z1 - z2
+    private fun distXZ(
+        x1: Float,
+        z1: Float,
+        x2: Float,
+        z2: Float,
+    ): Float {
+        val dx = x1 - x2
+        val dz = z1 - z2
         return sqrt(dx * dx + dz * dz)
     }
 
-    private fun dist3D(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float): Float {
-        val dx = x1 - x2; val dy = y1 - y2; val dz = z1 - z2
+    private fun dist3D(
+        x1: Float,
+        y1: Float,
+        z1: Float,
+        x2: Float,
+        y2: Float,
+        z2: Float,
+    ): Float {
+        val dx = x1 - x2
+        val dy = y1 - y2
+        val dz = z1 - z2
         return sqrt(dx * dx + dy * dy + dz * dz)
     }
 }

@@ -5,17 +5,19 @@ import kotlinx.coroutines.flow.map
 
 data class RunSaveResult(
     val isNewHighScore: Boolean,
-    val newlyUnlockedSkins: List<SiloSkin>
+    val newlyUnlockedSkins: List<SiloSkin>,
 )
 
 class GameRepository(
     private val highScoreDao: HighScoreDao,
-    private val careerProfileDao: CareerProfileDao
+    private val careerProfileDao: CareerProfileDao,
 ) {
     val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
 
-    val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
-        .map { it ?: CareerProfile() }
+    val careerProfile: Flow<CareerProfile> =
+        careerProfileDao
+            .observeProfile()
+            .map { it ?: CareerProfile() }
 
     suspend fun ensureProfileInitialized(): CareerProfile {
         val existing = careerProfileDao.getProfileOnce()
@@ -51,20 +53,23 @@ class GameRepository(
         kills: Int,
         bossesDefeated: Int,
         difficulty: DifficultyMode,
-        skin: SiloSkin
+        skin: SiloSkin,
     ): RunSaveResult {
         val before = ensureProfileInitialized()
-        val previouslyUnlocked = SiloSkin.entries.filter {
-            it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
-        }.toSet()
+        val previouslyUnlocked =
+            SiloSkin.entries
+                .filter {
+                    it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
+                }.toSet()
 
-        val updated = before.copy(
-            totalKills = before.totalKills + kills,
-            totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
-            highestWave = maxOf(before.highestWave, waveReached),
-            highestScore = maxOf(before.highestScore, score),
-            totalRuns = before.totalRuns + 1
-        )
+        val updated =
+            before.copy(
+                totalKills = before.totalKills + kills,
+                totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
+                highestWave = maxOf(before.highestWave, waveReached),
+                highestScore = maxOf(before.highestScore, score),
+                totalRuns = before.totalRuns + 1,
+            )
         careerProfileDao.upsertProfile(updated)
 
         if (score > 0) {
@@ -75,19 +80,20 @@ class GameRepository(
                     kills = kills,
                     bossesDefeated = bossesDefeated,
                     difficultyName = difficulty.name,
-                    skinName = skin.name
-                )
+                    skinName = skin.name,
+                ),
             )
         }
 
-        val nowUnlocked = SiloSkin.entries.filter {
-            it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
-                it !in previouslyUnlocked
-        }
+        val nowUnlocked =
+            SiloSkin.entries.filter {
+                it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
+                    it !in previouslyUnlocked
+            }
 
         return RunSaveResult(
             isNewHighScore = score > before.highestScore && score > 0,
-            newlyUnlockedSkins = nowUnlocked
+            newlyUnlockedSkins = nowUnlocked,
         )
     }
 }

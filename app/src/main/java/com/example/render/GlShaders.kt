@@ -4,7 +4,6 @@ import android.opengl.GLES30
 import android.util.Log
 
 object GlShaders {
-
     private const val TAG = "GlShaders"
 
     // =========================================================================
@@ -514,7 +513,10 @@ object GlShaders {
         }
     """
 
-    fun createProgram(vertexSrc: String, fragmentSrc: String): Int {
+    fun createProgram(
+        vertexSrc: String,
+        fragmentSrc: String,
+    ): Int {
         val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
         val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
         val prog = GLES30.glCreateProgram()
@@ -534,7 +536,10 @@ object GlShaders {
         return prog
     }
 
-    private fun compileShader(type: Int, src: String): Int {
+    private fun compileShader(
+        type: Int,
+        src: String,
+    ): Int {
         val shader = GLES30.glCreateShader(type)
         GLES30.glShaderSource(shader, src)
         GLES30.glCompileShader(shader)

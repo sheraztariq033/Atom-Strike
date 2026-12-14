@@ -43,7 +43,6 @@ import com.example.ui.theme.ObsidianBackdrop
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
-
     private val viewModel: GameViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,22 +103,27 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     // Lifecycle binding for GLSurfaceView & auto-pause on background
     DisposableEffect(lifecycleOwner, glView) {
         var wasPaused = false
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    if (wasPaused) {
-                        glView?.onResume()
-                        wasPaused = false
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (wasPaused) {
+                            glView?.onResume()
+                            wasPaused = false
+                        }
+                    }
+
+                    Lifecycle.Event.ON_PAUSE -> {
+                        wasPaused = true
+                        viewModel.pauseIfPlaying()
+                        glView?.onPause()
+                    }
+
+                    else -> {
+                        Unit
                     }
                 }
-                Lifecycle.Event.ON_PAUSE -> {
-                    wasPaused = true
-                    viewModel.pauseIfPlaying()
-                    glView?.onPause()
-                }
-                else -> Unit
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -138,9 +142,10 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(ObsidianBackdrop),
     ) {
         // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
         if (glMounted) {
@@ -151,18 +156,20 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         glView = created
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
         // Cinematic incandescent flash overlay during Atom Strike Nuke detonation
         if (hud.nukeFlashAlpha > 0.01f) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        androidx.compose.ui.graphics.Color(1f, 0.94f, 0.78f, hud.nukeFlashAlpha * 0.75f)
-                    )
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics
+                                .Color(1f, 0.94f, 0.78f, hud.nukeFlashAlpha * 0.75f),
+                        ),
             )
         }
 
@@ -170,39 +177,53 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         when (hud.phase) {
             GamePhase.TITLE -> {
                 when (activeModal) {
-                    ActiveModal.NONE -> TitleOverlay(
-                        profile = profile,
-                        selectedMap = hud.selectedMap,
-                        selectedDifficulty = hud.difficulty,
-                        onSelectDifficulty = viewModel::selectDifficulty,
-                        onPlayNow = viewModel::startGame,
-                        onOpenMaps = viewModel::openMaps,
-                        onOpenArmory = viewModel::openArmory,
-                        onOpenCodex = viewModel::openCodex,
-                        onOpenLeaderboard = viewModel::openLeaderboard,
-                        onToggleSfx = viewModel::toggleSfx,
-                        onToggleHaptics = viewModel::toggleHaptics
-                    )
-                    ActiveModal.MAPS -> MapsOverlay(
-                        selectedMap = hud.selectedMap,
-                        onSelectMap = viewModel::selectMap,
-                        onDeployNow = viewModel::startGame,
-                        onClose = viewModel::closeModal
-                    )
-                    ActiveModal.ARMORY -> ArmoryOverlay(
-                        profile = profile,
-                        previewedSkin = hud.selectedSkin,
-                        onPreviewSkin = viewModel::previewSkinLive,
-                        onEquipSkin = viewModel::equipSkin,
-                        onClose = viewModel::closeModal
-                    )
-                    ActiveModal.CODEX -> CodexOverlay(
-                        onClose = viewModel::closeModal
-                    )
-                    ActiveModal.LEADERBOARD -> LeaderboardOverlay(
-                        scores = topScores,
-                        onClose = viewModel::closeModal
-                    )
+                    ActiveModal.NONE -> {
+                        TitleOverlay(
+                            profile = profile,
+                            selectedMap = hud.selectedMap,
+                            selectedDifficulty = hud.difficulty,
+                            onSelectDifficulty = viewModel::selectDifficulty,
+                            onPlayNow = viewModel::startGame,
+                            onOpenMaps = viewModel::openMaps,
+                            onOpenArmory = viewModel::openArmory,
+                            onOpenCodex = viewModel::openCodex,
+                            onOpenLeaderboard = viewModel::openLeaderboard,
+                            onToggleSfx = viewModel::toggleSfx,
+                            onToggleHaptics = viewModel::toggleHaptics,
+                        )
+                    }
+
+                    ActiveModal.MAPS -> {
+                        MapsOverlay(
+                            selectedMap = hud.selectedMap,
+                            onSelectMap = viewModel::selectMap,
+                            onDeployNow = viewModel::startGame,
+                            onClose = viewModel::closeModal,
+                        )
+                    }
+
+                    ActiveModal.ARMORY -> {
+                        ArmoryOverlay(
+                            profile = profile,
+                            previewedSkin = hud.selectedSkin,
+                            onPreviewSkin = viewModel::previewSkinLive,
+                            onEquipSkin = viewModel::equipSkin,
+                            onClose = viewModel::closeModal,
+                        )
+                    }
+
+                    ActiveModal.CODEX -> {
+                        CodexOverlay(
+                            onClose = viewModel::closeModal,
+                        )
+                    }
+
+                    ActiveModal.LEADERBOARD -> {
+                        LeaderboardOverlay(
+                            scores = topScores,
+                            onClose = viewModel::closeModal,
+                        )
+                    }
                 }
             }
 
@@ -213,7 +234,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
+                    onSelectWarhead = viewModel::selectWarhead,
                 )
             }
 
@@ -224,7 +245,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onPause = viewModel::togglePause,
                     onToggleSfx = viewModel::toggleSfx,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onSelectWarhead = viewModel::selectWarhead
+                    onSelectWarhead = viewModel::selectWarhead,
                 )
                 PauseOverlay(
                     sfxEnabled = profile.sfxEnabled,
@@ -233,7 +254,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     onToggleHaptics = viewModel::toggleHaptics,
                     onResume = viewModel::togglePause,
                     onRestart = viewModel::startGame,
-                    onReturnMenu = viewModel::returnToMenu
+                    onReturnMenu = viewModel::returnToMenu,
                 )
             }
 
@@ -242,7 +263,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     waveCleared = hud.wave,
                     choices = hud.upgradeChoices,
                     activeUpgrades = hud.activeUpgrades,
-                    onPickUpgrade = viewModel::pickUpgrade
+                    onPickUpgrade = viewModel::pickUpgrade,
                 )
             }
 
@@ -250,7 +271,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 GameOverOverlay(
                     hud = hud,
                     onRestart = viewModel::startGame,
-                    onReturnMenu = viewModel::returnToMenu
+                    onReturnMenu = viewModel::returnToMenu,
                 )
             }
         }

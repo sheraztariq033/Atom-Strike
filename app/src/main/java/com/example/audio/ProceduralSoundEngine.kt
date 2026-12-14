@@ -31,7 +31,7 @@ enum class SoundEffect {
     SUPPLY_POD,
     BOSS_ALARM,
     UPGRADE_CHIME,
-    UI_CLICK
+    UI_CLICK,
 }
 
 enum class HapticEvent {
@@ -40,11 +40,12 @@ enum class HapticEvent {
     SHIELD_HIT,
     EMP_PULSE,
     ORBITAL_TICK,
-    ATOM_NUKE
+    ATOM_NUKE,
 }
 
-class ProceduralSoundEngine(private val context: Context) {
-
+class ProceduralSoundEngine(
+    private val context: Context,
+) {
     @Volatile
     var sfxEnabled: Boolean = true
 
@@ -52,11 +53,14 @@ class ProceduralSoundEngine(private val context: Context) {
     var hapticsEnabled: Boolean = true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile
     private var soundPool: SoundPool? = null
     private val soundIds = mutableMapOf<SoundEffect, Int>()
+
     @Volatile
     private var isReady = false
+
     @Volatile
     private var isReleased = false
 
@@ -74,21 +78,29 @@ class ProceduralSoundEngine(private val context: Context) {
         scope.launch {
             kotlinx.coroutines.delay(950L)
             if (isReleased) return@launch
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            val pool = SoundPool.Builder()
-                .setMaxStreams(12)
-                .setAudioAttributes(attrs)
-                .build()
+            val attrs =
+                AudioAttributes
+                    .Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            val pool =
+                SoundPool
+                    .Builder()
+                    .setMaxStreams(12)
+                    .setAudioAttributes(attrs)
+                    .build()
             soundPool = pool
             generateAndLoadAll(pool)
             isReady = true
         }
     }
 
-    fun play(effect: SoundEffect, volume: Float = 0.85f, pitchVariance: Float = 0.08f) {
+    fun play(
+        effect: SoundEffect,
+        volume: Float = 0.85f,
+        pitchVariance: Float = 0.08f,
+    ) {
         if (!sfxEnabled || !isReady || isReleased) return
         val pool = soundPool ?: return
         val id = soundIds[effect] ?: return
@@ -102,26 +114,44 @@ class ProceduralSoundEngine(private val context: Context) {
         if (!vib.hasVibrator()) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = when (event) {
-                    HapticEvent.TAP_FIRE -> VibrationEffect.createOneShot(14L, 70)
-                    HapticEvent.EXPLOSION -> VibrationEffect.createOneShot(32L, 145)
-                    HapticEvent.SHIELD_HIT -> VibrationEffect.createWaveform(
-                        longArrayOf(0, 22, 18, 26),
-                        intArrayOf(0, 120, 0, 95),
-                        -1
-                    )
-                    HapticEvent.EMP_PULSE -> VibrationEffect.createWaveform(
-                        longArrayOf(0, 40, 25, 80),
-                        intArrayOf(0, 180, 40, 220),
-                        -1
-                    )
-                    HapticEvent.ORBITAL_TICK -> VibrationEffect.createOneShot(20L, 110)
-                    HapticEvent.ATOM_NUKE -> VibrationEffect.createWaveform(
-                        longArrayOf(0, 80, 35, 160, 40, 120),
-                        intArrayOf(0, 255, 90, 255, 120, 190),
-                        -1
-                    )
-                }
+                val effect =
+                    when (event) {
+                        HapticEvent.TAP_FIRE -> {
+                            VibrationEffect.createOneShot(14L, 70)
+                        }
+
+                        HapticEvent.EXPLOSION -> {
+                            VibrationEffect.createOneShot(32L, 145)
+                        }
+
+                        HapticEvent.SHIELD_HIT -> {
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0, 22, 18, 26),
+                                intArrayOf(0, 120, 0, 95),
+                                -1,
+                            )
+                        }
+
+                        HapticEvent.EMP_PULSE -> {
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0, 40, 25, 80),
+                                intArrayOf(0, 180, 40, 220),
+                                -1,
+                            )
+                        }
+
+                        HapticEvent.ORBITAL_TICK -> {
+                            VibrationEffect.createOneShot(20L, 110)
+                        }
+
+                        HapticEvent.ATOM_NUKE -> {
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0, 80, 35, 160, 40, 120),
+                                intArrayOf(0, 255, 90, 255, 120, 190),
+                                -1,
+                            )
+                        }
+                    }
                 vib.vibrate(effect)
             } else {
                 @Suppress("DEPRECATION")
@@ -131,7 +161,7 @@ class ProceduralSoundEngine(private val context: Context) {
                         HapticEvent.EXPLOSION -> 30L
                         HapticEvent.ATOM_NUKE -> 220L
                         else -> 35L
-                    }
+                    },
                 )
             }
         } catch (_: Throwable) {
@@ -163,7 +193,12 @@ class ProceduralSoundEngine(private val context: Context) {
         loadGenerated(pool, SoundEffect.UI_CLICK, synthesizeUiClick(sampleRate), sampleRate)
     }
 
-    private fun loadGenerated(pool: SoundPool, effect: SoundEffect, pcm: ShortArray, sampleRate: Int) {
+    private fun loadGenerated(
+        pool: SoundPool,
+        effect: SoundEffect,
+        pcm: ShortArray,
+        sampleRate: Int,
+    ) {
         if (isReleased) return
         val file = File(context.cacheDir, "sfx_${effect.name.lowercase()}.wav")
         writeWavFile(file, pcm, sampleRate)
@@ -190,7 +225,11 @@ class ProceduralSoundEngine(private val context: Context) {
         return out
     }
 
-    private fun synthesizeExplosion(sr: Int, duration: Float, gain: Float): ShortArray {
+    private fun synthesizeExplosion(
+        sr: Int,
+        duration: Float,
+        gain: Float,
+    ): ShortArray {
         val n = (sr * duration).toInt()
         val out = ShortArray(n)
         val rng = Random(202)
@@ -365,23 +404,28 @@ class ProceduralSoundEngine(private val context: Context) {
         return out
     }
 
-    private fun writeWavFile(file: File, pcm: ShortArray, sampleRate: Int) {
+    private fun writeWavFile(
+        file: File,
+        pcm: ShortArray,
+        sampleRate: Int,
+    ) {
         val dataSize = pcm.size * 2
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray())
-            putInt(36 + dataSize)
-            put("WAVE".toByteArray())
-            put("fmt ".toByteArray())
-            putInt(16)
-            putShort(1) // PCM
-            putShort(1) // Mono
-            putInt(sampleRate)
-            putInt(sampleRate * 2)
-            putShort(2)
-            putShort(16)
-            put("data".toByteArray())
-            putInt(dataSize)
-        }
+        val header =
+            ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray())
+                putInt(36 + dataSize)
+                put("WAVE".toByteArray())
+                put("fmt ".toByteArray())
+                putInt(16)
+                putShort(1) // PCM
+                putShort(1) // Mono
+                putInt(sampleRate)
+                putInt(sampleRate * 2)
+                putShort(2)
+                putShort(16)
+                put("data".toByteArray())
+                putInt(dataSize)
+            }
         val body = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
         for (s in pcm) body.putShort(s)
         FileOutputStream(file).use { fos ->

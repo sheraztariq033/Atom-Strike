@@ -13,7 +13,7 @@ class GlMesh(
     val vao: Int,
     val vbo: Int,
     val ibo: Int,
-    val indexCount: Int
+    val indexCount: Int,
 ) {
     fun draw() {
         GLES30.glBindVertexArray(vao)
@@ -29,8 +29,10 @@ class GlMesh(
 }
 
 object MeshBuilders {
-
-    private fun uploadMesh(vertices: FloatArray, indices: IntArray): GlMesh {
+    private fun uploadMesh(
+        vertices: FloatArray,
+        indices: IntArray,
+    ): GlMesh {
         val vaos = IntArray(1)
         val vbos = IntArray(1)
         val ibos = IntArray(1)
@@ -40,19 +42,23 @@ object MeshBuilders {
 
         GLES30.glBindVertexArray(vaos[0])
 
-        val vBuf = ByteBuffer.allocateDirect(vertices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(vertices)
+        val vBuf =
+            ByteBuffer
+                .allocateDirect(vertices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .put(vertices)
         vBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
 
-        val iBuf = ByteBuffer.allocateDirect(indices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asIntBuffer()
-            .put(indices)
+        val iBuf =
+            ByteBuffer
+                .allocateDirect(indices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asIntBuffer()
+                .put(indices)
         iBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
@@ -70,7 +76,10 @@ object MeshBuilders {
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
 
-    fun createTerrainMesh(cols: Int = 64, rows: Int = 68): GlMesh {
+    fun createTerrainMesh(
+        cols: Int = 64,
+        rows: Int = 68,
+    ): GlMesh {
         val stride = cols + 1
         val heights = FloatArray(stride * (rows + 1))
         val stepX = (TerrainHeightfield.MAX_X - TerrainHeightfield.MIN_X) / cols
@@ -139,50 +148,226 @@ object MeshBuilders {
     }
 
     fun createUnitBox(): GlMesh {
-        val v = floatArrayOf(
-            // Front (+Z)
-            -0.5f, -0.5f, 0.5f, 0f, 0f, 1f, 0f, 0f,
-            0.5f, -0.5f, 0.5f, 0f, 0f, 1f, 1f, 0f,
-            0.5f, 0.5f, 0.5f, 0f, 0f, 1f, 1f, 1f,
-            -0.5f, 0.5f, 0.5f, 0f, 0f, 1f, 0f, 1f,
-            // Back (-Z)
-            0.5f, -0.5f, -0.5f, 0f, 0f, -1f, 0f, 0f,
-            -0.5f, -0.5f, -0.5f, 0f, 0f, -1f, 1f, 0f,
-            -0.5f, 0.5f, -0.5f, 0f, 0f, -1f, 1f, 1f,
-            0.5f, 0.5f, -0.5f, 0f, 0f, -1f, 0f, 1f,
-            // Right (+X)
-            0.5f, -0.5f, 0.5f, 1f, 0f, 0f, 0f, 0f,
-            0.5f, -0.5f, -0.5f, 1f, 0f, 0f, 1f, 0f,
-            0.5f, 0.5f, -0.5f, 1f, 0f, 0f, 1f, 1f,
-            0.5f, 0.5f, 0.5f, 1f, 0f, 0f, 0f, 1f,
-            // Left (-X)
-            -0.5f, -0.5f, -0.5f, -1f, 0f, 0f, 0f, 0f,
-            -0.5f, -0.5f, 0.5f, -1f, 0f, 0f, 1f, 0f,
-            -0.5f, 0.5f, 0.5f, -1f, 0f, 0f, 1f, 1f,
-            -0.5f, 0.5f, -0.5f, -1f, 0f, 0f, 0f, 1f,
-            // Top (+Y)
-            -0.5f, 0.5f, 0.5f, 0f, 1f, 0f, 0f, 0f,
-            0.5f, 0.5f, 0.5f, 0f, 1f, 0f, 1f, 0f,
-            0.5f, 0.5f, -0.5f, 0f, 1f, 0f, 1f, 1f,
-            -0.5f, 0.5f, -0.5f, 0f, 1f, 0f, 0f, 1f,
-            // Bottom (-Y)
-            -0.5f, -0.5f, -0.5f, 0f, -1f, 0f, 0f, 0f,
-            0.5f, -0.5f, -0.5f, 0f, -1f, 0f, 1f, 0f,
-            0.5f, -0.5f, 0.5f, 0f, -1f, 0f, 1f, 1f,
-            -0.5f, -0.5f, 0.5f, 0f, -1f, 0f, 0f, 1f
-        )
+        val v =
+            floatArrayOf(
+                // Front (+Z)
+                -0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                0f,
+                0f,
+                0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                1f,
+                0f,
+                0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                1f,
+                1f,
+                -0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                0f,
+                1f,
+                // Back (-Z)
+                0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                1f,
+                0f,
+                -0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                1f,
+                1f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                1f,
+                // Right (+X)
+                0.5f,
+                -0.5f,
+                0.5f,
+                1f,
+                0f,
+                0f,
+                0f,
+                0f,
+                0.5f,
+                -0.5f,
+                -0.5f,
+                1f,
+                0f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                1f,
+                0f,
+                0f,
+                1f,
+                1f,
+                0.5f,
+                0.5f,
+                0.5f,
+                1f,
+                0f,
+                0f,
+                0f,
+                1f,
+                // Left (-X)
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                -1f,
+                0f,
+                0f,
+                0f,
+                0f,
+                -0.5f,
+                -0.5f,
+                0.5f,
+                -1f,
+                0f,
+                0f,
+                1f,
+                0f,
+                -0.5f,
+                0.5f,
+                0.5f,
+                -1f,
+                0f,
+                0f,
+                1f,
+                1f,
+                -0.5f,
+                0.5f,
+                -0.5f,
+                -1f,
+                0f,
+                0f,
+                0f,
+                1f,
+                // Top (+Y)
+                -0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                1f,
+                0f,
+                0f,
+                0f,
+                0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                1f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                1f,
+                0f,
+                1f,
+                1f,
+                -0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                1f,
+                0f,
+                0f,
+                1f,
+                // Bottom (-Y)
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                0f,
+                0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                -1f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                -1f,
+                0f,
+                1f,
+                1f,
+                -0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                1f,
+            )
         val idx = IntArray(36)
         for (f in 0 until 6) {
             val base = f * 4
             val o = f * 6
-            idx[o] = base; idx[o + 1] = base + 1; idx[o + 2] = base + 2
-            idx[o + 3] = base; idx[o + 4] = base + 2; idx[o + 5] = base + 3
+            idx[o] = base
+            idx[o + 1] = base + 1
+            idx[o + 2] = base + 2
+            idx[o + 3] = base
+            idx[o + 4] = base + 2
+            idx[o + 5] = base + 3
         }
         return uploadMesh(v, idx)
     }
 
     /** Tapered armored hexagonal/octagonal chassis hull for realistic military vehicles & mechs. */
-    fun createArmoredHull(segments: Int = 8, topScale: Float = 0.72f): GlMesh {
+    fun createArmoredHull(
+        segments: Int = 8,
+        topScale: Float = 0.72f,
+    ): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         for (i in 0..segments) {
@@ -299,7 +484,10 @@ object MeshBuilders {
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
-    fun createSphere(rings: Int = 14, sectors: Int = 22): GlMesh {
+    fun createSphere(
+        rings: Int = 14,
+        sectors: Int = 22,
+    ): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         for (r in 0..rings) {
@@ -328,7 +516,10 @@ object MeshBuilders {
         return uploadMesh(verts.toFloatArray(), indices.toIntArray())
     }
 
-    fun createFlatRing(innerRatio: Float = 0.78f, segments: Int = 32): GlMesh {
+    fun createFlatRing(
+        innerRatio: Float = 0.78f,
+        segments: Int = 32,
+    ): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         for (i in 0..segments) {

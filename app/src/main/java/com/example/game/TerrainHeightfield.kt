@@ -28,7 +28,10 @@ object TerrainHeightfield {
     @Volatile
     var activeMap: com.example.data.BattleMap = com.example.data.BattleMap.NEO_TOKYO
 
-    fun getHeight(x: Float, z: Float): Float {
+    fun getHeight(
+        x: Float,
+        z: Float,
+    ): Float {
         val map = activeMap
 
         // Dedicated flat urban avenue + raised sidewalks & stepped outer metropolitan blocks for all 4 Cities
@@ -53,18 +56,26 @@ object TerrainHeightfield {
         }
 
         // Gentle terrain undulations tailored per frontier wilderness theater
-        val dunes = when (map) {
-            com.example.data.BattleMap.GLACIER_OUTPOST ->
-                0.52f * sin(x * 0.16f + 0.8f) * cos(z * 0.14f) + 0.28f * abs(sin(x * 0.25f - z * 0.20f))
-            com.example.data.BattleMap.OBSIDIAN_CALDERA ->
-                -0.25f * exp(-((x * x) / 38f)) + 0.45f * sin(x * 0.20f) * cos(z * 0.15f) + 0.22f * cos(x * 0.42f + z * 0.38f)
-            com.example.data.BattleMap.EMERALD_WASTELAND ->
-                0.56f * sin(x * 0.13f - 0.4f) * cos(z * 0.12f + 0.2f) + 0.25f * sin(x * 0.29f + z * 0.26f)
-            else ->
-                0.42f * sin(x * 0.14f + 0.5f) * cos(z * 0.11f - 0.3f) +
-                    0.22f * sin(x * 0.31f - z * 0.24f) +
-                    0.12f * cos(x * 0.55f + z * 0.48f)
-        }
+        val dunes =
+            when (map) {
+                com.example.data.BattleMap.GLACIER_OUTPOST -> {
+                    0.52f * sin(x * 0.16f + 0.8f) * cos(z * 0.14f) + 0.28f * abs(sin(x * 0.25f - z * 0.20f))
+                }
+
+                com.example.data.BattleMap.OBSIDIAN_CALDERA -> {
+                    -0.25f * exp(-((x * x) / 38f)) + 0.45f * sin(x * 0.20f) * cos(z * 0.15f) + 0.22f * cos(x * 0.42f + z * 0.38f)
+                }
+
+                com.example.data.BattleMap.EMERALD_WASTELAND -> {
+                    0.56f * sin(x * 0.13f - 0.4f) * cos(z * 0.12f + 0.2f) + 0.25f * sin(x * 0.29f + z * 0.26f)
+                }
+
+                else -> {
+                    0.42f * sin(x * 0.14f + 0.5f) * cos(z * 0.11f - 0.3f) +
+                        0.22f * sin(x * 0.31f - z * 0.24f) +
+                        0.12f * cos(x * 0.55f + z * 0.48f)
+                }
+            }
 
         // Right-side framing cliff
         val rightEdge = x - (16.0f + 2.2f * sin(z * 0.12f) + 1.1f * cos(z * 0.27f))
@@ -73,11 +84,12 @@ object TerrainHeightfield {
             val t1 = smoothStep(0f, 3.8f, rightEdge)
             val t2 = smoothStep(6.5f, 11.5f, rightEdge)
             val rockNoise = 0.55f * sin(z * 0.36f + x * 0.22f) + 0.3f * cos(z * 0.72f)
-            val heightScale = when (map) {
-                com.example.data.BattleMap.OBSIDIAN_CALDERA -> 1.18f
-                com.example.data.BattleMap.GLACIER_OUTPOST -> 1.12f
-                else -> 1.0f
-            }
+            val heightScale =
+                when (map) {
+                    com.example.data.BattleMap.OBSIDIAN_CALDERA -> 1.18f
+                    com.example.data.BattleMap.GLACIER_OUTPOST -> 1.12f
+                    else -> 1.0f
+                }
             rightMesa = (t1 * 5.2f + t2 * 5.4f + t1 * rockNoise) * heightScale
         }
 
@@ -117,7 +129,11 @@ object TerrainHeightfield {
         return h
     }
 
-    fun getNormal(x: Float, z: Float, out: FloatArray) {
+    fun getNormal(
+        x: Float,
+        z: Float,
+        out: FloatArray,
+    ) {
         val eps = 0.45f
         val hL = getHeight(x - eps, z)
         val hR = getHeight(x + eps, z)
@@ -132,7 +148,11 @@ object TerrainHeightfield {
         out[2] = nz / len
     }
 
-    fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+    fun smoothStep(
+        edge0: Float,
+        edge1: Float,
+        x: Float,
+    ): Float {
         val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
     }
@@ -142,9 +162,13 @@ object TerrainHeightfield {
      * raymarching + binary refinement for crisp tap-to-world targeting.
      */
     fun raycast(
-        ox: Float, oy: Float, oz: Float,
-        dx: Float, dy: Float, dz: Float,
-        outHit: FloatArray
+        ox: Float,
+        oy: Float,
+        oz: Float,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        outHit: FloatArray,
     ): Boolean {
         var prevT = 1f
         var prevDiff = (oy + dy * prevT) - getHeight(ox + dx * prevT, oz + dz * prevT)

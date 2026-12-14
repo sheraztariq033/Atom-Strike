@@ -30,11 +30,13 @@ enum class ActiveModal {
     MAPS,
     ARMORY,
     CODEX,
-    LEADERBOARD
+    LEADERBOARD,
 }
 
-class GameViewModel(application: Application) : AndroidViewModel(application), SimulationListener {
-
+class GameViewModel(
+    application: Application,
+) : AndroidViewModel(application),
+    SimulationListener {
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
@@ -96,17 +98,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         kills: Int,
         bossesDefeated: Int,
         difficulty: DifficultyMode,
-        skin: SiloSkin
+        skin: SiloSkin,
     ) {
         viewModelScope.launch {
-            val result = repository.recordCompletedRun(
-                score = score,
-                waveReached = wave,
-                kills = kills,
-                bossesDefeated = bossesDefeated,
-                difficulty = difficulty,
-                skin = skin
-            )
+            val result =
+                repository.recordCompletedRun(
+                    score = score,
+                    waveReached = wave,
+                    kills = kills,
+                    bossesDefeated = bossesDefeated,
+                    difficulty = difficulty,
+                    skin = skin,
+                )
             simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
         }
     }

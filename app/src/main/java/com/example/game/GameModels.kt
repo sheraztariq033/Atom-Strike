@@ -14,7 +14,7 @@ enum class GamePhase {
     PLAYING,
     PAUSED,
     UPGRADE_DRAFT,
-    GAME_OVER
+    GAME_OVER,
 }
 
 data class ProjectedEnemyBar(
@@ -23,7 +23,7 @@ data class ProjectedEnemyBar(
     val screenY: Float,
     val hpFraction: Float,
     val isFrozen: Boolean,
-    val isBoss: Boolean
+    val isBoss: Boolean,
 )
 
 data class FloatingTextEvent(
@@ -35,7 +35,7 @@ data class FloatingTextEvent(
     val colorHex: Long,
     val isLarge: Boolean = false,
     var elapsed: Float = 0f,
-    val duration: Float = 1.05f
+    val duration: Float = 1.05f,
 )
 
 data class ProjectedFloatingText(
@@ -45,7 +45,7 @@ data class ProjectedFloatingText(
     val screenY: Float,
     val alpha: Float,
     val colorHex: Long,
-    val isLarge: Boolean
+    val isLarge: Boolean,
 )
 
 data class GameHudState(
@@ -85,7 +85,7 @@ data class GameHudState(
     val calloutBanner: String? = null,
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
-    val projectedPopups: List<ProjectedFloatingText> = emptyList()
+    val projectedPopups: List<ProjectedFloatingText> = emptyList(),
 )
 
 class EnemyUnit(
@@ -105,7 +105,7 @@ class EnemyUnit(
     var freezeTimer: Float = 0f,
     var hitFlash: Float = 0f,
     var strafeSign: Float = 1f,
-    var telegraphTimer: Float = 0f
+    var telegraphTimer: Float = 0f,
 )
 
 enum class WarheadKind {
@@ -113,7 +113,7 @@ enum class WarheadKind {
     CRYO,
     RAIL,
     CLUSTER_CHILD,
-    NUKE
+    NUKE,
 }
 
 class MissileProjectile(
@@ -135,7 +135,7 @@ class MissileProjectile(
     var z: Float = startZ,
     var dirX: Float = 0f,
     var dirY: Float = 1f,
-    var dirZ: Float = 0f
+    var dirZ: Float = 0f,
 )
 
 class EnemyShot(
@@ -151,7 +151,7 @@ class EnemyShot(
     val duration: Float,
     val damage: Float,
     val isLaserBolt: Boolean,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class SupplyPod(
@@ -162,7 +162,7 @@ class SupplyPod(
     val groundY: Float,
     var landed: Boolean = false,
     var lifetime: Float = 20f,
-    var pulsePhase: Float = 0f
+    var pulsePhase: Float = 0f,
 )
 
 class FuelDepot(
@@ -170,7 +170,7 @@ class FuelDepot(
     val x: Float,
     val y: Float,
     val z: Float,
-    var pulsePhase: Float = 0f
+    var pulsePhase: Float = 0f,
 )
 
 enum class PropKind {
@@ -182,7 +182,7 @@ enum class PropKind {
     INDUSTRIAL_STACK,
     CRYSTAL_SPIRE,
     LAVA_VENT,
-    ANCIENT_RUIN
+    ANCIENT_RUIN,
 }
 
 class CanyonProp(
@@ -194,7 +194,7 @@ class CanyonProp(
     val scaleZ: Float,
     val yawDeg: Float,
     val kind: PropKind,
-    val accentVariant: Int = 0
+    val accentVariant: Int = 0,
 )
 
 class MeteorStrike(
@@ -210,7 +210,7 @@ class MeteorStrike(
     var x: Float = startX,
     var y: Float = startY,
     var z: Float = startZ,
-    var hp: Float = 30f
+    var hp: Float = 30f,
 )
 
 class ExplosionVfx(
@@ -223,7 +223,7 @@ class ExplosionVfx(
     val g: Float,
     val b: Float,
     val isNuke: Boolean = false,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class ShockwaveRing(
@@ -235,7 +235,7 @@ class ShockwaveRing(
     val r: Float,
     val g: Float,
     val b: Float,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class DebrisParticle(
@@ -251,7 +251,7 @@ class DebrisParticle(
     val b: Float,
     val lifetime: Float,
     var elapsed: Float = 0f,
-    val affectedByGravity: Boolean = true
+    val affectedByGravity: Boolean = true,
 )
 
 class BeamTracer(
@@ -266,14 +266,14 @@ class BeamTracer(
     val b: Float,
     val width: Float,
     val duration: Float,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class ScorchCrater(
     val x: Float,
     val z: Float,
     val radius: Float,
-    var heat: Float = 1f
+    var heat: Float = 1f,
 )
 
 class ShieldRipple(
@@ -281,7 +281,7 @@ class ShieldRipple(
     val dirY: Float,
     val dirZ: Float,
     var elapsed: Float = 0f,
-    val duration: Float = 0.65f
+    val duration: Float = 0.65f,
 )
 
 class TargetReticle(
@@ -293,7 +293,7 @@ class TargetReticle(
     val b: Float = 0.18f,
     val radius: Float = 3.2f,
     var elapsed: Float = 0f,
-    val duration: Float = 0.55f
+    val duration: Float = 0.55f,
 )
 
 class AtmosphereParams(
@@ -320,5 +320,5 @@ class AtmosphereParams(
     var ambientGroundR: Float = 0.34f,
     var ambientGroundG: Float = 0.18f,
     var ambientGroundB: Float = 0.10f,
-    var dustIntensity: Float = 0.35f
+    var dustIntensity: Float = 0.35f,
 )
