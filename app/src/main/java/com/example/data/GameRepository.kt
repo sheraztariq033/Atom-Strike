@@ -35,6 +35,11 @@ class GameRepository(
         careerProfileDao.upsertProfile(current.copy(selectedDifficultyName = difficulty.name))
     }
 
+    suspend fun selectMap(map: BattleMap) {
+        val current = ensureProfileInitialized()
+        careerProfileDao.upsertProfile(current.copy(selectedMapName = map.name))
+    }
+
     suspend fun setSfxEnabled(enabled: Boolean) {
         val current = ensureProfileInitialized()
         careerProfileDao.upsertProfile(current.copy(sfxEnabled = enabled))
@@ -58,7 +63,8 @@ class GameRepository(
         kills: Int,
         bossesDefeated: Int,
         difficulty: DifficultyMode,
-        skin: SiloSkin
+        skin: SiloSkin,
+        map: BattleMap = BattleMap.NEO_TOKYO
     ): RunSaveResult {
         val before = ensureProfileInitialized()
         val previouslyUnlocked = SiloSkin.entries.filter {
@@ -82,7 +88,8 @@ class GameRepository(
                     kills = kills,
                     bossesDefeated = bossesDefeated,
                     difficultyName = difficulty.name,
-                    skinName = skin.name
+                    skinName = skin.name,
+                    mapName = map.name
                 )
             )
         }
