@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -42,12 +45,14 @@ import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,11 +67,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
@@ -99,47 +108,163 @@ import java.util.Locale
 // =========================================================================
 @Composable
 fun UpgradeDraftOverlay(
-    waveCleared: Int,
-    choices: List<UpgradeDefinition>,
-    activeUpgrades: Map<UpgradeId, Int>,
-    onPickUpgrade: (UpgradeDefinition) -> Unit
+    hud: GameHudState,
+    onPickUpgrade: (UpgradeDefinition) -> Unit,
+    onReroll: () -> Unit,
+    onSkip: () -> Unit
 ) {
+    val lowHull = hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f
+    val shieldBarColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
+    val hullBarColor = if (lowHull) SignalCrimson else OrdnanceAmber
+    val installedModules = remember(hud.activeUpgrades) {
+        UpgradeCatalog.all.mapNotNull { def ->
+            val stacks = hud.activeUpgrades[def.id] ?: 0
+            if (stacks > 0) def to stacks else null
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.78f))
+            .background(ObsidianBackdrop.copy(alpha = 0.80f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 860.dp),
+            modifier = Modifier
+                .widthIn(max = 880.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "WAVE $waveCleared CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
+                text = "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
                 style = MaterialTheme.typography.headlineMedium,
-                color = OrdnanceAmber
+                color = OrdnanceAmber,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.upgrade_draft_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = HudTextSecondary
+                color = HudTextSecondary,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Integrated Tactical Telemetry Strip
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("draft_telemetry_strip"),
+                color = CarbonSurface.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CarbonBorder)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TacticalStatusBar(
+                            label = stringResource(R.string.shield_label),
+                            value = hud.shield,
+                            maxValue = hud.maxShield,
+                            barColor = shieldBarColor,
+                            valueColor = shieldBarColor,
+                            trackColor = ObsidianBackdrop
+                        )
+                        TacticalStatusBar(
+                            label = stringResource(R.string.hull_label),
+                            value = hud.hull,
+                            maxValue = hud.maxHull,
+                            barColor = hullBarColor,
+                            valueColor = if (lowHull) SignalCrimson else HudTextPrimary,
+                            trackColor = ObsidianBackdrop
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(CarbonBorder)
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.installed_modules_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextMuted
+                        )
+                        if (installedModules.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.no_modules_installed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextMuted.copy(alpha = 0.85f),
+                                modifier = Modifier.testTag("draft_no_modules_label")
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                installedModules.forEach { (def, stacks) ->
+                                    val accent = upgradeRarityColor(def.rarity)
+                                    Surface(
+                                        modifier = Modifier.testTag("installed_module_${def.id.name.lowercase()}"),
+                                        color = CarbonElevated,
+                                        shape = RoundedCornerShape(6.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = upgradeIcon(def.id),
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = "${upgradeShortLabel(def.id)} x$stacks",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextPrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                choices.forEachIndexed { idx, def ->
-                    val currentStack = activeUpgrades[def.id] ?: 0
-                    val rarityColor = when (def.rarity) {
-                        UpgradeRarity.COMMON -> AegisCyan
-                        UpgradeRarity.RARE -> OrdnanceAmber
-                        UpgradeRarity.EPIC -> PrototypeGold
-                    }
+                hud.upgradeChoices.forEachIndexed { idx, def ->
+                    val currentStack = hud.activeUpgrades[def.id] ?: 0
+                    val rarityColor = upgradeRarityColor(def.rarity)
                     Surface(
                         modifier = Modifier
                             .weight(1f)
@@ -150,8 +275,8 @@ fun UpgradeDraftOverlay(
                         border = BorderStroke(1.5.dp, rarityColor.copy(alpha = 0.85f))
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -162,7 +287,7 @@ fun UpgradeDraftOverlay(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(rarityColor.copy(alpha = 0.18f))
-                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = def.rarity.label,
@@ -175,7 +300,7 @@ fun UpgradeDraftOverlay(
                                     imageVector = upgradeIcon(def.id),
                                     contentDescription = null,
                                     tint = rarityColor,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
@@ -191,8 +316,8 @@ fun UpgradeDraftOverlay(
                                 text = def.description,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = HudTextSecondary,
-                                minLines = 3,
-                                maxLines = 3,
+                                minLines = 2,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
 
@@ -201,13 +326,15 @@ fun UpgradeDraftOverlay(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(CarbonElevated)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = def.statDelta,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = SupplyEmerald,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -232,8 +359,87 @@ fun UpgradeDraftOverlay(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Centered Bottom Action Bar (Reroll + Skip)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onReroll,
+                    enabled = hud.canRerollDraft,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("draft_reroll_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        width = 1.5.dp,
+                        color = if (hud.canRerollDraft) OrdnanceAmber else CarbonBorder.copy(alpha = 0.6f)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CarbonElevated,
+                        contentColor = OrdnanceAmber,
+                        disabledContainerColor = CarbonSurface.copy(alpha = 0.7f),
+                        disabledContentColor = HudTextMuted
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.draft_reroll_format, hud.draftRerollsRemaining),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onSkip,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("draft_skip_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CarbonBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = CarbonSurface.copy(alpha = 0.92f),
+                        contentColor = HudTextSecondary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.draft_skip_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
+}
+
+private fun upgradeRarityColor(rarity: UpgradeRarity): Color = when (rarity) {
+    UpgradeRarity.COMMON -> AegisCyan
+    UpgradeRarity.RARE -> OrdnanceAmber
+    UpgradeRarity.EPIC -> PrototypeGold
+}
+
+private fun upgradeShortLabel(id: UpgradeId): String = when (id) {
+    UpgradeId.TWIN_SALVO -> "SALVO"
+    UpgradeId.THERMOBARIC_BLAST -> "BLAST"
+    UpgradeId.WARHEAD_PAYLOAD -> "PAYLOAD"
+    UpgradeId.RAPID_AUTOLOADER -> "RELOAD"
+    UpgradeId.CLUSTER_MUNITIONS -> "CLUSTER"
+    UpgradeId.CIWS_RAILGUNS -> "CIWS"
+    UpgradeId.AEGIS_CAPACITOR -> "AEGIS"
+    UpgradeId.REPAIR_NANOBOTS -> "REPAIR"
+    UpgradeId.POD_OVERCHARGE -> "PODS"
+    UpgradeId.SUPERWEAPON_REACTOR -> "REACTOR"
 }
 
 private fun upgradeIcon(id: UpgradeId): ImageVector = when (id) {
@@ -427,6 +633,18 @@ fun ArmoryOverlay(
     }
 }
 
+internal fun filterLeaderboardScores(
+    scores: List<HighScoreRecord>,
+    difficulty: DifficultyMode?,
+    map: BattleMap?
+): List<HighScoreRecord> = scores.filter { record ->
+    (difficulty == null || record.difficultyName == difficulty.name) &&
+        (map == null || record.mapName == map.name)
+}
+
+internal fun resolveMapBadgeLabel(mapName: String): String =
+    BattleMap.entries.firstOrNull { it.name == mapName }?.displayName ?: "Legacy"
+
 // =========================================================================
 // 3. LOCAL LEADERBOARD MODAL
 // =========================================================================
@@ -435,9 +653,10 @@ fun LeaderboardOverlay(
     scores: List<HighScoreRecord>,
     onClose: () -> Unit
 ) {
-    var filter by remember { mutableStateOf<DifficultyMode?>(null) }
-    val filtered = remember(scores, filter) {
-        if (filter == null) scores else scores.filter { it.difficultyName == filter!!.name }
+    var difficultyFilter by remember { mutableStateOf<DifficultyMode?>(null) }
+    var mapFilter by remember { mutableStateOf<BattleMap?>(null) }
+    val filtered = remember(scores, difficultyFilter, mapFilter) {
+        filterLeaderboardScores(scores, difficultyFilter, mapFilter)
     }
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
 
@@ -485,16 +704,40 @@ fun LeaderboardOverlay(
                     }
                 }
 
-                // Filter chips
+                // Difficulty filter chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 8.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChipBox("ALL", filter == null) { filter = null }
+                    FilterChipBox("ALL", difficultyFilter == null) { difficultyFilter = null }
                     DifficultyMode.entries.forEach { mode ->
-                        FilterChipBox(mode.displayName, filter == mode) { filter = mode }
+                        FilterChipBox(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
+                    }
+                }
+
+                // Theater filter chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 10.dp)
+                        .testTag("leaderboard_map_filters"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChipBox(
+                        label = "ALL MAPS",
+                        selected = mapFilter == null,
+                        accentColor = AegisCyan
+                    ) { mapFilter = null }
+                    BattleMap.entries.forEach { map ->
+                        FilterChipBox(
+                            label = map.displayName,
+                            selected = mapFilter == map,
+                            accentColor = AegisCyan
+                        ) { mapFilter = map }
                     }
                 }
 
@@ -540,6 +783,8 @@ fun LeaderboardOverlay(
                                 2 -> OrdnanceAmber
                                 else -> HudTextMuted
                             }
+                            val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
+                            val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -547,9 +792,10 @@ fun LeaderboardOverlay(
                                     .background(CarbonElevated.copy(alpha = 0.85f))
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -569,22 +815,50 @@ fun LeaderboardOverlay(
                                         Text(
                                             text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = HudTextSecondary
+                                            color = HudTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(CarbonSurface)
-                                        .border(1.dp, CarbonBorder, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = record.difficultyName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = OrdnanceAmber
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
+                                                RoundedCornerShape(6.dp)
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = mapBadgeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isLegacyMap) HudTextSecondary else AegisCyan,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(OrdnanceAmber.copy(alpha = 0.14f))
+                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = record.difficultyName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OrdnanceAmber,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -596,13 +870,18 @@ fun LeaderboardOverlay(
 }
 
 @Composable
-private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun FilterChipBox(
+    label: String,
+    selected: Boolean,
+    accentColor: Color = OrdnanceAmber,
+    onClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .height(36.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) OrdnanceAmber.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) OrdnanceAmber else CarbonBorder, RoundedCornerShape(8.dp))
+            .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
+            .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
@@ -610,8 +889,9 @@ private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit)
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) OrdnanceAmber else HudTextSecondary,
-            fontWeight = FontWeight.Bold
+            color = if (selected) accentColor else HudTextSecondary,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
     }
 }
@@ -623,54 +903,161 @@ private fun FilterChipBox(label: String, selected: Boolean, onClick: () -> Unit)
 fun PauseOverlay(
     sfxEnabled: Boolean,
     hapticsEnabled: Boolean,
+    reducedMotionEnabled: Boolean = LocalReducedMotion.current,
+    systemReducedMotion: Boolean = false,
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleReducedMotion: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = HudTextPrimary,
+        checkedTrackColor = AegisCyan,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = HudTextSecondary,
+        uncheckedTrackColor = CarbonElevated,
+        uncheckedBorderColor = CarbonBorder,
+        disabledCheckedThumbColor = HudTextPrimary,
+        disabledCheckedTrackColor = AegisCyan.copy(alpha = 0.7f),
+        disabledCheckedBorderColor = Color.Transparent
+    )
+    val stateOn = stringResource(R.string.state_on)
+    val stateOff = stringResource(R.string.state_off)
+    val sfxLabel = stringResource(R.string.sfx_label)
+    val hapticsLabel = stringResource(R.string.haptics_label)
+    val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.74f))
+            .background(ObsidianBackdrop.copy(alpha = 0.76f))
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 380.dp)
-                .fillMaxWidth(0.85f),
+                .fillMaxWidth(0.88f),
             color = CarbonSurface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, CarbonBorder)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = stringResource(R.string.pause_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = OrdnanceAmber
+                    color = OrdnanceAmber,
+                    fontWeight = FontWeight.Bold
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.sfx_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = sfxEnabled, onCheckedChange = { onToggleSfx() })
-                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = sfxLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary
+                        )
+                        Switch(
+                            checked = sfxEnabled,
+                            onCheckedChange = { onToggleSfx() },
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_sfx_switch")
+                                .semantics {
+                                    contentDescription = sfxLabel
+                                    stateDescription = if (sfxEnabled) stateOn else stateOff
+                                }
+                        )
+                    }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.haptics_label), style = MaterialTheme.typography.bodyLarge, color = HudTextPrimary)
-                    Switch(checked = hapticsEnabled, onCheckedChange = { onToggleHaptics() })
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = hapticsLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary
+                        )
+                        Switch(
+                            checked = hapticsEnabled,
+                            onCheckedChange = { onToggleHaptics() },
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_haptics_switch")
+                                .semantics {
+                                    contentDescription = hapticsLabel
+                                    stateDescription = if (hapticsEnabled) stateOn else stateOff
+                                }
+                        )
+                    }
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(top = 6.dp, bottom = 2.dp)
+                            .testTag("pause_reduced_motion_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = reducedMotionLabel,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = HudTextPrimary
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (systemReducedMotion) {
+                                        R.string.reduced_motion_system_active
+                                    } else {
+                                        R.string.reduced_motion_subtitle
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HudTextMuted
+                            )
+                        }
+                        Switch(
+                            checked = reducedMotionEnabled,
+                            onCheckedChange = { onToggleReducedMotion() },
+                            enabled = !systemReducedMotion,
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_reduced_motion_switch")
+                                .semantics {
+                                    contentDescription = reducedMotionLabel
+                                    stateDescription = if (reducedMotionEnabled) stateOn else stateOff
+                                }
+                        )
+                    }
                 }
 
                 Button(
@@ -679,34 +1066,60 @@ fun PauseOverlay(
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("resume_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = OrdnanceAmber, contentColor = ObsidianBackdrop)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OrdnanceAmber,
+                        contentColor = ObsidianBackdrop
+                    )
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.resume), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = stringResource(R.string.resume),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = onRestart,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("pause_restart_button")
+                            .testTag("pause_restart_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text(stringResource(R.string.restart), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.restart),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HudTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = onReturnMenu,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("pause_menu_button")
+                            .testTag("pause_menu_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text("MENU", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.return_command),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HudTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

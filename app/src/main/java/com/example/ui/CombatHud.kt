@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -77,6 +79,7 @@ import com.example.R
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.GamePhase
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -108,14 +111,21 @@ fun CombatHud(
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
     val density = LocalDensity.current
+    val reducedMotion = LocalReducedMotion.current
+    val freezePulses = reducedMotion || hud.phase == GamePhase.PAUSED
 
-    val feverTransition = rememberInfiniteTransition(label = "overdrive_fever_pulse")
-    val feverPulse by feverTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
-        label = "fever_pulse"
-    )
+    val feverPulse = if (freezePulses) {
+        1.0f
+    } else {
+        val feverTransition = rememberInfiniteTransition(label = "overdrive_fever_pulse")
+        val animated by feverTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+            label = "fever_pulse"
+        )
+        animated
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // =========================================================================
@@ -356,7 +366,11 @@ fun CombatHud(
                 }
 
                 // Colossus Boss Health Bar with Dreadnought Boss Dossier Portrait
-                AnimatedVisibility(visible = hud.activeBossName != null, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(
+                    visible = hud.activeBossName != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
                     Surface(
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
@@ -431,7 +445,11 @@ fun CombatHud(
                     else -> SupplyEmerald
                 }
 
-                AnimatedVisibility(visible = alertText != null, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(
+                    visible = alertText != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
                     Surface(
                         modifier = Modifier
                             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -634,6 +652,7 @@ fun CombatHud(
                     icon = Icons.Filled.Bolt,
                     accentColor = AegisCyan,
                     isActive = false,
+                    freezePulses = freezePulses,
                     onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
                 )
                 SuperweaponPad(
@@ -642,6 +661,7 @@ fun CombatHud(
                     icon = Icons.Filled.Flare,
                     accentColor = SupplyEmerald,
                     isActive = hud.orbitalLaserActive,
+                    freezePulses = freezePulses,
                     onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
                 )
                 SuperweaponPad(
@@ -650,6 +670,7 @@ fun CombatHud(
                     icon = Icons.Filled.Whatshot,
                     accentColor = WarheadOrange,
                     isActive = false,
+                    freezePulses = freezePulses,
                     onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
                 )
             }
@@ -701,11 +722,13 @@ private fun WarheadModeButton(
 }
 
 @Composable
-private fun TacticalStatusBar(
+internal fun TacticalStatusBar(
     label: String,
     value: Float,
     maxValue: Float,
-    barColor: Color
+    barColor: Color,
+    valueColor: Color = HudTextPrimary,
+    trackColor: Color = CarbonSurface
 ) {
     val frac = (value / maxValue.coerceAtLeast(1f)).coerceIn(0f, 1f)
     Column {
@@ -721,7 +744,7 @@ private fun TacticalStatusBar(
             Text(
                 text = "${value.toInt()}/${maxValue.toInt()}",
                 style = MaterialTheme.typography.labelSmall,
-                color = HudTextPrimary
+                color = valueColor
             )
         }
         Spacer(modifier = Modifier.height(2.dp))
@@ -730,7 +753,7 @@ private fun TacticalStatusBar(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(CarbonSurface)
+                .background(trackColor)
         ) {
             Box(
                 modifier = Modifier
@@ -749,23 +772,40 @@ private fun SuperweaponPad(
     icon: ImageVector,
     accentColor: Color,
     isActive: Boolean,
+    freezePulses: Boolean,
     onActivate: () -> Unit
 ) {
     val isReady = charge >= 0.999f || isActive
-    val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
-    val pulseAlpha by infinite.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
-        label = "pulse_alpha"
-    )
+    val pulseAlpha = if (freezePulses || !isReady) {
+        1.0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
+        val animated by infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "pulse_alpha"
+        )
+        animated
+    }
 
     Box(
         modifier = Modifier
             .size(64.dp)
             .clip(CircleShape)
             .background(
-                if (isReady) accentColor.copy(alpha = 0.24f * pulseAlpha) else CarbonGlass
+                if (isReady) {
+                    accentColor.copy(alpha = if (freezePulses) 0.28f else 0.24f * pulseAlpha)
+                } else {
+                    CarbonGlass
+                }
+            )
+            .then(
+                if (isReady && freezePulses) {
+                    Modifier.border(2.dp, accentColor, CircleShape)
+                } else {
+                    Modifier
+                }
             )
             .clickable(enabled = isReady, onClick = onActivate)
             .testTag("superweapon_${type.name.lowercase()}"),

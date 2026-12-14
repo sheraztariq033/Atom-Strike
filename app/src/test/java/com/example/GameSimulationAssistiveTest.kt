@@ -39,6 +39,7 @@ class GameSimulationAssistiveTest {
         }
         simulation = GameSimulation(soundEngine)
         simulation.startNewRun()
+        simulation.drainPendingCommands()
     }
 
     @After
@@ -49,11 +50,13 @@ class GameSimulationAssistiveTest {
     @Test
     fun moveReticle_clampsWithinPlayableBounds() {
         simulation.moveReticle(-999f, -999f)
+        simulation.drainPendingCommands()
         assertTrue(simulation.reticleActive)
         assertEquals(TerrainHeightfield.PLAYABLE_MIN_X, simulation.reticleX, 0.001f)
         assertEquals(TerrainHeightfield.PLAYABLE_MIN_Z, simulation.reticleZ, 0.001f)
 
         simulation.moveReticle(999f, 999f)
+        simulation.drainPendingCommands()
         assertEquals(TerrainHeightfield.PLAYABLE_MAX_X, simulation.reticleX, 0.001f)
         assertEquals(TerrainHeightfield.PLAYABLE_MAX_Z, simulation.reticleZ, 0.001f)
     }
@@ -80,32 +83,41 @@ class GameSimulationAssistiveTest {
         )
         simulation.enemies.add(enemyA)
         simulation.fuelDepots.add(depot)
+        simulation.setReticleFocusActive(true)
+        simulation.drainPendingCommands()
 
         // Non-wrapping forward cycle (Tab behavior) visits enemy, then depot, then releases focus
         assertTrue(simulation.cycleReticleTarget(direction = 1, wrap = false))
+        simulation.drainPendingCommands()
         assertEquals(101, simulation.lockedTargetId)
         assertEquals(EnemyArchetype.ARACHNID.label, simulation.lockedTargetLabel)
 
         assertTrue(simulation.cycleReticleTarget(direction = 1, wrap = false))
+        simulation.drainPendingCommands()
         assertEquals(202, simulation.lockedTargetId)
         assertEquals("Volatile Fuel Depot", simulation.lockedTargetLabel)
 
         assertFalse(simulation.cycleReticleTarget(direction = 1, wrap = false))
+        simulation.drainPendingCommands()
 
         // Wrapping cycle (N/P & TalkBack custom actions) wraps around cleanly
         assertTrue(simulation.cycleReticleTarget(direction = 1, wrap = true))
+        simulation.drainPendingCommands()
         assertEquals(101, simulation.lockedTargetId)
         assertTrue(simulation.cycleReticleTarget(direction = -1, wrap = true))
+        simulation.drainPendingCommands()
         assertEquals(202, simulation.lockedTargetId)
     }
 
     @Test
     fun fireAtReticle_launchesMissileTowardReticlePosition() {
         simulation.moveReticle(4.5f, -6.0f)
+        simulation.drainPendingCommands()
         val expectedX = simulation.reticleX
         val expectedZ = simulation.reticleZ
 
         simulation.fireAtReticle()
+        simulation.drainPendingCommands()
 
         assertTrue("Expected missile to be launched", simulation.missiles.isNotEmpty())
         val missile = simulation.missiles.last()
@@ -124,6 +136,7 @@ class GameSimulationAssistiveTest {
         val tapZ = -28f
         simulation.onBattlefieldTouchDown(tapX, TerrainHeightfield.getHeight(tapX, tapZ), tapZ)
         simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
 
         // Should NOT teleport instantaneously on tap down
         assertEquals(startX, simulation.orbitalLaserX, 0.001f)
@@ -160,6 +173,7 @@ class GameSimulationAssistiveTest {
         assertFalse(simulation.orbitalLaserAutoSweep)
 
         simulation.toggleOrbitalLaserAutoSweep()
+        simulation.drainPendingCommands()
         assertTrue(simulation.orbitalLaserAutoSweep)
 
         val initialDist = kotlin.math.hypot(
@@ -182,10 +196,12 @@ class GameSimulationAssistiveTest {
 
         engageOrbitalLaser()
         simulation.moveReticle(8f, -10f)
+        simulation.drainPendingCommands()
         val targetX = simulation.reticleX
         val targetZ = simulation.reticleZ
 
         assertTrue(simulation.redirectOrbitalBeamToReticle())
+        simulation.drainPendingCommands()
         assertEquals(targetX, simulation.orbitalLaserTargetX, 0.001f)
         assertEquals(targetZ, simulation.orbitalLaserTargetZ, 0.001f)
     }
@@ -207,6 +223,7 @@ class GameSimulationAssistiveTest {
         field.isAccessible = true
         field.setFloat(simulation, SuperweaponType.ORBITAL_LASER.chargeRequired)
         simulation.activateSuperweapon(SuperweaponType.ORBITAL_LASER)
+        simulation.drainPendingCommands()
         assertTrue(simulation.orbitalLaserActive)
     }
 }

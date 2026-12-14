@@ -16,6 +16,10 @@
     <string name="return_command">COMMAND MENU</string>
     <string name="upgrade_draft_title">SILO UPGRADE PROTOCOL</string>
     <string name="upgrade_draft_subtitle">Select one ordnance module before the next wave arrives</string>
+    <string name="installed_modules_label">INSTALLED MODULES</string>
+    <string name="no_modules_installed">NO MODULES INSTALLED</string>
+    <string name="draft_reroll_format">REROLL (%1$d LEFT)</string>
+    <string name="draft_skip_label" formatted="false">SKIP (+15% SHIELD)</string>
     <string name="meteor_warning">METEOR STORM DETECTED</string>
     <string name="boss_warning">COLOSSUS DREADNOUGHT APPROACHING</string>
     <string name="orbital_laser_hint">TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
@@ -38,4 +42,9 @@
     <string name="close">CLOSE</string>
     <string name="sfx_label">SFX Audio</string>
     <string name="haptics_label">Haptic Blast</string>
+    <string name="reduced_motion_label">Reduced Motion</string>
+    <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
+    <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
 </resources>
