@@ -95,6 +95,18 @@ data class ProjectedFloatingText(
     val isLarge: Boolean
 )
 
+data class ScreenRouteState(
+    val phase: GamePhase = GamePhase.TITLE,
+    val selectedMap: BattleMap = BattleMap.NEO_TOKYO,
+    val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val difficulty: DifficultyMode = DifficultyMode.STANDARD
+)
+
+data class ProjectedOverlayState(
+    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
+    val projectedPopups: List<ProjectedFloatingText> = emptyList()
+)
+
 data class GameHudState(
     val phase: GamePhase = GamePhase.TITLE,
     val wave: Int = 1,
@@ -133,10 +145,7 @@ data class GameHudState(
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
     val defeatSource: DefeatSource? = null,
-    val calloutBanner: String? = null,
-    val nukeFlashAlpha: Float = 0f,
-    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
-    val projectedPopups: List<ProjectedFloatingText> = emptyList()
+    val calloutBanner: String? = null
 )
 
 class EnemyUnit(

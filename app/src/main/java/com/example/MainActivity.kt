@@ -29,7 +29,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.CareerProfile
+import com.example.data.SiloSkin
+import com.example.data.SuperweaponType
+import com.example.data.UpgradeDefinition
+import com.example.data.WarheadMode
+import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.game.ProjectedOverlayState
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.ArmoryOverlay
@@ -46,6 +53,7 @@ import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
 import com.example.ui.theme.ObsidianBackdrop
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 class MainActivity : ComponentActivity() {
 
@@ -81,8 +89,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AtomStrikeScreen(viewModel: GameViewModel) {
-    val hud by viewModel.hudState.collectAsStateWithLifecycle()
+internal fun AtomStrikeScreen(
+    viewModel: GameViewModel,
+    mountGlView: Boolean = true,
+    onRootCompose: (() -> Unit)? = null
+) {
+    onRootCompose?.invoke()
+
+    val route by viewModel.screenRouteState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
@@ -96,11 +110,13 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     var glMounted by remember { mutableStateOf(false) }
     var glView by remember { mutableStateOf<AtomStrikeGlView?>(null) }
 
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        withFrameNanos { }
-        delay(160L)
-        glMounted = true
+    if (mountGlView) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            withFrameNanos { }
+            delay(160L)
+            glMounted = true
+        }
     }
 
     // Sync Armory live 3D close-up camera mode
@@ -136,12 +152,12 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     }
 
     // System back button handling
-    BackHandler(enabled = activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
+    BackHandler(enabled = activeModal != ActiveModal.NONE || route.phase != GamePhase.TITLE) {
         when {
             activeModal != ActiveModal.NONE -> viewModel.closeModal()
-            hud.phase == GamePhase.PLAYING -> viewModel.togglePause()
-            hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
-            hud.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
+            route.phase == GamePhase.PLAYING -> viewModel.togglePause()
+            route.phase == GamePhase.PAUSED -> viewModel.togglePause()
+            route.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
             else -> Unit
         }
     }
@@ -154,7 +170,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 .background(ObsidianBackdrop)
         ) {
             // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
-            if (glMounted) {
+            if (mountGlView && glMounted) {
                 AndroidView(
                     factory = { ctx ->
                         AtomStrikeGlView(ctx, viewModel.simulation).also { created ->
@@ -166,31 +182,17 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 )
             }
 
-            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion
-            if (!isReducedMotion && hud.nukeFlashAlpha > 0.01f) {
-                val cappedAlpha = (hud.nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("nuke_flash_overlay")
-                        .background(
-                            Brush.radialGradient(
-                                0.0f to Color(1f, 0.94f, 0.78f, cappedAlpha),
-                                0.38f to Color(1f, 0.94f, 0.78f, cappedAlpha * 0.35f),
-                                0.72f to Color.Transparent
-                            )
-                        )
-                )
-            }
+            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); isolated leaf composable
+            NukeFlashOverlay(nukeFlashAlphaFlow = viewModel.nukeFlashAlpha)
 
             // Compose Tactical UI Layer
-            when (hud.phase) {
+            when (route.phase) {
                 GamePhase.TITLE -> {
                     when (activeModal) {
                         ActiveModal.NONE -> TitleOverlay(
                             profile = profile,
-                            selectedMap = hud.selectedMap,
-                            selectedDifficulty = hud.difficulty,
+                            selectedMap = route.selectedMap,
+                            selectedDifficulty = route.difficulty,
                             reducedMotionEnabled = isReducedMotion,
                             onSelectDifficulty = viewModel::selectDifficulty,
                             onPlayNow = viewModel::startGame,
@@ -203,14 +205,14 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onToggleReducedMotion = viewModel::toggleReducedMotion
                         )
                         ActiveModal.MAPS -> MapsOverlay(
-                            selectedMap = hud.selectedMap,
+                            selectedMap = route.selectedMap,
                             onSelectMap = viewModel::selectMap,
                             onDeployNow = viewModel::startGame,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.ARMORY -> ArmoryOverlay(
                             profile = profile,
-                            previewedSkin = hud.selectedSkin,
+                            previewedSkin = route.selectedSkin,
                             onPreviewSkin = viewModel::previewSkinLive,
                             onEquipSkin = viewModel::equipSkin,
                             onClose = viewModel::closeModal
@@ -226,9 +228,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 }
 
                 GamePhase.PLAYING -> {
-                    CombatHud(
-                        hud = hud,
+                    CombatHudHost(
+                        hudStateFlow = viewModel.hudState,
+                        projectedOverlayStateFlow = viewModel.projectedOverlayState,
                         sfxEnabled = profile.sfxEnabled,
+                        isPaused = false,
                         onPause = viewModel::togglePause,
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
@@ -237,9 +241,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 }
 
                 GamePhase.PAUSED -> {
-                    CombatHud(
-                        hud = hud,
+                    CombatHudHost(
+                        hudStateFlow = viewModel.hudState,
+                        projectedOverlayStateFlow = viewModel.projectedOverlayState,
                         sfxEnabled = profile.sfxEnabled,
+                        isPaused = true,
                         onPause = viewModel::togglePause,
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
@@ -260,8 +266,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 }
 
                 GamePhase.UPGRADE_DRAFT -> {
-                    UpgradeDraftOverlay(
-                        hud = hud,
+                    UpgradeDraftHost(
+                        hudStateFlow = viewModel.hudState,
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
                         onSkip = viewModel::skipUpgradeDraft
@@ -269,8 +275,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 }
 
                 GamePhase.GAME_OVER -> {
-                    GameOverOverlay(
-                        hud = hud,
+                    GameOverHost(
+                        hudStateFlow = viewModel.hudState,
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::startGame,
@@ -281,4 +287,88 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             }
         }
     }
+}
+
+@Composable
+internal fun NukeFlashOverlay(
+    nukeFlashAlphaFlow: StateFlow<Float>
+) {
+    val isReducedMotion = LocalReducedMotion.current
+    if (isReducedMotion) return
+    val nukeFlashAlpha by nukeFlashAlphaFlow.collectAsStateWithLifecycle()
+    if (nukeFlashAlpha > 0.01f) {
+        val cappedAlpha = (nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("nuke_flash_overlay")
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color(1f, 0.94f, 0.78f, cappedAlpha),
+                        0.38f to Color(1f, 0.94f, 0.78f, cappedAlpha * 0.35f),
+                        0.72f to Color.Transparent
+                    )
+                )
+        )
+    }
+}
+
+@Composable
+private fun CombatHudHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>,
+    sfxEnabled: Boolean,
+    isPaused: Boolean,
+    onPause: () -> Unit,
+    onToggleSfx: () -> Unit,
+    onFireSuperweapon: (SuperweaponType) -> Unit,
+    onSelectWarhead: (WarheadMode) -> Unit
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    CombatHud(
+        hud = hud,
+        sfxEnabled = sfxEnabled,
+        onPause = onPause,
+        onToggleSfx = onToggleSfx,
+        onFireSuperweapon = onFireSuperweapon,
+        onSelectWarhead = onSelectWarhead,
+        isPaused = isPaused,
+        projectedOverlayStateFlow = projectedOverlayStateFlow
+    )
+}
+
+@Composable
+private fun UpgradeDraftHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    onPickUpgrade: (UpgradeDefinition) -> Unit,
+    onReroll: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    UpgradeDraftOverlay(
+        hud = hud,
+        onPickUpgrade = onPickUpgrade,
+        onReroll = onReroll,
+        onSkip = onSkip
+    )
+}
+
+@Composable
+private fun GameOverHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    profile: CareerProfile,
+    onEquipSkin: (SiloSkin) -> Unit,
+    onRestart: () -> Unit,
+    onOpenArmory: () -> Unit,
+    onReturnMenu: () -> Unit
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    GameOverOverlay(
+        hud = hud,
+        profile = profile,
+        onEquipSkin = onEquipSkin,
+        onRestart = onRestart,
+        onOpenArmory = onOpenArmory,
+        onReturnMenu = onReturnMenu
+    )
 }

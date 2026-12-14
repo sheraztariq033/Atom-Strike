@@ -23,6 +23,8 @@ import kotlin.random.Random
 
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
+    fun onProjectedOverlaySnapshot(state: ProjectedOverlayState) {}
+    fun onNukeFlashAlpha(alpha: Float) {}
     fun onRunEnded(
         score: Int,
         wave: Int,
@@ -108,8 +110,10 @@ class GameSimulation(
 
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
@@ -128,17 +132,15 @@ class GameSimulation(
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
-            emitHudNow()
+            listener?.onNukeFlashAlpha(0f)
         }
     }
 
@@ -277,6 +279,7 @@ class GameSimulation(
 
     // Ordnance & upgrade stacks
     private val upgradeStacks = mutableMapOf<UpgradeId, Int>()
+    private var activeUpgradesSnapshot: Map<UpgradeId, Int> = emptyMap()
     private var currentUpgradeChoices: List<UpgradeDefinition> = emptyList()
     private var draftRerollsRemaining: Int = 0
     private var fireCooldown: Float = 0f
@@ -793,6 +796,7 @@ class GameSimulation(
         shield = maxShield
         shieldRegenDelay = 0f
         upgradeStacks.clear()
+        activeUpgradesSnapshot = emptyMap()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         fireCooldown = 0f
@@ -839,6 +843,7 @@ class GameSimulation(
         if (phase != GamePhase.UPGRADE_DRAFT) return
         val prev = upgradeStacks[upgrade.id] ?: 0
         upgradeStacks[upgrade.id] = (prev + 1).coerceAtMost(upgrade.maxStacks)
+        activeUpgradesSnapshot = upgradeStacks.toMap()
 
         when (upgrade.id) {
             UpgradeId.AEGIS_CAPACITOR -> {
@@ -915,6 +920,7 @@ class GameSimulation(
         } else {
             upgradeStacks[id] = stacks
         }
+        activeUpgradesSnapshot = upgradeStacks.toMap()
         emitHudNow()
     }
 
@@ -2590,7 +2596,7 @@ class GameSimulation(
             waveEnemiesRemaining = enemies.size + pendingSpawns.size,
             waveBannerText = waveBannerText,
             upgradeChoices = currentUpgradeChoices,
-            activeUpgrades = upgradeStacks.toMap(),
+            activeUpgrades = activeUpgradesSnapshot,
             draftRerollsRemaining = draftRerollsRemaining,
             canRerollDraft = canRerollCurrentDraft(),
             selectedSkin = selectedSkin,
@@ -2599,12 +2605,17 @@ class GameSimulation(
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,
             defeatSource = defeatSource,
-            calloutBanner = calloutBanner,
-            nukeFlashAlpha = nukeFlashAlpha,
-            projectedBars = bars,
-            projectedPopups = popups
+            calloutBanner = calloutBanner
         )
-        listener?.onHudSnapshot(snapshot)
+        val activeListener = listener
+        activeListener?.onHudSnapshot(snapshot)
+        activeListener?.onProjectedOverlaySnapshot(
+            ProjectedOverlayState(
+                projectedBars = bars,
+                projectedPopups = popups
+            )
+        )
+        activeListener?.onNukeFlashAlpha(nukeFlashAlpha)
     }
 
     private fun distXZ(x1: Float, z1: Float, x2: Float, z2: Float): Float {
