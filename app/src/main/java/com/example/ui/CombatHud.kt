@@ -680,11 +680,13 @@ private fun WarheadModeButton(
 }
 
 @Composable
-private fun TacticalStatusBar(
+internal fun TacticalStatusBar(
     label: String,
     value: Float,
     maxValue: Float,
     barColor: Color,
+    valueColor: Color = HudTextPrimary,
+    trackColor: Color = CarbonSurface,
 ) {
     val frac = (value / maxValue.coerceAtLeast(1f)).coerceIn(0f, 1f)
     Column {
@@ -700,7 +702,7 @@ private fun TacticalStatusBar(
             Text(
                 text = "${value.toInt()}/${maxValue.toInt()}",
                 style = MaterialTheme.typography.labelSmall,
-                color = HudTextPrimary,
+                color = valueColor,
             )
         }
         Spacer(modifier = Modifier.height(2.dp))
@@ -710,7 +712,7 @@ private fun TacticalStatusBar(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(CarbonSurface),
+                    .background(trackColor),
         ) {
             Box(
                 modifier =

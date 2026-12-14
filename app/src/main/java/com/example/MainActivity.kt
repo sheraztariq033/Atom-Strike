@@ -260,17 +260,20 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
 
             GamePhase.UPGRADE_DRAFT -> {
                 UpgradeDraftOverlay(
-                    waveCleared = hud.wave,
-                    choices = hud.upgradeChoices,
-                    activeUpgrades = hud.activeUpgrades,
+                    hud = hud,
                     onPickUpgrade = viewModel::pickUpgrade,
+                    onReroll = viewModel::rerollUpgradeDraft,
+                    onSkip = viewModel::skipUpgradeDraft,
                 )
             }
 
             GamePhase.GAME_OVER -> {
                 GameOverOverlay(
                     hud = hud,
+                    profile = profile,
+                    onEquipSkin = viewModel::equipSkin,
                     onRestart = viewModel::startGame,
+                    onOpenArmory = viewModel::openArmory,
                     onReturnMenu = viewModel::returnToMenu,
                 )
             }

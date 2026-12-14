@@ -16,6 +16,7 @@ import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
 import kotlinx.coroutines.Dispatchers
@@ -82,10 +83,12 @@ class GameViewModel(
     private fun syncProfileToEngine(profile: CareerProfile) {
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
+        simulation.setMap(map)
     }
 
     override fun onHudSnapshot(state: GameHudState) {
@@ -99,6 +102,7 @@ class GameViewModel(
         bossesDefeated: Int,
         difficulty: DifficultyMode,
         skin: SiloSkin,
+        map: BattleMap,
     ) {
         viewModelScope.launch {
             val result =
@@ -109,6 +113,7 @@ class GameViewModel(
                     bossesDefeated = bossesDefeated,
                     difficulty = difficulty,
                     skin = skin,
+                    map = map,
                 )
             simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
         }
@@ -127,6 +132,9 @@ class GameViewModel(
 
     fun openArmory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
         _activeModal.value = ActiveModal.ARMORY
     }
 
@@ -142,6 +150,9 @@ class GameViewModel(
 
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
+        viewModelScope.launch {
+            repository.selectMap(map)
+        }
     }
 
     fun closeModal() {
@@ -161,6 +172,7 @@ class GameViewModel(
     fun equipSkin(skin: SiloSkin) {
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
         simulation.setSkin(skin)
+        _careerProfile.value = _careerProfile.value.copy(selectedSkinName = skin.name)
         viewModelScope.launch {
             repository.selectSkin(skin)
         }
@@ -208,6 +220,14 @@ class GameViewModel(
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {
         simulation.selectUpgrade(upgrade)
+    }
+
+    fun rerollUpgradeDraft() {
+        simulation.rerollUpgradeDraft()
+    }
+
+    fun skipUpgradeDraft() {
+        simulation.skipUpgradeDraft()
     }
 
     fun fireSuperweapon(type: SuperweaponType) {

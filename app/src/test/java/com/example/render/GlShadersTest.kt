@@ -1,0 +1,153 @@
+package com.example.render
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.pow
+
+class GlShadersTest {
+    @Test
+    fun terrainFragment_guardsCliffFetchAndUsesExplicitGradients() {
+        val src = GlShaders.TERRAIN_FRAGMENT
+
+        val ddxIdx = src.indexOf("dFdx(cliffUv)")
+        val ddyIdx = src.indexOf("dFdy(cliffUv)")
+        val branchIdx = src.indexOf("if (cliffFactor > 0.001)")
+        val cliffSampleIdx = src.indexOf("textureGrad(uCliffTex, cliffUv, cliffDdx, cliffDdy)")
+        val strataIdx = src.indexOf("strataTint")
+
+        assertTrue("Expected dFdx(cliffUv) in TERRAIN_FRAGMENT", ddxIdx >= 0)
+        assertTrue("Expected dFdy(cliffUv) in TERRAIN_FRAGMENT", ddyIdx >= 0)
+        assertTrue("Expected cliffFactor branch guard in TERRAIN_FRAGMENT", branchIdx >= 0)
+        assertTrue("Expected textureGrad(uCliffTex, ...) in TERRAIN_FRAGMENT", cliffSampleIdx > branchIdx)
+        assertTrue("Expected strataTint inside cliffFactor branch", strataIdx > branchIdx)
+        assertTrue("dFdx(cliffUv) must be computed before non-uniform cliffFactor branch", ddxIdx < branchIdx)
+        assertTrue("dFdy(cliffUv) must be computed before non-uniform cliffFactor branch", ddyIdx < branchIdx)
+        assertFalse("uCliffTex should not be sampled with implicit texture()", src.contains("texture(uCliffTex"))
+    }
+
+    @Test
+    fun entityFragment_guardsArmorTextureFetchOnUniformTexMix() {
+        val src = GlShaders.ENTITY_FRAGMENT
+
+        val initIdx = src.indexOf("vec3 baseColor = uAlbedo;")
+        val branchIdx = src.indexOf("if (uTexMix > 0.001)")
+        val sampleIdx = src.indexOf("texture(uArmorTex, vUv * 1.4)")
+
+        assertTrue("Expected baseColor initialized to uAlbedo", initIdx >= 0)
+        assertTrue("Expected uTexMix uniform branch guard", branchIdx > initIdx)
+        assertTrue("Expected uArmorTex fetch inside uTexMix guard", sampleIdx > branchIdx)
+    }
+
+    @Test
+    fun terrainAndEntityFragments_useSquaredDistanceChecksInLoops() {
+        val terrain = GlShaders.TERRAIN_FRAGMENT
+        val entity = GlShaders.ENTITY_FRAGMENT
+
+        // Crater loop in TERRAIN_FRAGMENT
+        val craterLoop =
+            terrain.substring(
+                terrain.indexOf("for (int i = 0; i < 14; i++)"),
+                terrain.indexOf("albedo *= (1.0 - scorch * 0.78);"),
+            )
+        assertTrue("Crater loop should compute squared distance via dot()", craterLoop.contains("dot(diff, diff)"))
+        assertTrue("Crater loop should use strict dSq < rSq check", craterLoop.contains("if (dSq < rSq)"))
+        assertTrue(
+            "Crater loop should compute sqrt(dSq) inside bounds check",
+            craterLoop.indexOf("sqrt(dSq)") > craterLoop.indexOf("if (dSq < rSq)"),
+        )
+        assertFalse("Crater loop should not call length()", craterLoop.contains("length("))
+
+        // Point-light loop in TERRAIN_FRAGMENT
+        val terrainLightLoop =
+            terrain.substring(
+                terrain.indexOf("for (int i = 0; i < 8; i++)"),
+                terrain.indexOf("color += craterEmissive;"),
+            )
+        assertTrue("Terrain light loop should compute squared distance via dot()", terrainLightLoop.contains("dot(toL, toL)"))
+        assertTrue("Terrain light loop should use strict dSq < rSq check", terrainLightLoop.contains("if (dSq < rSq)"))
+        assertTrue(
+            "Terrain light loop should compute sqrt(dSq) inside bounds check",
+            terrainLightLoop.indexOf("sqrt(dSq)") > terrainLightLoop.indexOf("if (dSq < rSq)"),
+        )
+        assertTrue("Terrain light loop should preserve max(dist, 0.001)", terrainLightLoop.contains("max(dist, 0.001)"))
+        assertTrue("Terrain light loop should preserve wrap lighting", terrainLightLoop.contains("max(dot(N, lDir), 0.08)"))
+        assertFalse("Terrain light loop should not call length()", terrainLightLoop.contains("length("))
+
+        // Point-light loop in ENTITY_FRAGMENT
+        val entityLightLoop =
+            entity.substring(
+                entity.indexOf("for (int i = 0; i < 8; i++)"),
+                entity.indexOf("color += uEmissive;"),
+            )
+        assertTrue("Entity light loop should compute squared distance via dot()", entityLightLoop.contains("dot(toL, toL)"))
+        assertTrue("Entity light loop should use strict dSq < rSq check", entityLightLoop.contains("if (dSq < rSq)"))
+        assertTrue(
+            "Entity light loop should compute sqrt(dSq) inside bounds check",
+            entityLightLoop.indexOf("sqrt(dSq)") > entityLightLoop.indexOf("if (dSq < rSq)"),
+        )
+        assertTrue("Entity light loop should preserve max(dist, 0.001)", entityLightLoop.contains("max(dist, 0.001)"))
+        assertFalse("Entity light loop should not call length()", entityLightLoop.contains("length("))
+
+        val ndlGuardIdx = entityLightLoop.indexOf("if (ndl > 0.0)")
+        assertTrue("Entity light loop should guard specular math with if (ndl > 0.0)", ndlGuardIdx >= 0)
+        assertTrue("distributionGGX should be inside if (ndl > 0.0)", entityLightLoop.indexOf("distributionGGX(") > ndlGuardIdx)
+        assertTrue("fresnelSchlick should be inside if (ndl > 0.0)", entityLightLoop.indexOf("fresnelSchlick(") > ndlGuardIdx)
+    }
+
+    @Test
+    fun terrainAndEntityFragments_replacePowCallsWithAlgebraicMath() {
+        val terrain = GlShaders.TERRAIN_FRAGMENT
+        val entity = GlShaders.ENTITY_FRAGMENT
+
+        assertFalse("TERRAIN_FRAGMENT should not use pow(..., vec3(2.2))", terrain.contains("vec3(2.2)"))
+        assertFalse("ENTITY_FRAGMENT should not use pow(..., vec3(2.2))", entity.contains("vec3(2.2)"))
+        assertFalse("ENTITY_FRAGMENT should not use pow(..., 5.0)", entity.contains(", 5.0)"))
+
+        assertTrue("TERRAIN_FRAGMENT should define srgbToLinear helper", terrain.contains("vec3 srgbToLinear(vec3 c)"))
+        assertTrue("ENTITY_FRAGMENT should define srgbToLinear helper", entity.contains("vec3 srgbToLinear(vec3 c)"))
+        assertTrue("fresnelSchlick should compute fifth power via x2 * x2 * x", entity.contains("x2 * x2 * x"))
+
+        // Final output gamma encoding must remain unchanged
+        assertTrue("TERRAIN_FRAGMENT should preserve output gamma encoding", terrain.contains("pow(color, vec3(1.0 / 2.2))"))
+        assertTrue("ENTITY_FRAGMENT should preserve output gamma encoding", entity.contains("pow(color, vec3(1.0 / 2.2))"))
+    }
+
+    @Test
+    fun algebraicMathHelpers_matchReferenceFunctions() {
+        fun srgbToLinear(c: Double): Double = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278)
+
+        fun pow5Algebraic(x: Double): Double {
+            val x2 = x * x
+            return x2 * x2 * x
+        }
+
+        assertEquals(0.0, srgbToLinear(0.0), 1e-9)
+        assertEquals(1.0, srgbToLinear(1.0), 1e-5)
+
+        for (i in 0..100) {
+            val c = i / 100.0
+            val approx = srgbToLinear(c)
+            val exactSrgb = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+            val gamma22 = c.pow(2.2)
+            assertTrue(
+                "Cubic sRGB approximation diverged from IEC sRGB at c=$c: approx=$approx exactSrgb=$exactSrgb",
+                abs(approx - exactSrgb) < 0.003,
+            )
+            assertTrue(
+                "Cubic sRGB approximation diverged from gamma 2.2 at c=$c: approx=$approx gamma22=$gamma22",
+                abs(approx - gamma22) < 0.025,
+            )
+            assertEquals(c.pow(5.0), pow5Algebraic(c), 1e-12)
+        }
+    }
+
+    @Test
+    fun strictSquaredDistanceGuard_rejectsZeroRadius() {
+        val dSqAtOrigin = 0.0f
+        val rSqZero = 0.0f * 0.0f
+        assertFalse("Strict dSq < rSq must reject zero-radius lights/craters", dSqAtOrigin < rSqZero)
+    }
+}

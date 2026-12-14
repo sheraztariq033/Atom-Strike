@@ -7,14 +7,22 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -43,26 +51,45 @@ enum class HapticEvent {
     ATOM_NUKE,
 }
 
-class ProceduralSoundEngine(
+class ProceduralSoundEngine internal constructor(
     private val context: Context,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val soundPoolFactory: () -> SoundPool = ::createDefaultSoundPool,
 ) {
+    constructor(context: Context) : this(
+        context = context,
+        ioDispatcher = Dispatchers.IO,
+        soundPoolFactory = ::createDefaultSoundPool,
+    )
+
     @Volatile
     var sfxEnabled: Boolean = true
 
     @Volatile
     var hapticsEnabled: Boolean = true
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    internal val initJob: Job
+
+    private val poolLock = Any()
 
     @Volatile
-    private var soundPool: SoundPool? = null
-    private val soundIds = mutableMapOf<SoundEffect, Int>()
-
-    @Volatile
-    private var isReady = false
+    internal var soundPool: SoundPool? = null
+        private set
+    internal val soundIds = ConcurrentHashMap<SoundEffect, Int>()
+    internal val loadedSoundIds: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
     @Volatile
     private var isReleased = false
+
+    private val synthesizedCounter = AtomicInteger(0)
+    private val bytesWrittenCounter = AtomicLong(0L)
+
+    internal val synthesizedCount: Int
+        get() = synthesizedCounter.get()
+
+    internal val bytesWritten: Long
+        get() = bytesWrittenCounter.get()
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -75,25 +102,33 @@ class ProceduralSoundEngine(
     }
 
     init {
-        scope.launch {
-            kotlinx.coroutines.delay(950L)
-            if (isReleased) return@launch
-            val attrs =
-                AudioAttributes
-                    .Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            val pool =
-                SoundPool
-                    .Builder()
-                    .setMaxStreams(12)
-                    .setAudioAttributes(attrs)
-                    .build()
-            soundPool = pool
-            generateAndLoadAll(pool)
-            isReady = true
-        }
+        initJob =
+            scope.launch {
+                if (isReleased || !isActive) return@launch
+                val pool = soundPoolFactory()
+                pool.setOnLoadCompleteListener { _, sampleId, status ->
+                    if (status == 0 && !isReleased) {
+                        loadedSoundIds.add(sampleId)
+                    }
+                }
+                val attached =
+                    synchronized(poolLock) {
+                        if (isReleased) {
+                            false
+                        } else {
+                            soundPool = pool
+                            true
+                        }
+                    }
+                if (!attached) {
+                    try {
+                        pool.release()
+                    } catch (_: Throwable) {
+                    }
+                    return@launch
+                }
+                generateAndLoadAll(pool)
+            }
     }
 
     fun play(
@@ -101,9 +136,10 @@ class ProceduralSoundEngine(
         volume: Float = 0.85f,
         pitchVariance: Float = 0.08f,
     ) {
-        if (!sfxEnabled || !isReady || isReleased) return
+        if (!sfxEnabled || isReleased) return
         val pool = soundPool ?: return
         val id = soundIds[effect] ?: return
+        if (!loadedSoundIds.contains(id)) return
         val rate = (1.0f + (Random.nextFloat() * 2f - 1f) * pitchVariance).coerceIn(0.6f, 1.5f)
         pool.play(id, volume, volume, 1, 0, rate)
     }
@@ -171,39 +207,87 @@ class ProceduralSoundEngine(
 
     fun release() {
         isReleased = true
+        scope.cancel()
+        soundIds.clear()
+        loadedSoundIds.clear()
+        val poolToRelease =
+            synchronized(poolLock) {
+                val current = soundPool
+                soundPool = null
+                current
+            }
         try {
-            soundPool?.release()
-            soundPool = null
+            poolToRelease?.release()
         } catch (_: Throwable) {
         }
     }
 
+    internal fun cacheFileFor(effect: SoundEffect): File = File(context.cacheDir, "sfx_v${CACHE_VERSION}_${effect.name.lowercase()}.wav")
+
     private fun generateAndLoadAll(pool: SoundPool) {
-        val sampleRate = 22050
-        loadGenerated(pool, SoundEffect.LAUNCH, synthesizeLaunch(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.EXPLOSION, synthesizeExplosion(sampleRate, 0.52f, 1.0f), sampleRate)
-        loadGenerated(pool, SoundEffect.NUKE, synthesizeNuke(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.TURRET, synthesizeTurret(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.EMP, synthesizeEmp(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.LASER, synthesizeLaser(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.SHIELD_HIT, synthesizeShieldHit(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.SUPPLY_POD, synthesizeSupplyPod(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.BOSS_ALARM, synthesizeBossAlarm(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.UPGRADE_CHIME, synthesizeUpgradeChime(sampleRate), sampleRate)
-        loadGenerated(pool, SoundEffect.UI_CLICK, synthesizeUiClick(sampleRate), sampleRate)
+        val sampleRate = SAMPLE_RATE
+        // Load UI_CLICK first so early menu taps become audible immediately.
+        loadOrSynthesize(pool, SoundEffect.UI_CLICK, sampleRate) { synthesizeUiClick(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.LAUNCH, sampleRate) { synthesizeLaunch(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.EXPLOSION, sampleRate) { synthesizeExplosion(sampleRate, 0.52f, 1.0f) }
+        loadOrSynthesize(pool, SoundEffect.NUKE, sampleRate) { synthesizeNuke(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.TURRET, sampleRate) { synthesizeTurret(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.EMP, sampleRate) { synthesizeEmp(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.LASER, sampleRate) { synthesizeLaser(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.SHIELD_HIT, sampleRate) { synthesizeShieldHit(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.SUPPLY_POD, sampleRate) { synthesizeSupplyPod(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.BOSS_ALARM, sampleRate) { synthesizeBossAlarm(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.UPGRADE_CHIME, sampleRate) { synthesizeUpgradeChime(sampleRate) }
     }
 
-    private fun loadGenerated(
+    private fun loadOrSynthesize(
         pool: SoundPool,
         effect: SoundEffect,
-        pcm: ShortArray,
         sampleRate: Int,
+        synthesize: () -> ShortArray,
     ) {
-        if (isReleased) return
-        val file = File(context.cacheDir, "sfx_${effect.name.lowercase()}.wav")
-        writeWavFile(file, pcm, sampleRate)
+        if (isReleased || !scope.isActive) return
+        val file = ensureCachedWavFile(effect, expectedWavByteSize(effect, sampleRate), sampleRate, synthesize)
+        if (isReleased || !scope.isActive) return
         val id = pool.load(file.absolutePath, 1)
-        soundIds[effect] = id
+        if (id != 0 && !isReleased) {
+            soundIds[effect] = id
+        }
+    }
+
+    private fun ensureCachedWavFile(
+        effect: SoundEffect,
+        expectedSize: Long,
+        sampleRate: Int,
+        synthesize: () -> ShortArray,
+    ): File {
+        val file = cacheFileFor(effect)
+        if (file.isFile && file.length() == expectedSize) {
+            return file
+        }
+        val pcm = synthesize()
+        synthesizedCounter.incrementAndGet()
+        val parent = file.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
+        }
+        val tmpFile = File(context.cacheDir, "${file.name}.${System.nanoTime()}.tmp")
+        try {
+            val written = writeWavFile(tmpFile, pcm, sampleRate)
+            bytesWrittenCounter.addAndGet(written)
+            if (!tmpFile.renameTo(file)) {
+                if (file.exists()) {
+                    file.delete()
+                }
+                if (!tmpFile.renameTo(file)) {
+                    throw IOException("Failed to rename ${tmpFile.absolutePath} to ${file.absolutePath}")
+                }
+            }
+        } catch (t: Throwable) {
+            tmpFile.delete()
+            throw t
+        }
+        return file
     }
 
     private fun synthesizeLaunch(sr: Int): ShortArray {
@@ -408,10 +492,10 @@ class ProceduralSoundEngine(
         file: File,
         pcm: ShortArray,
         sampleRate: Int,
-    ) {
+    ): Long {
         val dataSize = pcm.size * 2
         val header =
-            ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            ByteBuffer.allocate(WAV_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN).apply {
                 put("RIFF".toByteArray())
                 putInt(36 + dataSize)
                 put("WAVE".toByteArray())
@@ -431,6 +515,50 @@ class ProceduralSoundEngine(
         FileOutputStream(file).use { fos ->
             fos.write(header.array())
             fos.write(body.array())
+        }
+        return (WAV_HEADER_SIZE + dataSize).toLong()
+    }
+
+    companion object {
+        internal const val CACHE_VERSION = 1
+        internal const val SAMPLE_RATE = 22050
+        internal const val WAV_HEADER_SIZE = 44
+
+        internal fun expectedSampleCount(
+            effect: SoundEffect,
+            sampleRate: Int = SAMPLE_RATE,
+        ): Int =
+            when (effect) {
+                SoundEffect.LAUNCH -> (sampleRate * 0.28f).toInt()
+                SoundEffect.EXPLOSION -> (sampleRate * 0.52f).toInt()
+                SoundEffect.NUKE -> (sampleRate * 1.25f).toInt()
+                SoundEffect.TURRET -> (sampleRate * 0.085f).toInt()
+                SoundEffect.EMP -> (sampleRate * 0.62f).toInt()
+                SoundEffect.LASER -> (sampleRate * 0.45f).toInt()
+                SoundEffect.SHIELD_HIT -> (sampleRate * 0.24f).toInt()
+                SoundEffect.SUPPLY_POD -> (sampleRate * 0.36f).toInt()
+                SoundEffect.BOSS_ALARM -> (sampleRate * 0.85f).toInt()
+                SoundEffect.UPGRADE_CHIME -> (sampleRate * 0.38f).toInt()
+                SoundEffect.UI_CLICK -> (sampleRate * 0.04f).toInt()
+            }
+
+        internal fun expectedWavByteSize(
+            effect: SoundEffect,
+            sampleRate: Int = SAMPLE_RATE,
+        ): Long = WAV_HEADER_SIZE.toLong() + expectedSampleCount(effect, sampleRate).toLong() * 2L
+
+        private fun createDefaultSoundPool(): SoundPool {
+            val attrs =
+                AudioAttributes
+                    .Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            return SoundPool
+                .Builder()
+                .setMaxStreams(12)
+                .setAudioAttributes(attrs)
+                .build()
         }
     }
 }
