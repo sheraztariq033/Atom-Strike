@@ -1,5 +1,6 @@
 package com.example.game
 
+import androidx.annotation.VisibleForTesting
 import com.example.audio.HapticEvent
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
@@ -21,7 +22,15 @@ import kotlin.random.Random
 
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
-    fun onRunEnded(score: Int, wave: Int, kills: Int, bossesDefeated: Int, difficulty: DifficultyMode, skin: SiloSkin)
+    fun onRunEnded(
+        runId: Long,
+        score: Int,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+        difficulty: DifficultyMode,
+        skin: SiloSkin
+    )
 }
 
 class GameSimulation(
@@ -129,6 +138,7 @@ class GameSimulation(
     private var orbitalDamageTick: Float = 0f
 
     // Player stats & wave state
+    private var activeRunId: Long = 0L
     private var wave: Int = 1
     private var score: Int = 0
     private var kills: Int = 0
@@ -410,13 +420,17 @@ class GameSimulation(
         emitHudNow()
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) = synchronized(lock) {
+    fun markRunSaveResult(runId: Long, isNewBest: Boolean, unlocked: List<SiloSkin>) = synchronized(lock) {
+        if (phase != GamePhase.GAME_OVER || runId != activeRunId) {
+            return@synchronized
+        }
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
         emitHudNow()
     }
 
     fun returnToTitle() = synchronized(lock) {
+        activeRunId += 1L
         phase = GamePhase.TITLE
         clearDynamicEntities()
         orbitalLaserActive = false
@@ -425,11 +439,14 @@ class GameSimulation(
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        isNewHighScore = false
+        newlyUnlockedSkins = emptyList()
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
         emitHudNow()
     }
 
     fun startNewRun() = synchronized(lock) {
+        activeRunId += 1L
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -1594,6 +1611,11 @@ class GameSimulation(
         }
     }
 
+    @VisibleForTesting
+    internal fun triggerGameOverForTest() = synchronized(lock) {
+        triggerGameOver()
+    }
+
     private fun triggerGameOver() {
         phase = GamePhase.GAME_OVER
         pointerActive = false
@@ -1605,7 +1627,7 @@ class GameSimulation(
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
         emitHudNow()
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin)
+        listener?.onRunEnded(activeRunId, score, wave, kills, bossesDefeated, difficulty, selectedSkin)
     }
 
     private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {

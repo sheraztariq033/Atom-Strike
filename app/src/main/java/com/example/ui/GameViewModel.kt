@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ProceduralSoundEngine
@@ -18,12 +19,18 @@ import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class ActiveModal {
     NONE,
@@ -33,15 +40,25 @@ enum class ActiveModal {
     LEADERBOARD
 }
 
-class GameViewModel(application: Application) : AndroidViewModel(application), SimulationListener {
+class GameViewModel internal constructor(
+    application: Application,
+    repositoryProvider: () -> GameRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val bootstrapDelayMs: Long = 140L
+) : AndroidViewModel(application), SimulationListener {
+
+    constructor(application: Application) : this(
+        application = application,
+        repositoryProvider = {
+            GameRepository(AtomStrikeDatabase.getInstance(application))
+        }
+    )
 
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
-    private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
-    private val repository: GameRepository by lazy {
-        GameRepository(database.highScoreDao(), database.careerProfileDao())
-    }
+    private val repository: GameRepository by lazy(repositoryProvider)
+    private val writeMutex = Mutex()
 
     private val _hudState = MutableStateFlow(GameHudState())
     val hudState: StateFlow<GameHudState> = _hudState.asStateFlow()
@@ -58,21 +75,48 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     init {
         simulation.listener = this
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
-        viewModelScope.launch(Dispatchers.IO) {
-            delay(140L)
-            val initial = repository.ensureProfileInitialized()
+        viewModelScope.launch(ioDispatcher) {
+            if (bootstrapDelayMs > 0L) {
+                delay(bootstrapDelayMs)
+            }
+            val initial = try {
+                repository.ensureProfileInitialized()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize career profile", e)
+                return@launch
+            }
             _careerProfile.value = initial
             syncProfileToEngine(initial)
             launch {
-                repository.careerProfile.collect { profile ->
-                    _careerProfile.value = profile
-                    syncProfileToEngine(profile)
-                }
+                repository.careerProfile
+                    .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
+                    .collect { profile ->
+                        _careerProfile.value = profile
+                        syncProfileToEngine(profile)
+                    }
             }
             launch {
-                repository.topScores.collect { scores ->
-                    _topScores.value = scores
+                repository.topScores
+                    .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
+                    .collect { scores ->
+                        _topScores.value = scores
+                    }
+            }
+        }
+    }
+
+    private fun launchPersistence(operation: String, block: suspend () -> Unit) {
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                writeMutex.withLock {
+                    block()
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Persistence operation failed: $operation", e)
             }
         }
     }
@@ -91,6 +135,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     }
 
     override fun onRunEnded(
+        runId: Long,
         score: Int,
         wave: Int,
         kills: Int,
@@ -98,7 +143,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         difficulty: DifficultyMode,
         skin: SiloSkin
     ) {
-        viewModelScope.launch {
+        launchPersistence("recordCompletedRun") {
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -107,7 +152,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 difficulty = difficulty,
                 skin = skin
             )
-            simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
+            simulation.markRunSaveResult(runId, result.isNewHighScore, result.newlyUnlockedSkins)
         }
     }
 
@@ -158,7 +203,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun equipSkin(skin: SiloSkin) {
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
         simulation.setSkin(skin)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedSkinName = skin.name) }
+        launchPersistence("selectSkin") {
             repository.selectSkin(skin)
         }
     }
@@ -166,24 +212,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun selectDifficulty(mode: DifficultyMode) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.04f)
         simulation.setDifficulty(mode)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedDifficultyName = mode.name) }
+        launchPersistence("selectDifficulty") {
             repository.selectDifficulty(mode)
         }
     }
 
     fun toggleSfx() {
-        val next = !careerProfile.value.sfxEnabled
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.sfxEnabled
+            current.copy(sfxEnabled = next)
+        }
         soundEngine.sfxEnabled = next
         if (next) soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
-        viewModelScope.launch {
+        launchPersistence("setSfxEnabled") {
             repository.setSfxEnabled(next)
         }
     }
 
     fun toggleHaptics() {
-        val next = !careerProfile.value.hapticsEnabled
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.hapticsEnabled
+            current.copy(hapticsEnabled = next)
+        }
         soundEngine.hapticsEnabled = next
-        viewModelScope.launch {
+        launchPersistence("setHapticsEnabled") {
             repository.setHapticsEnabled(next)
         }
     }
@@ -219,5 +274,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         super.onCleared()
         simulation.listener = null
         soundEngine.release()
+    }
+
+    companion object {
+        private const val TAG = "GameViewModel"
     }
 }

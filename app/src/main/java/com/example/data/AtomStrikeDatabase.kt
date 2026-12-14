@@ -4,17 +4,26 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 
 @Database(
     entities = [HighScoreRecord::class, CareerProfile::class],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
     abstract fun careerProfileDao(): CareerProfileDao
 
     companion object {
+        const val DATABASE_NAME = "atom_strike_local.db"
+
+        /**
+         * Explicit Room schema migration registry. Every future schema version bump must
+         * append a verified [Migration] here instead of dropping tables.
+         */
+        val MIGRATIONS: Array<Migration> = emptyArray()
+
         @Volatile
         private var INSTANCE: AtomStrikeDatabase? = null
 
@@ -23,8 +32,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AtomStrikeDatabase::class.java,
-                    "atom_strike_local.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true)
+                    DATABASE_NAME
+                ).addMigrations(*MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }

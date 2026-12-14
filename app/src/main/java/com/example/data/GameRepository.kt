@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -8,44 +9,48 @@ data class RunSaveResult(
     val newlyUnlockedSkins: List<SiloSkin>
 )
 
-class GameRepository(
+open class GameRepository(
+    private val database: AtomStrikeDatabase?,
     private val highScoreDao: HighScoreDao,
     private val careerProfileDao: CareerProfileDao
 ) {
-    val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
+    constructor(database: AtomStrikeDatabase) : this(
+        database = database,
+        highScoreDao = database.highScoreDao(),
+        careerProfileDao = database.careerProfileDao()
+    )
 
-    val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
+    open val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
+
+    open val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
         .map { it ?: CareerProfile() }
 
-    suspend fun ensureProfileInitialized(): CareerProfile {
-        val existing = careerProfileDao.getProfileOnce()
-        if (existing != null) return existing
-        val initial = CareerProfile()
-        careerProfileDao.upsertProfile(initial)
-        return initial
+    open suspend fun ensureProfileInitialized(): CareerProfile {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        return careerProfileDao.getProfileOnce() ?: CareerProfile()
     }
 
-    suspend fun selectSkin(skin: SiloSkin) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(selectedSkinName = skin.name))
+    open suspend fun selectSkin(skin: SiloSkin) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSelectedSkin(skin.name)
     }
 
-    suspend fun selectDifficulty(difficulty: DifficultyMode) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(selectedDifficultyName = difficulty.name))
+    open suspend fun selectDifficulty(difficulty: DifficultyMode) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSelectedDifficulty(difficulty.name)
     }
 
-    suspend fun setSfxEnabled(enabled: Boolean) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(sfxEnabled = enabled))
+    open suspend fun setSfxEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSfxEnabled(enabled)
     }
 
-    suspend fun setHapticsEnabled(enabled: Boolean) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(hapticsEnabled = enabled))
+    open suspend fun setHapticsEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateHapticsEnabled(enabled)
     }
 
-    suspend fun recordCompletedRun(
+    open suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
         kills: Int,
@@ -53,41 +58,56 @@ class GameRepository(
         difficulty: DifficultyMode,
         skin: SiloSkin
     ): RunSaveResult {
-        val before = ensureProfileInitialized()
-        val previouslyUnlocked = SiloSkin.entries.filter {
-            it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
-        }.toSet()
+        val runBlock: suspend () -> RunSaveResult = {
+            careerProfileDao.insertProfileIfMissing(CareerProfile())
+            val before = careerProfileDao.getProfileOnce() ?: CareerProfile()
+            val previouslyUnlocked = SiloSkin.entries.filter {
+                it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
+            }.toSet()
 
-        val updated = before.copy(
-            totalKills = before.totalKills + kills,
-            totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
-            highestWave = maxOf(before.highestWave, waveReached),
-            highestScore = maxOf(before.highestScore, score),
-            totalRuns = before.totalRuns + 1
-        )
-        careerProfileDao.upsertProfile(updated)
+            careerProfileDao.recordRunAggregates(
+                score = score,
+                waveReached = waveReached,
+                kills = kills,
+                bossesDefeated = bossesDefeated
+            )
 
-        if (score > 0) {
-            highScoreDao.insertScore(
-                HighScoreRecord(
-                    score = score,
-                    waveReached = waveReached,
-                    kills = kills,
-                    bossesDefeated = bossesDefeated,
-                    difficultyName = difficulty.name,
-                    skinName = skin.name
+            if (score > 0) {
+                highScoreDao.insertScore(
+                    HighScoreRecord(
+                        score = score,
+                        waveReached = waveReached,
+                        kills = kills,
+                        bossesDefeated = bossesDefeated,
+                        difficultyName = difficulty.name,
+                        skinName = skin.name
+                    )
                 )
+            }
+
+            val updated = careerProfileDao.getProfileOnce() ?: before.copy(
+                totalKills = before.totalKills + kills,
+                totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
+                highestWave = maxOf(before.highestWave, waveReached),
+                highestScore = maxOf(before.highestScore, score),
+                totalRuns = before.totalRuns + 1
+            )
+
+            val nowUnlocked = SiloSkin.entries.filter {
+                it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
+                    it !in previouslyUnlocked
+            }
+
+            RunSaveResult(
+                isNewHighScore = score > before.highestScore && score > 0,
+                newlyUnlockedSkins = nowUnlocked
             )
         }
 
-        val nowUnlocked = SiloSkin.entries.filter {
-            it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
-                it !in previouslyUnlocked
+        return if (database != null) {
+            database.withTransaction { runBlock() }
+        } else {
+            runBlock()
         }
-
-        return RunSaveResult(
-            isNewHighScore = score > before.highestScore && score > 0,
-            newlyUnlockedSkins = nowUnlocked
-        )
     }
 }
