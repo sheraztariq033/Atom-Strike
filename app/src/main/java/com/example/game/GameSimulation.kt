@@ -123,18 +123,18 @@ class GameSimulation(
         internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
         internal const val MAX_FLASHES_PER_SECOND = 2
         internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+        internal const val FIRE_INPUT_BUFFER_SEC = 0.18f
+        internal const val CHARGING_NOTICE_DURATION_SEC = 2.0f
     }
 
     fun setReducedMotion(enabled: Boolean) {
         reducedMotionEnabled = enabled
         var clearedFlash = false
-        synchronized(lock) {
-            if (enabled) {
-                cameraShake = 0f
-                if (nukeFlashAlpha > 0f) {
-                    nukeFlashAlpha = 0f
-                    clearedFlash = true
-                }
+        if (enabled) {
+            cameraShake = 0f
+            if (nukeFlashAlpha > 0f) {
+                nukeFlashAlpha = 0f
+                clearedFlash = true
             }
         }
         if (clearedFlash) {
@@ -282,6 +282,15 @@ class GameSimulation(
     private var fireCooldown: Float = 0f
     private var turretCooldownLeft: Float = 0.25f
     private var turretCooldownRight: Float = 0.5f
+    private var salvosFiredInRun: Int = 0
+    private var hasBufferedFire: Boolean = false
+    private var bufferedFireTimer: Float = 0f
+    private var bufferedFireX: Float = 0f
+    private var bufferedFireY: Float = 0f
+    private var bufferedFireZ: Float = 0f
+    private var bufferedFireSkipLegacyAssist: Boolean = false
+    private var bufferedFireIsAerialLock: Boolean = false
+    private var bufferedInputSeq: Int = 0
 
     // Superweapon charges
     private var empCharge: Float = 45f
@@ -300,6 +309,8 @@ class GameSimulation(
     private var waveBannerTimer: Float = 0f
     private var calloutBanner: String? = null
     private var calloutTimer: Float = 0f
+    private var chargingNotice: SuperweaponChargingNotice? = null
+    private var chargingNoticeTimer: Float = 0f
     private var attractDemoTimer: Float = 1.6f
 
     // Debrief extras
@@ -769,6 +780,10 @@ class GameSimulation(
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        chargingNotice = null
+        chargingNoticeTimer = 0f
+        salvosFiredInRun = 0
+        clearBufferedFire()
         peakCombo = 0
         defeatSource = null
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
@@ -796,6 +811,11 @@ class GameSimulation(
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         fireCooldown = 0f
+        salvosFiredInRun = 0
+        clearBufferedFire()
+        bufferedInputSeq = 0
+        chargingNotice = null
+        chargingNoticeTimer = 0f
         empCharge = 50f
         laserCharge = 35f
         nukeCharge = 25f
@@ -814,6 +834,7 @@ class GameSimulation(
             GamePhase.PLAYING -> {
                 phase = GamePhase.PAUSED
                 pointerActive = false
+                clearBufferedFire()
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
@@ -828,6 +849,7 @@ class GameSimulation(
         if (paused && phase == GamePhase.PLAYING) {
             phase = GamePhase.PAUSED
             pointerActive = false
+            clearBufferedFire()
             emitHudNow()
         } else if (!paused && phase == GamePhase.PAUSED) {
             phase = GamePhase.PLAYING
@@ -922,13 +944,25 @@ class GameSimulation(
         if (phase != GamePhase.PLAYING) return
         when (type) {
             SuperweaponType.EMP_PULSE -> {
-                if (empCharge < type.chargeRequired) return
+                if (empCharge < type.chargeRequired) {
+                    emitSuperweaponChargingFeedback(type, empCharge)
+                    return
+                }
                 empCharge = 0f
+                chargingNotice = null
+                chargingNoticeTimer = 0f
                 triggerEmpPulse()
             }
             SuperweaponType.ORBITAL_LASER -> {
-                if (laserCharge < type.chargeRequired || orbitalLaserActive) return
+                if (orbitalLaserActive) return
+                if (laserCharge < type.chargeRequired) {
+                    emitSuperweaponChargingFeedback(type, laserCharge)
+                    return
+                }
                 laserCharge = 0f
+                chargingNotice = null
+                chargingNoticeTimer = 0f
+                clearBufferedFire()
                 orbitalLaserActive = true
                 orbitalLaserRemaining = 4.8f
                 orbitalLaserX = 0f
@@ -938,12 +972,31 @@ class GameSimulation(
                 soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
             }
             SuperweaponType.ATOM_STRIKE -> {
-                if (nukeCharge < type.chargeRequired) return
+                if (nukeCharge < type.chargeRequired) {
+                    emitSuperweaponChargingFeedback(type, nukeCharge)
+                    return
+                }
                 nukeCharge = 0f
+                chargingNotice = null
+                chargingNoticeTimer = 0f
                 launchAtomNuke()
             }
         }
         emitHudNow()
+    }
+
+    private fun emitSuperweaponChargingFeedback(type: SuperweaponType, currentCharge: Float) {
+        val percent = ((currentCharge / type.chargeRequired) * 100f).toInt().coerceIn(0, 99)
+        chargingNotice = SuperweaponChargingNotice(type = type, percent = percent)
+        chargingNoticeTimer = CHARGING_NOTICE_DURATION_SEC
+        soundEngine.play(SoundEffect.UI_CLICK, 0.35f, 0.02f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun clearBufferedFire() {
+        hasBufferedFire = false
+        bufferedFireTimer = 0f
     }
 
     private fun applyBattlefieldRayDown(
@@ -975,7 +1028,8 @@ class GameSimulation(
                 ty = scratchRayTarget[1],
                 tz = scratchRayTarget[2],
                 skipLegacyAssist = true,
-                isAerialLock = isAerial
+                isAerialLock = isAerial,
+                allowBuffer = true
             )
         }
     }
@@ -1018,7 +1072,8 @@ class GameSimulation(
             ty = scratchRayTarget[1],
             tz = scratchRayTarget[2],
             skipLegacyAssist = true,
-            isAerialLock = isAerial
+            isAerialLock = isAerial,
+            allowBuffer = true
         )
     }
 
@@ -1034,7 +1089,7 @@ class GameSimulation(
             orbitalLaserX = worldX
             orbitalLaserZ = worldZ
         } else {
-            tryFirePlayerSalvo(worldX, worldY, worldZ)
+            tryFirePlayerSalvo(worldX, worldY, worldZ, allowBuffer = true)
         }
     }
 
@@ -1107,6 +1162,10 @@ class GameSimulation(
             calloutTimer -= clamped
             if (calloutTimer <= 0f) calloutBanner = null
         }
+        if (chargingNoticeTimer > 0f) {
+            chargingNoticeTimer -= clamped
+            if (chargingNoticeTimer <= 0f) chargingNotice = null
+        }
         if (comboTimer > 0f) {
             comboTimer -= clamped
             if (comboTimer <= 0f) combo = 0
@@ -1124,8 +1183,31 @@ class GameSimulation(
             shield = (shield + regenRate * dt).coerceAtMost(maxShield)
         }
 
-        // Fire cooldown & continuous drag salvo
-        if (fireCooldown > 0f) fireCooldown -= dt
+        // Fire cooldown, buffered tap firing & continuous drag salvo
+        if (fireCooldown > 0f) {
+            fireCooldown = (fireCooldown - dt).coerceAtLeast(0f)
+        }
+        if (hasBufferedFire && !orbitalLaserActive && fireCooldown <= 0f) {
+            val btx = bufferedFireX
+            val bty = bufferedFireY
+            val btz = bufferedFireZ
+            val bSkip = bufferedFireSkipLegacyAssist
+            val bAerial = bufferedFireIsAerialLock
+            clearBufferedFire()
+            tryFirePlayerSalvo(
+                tx = btx,
+                ty = bty,
+                tz = btz,
+                skipLegacyAssist = bSkip,
+                isAerialLock = bAerial,
+                allowBuffer = false
+            )
+        } else if (hasBufferedFire) {
+            bufferedFireTimer -= dt
+            if (bufferedFireTimer <= 0f) {
+                clearBufferedFire()
+            }
+        }
         if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
             if (hasPointerRay) {
                 val isAerial = resolveRayTarget(
@@ -1460,9 +1542,25 @@ class GameSimulation(
     private fun tryFirePlayerSalvo(
         tx: Float, ty: Float, tz: Float,
         skipLegacyAssist: Boolean = false,
-        isAerialLock: Boolean = false
+        isAerialLock: Boolean = false,
+        allowBuffer: Boolean = false
     ) {
-        if (fireCooldown > 0f) return
+        if (fireCooldown > 0f) {
+            if (allowBuffer && fireCooldown <= FIRE_INPUT_BUFFER_SEC) {
+                hasBufferedFire = true
+                bufferedFireTimer = FIRE_INPUT_BUFFER_SEC
+                bufferedFireX = tx
+                bufferedFireY = ty
+                bufferedFireZ = tz
+                bufferedFireSkipLegacyAssist = skipLegacyAssist
+                bufferedFireIsAerialLock = isAerialLock
+                bufferedInputSeq += 1
+                emitHudNow()
+            }
+            return
+        }
+        clearBufferedFire()
+        salvosFiredInRun += 1
         val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
@@ -1537,9 +1635,8 @@ class GameSimulation(
         val sx = TerrainHeightfield.SILO_X + launchOffsetX
         val sy = 3.4f
         val sz = TerrainHeightfield.SILO_Z - 0.4f
-        val dist = distXZ(sx, sz, tx, tz).coerceAtLeast(4f)
         val duration = RayPickingMath.computeMissileDuration(sx, sz, tx, tz, kind)
-        val apex = if (kind == WarheadKind.RAIL) (3.2f + dist * 0.08f) else (7.8f + dist * 0.25f).coerceIn(9f, 21f)
+        val apex = RayPickingMath.computeMissileApex(sx, sz, tx, tz, kind)
 
         missiles.add(
             MissileProjectile(
@@ -2252,6 +2349,7 @@ class GameSimulation(
             draftRerollsRemaining = 1
             phase = GamePhase.UPGRADE_DRAFT
             pointerActive = false
+            clearBufferedFire()
             orbitalLaserActive = false
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
             emitHudNow()
@@ -2600,6 +2698,10 @@ class GameSimulation(
             newlyUnlockedSkins = newlyUnlockedSkins,
             defeatSource = defeatSource,
             calloutBanner = calloutBanner,
+            chargingNotice = chargingNotice,
+            salvosFiredInRun = salvosFiredInRun,
+            bufferedFireActive = hasBufferedFire,
+            bufferedInputSeq = bufferedInputSeq,
             nukeFlashAlpha = nukeFlashAlpha,
             projectedBars = bars,
             projectedPopups = popups

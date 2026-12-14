@@ -3,9 +3,11 @@ package com.example.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +53,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -62,11 +70,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +98,7 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -423,31 +434,33 @@ fun CombatHud(
                     }
                 }
 
-                // Meteor Storm Alert / Wave Banner / Tactical Callout
-                val alertText = when {
+                // Meteor Storm Alert / Wave 1 Aim Hint / Wave Banner
+                val showWave1AimHint = hud.wave == 1 && hud.salvosFiredInRun < 2
+                val primaryAlertText = when {
                     hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
                     hud.meteorStormActive -> stringResource(R.string.meteor_warning)
+                    showWave1AimHint -> stringResource(R.string.wave1_aim_hint)
                     hud.waveBannerText != null -> hud.waveBannerText
-                    hud.calloutBanner != null -> hud.calloutBanner
                     else -> null
                 }
-                val alertColor = when {
+                val primaryAlertColor = when {
                     hud.orbitalLaserActive -> AegisCyan
                     hud.meteorStormActive -> SignalCrimson
+                    showWave1AimHint -> OrdnanceAmber
                     hud.waveBannerText != null -> OrdnanceAmber
-                    hud.overdriveActive -> PrototypeGold
                     else -> SupplyEmerald
                 }
 
                 AnimatedVisibility(
-                    visible = alertText != null,
+                    visible = primaryAlertText != null,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(),
                     exit = if (reducedMotion) ExitTransition.None else fadeOut()
                 ) {
                     Surface(
+                        modifier = Modifier.testTag("hud_primary_alert_banner"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
+                        border = BorderStroke(1.dp, primaryAlertColor.copy(alpha = 0.85f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -463,12 +476,49 @@ fun CombatHud(
                                 )
                             }
                             Text(
-                                text = alertText.orEmpty(),
+                                text = primaryAlertText.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = alertColor,
+                                color = primaryAlertColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+                }
+
+                // Secondary Callout / Superweapon Charging Toast
+                val secondaryCalloutText = when {
+                    hud.chargingNotice != null -> stringResource(
+                        R.string.superweapon_charging_callout,
+                        hud.chargingNotice.type.shortCode,
+                        hud.chargingNotice.percent
+                    )
+                    hud.calloutBanner != null -> hud.calloutBanner
+                    else -> null
+                }
+                val secondaryCalloutColor = when {
+                    hud.chargingNotice != null -> SupplyEmerald
+                    hud.overdriveActive -> PrototypeGold
+                    else -> SupplyEmerald
+                }
+
+                AnimatedVisibility(
+                    visible = secondaryCalloutText != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
+                    Surface(
+                        modifier = Modifier.testTag("hud_callout_toast"),
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, secondaryCalloutColor.copy(alpha = 0.7f))
+                    ) {
+                        Text(
+                            text = secondaryCalloutText.orEmpty(),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryCalloutColor,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -517,75 +567,147 @@ fun CombatHud(
             }
 
             // === BOTTOM-LEFT: 3-WARHEAD TACTICAL SELECTOR DOCK + RELOAD BAR ===
-            Surface(
-                modifier = Modifier.align(Alignment.BottomStart),
-                color = CarbonGlass,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        WarheadModeButton(
-                            mode = WarheadMode.THERMOBARIC,
-                            selected = hud.warheadMode == WarheadMode.THERMOBARIC,
-                            accent = OrdnanceAmber,
-                            icon = Icons.Filled.LocalFireDepartment,
-                            onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
-                        )
-                        WarheadModeButton(
-                            mode = WarheadMode.CRYO_SHATTER,
-                            selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
-                            accent = AegisCyan,
-                            icon = Icons.Filled.AcUnit,
-                            onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
-                        )
-                        WarheadModeButton(
-                            mode = WarheadMode.RAIL_LANCE,
-                            selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
-                            accent = RailViolet,
-                            icon = Icons.Filled.GpsFixed,
-                            onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
-                        )
-                    }
+            val activeAccent = when (hud.warheadMode) {
+                WarheadMode.THERMOBARIC -> OrdnanceAmber
+                WarheadMode.CRYO_SHATTER -> AegisCyan
+                WarheadMode.RAIL_LANCE -> RailViolet
+            }
+            val activeRoleText = warheadRoleText(hud.warheadMode)
 
-                    // Integrated Silo Tube Reload Strip
-                    val activeAccent = when (hud.warheadMode) {
-                        WarheadMode.THERMOBARIC -> OrdnanceAmber
-                        WarheadMode.CRYO_SHATTER -> AegisCyan
-                        WarheadMode.RAIL_LANCE -> RailViolet
-                    }
-                    Row(
-                        modifier = Modifier.width(236.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            var lastObservedWarhead by remember { mutableStateOf(hud.warheadMode) }
+            var showWarheadSwitchPill by remember { mutableStateOf(false) }
+            LaunchedEffect(hud.warheadMode, hud.wave) {
+                if (hud.wave != 1) {
+                    lastObservedWarhead = hud.warheadMode
+                    showWarheadSwitchPill = false
+                    return@LaunchedEffect
+                }
+                if (hud.warheadMode != lastObservedWarhead) {
+                    lastObservedWarhead = hud.warheadMode
+                    showWarheadSwitchPill = true
+                    delay(2500L)
+                    showWarheadSwitchPill = false
+                }
+            }
+
+            var reloadPulseActive by remember { mutableStateOf(false) }
+            LaunchedEffect(hud.bufferedInputSeq) {
+                if (hud.bufferedInputSeq > 0) {
+                    reloadPulseActive = true
+                    delay(200L)
+                    reloadPulseActive = false
+                }
+            }
+            val highlightReloadStrip = reloadPulseActive || hud.bufferedFireActive
+
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = showWarheadSwitchPill,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
+                    Surface(
+                        modifier = Modifier.testTag("warhead_switch_pill"),
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.85f))
                     ) {
                         Text(
-                            text = hud.warheadMode.tagline.uppercase(),
+                            text = activeRoleText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = activeAccent,
                             fontWeight = FontWeight.Bold
                         )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(CarbonSurface)
+                    }
+                }
+
+                Surface(
+                    color = CarbonGlass,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            WarheadModeButton(
+                                mode = WarheadMode.THERMOBARIC,
+                                selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                                accent = OrdnanceAmber,
+                                icon = Icons.Filled.LocalFireDepartment,
+                                onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                            )
+                            WarheadModeButton(
+                                mode = WarheadMode.CRYO_SHATTER,
+                                selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                                accent = AegisCyan,
+                                icon = Icons.Filled.AcUnit,
+                                onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                            )
+                            WarheadModeButton(
+                                mode = WarheadMode.RAIL_LANCE,
+                                selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                                accent = RailViolet,
+                                icon = Icons.Filled.GpsFixed,
+                                onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                            )
+                        }
+
+                        // Integrated Role Readout + Silo Tube Reload Strip
+                        Row(
+                            modifier = Modifier.widthIn(min = 236.dp, max = 276.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = activeRoleText,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("warhead_role_text"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextPrimary.copy(alpha = 0.92f),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(hud.reloadProgress.coerceIn(0f, 1f))
-                                    .height(5.dp)
+                                    .width(56.dp)
+                                    .height(if (highlightReloadStrip && !freezePulses) 6.dp else 5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
                                     .background(
-                                        if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f)
+                                        if (highlightReloadStrip) activeAccent.copy(alpha = 0.28f) else CarbonSurface
                                     )
-                            )
+                                    .then(
+                                        if (highlightReloadStrip) {
+                                            Modifier.border(1.dp, activeAccent, RoundedCornerShape(3.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .testTag("silo_reload_strip")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(hud.reloadProgress.coerceIn(0f, 1f))
+                                        .height(6.dp)
+                                        .background(
+                                            if (hud.reloadProgress >= 0.98f || highlightReloadStrip) {
+                                                activeAccent
+                                            } else {
+                                                activeAccent.copy(alpha = 0.6f)
+                                            }
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -717,6 +839,13 @@ internal fun TacticalStatusBar(
 }
 
 @Composable
+private fun warheadRoleText(mode: WarheadMode): String = when (mode) {
+    WarheadMode.THERMOBARIC -> stringResource(R.string.warhead_role_thermobaric)
+    WarheadMode.CRYO_SHATTER -> stringResource(R.string.warhead_role_cryo)
+    WarheadMode.RAIL_LANCE -> stringResource(R.string.warhead_role_rail)
+}
+
+@Composable
 private fun SuperweaponPad(
     type: SuperweaponType,
     charge: Float,
@@ -727,6 +856,36 @@ private fun SuperweaponPad(
     onActivate: () -> Unit
 ) {
     val isReady = charge >= 0.999f || isActive
+    val chargePercent = (charge * 100f).toInt().coerceIn(0, 99)
+    val statusLabel = when {
+        isActive -> stringResource(R.string.superweapon_live)
+        isReady -> stringResource(R.string.superweapon_ready)
+        else -> stringResource(R.string.superweapon_percent_format, chargePercent)
+    }
+    val density = LocalDensity.current
+    var deniedTapSeq by remember { mutableIntStateOf(0) }
+    val shakeOffsetPx = remember { Animatable(0f) }
+
+    LaunchedEffect(deniedTapSeq, freezePulses) {
+        if (deniedTapSeq > 0 && !freezePulses) {
+            val amp = with(density) { 5.dp.toPx() }
+            shakeOffsetPx.snapTo(0f)
+            shakeOffsetPx.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 240
+                    -amp at 40
+                    amp at 90
+                    -amp * 0.6f at 140
+                    amp * 0.4f at 190
+                    0f at 240
+                }
+            )
+        } else {
+            shakeOffsetPx.snapTo(0f)
+        }
+    }
+
     val pulseAlpha = if (freezePulses || !isReady) {
         1.0f
     } else {
@@ -742,7 +901,8 @@ private fun SuperweaponPad(
 
     Box(
         modifier = Modifier
-            .size(64.dp)
+            .graphicsLayer { translationX = shakeOffsetPx.value }
+            .size(66.dp)
             .clip(CircleShape)
             .background(
                 if (isReady) {
@@ -758,7 +918,14 @@ private fun SuperweaponPad(
                     Modifier
                 }
             )
-            .clickable(enabled = isReady, onClick = onActivate)
+            .clickable(
+                onClick = {
+                    if (!isReady) {
+                        deniedTapSeq += 1
+                    }
+                    onActivate()
+                }
+            )
             .testTag("superweapon_${type.name.lowercase()}"),
         contentAlignment = Alignment.Center
     ) {
@@ -768,14 +935,14 @@ private fun SuperweaponPad(
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
             )
             drawArc(
-                color = if (isReady) accentColor else accentColor.copy(alpha = 0.65f),
+                color = if (isReady) accentColor else accentColor.copy(alpha = 0.72f),
                 startAngle = -90f,
-                sweepAngle = 360f * (if (isActive) 1f else charge),
+                sweepAngle = 360f * (if (isActive) 1f else charge.coerceIn(0f, 1f)),
                 useCenter = false,
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
             )
         }
 
@@ -783,13 +950,19 @@ private fun SuperweaponPad(
             Icon(
                 imageVector = icon,
                 contentDescription = type.label,
-                tint = if (isReady) accentColor else HudTextMuted,
-                modifier = Modifier.size(22.dp)
+                tint = if (isReady) accentColor else accentColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(18.dp)
             )
             Text(
-                text = if (isActive) "LIVE" else type.shortCode,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isReady) HudTextPrimary else HudTextMuted,
+                text = type.shortCode,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                color = if (isReady) HudTextPrimary else HudTextSecondary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                color = if (isReady) accentColor else accentColor.copy(alpha = 0.9f),
                 fontWeight = FontWeight.Bold
             )
         }
