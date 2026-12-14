@@ -40,4 +40,11 @@
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <string name="modal_pane_maps">Cities and combat zones</string>
+    <string name="modal_pane_armory">Silo armory</string>
+    <string name="modal_pane_codex">Tactical field intel</string>
+    <string name="modal_pane_leaderboard">Local leaderboard</string>
+    <string name="modal_pane_pause">Command paused</string>
+    <string name="modal_pane_upgrade_draft">Silo upgrade protocol</string>
+    <string name="modal_pane_game_over">Mission debrief</string>
 </resources>

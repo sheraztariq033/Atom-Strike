@@ -12,18 +12,15 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -123,13 +120,15 @@ fun UpgradeDraftOverlay(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.80f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_upgrade_draft),
+        onDismissRequest = {},
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+        testTag = "upgrade_draft_modal"
     ) {
         Column(
             modifier = Modifier
@@ -462,10 +461,13 @@ fun ArmoryOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onClose: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_armory),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.SIDE_DRAWER,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        testTag = "armory_modal"
     ) {
         Surface(
             modifier = Modifier
@@ -660,13 +662,15 @@ fun LeaderboardOverlay(
     }
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.78f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_leaderboard),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
+        contentPadding = PaddingValues(20.dp),
+        testTag = "leaderboard_modal"
     ) {
         Surface(
             modifier = Modifier
@@ -929,12 +933,14 @@ fun PauseOverlay(
     val hapticsLabel = stringResource(R.string.haptics_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.76f))
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.Center
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_pause),
+        onDismissRequest = onResume,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.76f),
+        testTag = "pause_modal"
     ) {
         Surface(
             modifier = Modifier
@@ -1160,13 +1166,15 @@ fun GameOverOverlay(
     val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
     val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.82f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_game_over),
+        onDismissRequest = onReturnMenu,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.82f),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        testTag = "game_over_modal"
     ) {
         Surface(
             modifier = Modifier

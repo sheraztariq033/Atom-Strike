@@ -42,9 +42,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,10 +94,32 @@ fun TitleOverlay(
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
-    onToggleReducedMotion: () -> Unit = {}
+    onToggleReducedMotion: () -> Unit = {},
+    restoreFocusModal: ActiveModal? = null,
+    onFocusRestored: () -> Unit = {}
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val mapsButtonFocus = remember { FocusRequester() }
+    val armoryButtonFocus = remember { FocusRequester() }
+    val codexButtonFocus = remember { FocusRequester() }
+    val leaderboardButtonFocus = remember { FocusRequester() }
+    val playNowButtonFocus = remember { FocusRequester() }
+
+    LaunchedEffect(restoreFocusModal) {
+        val target = when (restoreFocusModal) {
+            ActiveModal.MAPS -> mapsButtonFocus
+            ActiveModal.ARMORY -> armoryButtonFocus
+            ActiveModal.CODEX -> codexButtonFocus
+            ActiveModal.LEADERBOARD -> leaderboardButtonFocus
+            ActiveModal.NONE -> playNowButtonFocus
+            null -> null
+        }
+        if (target != null) {
+            runCatching { target.requestFocus() }
+            onFocusRestored()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Subtle top & bottom edge vignettes that preserve an open, unobstructed 3D center viewport
@@ -443,7 +469,9 @@ fun TitleOverlay(
                             accent = mapAccent,
                             highlighted = true,
                             tag = "maps_button",
-                            modifier = Modifier.weight(1.15f),
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .focusRequester(mapsButtonFocus),
                             onClick = onOpenMaps
                         )
                         DockActionButton(
@@ -452,7 +480,9 @@ fun TitleOverlay(
                             accent = AegisCyan,
                             highlighted = false,
                             tag = "armory_button",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(armoryButtonFocus),
                             onClick = onOpenArmory
                         )
                         DockActionButton(
@@ -461,7 +491,9 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "codex_button",
-                            modifier = Modifier.weight(0.92f),
+                            modifier = Modifier
+                                .weight(0.92f)
+                                .focusRequester(codexButtonFocus),
                             onClick = onOpenCodex
                         )
                         DockActionButton(
@@ -470,7 +502,9 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "leaderboard_button",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(leaderboardButtonFocus),
                             onClick = onOpenLeaderboard
                         )
                     }
@@ -480,6 +514,7 @@ fun TitleOverlay(
                         modifier = Modifier
                             .widthIn(min = 196.dp, max = 236.dp)
                             .height(48.dp)
+                            .focusRequester(playNowButtonFocus)
                             .testTag("play_now_button"),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(

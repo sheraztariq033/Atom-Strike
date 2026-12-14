@@ -11,17 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,10 +91,13 @@ fun MapsOverlay(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_maps),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.SIDE_DRAWER,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        testTag = "maps_modal"
     ) {
         Surface(
             modifier = Modifier
@@ -445,13 +445,15 @@ fun CodexOverlay(
 ) {
     var activeTab by remember { mutableStateOf(0) } // 0 = Hostiles, 1 = Arsenal
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.80f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_codex),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        contentPadding = PaddingValues(16.dp),
+        testTag = "codex_modal"
     ) {
         Surface(
             modifier = Modifier

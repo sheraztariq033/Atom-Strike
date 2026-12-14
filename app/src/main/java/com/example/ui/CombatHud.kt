@@ -55,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -101,7 +103,8 @@ fun CombatHud(
     onPause: () -> Unit,
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
-    onSelectWarhead: (WarheadMode) -> Unit
+    onSelectWarhead: (WarheadMode) -> Unit,
+    pauseButtonFocusRequester: FocusRequester? = null
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
     val density = LocalDensity.current
@@ -505,6 +508,13 @@ fun CombatHud(
                         onClick = onPause,
                         modifier = Modifier
                             .size(48.dp)
+                            .then(
+                                if (pauseButtonFocusRequester != null) {
+                                    Modifier.focusRequester(pauseButtonFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .testTag("pause_button")
                     ) {
                         Icon(
