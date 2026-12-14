@@ -14,6 +14,7 @@ class AtomStrikeGlView(
 
     val renderer: AtomStrikeRenderer
 
+    private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
@@ -27,14 +28,47 @@ class AtomStrikeGlView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                simulation.onBattlefieldScreenTouchDown(event.x, event.y)
+                val index = event.actionIndex
+                activePointerId = event.getPointerId(index)
+                simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val index = event.actionIndex
+                if (activePointerId == MotionEvent.INVALID_POINTER_ID) {
+                    activePointerId = event.getPointerId(index)
+                    simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
+                } else {
+                    simulation.onBattlefieldScreenSecondaryTap(event.getX(index), event.getY(index))
+                }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                simulation.onBattlefieldScreenTouchMove(event.x, event.y)
+                if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
+                    val index = event.findPointerIndex(activePointerId)
+                    if (index >= 0) {
+                        simulation.onBattlefieldScreenTouchMove(event.getX(index), event.getY(index))
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val actionIndex = event.actionIndex
+                val liftedPointerId = event.getPointerId(actionIndex)
+                if (liftedPointerId == activePointerId) {
+                    val newIndex = if (actionIndex == 0) 1 else 0
+                    if (newIndex < event.pointerCount) {
+                        activePointerId = event.getPointerId(newIndex)
+                        simulation.onBattlefieldScreenTouchMove(event.getX(newIndex), event.getY(newIndex))
+                    } else {
+                        activePointerId = MotionEvent.INVALID_POINTER_ID
+                        simulation.onBattlefieldTouchUp()
+                    }
+                }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                activePointerId = MotionEvent.INVALID_POINTER_ID
                 simulation.onBattlefieldTouchUp()
                 return true
             }

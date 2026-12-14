@@ -17,6 +17,7 @@ import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.MissileProjectile
 import com.example.game.PropKind
+import com.example.game.RayPickingMath
 import com.example.game.TerrainHeightfield
 import com.example.game.WarheadKind
 import java.nio.ByteBuffer
@@ -136,12 +137,16 @@ class AtomStrikeRenderer(
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val viewProjMatrix = FloatArray(16)
+    private val unshakenViewMatrix = FloatArray(16)
+    private val unshakenViewProjMatrix = FloatArray(16)
     private val invViewProjMatrix = FloatArray(16)
+    private var hasValidUnshakenInv = false
     private val modelMatrix = FloatArray(16)
     private val scratchClip = FloatArray(4)
     private val scratchInputVec = FloatArray(4)
-    private val scratchNear = FloatArray(4)
-    private val scratchFar = FloatArray(4)
+    private val unprojectNear = FloatArray(4)
+    private val unprojectFar = FloatArray(4)
+    private val scratchRay = FloatArray(6)
 
     private var camEyeX = 0f
     private var camEyeY = 16.2f
@@ -169,6 +174,7 @@ class AtomStrikeRenderer(
     init {
         simulation.screenProjector = ::projectWorldToScreen
         simulation.screenRaycaster = ::screenToTerrain
+        simulation.screenRayUnprojector = ::screenToRay
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -299,6 +305,10 @@ class AtomStrikeRenderer(
         GLES30.glViewport(0, 0, viewportW, viewportH)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         Matrix.perspectiveM(projMatrix, 0, 46f, aspect, 0.5f, 180f)
+        if (hasValidUnshakenInv) {
+            Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
+            hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -367,38 +377,39 @@ class AtomStrikeRenderer(
         return true
     }
 
-    fun screenToTerrain(screenX: Float, screenY: Float, outHit: FloatArray): Boolean {
+    /**
+     * Converts screen pixel coordinates into a normalized world-space 3D ray using the
+     * unshaken inverse view-projection matrix. Writes `[ox, oy, oz, dx, dy, dz]` into
+     * [outRay] (length >= 6) with zero heap allocations.
+     */
+    fun screenToRay(screenX: Float, screenY: Float, outRay: FloatArray): Boolean {
         val w = viewportW
         val h = viewportH
         if (w <= 1 || h <= 1) return false
 
-        val ndcX = (2f * screenX / w) - 1f
-        val ndcY = 1f - (2f * screenY / h)
-
-        scratchInputVec[0] = ndcX
-        scratchInputVec[1] = ndcY
-        scratchInputVec[2] = -1f
-        scratchInputVec[3] = 1f
-        Matrix.multiplyMV(scratchNear, 0, invViewProjMatrix, 0, scratchInputVec, 0)
-
-        scratchInputVec[2] = 1f
-        Matrix.multiplyMV(scratchFar, 0, invViewProjMatrix, 0, scratchInputVec, 0)
-
-        if (abs(scratchNear[3]) < 0.0001f || abs(scratchFar[3]) < 0.0001f) return false
-
-        val ox = scratchNear[0] / scratchNear[3]
-        val oy = scratchNear[1] / scratchNear[3]
-        val oz = scratchNear[2] / scratchNear[3]
-        val fx = scratchFar[0] / scratchFar[3]
-        val fy = scratchFar[1] / scratchFar[3]
-        val fz = scratchFar[2] / scratchFar[3]
-
-        val dx = fx - ox; val dy = fy - oy; val dz = fz - oz
-        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.0001f)
-        return TerrainHeightfield.raycast(ox, oy, oz, dx / len, dy / len, dz / len, outHit)
+        if (!hasValidUnshakenInv) return false
+        return RayPickingMath.unprojectScreenToRay(
+            screenX = screenX,
+            screenY = screenY,
+            viewportW = w,
+            viewportH = h,
+            invViewProj = invViewProjMatrix,
+            scratchNear = unprojectNear,
+            scratchFar = unprojectFar,
+            outRay = outRay
+        )
     }
 
-    private fun updateCamera(dt: Float) {
+    fun screenToTerrain(screenX: Float, screenY: Float, outHit: FloatArray): Boolean {
+        if (!screenToRay(screenX, screenY, scratchRay)) return false
+        return TerrainHeightfield.raycast(
+            scratchRay[0], scratchRay[1], scratchRay[2],
+            scratchRay[3], scratchRay[4], scratchRay[5],
+            outHit
+        )
+    }
+
+    internal fun updateCamera(dt: Float) {
         val t = simulation.worldTime
         val isShowcase = simulation.phase == GamePhase.TITLE
         if (isShowcase) {
@@ -448,7 +459,16 @@ class AtomStrikeRenderer(
             0f, 1f, 0f
         )
         Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
-        Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
+
+        // Maintain an unshaken view-projection inverse for stable touch unprojection
+        Matrix.setLookAtM(
+            unshakenViewMatrix, 0,
+            currentCamX, currentCamY, currentCamZ,
+            currentLookX, currentLookY, currentLookZ,
+            0f, 1f, 0f
+        )
+        Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
+        hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
     }
 
     private fun collectDynamicLights() {
