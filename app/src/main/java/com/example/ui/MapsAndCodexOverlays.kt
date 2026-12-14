@@ -309,21 +309,16 @@ fun MapsOverlay(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(accent.copy(alpha = 0.14f))
-                                            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = map.tacticalBonusLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accent,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    TacticalBadge(
+                                        text = map.tacticalBonusLabel,
+                                        accent = accent,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fillAlpha = 0.14f,
+                                        borderAlpha = 0.45f,
+                                        cornerRadius = 6.dp,
+                                        horizontalPadding = 8.dp,
+                                        verticalPadding = 4.dp
+                                    )
                                 }
                             }
                         }
@@ -557,23 +552,16 @@ fun CodexOverlay(
                                                 color = HudTextPrimary,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(accent.copy(alpha = 0.2f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = when {
-                                                        unit.isBoss -> "BOSS TITAN"
-                                                        unit.isAerial -> "AERIAL DRONE"
-                                                        else -> "GROUND MECH"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = accent,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
+                                            TacticalBadge(
+                                                text = when {
+                                                    unit.isBoss -> "BOSS TITAN"
+                                                    unit.isAerial -> "AERIAL DRONE"
+                                                    else -> "GROUND MECH"
+                                                },
+                                                accent = accent,
+                                                fillAlpha = 0.20f,
+                                                borderAlpha = 0.55f
+                                            )
                                         }
                                         Text(
                                             text = unit.tacticalTip,
@@ -633,19 +621,12 @@ fun CodexOverlay(
                                                 color = HudTextPrimary,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(entry.accent.copy(alpha = 0.18f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = entry.badge,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = entry.accent,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
+                                            TacticalBadge(
+                                                text = entry.badge,
+                                                accent = entry.accent,
+                                                fillAlpha = 0.18f,
+                                                borderAlpha = 0.55f
+                                            )
                                         }
                                         Text(
                                             text = entry.summary,
@@ -691,7 +672,7 @@ private fun CodexTabPill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
+            color = if (selected) HudTextPrimary else HudTextSecondary,
             fontWeight = FontWeight.Bold
         )
     }
