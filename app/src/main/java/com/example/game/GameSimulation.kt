@@ -156,6 +156,7 @@ class GameSimulation(
     private var kills: Int = 0
     private var bossesDefeated: Int = 0
     private var combo: Int = 0
+    private var nextOverdriveCombo: Int = OVERDRIVE_COMBO_STEP
     private var peakCombo: Int = 0
     private var comboTimer: Float = 0f
     var overdriveTimer: Float = 0f
@@ -459,6 +460,9 @@ class GameSimulation(
         orbitalLaserActive = false
         meteorStormActive = false
         overdriveTimer = 0f
+        combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+        comboTimer = 0f
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
@@ -475,6 +479,7 @@ class GameSimulation(
         kills = 0
         bossesDefeated = 0
         combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
         peakCombo = 0
         comboTimer = 0f
         overdriveTimer = 0f
@@ -796,10 +801,16 @@ class GameSimulation(
         }
         if (comboTimer > 0f) {
             comboTimer -= clamped
-            if (comboTimer <= 0f) combo = 0
+            if (comboTimer <= 0f) {
+                combo = 0
+                nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+            }
         }
         if (overdriveTimer > 0f) {
             overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            if (overdriveTimer == 0f) {
+                nextOverdriveCombo = combo + OVERDRIVE_COMBO_STEP
+            }
         }
 
         // Shield regeneration (boosted on Emerald Wasteland)
@@ -933,7 +944,7 @@ class GameSimulation(
         }
         waveBannerTimer = 2.8f
         spawnTimer = 0.45f
-        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier
+        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier.coerceAtLeast(0.1f)
 
         if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2)) {
             meteorStormTimer = Random.nextFloat() * 4.5f + 5.5f
@@ -1150,7 +1161,7 @@ class GameSimulation(
         isAerialLock: Boolean = false
     ) {
         if (fireCooldown > 0f) return
-        val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
+        val overdriveMult = if (overdriveTimer > 0f) OVERDRIVE_FIRE_RATE_MULT else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
@@ -1499,6 +1510,9 @@ class GameSimulation(
                 }
 
                 val isRailCrit = kind == WarheadKind.RAIL && d < radius * 0.7f
+                if (isRailCrit) {
+                    finalDmg *= RAIL_CRIT_MULT
+                }
                 e.hp -= finalDmg
                 e.hitFlash = 1f
 
@@ -1518,22 +1532,27 @@ class GameSimulation(
         }
     }
 
-    private fun handleEnemyKilled(e: EnemyUnit) {
-        kills += 1
-        combo += 1
+    private fun addCombo(amount: Int, extendOverdriveSeconds: Float = 0f): Boolean {
+        combo += amount
         if (combo > peakCombo) peakCombo = combo
         comboTimer = 4.0f
 
-        // Ignite OVERDRIVE FEVER at 8x combo!
-        if (combo == 8 && overdriveTimer <= 0f) {
+        if (overdriveTimer <= 0f && combo >= nextOverdriveCombo) {
             overdriveTimer = overdriveDuration
-            showCallout("OVERDRIVE FEVER! 2x FIRE RATE & SCORE")
+            showCallout(OVERDRIVE_CALLOUT)
             spawnFloatingText("OVERDRIVE!", TerrainHeightfield.SILO_X, 5.2f, TerrainHeightfield.SILO_Z - 4f, 0xFFFFD166, isLarge = true)
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 1.0f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
-        } else if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer + 0.35f).coerceAtMost(overdriveDuration)
+            return true
+        } else if (overdriveTimer > 0f && extendOverdriveSeconds > 0f) {
+            overdriveTimer = (overdriveTimer + extendOverdriveSeconds).coerceAtMost(overdriveDuration)
         }
+        return false
+    }
+
+    private fun handleEnemyKilled(e: EnemyUnit) {
+        kills += 1
+        addCombo(1, extendOverdriveSeconds = 0.35f)
 
         val overdriveScoreMult = if (overdriveTimer > 0f) 2.0f else 1.0f
         val comboMult = 1f + (combo.coerceAtMost(20) - 1) * 0.1f
@@ -1576,13 +1595,13 @@ class GameSimulation(
             shockwaves.add(ShockwaveRing(depot.x, depot.y + 0.3f, depot.z, 13.5f, 0.72f, 1.0f, 0.55f, 0.14f))
             addCrater(depot.x, depot.z, 6.0f)
             cameraShake = maxOf(cameraShake, 0.85f)
-            combo += 3
-            if (combo > peakCombo) peakCombo = combo
-            comboTimer = 4.0f
+            val triggeredOverdrive = addCombo(3)
             addScore(250)
             gainSuperweaponCharge(18f)
             spawnFloatingText("CHAIN INFERNO! +250", depot.x, depot.y + 2.8f, depot.z, 0xFFFF5722, isLarge = true)
-            showCallout("FUEL DEPOT DETONATED!")
+            if (!triggeredOverdrive && calloutBanner != OVERDRIVE_CALLOUT) {
+                showCallout("FUEL DEPOT DETONATED!")
+            }
             soundEngine.play(SoundEffect.EXPLOSION, 1.0f, 0.06f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
             damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD, allowAir = true)
@@ -1806,7 +1825,7 @@ class GameSimulation(
     private fun stepSupplyPods(dt: Float) {
         supplyPodTimer -= dt
         if (supplyPodTimer <= 0f && supplyPods.size < 2) {
-            supplyPodTimer = Random.nextFloat() * 7f + 10f
+            supplyPodTimer = (Random.nextFloat() * 7f + 10f) / selectedMap.supplyPodRateMultiplier.coerceAtLeast(0.1f)
             val x = Random.nextFloat() * 24f - 12f
             val z = Random.nextFloat() * -24f - 3f
             val gy = TerrainHeightfield.getHeight(x, z)
@@ -2194,7 +2213,7 @@ class GameSimulation(
 
     fun emitHudNow() {
         val boss = enemies.firstOrNull { it.archetype.isBoss }
-        val odMult = if (overdriveTimer > 0f) 1.85f else 1.0f
+        val odMult = if (overdriveTimer > 0f) OVERDRIVE_FIRE_RATE_MULT else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * odMult * selectedMap.fireRateMultiplier
         val maxCd = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
 
@@ -2302,5 +2321,12 @@ class GameSimulation(
     private fun dist3D(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float): Float {
         val dx = x1 - x2; val dy = y1 - y2; val dz = z1 - z2
         return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    companion object {
+        internal const val OVERDRIVE_COMBO_STEP = 8
+        internal const val OVERDRIVE_FIRE_RATE_MULT = 2.0f
+        internal const val RAIL_CRIT_MULT = 1.25f
+        private const val OVERDRIVE_CALLOUT = "OVERDRIVE FEVER! 2x FIRE RATE & SCORE"
     }
 }
