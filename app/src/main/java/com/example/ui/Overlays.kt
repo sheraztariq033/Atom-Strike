@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -164,28 +165,58 @@ fun UpgradeDraftOverlay(
                     else -> 8.dp
                 }
             ) {
-                OverlayHeading(
-                    text = if (isPureOverclockDraft) {
-                        "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
-                    } else {
-                        "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}"
-                    },
-                    style = if (compactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = if (isPureOverclockDraft) PrototypeGold else OrdnanceAmber,
-                    textAlign = TextAlign.Center
-                )
-                if (!compactHeight) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isPureOverclockDraft) {
-                            stringResource(R.string.overclock_draft_subtitle)
-                        } else {
-                            stringResource(R.string.upgrade_draft_subtitle)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HudTextSecondary,
-                        textAlign = TextAlign.Center
-                    )
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 56.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        OverlayHeading(
+                            text = if (isPureOverclockDraft) {
+                                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
+                            } else {
+                                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}"
+                            },
+                            style = if (compactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                            color = if (isPureOverclockDraft) PrototypeGold else OrdnanceAmber,
+                            textAlign = TextAlign.Center
+                        )
+                        if (!compactHeight) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isPureOverclockDraft) {
+                                    stringResource(R.string.overclock_draft_subtitle)
+                                } else {
+                                    stringResource(R.string.upgrade_draft_subtitle)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = HudTextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        color = CarbonSurface.copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CarbonBorder)
+                    ) {
+                        IconButton(
+                            onClick = { onPause?.invoke() },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("draft_pause_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Pause,
+                                contentDescription = stringResource(R.string.pause_title),
+                                tint = HudTextPrimary
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 6.dp))
 

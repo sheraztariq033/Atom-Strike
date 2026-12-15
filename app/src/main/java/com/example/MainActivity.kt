@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
             window.decorView.post {
                 hideSystemBars()
             }
+        } else {
+            viewModel.pauseIfPlaying()
         }
     }
 
