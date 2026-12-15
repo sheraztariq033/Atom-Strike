@@ -65,6 +65,7 @@ import com.example.ui.GameViewModel
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
+import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseOverlay
 import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
@@ -120,6 +121,16 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
     val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
+    val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
+    var showOverwriteDialog by remember { mutableStateOf(false) }
+
+    val requestNewRun: () -> Unit = {
+        if (savedCheckpoint != null) {
+            showOverwriteDialog = true
+        } else {
+            viewModel.startGame()
+        }
+    }
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
     val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
@@ -179,8 +190,9 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     }
 
     // System back button handling
-    BackHandler(enabled = activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
+    BackHandler(enabled = showOverwriteDialog || activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
         when {
+            showOverwriteDialog -> showOverwriteDialog = false
             activeModal != ActiveModal.NONE -> viewModel.closeModal()
             hud.phase == GamePhase.PLAYING || hud.phase == GamePhase.UPGRADE_DRAFT -> viewModel.togglePause()
             hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
@@ -255,9 +267,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             profile = profile,
                             selectedMap = hud.selectedMap,
                             selectedDifficulty = hud.difficulty,
+                            savedCheckpoint = savedCheckpoint,
                             reducedMotionEnabled = isReducedMotion,
                             onSelectDifficulty = viewModel::selectDifficulty,
-                            onPlayNow = viewModel::startGame,
+                            onPlayNow = requestNewRun,
+                            onResumeRun = viewModel::resumeSavedRun,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
                             onOpenShop = viewModel::openShop,
@@ -271,7 +285,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
                             onSelectMap = viewModel::selectMap,
-                            onDeployNow = viewModel::startGame,
+                            onDeployNow = requestNewRun,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.ARMORY -> ArmoryOverlay(
@@ -329,7 +343,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
-                            onRestart = viewModel::startGame,
+                            onRestart = requestNewRun,
                             onReturnMenu = viewModel::returnToMenu
                         )
                     }
@@ -377,6 +391,18 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+
+            val checkpointToOverwrite = savedCheckpoint
+            if (showOverwriteDialog && checkpointToOverwrite != null) {
+                OverwriteCheckpointDialog(
+                    checkpoint = checkpointToOverwrite,
+                    onConfirm = {
+                        showOverwriteDialog = false
+                        viewModel.startGame()
+                    },
+                    onDismiss = { showOverwriteDialog = false }
                 )
             }
         }

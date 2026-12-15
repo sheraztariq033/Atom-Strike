@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "65a60e01faaf219a86b26d259ae3e86b",
+    "identityHash": "10dee85653e328772bdfbba5bb904567",
     "entities": [
       {
         "tableName": "high_scores",
@@ -191,8 +191,8 @@
         }
       },
       {
-        "tableName": "monetization_cache",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `uid` TEXT NOT NULL, `pilotDisplayName` TEXT NOT NULL, `isSignedIn` INTEGER NOT NULL, `atomCores` INTEGER NOT NULL, `removeAdsOwned` INTEGER NOT NULL, `ownedSkinsCsv` TEXT NOT NULL, `bonusDraftRerolls` INTEGER NOT NULL, `lastSyncedEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "tableName": "saved_run_checkpoint",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `mapName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `warheadModeName` TEXT NOT NULL, `wave` INTEGER NOT NULL, `score` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `hull` REAL NOT NULL, `maxHull` REAL NOT NULL, `shield` REAL NOT NULL, `maxShield` REAL NOT NULL, `empCharge` REAL NOT NULL, `laserCharge` REAL NOT NULL, `nukeCharge` REAL NOT NULL, `upgradeStacksEncoded` TEXT NOT NULL, `activePhaseName` TEXT NOT NULL, `pendingUpgradeChoicesEncoded` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -201,50 +201,116 @@
             "notNull": true
           },
           {
-            "fieldPath": "uid",
-            "columnName": "uid",
+            "fieldPath": "mapName",
+            "columnName": "mapName",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "pilotDisplayName",
-            "columnName": "pilotDisplayName",
+            "fieldPath": "skinName",
+            "columnName": "skinName",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "isSignedIn",
-            "columnName": "isSignedIn",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "atomCores",
-            "columnName": "atomCores",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "removeAdsOwned",
-            "columnName": "removeAdsOwned",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "ownedSkinsCsv",
-            "columnName": "ownedSkinsCsv",
+            "fieldPath": "difficultyName",
+            "columnName": "difficultyName",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "bonusDraftRerolls",
-            "columnName": "bonusDraftRerolls",
+            "fieldPath": "warheadModeName",
+            "columnName": "warheadModeName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wave",
+            "columnName": "wave",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "lastSyncedEpochMs",
-            "columnName": "lastSyncedEpochMs",
+            "fieldPath": "score",
+            "columnName": "score",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kills",
+            "columnName": "kills",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bossesDefeated",
+            "columnName": "bossesDefeated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hull",
+            "columnName": "hull",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxHull",
+            "columnName": "maxHull",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shield",
+            "columnName": "shield",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxShield",
+            "columnName": "maxShield",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "empCharge",
+            "columnName": "empCharge",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "laserCharge",
+            "columnName": "laserCharge",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nukeCharge",
+            "columnName": "nukeCharge",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "upgradeStacksEncoded",
+            "columnName": "upgradeStacksEncoded",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activePhaseName",
+            "columnName": "activePhaseName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pendingUpgradeChoicesEncoded",
+            "columnName": "pendingUpgradeChoicesEncoded",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "savedAtMs",
+            "columnName": "savedAtMs",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -259,7 +325,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '65a60e01faaf219a86b26d259ae3e86b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '10dee85653e328772bdfbba5bb904567')"
     ]
   }
 }
