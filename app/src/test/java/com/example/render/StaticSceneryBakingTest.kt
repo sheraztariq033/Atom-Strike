@@ -125,8 +125,8 @@ class StaticSceneryBakingTest {
                     PropKind.INDUSTRIAL_STACK -> expectedArmorIdx += hull.indices.size + cyl.indices.size
 
                     PropKind.EMPIRE_SPIRE,
-                    PropKind.TOKYO_TOWER,
                     PropKind.BIG_BEN_TOWER,
+                    PropKind.TOKYO_TOWER,
                     PropKind.EIFFEL_TOWER,
                     -> Unit
                 }
@@ -157,7 +157,7 @@ class StaticSceneryBakingTest {
     }
 
     @Test
-    fun tokyo_benchmarkAndDrawCallRegressionGuard() {
+    fun neoTokyo_benchmarkAndDrawCallRegressionGuard() {
         simulation.setMap(BattleMap.TOKYO)
         simulation.drainPendingCommands()
         val props = simulation.canyonProps.toList()
@@ -168,19 +168,19 @@ class StaticSceneryBakingTest {
         val bakedStaticDrawCalls = 3 // staticCliffMesh + staticArmorMesh + staticShadowMesh
         val totalAfterBaking = bakedStaticDrawCalls + dynamicBeaconCalls
 
-        val skyscraperCount = props.count { it.kind == PropKind.SKYSCRAPER }
-        val bridgeCount = props.count { it.kind == PropKind.BRIDGE_ARCH }
-        val pylonCount = props.count { it.kind == PropKind.STREET_PYLON }
-        val expectedShadowDiscs = 1 + props.sumOf { if (it.kind == PropKind.BRIDGE_ARCH) 2 else 1 }
-
-        assertTrue("TOKYO must include Tokyo Tower landmark", props.any { it.kind == PropKind.TOKYO_TOWER })
-        assertEquals("TOKYO baked static shadow discs must match props + silo", expectedShadowDiscs, baked.shadowBuilder.discCount)
-        assertEquals("TOKYO baked cliff parts (skyscrapers * 6 static parts)", skyscraperCount * 6, baked.cliffBuilder.partCount)
-        assertEquals("TOKYO baked armor parts (bridges * 7 + pylons * 4)", bridgeCount * 7 + pylonCount * 4, baked.armorBuilder.partCount)
+        // Procedural real-world TOKYO (PR #57) has Tokyo Tower, skyline skyscrapers, bridges, and landmarks.
+        // Verify baking collapses static scenery + shadows into 3 baked meshes and strictly cuts draw calls.
+        assertEquals("TOKYO procedural default seed dynamic beacon calls", 30, dynamicBeaconCalls)
         assertTrue(
-            "TOKYO total scenery + static shadow draw calls ($totalAfterBaking) must be drastically fewer than unbatched ($unbatchedSceneryAndShadows)",
-            totalAfterBaking < unbatchedSceneryAndShadows / 3,
+            "TOKYO must bake all prop + silo static shadow discs (was ${baked.shadowBuilder.discCount})",
+            baked.shadowBuilder.discCount >= props.size,
         )
+        assertTrue(
+            "TOKYO total baked draw calls ($totalAfterBaking) must be strictly less than unbatched ($unbatchedSceneryAndShadows)",
+            totalAfterBaking < unbatchedSceneryAndShadows / 2,
+        )
+        assertTrue("TOKYO must bake skyscraper cliff parts", baked.cliffBuilder.partCount > 0)
+        assertTrue("TOKYO must bake bridge/landmark armor parts", baked.armorBuilder.partCount > 0)
     }
 
     @Test

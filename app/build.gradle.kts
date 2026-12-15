@@ -93,6 +93,8 @@ secrets {
     ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
 spotless {
     kotlin {
         target("src/**/*.kt")
@@ -103,8 +105,6 @@ spotless {
         ktlint().setEditorConfigPath(rootProject.file(".editorconfig"))
     }
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")

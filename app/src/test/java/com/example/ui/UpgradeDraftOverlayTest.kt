@@ -7,7 +7,9 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -150,6 +152,51 @@ class UpgradeDraftOverlayTest {
         composeRule.onNodeWithText("NO MODULES INSTALLED").assertIsDisplayed()
         composeRule.onNodeWithText("REROLL (0 LEFT)").assertIsDisplayed()
         composeRule.onNodeWithTag("draft_reroll_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun displaysAccessiblePauseButton_andInvokesOnPause() {
+        var pauseClicks = 0
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 3,
+                hull = 68f,
+                maxHull = 100f,
+                shield = 42f,
+                maxShield = 100f,
+                upgradeChoices = sampleChoices,
+                activeUpgrades = emptyMap(),
+                draftRerollsRemaining = 1,
+                canRerollDraft = true,
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
+                    UpgradeDraftOverlay(
+                        hud = hud,
+                        onPickUpgrade = {},
+                        onReroll = {},
+                        onSkip = {},
+                        onPause = { pauseClicks++ },
+                    )
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithTag("draft_pause_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        composeRule
+            .onNodeWithContentDescription("COMMAND PAUSED")
+            .assertIsDisplayed()
+
+        assertEquals(1, pauseClicks)
     }
 
     @Test

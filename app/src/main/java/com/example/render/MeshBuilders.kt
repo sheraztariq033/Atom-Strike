@@ -553,12 +553,12 @@ object StaticSceneryBaker {
                 }
 
                 PropKind.EMPIRE_SPIRE,
-                PropKind.TOKYO_TOWER,
                 PropKind.BIG_BEN_TOWER,
+                PropKind.TOKYO_TOWER,
                 PropKind.EIFFEL_TOWER,
                 -> {
                     Unit
-                } // City landmarks pulse/shimmer with worldTime; drawn dynamically
+                } // Hero real-world landmarks drawn dynamically
             }
         }
 
@@ -591,16 +591,16 @@ object StaticSceneryBaker {
                     // Spinning radar dish + blinking beacon
                     PropKind.EMPIRE_SPIRE -> 8
 
-                    // Illuminated Art Deco spire + pulsing beacon
-                    PropKind.TOKYO_TOWER -> 9
+                    // Hero Empire State spire
+                    PropKind.BIG_BEN_TOWER -> 8
 
-                    // Illuminated vermilion lattice tower + blinking beacon
-                    PropKind.BIG_BEN_TOWER -> 6
+                    // Hero Elizabeth Tower clockface
+                    PropKind.TOKYO_TOWER -> 8
 
-                    // Illuminated Westminster clock tower + finial
-                    PropKind.EIFFEL_TOWER -> 9
+                    // Hero Tokyo lattice tower
+                    PropKind.EIFFEL_TOWER -> 8
 
-                    // Shimmering wrought-iron tower + searchlight beacon
+                    // Hero Eiffel lattice tower
                     PropKind.BOULDER -> 0
 
                     PropKind.CRYSTAL_SPIRE -> 0
@@ -628,9 +628,9 @@ object StaticSceneryBaker {
                     PropKind.STREET_PYLON -> 4
                     PropKind.INDUSTRIAL_STACK -> 4
                     PropKind.EMPIRE_SPIRE -> 8
-                    PropKind.TOKYO_TOWER -> 9
-                    PropKind.BIG_BEN_TOWER -> 6
-                    PropKind.EIFFEL_TOWER -> 9
+                    PropKind.BIG_BEN_TOWER -> 8
+                    PropKind.TOKYO_TOWER -> 8
+                    PropKind.EIFFEL_TOWER -> 8
                 }
             shadowCalls += if (prop.kind == PropKind.BRIDGE_ARCH) 2 else 1
         }

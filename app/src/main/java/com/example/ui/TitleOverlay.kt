@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,17 +33,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MobileOff
 import androidx.compose.material.icons.filled.MotionPhotosAuto
 import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
@@ -57,16 +62,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,8 +89,11 @@ import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerProfile
 import com.example.data.DailyBountyCatalog
 import com.example.data.DailyBountyState
+import com.example.data.DailyContractRecord
+import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
+import com.example.data.StreakDayStatus
 import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
@@ -92,6 +106,7 @@ import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SupplyEmerald
 import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * Tactical command deck that adapts cleanly to both landscape and portrait viewports.
@@ -106,9 +121,12 @@ fun TitleOverlay(
     selectedDifficulty: DifficultyMode,
     savedCheckpoint: RunCheckpoint? = null,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
+    dailyContracts: List<DailyContractRecord> = emptyList(),
+    todayEpochDay: Long = DailyOpsGenerator.currentUtcEpochDay(),
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
     onResumeRun: () -> Unit = {},
+    onOpenDailyOps: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
     onOpenShop: () -> Unit = {},
@@ -119,9 +137,20 @@ fun TitleOverlay(
     onToggleReducedMotion: () -> Unit = {},
     onClaimDailyBounty: () -> Unit = {},
     currentEpochDay: Long = currentUtcEpochDay(),
+    restoreFocusModal: ActiveModal? = null,
+    onFocusRestored: () -> Unit = {},
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = rememberIntegerFormatter()
+    val streakStates = DailyOpsGenerator.computeStreakDayStates(profile, todayEpochDay)
+    val hasClaimableStreak = streakStates.any { it.status == StreakDayStatus.READY_TO_CLAIM }
+    val claimableContracts = dailyContracts.count { it.isClaimable }
+    val completedContracts = dailyContracts.count { it.isCompleted }
+    val contractTotal = dailyContracts.size.coerceAtLeast(3)
+    val hasClaimableDailyReward = hasClaimableStreak || claimableContracts > 0
+    val displayStreakDay =
+        streakStates.firstOrNull { it.status == StreakDayStatus.READY_TO_CLAIM }?.dayNumber
+            ?: streakStates.count { it.status == StreakDayStatus.COMPLETED }.coerceAtLeast(1)
     val dailyBounty =
         remember(profile, currentEpochDay) {
             DailyBountyCatalog.resolveState(profile, currentEpochDay)
@@ -130,8 +159,33 @@ fun TitleOverlay(
         remember(profile) {
             CareerMilestoneLadder.evaluate(profile)
         }
+    val mapsButtonFocus = remember { FocusRequester() }
+    val armoryButtonFocus = remember { FocusRequester() }
+    val codexButtonFocus = remember { FocusRequester() }
+    val leaderboardButtonFocus = remember { FocusRequester() }
+    val playNowButtonFocus = remember { FocusRequester() }
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
+    val difficultyLabel = stringResource(R.string.difficulty_label)
+
+    LaunchedEffect(restoreFocusModal) {
+        val target =
+            when (restoreFocusModal) {
+                ActiveModal.MAPS -> mapsButtonFocus
+                ActiveModal.ARMORY -> armoryButtonFocus
+                ActiveModal.CODEX -> codexButtonFocus
+                ActiveModal.LEADERBOARD -> leaderboardButtonFocus
+                ActiveModal.DAILY_OPS -> playNowButtonFocus
+                ActiveModal.SHOP -> playNowButtonFocus
+                ActiveModal.NONE -> playNowButtonFocus
+                null -> null
+            }
+        if (target != null) {
+            withFrameNanos { }
+            runCatching { target.requestFocus() }
+            onFocusRestored()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Subtle top & bottom edge vignettes that preserve an open, unobstructed 3D center viewport
@@ -170,7 +224,13 @@ fun TitleOverlay(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            val verticalPad = if (isPortrait) 12.dp else 10.dp
+            val compactDock = !isPortrait && !expandedFontScale && maxWidth < 700.dp
+            val verticalPad =
+                when {
+                    isPortrait -> 12.dp
+                    compactDock -> 4.dp
+                    else -> 10.dp
+                }
             val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
             Column(
                 modifier =
@@ -210,6 +270,16 @@ fun TitleOverlay(
                                 )
                             }
 
+                            DailyOpsStatusPill(
+                                displayStreakDay = displayStreakDay,
+                                completedContracts = completedContracts,
+                                contractTotal = contractTotal,
+                                claimableContracts = claimableContracts,
+                                hasClaimableDailyReward = hasClaimableDailyReward,
+                                onOpenDailyOps = onOpenDailyOps,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
                             // Full-width dark glass telemetry bar
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -226,9 +296,17 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        TelemetryChip("BEST", fmt.format(profile.highestScore), OrdnanceAmber)
-                                        TelemetryChip("WAVE", "${profile.highestWave}", AegisCyan)
-                                        TelemetryChip("KILLS", fmt.format(profile.totalKills), HudTextPrimary)
+                                        TelemetryChip(
+                                            stringResource(R.string.telemetry_best),
+                                            fmt.format(profile.highestScore),
+                                            OrdnanceAmber,
+                                        )
+                                        TelemetryChip(stringResource(R.string.telemetry_wave), "${profile.highestWave}", AegisCyan)
+                                        TelemetryChip(
+                                            stringResource(R.string.telemetry_kills),
+                                            fmt.format(profile.totalKills),
+                                            HudTextPrimary,
+                                        )
                                     }
                                 } else {
                                     Row(
@@ -239,7 +317,7 @@ fun TitleOverlay(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         TelemetryChip(
-                                            label = "BEST",
+                                            label = stringResource(R.string.telemetry_best),
                                             value = fmt.format(profile.highestScore),
                                             color = OrdnanceAmber,
                                             modifier = Modifier.weight(1f),
@@ -252,7 +330,7 @@ fun TitleOverlay(
                                                     .background(CarbonBorder.copy(alpha = 0.6f)),
                                         )
                                         TelemetryChip(
-                                            label = "WAVE",
+                                            label = stringResource(R.string.telemetry_wave),
                                             value = "${profile.highestWave}",
                                             color = AegisCyan,
                                             modifier = Modifier.weight(1f),
@@ -265,7 +343,7 @@ fun TitleOverlay(
                                                     .background(CarbonBorder.copy(alpha = 0.6f)),
                                         )
                                         TelemetryChip(
-                                            label = "KILLS",
+                                            label = stringResource(R.string.telemetry_kills),
                                             value = fmt.format(profile.totalKills),
                                             color = HudTextPrimary,
                                             modifier = Modifier.weight(1f),
@@ -306,12 +384,17 @@ fun TitleOverlay(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 66.dp),
+                                        .heightIn(min = 66.dp)
+                                        .focusRequester(mapsButtonFocus),
                             )
 
                             if (expandedFontScale) {
                                 FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .selectableGroup()
+                                            .semantics { contentDescription = difficultyLabel },
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -326,7 +409,11 @@ fun TitleOverlay(
                                 }
                             } else {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .selectableGroup()
+                                            .semantics { contentDescription = difficultyLabel },
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     DifficultyMode.entries.forEach { mode ->
@@ -348,11 +435,20 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     DockActionButton(
+                                        label = "OPS",
+                                        icon = Icons.Filled.CalendarMonth,
+                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                        highlighted = hasClaimableDailyReward,
+                                        tag = "daily_ops_button",
+                                        onClick = onOpenDailyOps,
+                                    )
+                                    DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
                                         accent = AegisCyan,
                                         highlighted = false,
                                         tag = "armory_button",
+                                        modifier = Modifier.focusRequester(armoryButtonFocus),
                                         onClick = onOpenArmory,
                                     )
                                     DockActionButton(
@@ -364,21 +460,23 @@ fun TitleOverlay(
                                         onClick = onOpenShop,
                                     )
                                     DockActionButton(
-                                        label = "INTEL",
+                                        label = stringResource(R.string.intel),
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "codex_button",
+                                        modifier = Modifier.focusRequester(codexButtonFocus),
                                         onClick = onOpenCodex,
                                     )
                                     DockActionButton(
-                                        label = "SCORES",
+                                        label = stringResource(R.string.leaderboard),
                                         icon = Icons.Filled.EmojiEvents,
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "leaderboard_button",
                                         badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                         badgeTag = "scores_milestone_badge",
+                                        modifier = Modifier.focusRequester(leaderboardButtonFocus),
                                         onClick = onOpenLeaderboard,
                                     )
                                 }
@@ -392,12 +490,24 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         DockActionButton(
+                                            label = "OPS",
+                                            icon = Icons.Filled.CalendarMonth,
+                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                            highlighted = hasClaimableDailyReward,
+                                            tag = "daily_ops_button",
+                                            modifier = Modifier.weight(1f),
+                                            onClick = onOpenDailyOps,
+                                        )
+                                        DockActionButton(
                                             label = stringResource(R.string.armory),
                                             icon = Icons.Filled.Shield,
                                             accent = AegisCyan,
                                             highlighted = false,
                                             tag = "armory_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory,
                                         )
                                         DockActionButton(
@@ -415,23 +525,29 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         DockActionButton(
-                                            label = "INTEL",
+                                            label = stringResource(R.string.intel),
                                             icon = Icons.Filled.MenuBook,
                                             accent = HudTextPrimary,
                                             highlighted = false,
                                             tag = "codex_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex,
                                         )
                                         DockActionButton(
-                                            label = "SCORES",
+                                            label = stringResource(R.string.leaderboard),
                                             icon = Icons.Filled.EmojiEvents,
                                             accent = HudTextPrimary,
                                             highlighted = false,
                                             tag = "leaderboard_button",
                                             badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                             badgeTag = "scores_milestone_badge",
-                                            modifier = Modifier.weight(1f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(1.22f)
+                                                    .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard,
                                         )
                                     }
@@ -448,6 +564,7 @@ fun TitleOverlay(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
+                                                .focusRequester(playNowButtonFocus)
                                                 .testTag("resume_run_button"),
                                         icon = Icons.Filled.PlayArrow,
                                         iconSize = 20.dp,
@@ -493,6 +610,7 @@ fun TitleOverlay(
                                                 Modifier
                                                     .weight(1f)
                                                     .heightIn(min = 52.dp)
+                                                    .focusRequester(playNowButtonFocus)
                                                     .testTag("resume_run_button"),
                                             icon = Icons.Filled.PlayArrow,
                                             iconSize = 20.dp,
@@ -534,6 +652,7 @@ fun TitleOverlay(
                                         Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 52.dp)
+                                            .focusRequester(playNowButtonFocus)
                                             .testTag("play_now_button"),
                                     icon = Icons.Filled.PlayArrow,
                                     iconSize = 22.dp,
@@ -553,12 +672,12 @@ fun TitleOverlay(
                         // ==================== TOP BAR (LANDSCAPE) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 6.dp),
                         ) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 8.dp),
                             ) {
                                 BrandTitleLockup(
                                     selectedMap = selectedMap,
@@ -573,10 +692,14 @@ fun TitleOverlay(
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        TelemetryChip("BEST", fmt.format(profile.highestScore), OrdnanceAmber)
+                                        TelemetryChip(
+                                            stringResource(R.string.telemetry_best),
+                                            fmt.format(profile.highestScore),
+                                            OrdnanceAmber,
+                                        )
                                         Box(
                                             modifier =
                                                 Modifier
@@ -584,7 +707,7 @@ fun TitleOverlay(
                                                     .height(20.dp)
                                                     .background(CarbonBorder.copy(alpha = 0.6f)),
                                         )
-                                        TelemetryChip("WAVE", "${profile.highestWave}", AegisCyan)
+                                        TelemetryChip(stringResource(R.string.telemetry_wave), "${profile.highestWave}", AegisCyan)
                                         Box(
                                             modifier =
                                                 Modifier
@@ -592,7 +715,11 @@ fun TitleOverlay(
                                                     .height(20.dp)
                                                     .background(CarbonBorder.copy(alpha = 0.6f)),
                                         )
-                                        TelemetryChip("KILLS", fmt.format(profile.totalKills), HudTextPrimary)
+                                        TelemetryChip(
+                                            stringResource(R.string.telemetry_kills),
+                                            fmt.format(profile.totalKills),
+                                            HudTextPrimary,
+                                        )
                                     }
                                 }
 
@@ -605,20 +732,58 @@ fun TitleOverlay(
                                 )
                             }
 
-                            // Compact inline Daily Bounty & Streak pill (upper-left, keeping center 3D skyline clear)
-                            DailyBountyStrip(
-                                bountyState = dailyBounty,
-                                reducedMotionEnabled = reducedMotionEnabled,
-                                onClaim = onClaimDailyBounty,
-                            )
+                            // Compact inline Daily Bounty & Daily Ops status pills (upper row, keeping center 3D skyline clear)
+                            if (compactDock) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DailyBountyStrip(
+                                        bountyState = dailyBounty,
+                                        reducedMotionEnabled = reducedMotionEnabled,
+                                        onClaim = onClaimDailyBounty,
+                                    )
+                                    DailyOpsStatusPill(
+                                        displayStreakDay = displayStreakDay,
+                                        completedContracts = completedContracts,
+                                        contractTotal = contractTotal,
+                                        claimableContracts = claimableContracts,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                    )
+                                }
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    DailyBountyStrip(
+                                        bountyState = dailyBounty,
+                                        reducedMotionEnabled = reducedMotionEnabled,
+                                        onClaim = onClaimDailyBounty,
+                                    )
+                                    DailyOpsStatusPill(
+                                        displayStreakDay = displayStreakDay,
+                                        completedContracts = completedContracts,
+                                        contractTotal = contractTotal,
+                                        claimableContracts = claimableContracts,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                    )
+                                }
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(if (compactDock) 0.dp else 12.dp))
 
                         // ==================== BOTTOM COMMAND DECK (LANDSCAPE) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                         ) {
                             if (savedCheckpoint != null) {
                                 Row(
@@ -640,10 +805,17 @@ fun TitleOverlay(
                                     mapAccent = mapAccent,
                                     isPortrait = false,
                                     onOpenMaps = onOpenMaps,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(mapsButtonFocus),
                                 )
                                 FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .selectableGroup()
+                                            .semantics { contentDescription = difficultyLabel },
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -667,10 +839,17 @@ fun TitleOverlay(
                                         mapAccent = mapAccent,
                                         isPortrait = false,
                                         onOpenMaps = onOpenMaps,
-                                        modifier = Modifier.weight(1.22f),
+                                        modifier =
+                                            Modifier
+                                                .weight(1.22f)
+                                                .focusRequester(mapsButtonFocus),
                                     )
                                     Row(
-                                        modifier = Modifier.weight(1f),
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .selectableGroup()
+                                                .semantics { contentDescription = difficultyLabel },
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         DifficultyMode.entries.forEach { mode ->
@@ -693,11 +872,20 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     DockActionButton(
+                                        label = "OPS",
+                                        icon = Icons.Filled.CalendarMonth,
+                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                        highlighted = hasClaimableDailyReward,
+                                        tag = "daily_ops_button",
+                                        onClick = onOpenDailyOps,
+                                    )
+                                    DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
                                         accent = AegisCyan,
                                         highlighted = false,
                                         tag = "armory_button",
+                                        modifier = Modifier.focusRequester(armoryButtonFocus),
                                         onClick = onOpenArmory,
                                     )
                                     DockActionButton(
@@ -709,21 +897,23 @@ fun TitleOverlay(
                                         onClick = onOpenShop,
                                     )
                                     DockActionButton(
-                                        label = "INTEL",
+                                        label = stringResource(R.string.intel),
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "codex_button",
+                                        modifier = Modifier.focusRequester(codexButtonFocus),
                                         onClick = onOpenCodex,
                                     )
                                     DockActionButton(
-                                        label = "SCORES",
+                                        label = stringResource(R.string.leaderboard),
                                         icon = Icons.Filled.EmojiEvents,
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "leaderboard_button",
                                         badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                         badgeTag = "scores_milestone_badge",
+                                        modifier = Modifier.focusRequester(leaderboardButtonFocus),
                                         onClick = onOpenLeaderboard,
                                     )
                                 }
@@ -734,6 +924,7 @@ fun TitleOverlay(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
+                                                .focusRequester(playNowButtonFocus)
                                                 .testTag("resume_run_button"),
                                         icon = Icons.Filled.PlayArrow,
                                         iconSize = 20.dp,
@@ -772,6 +963,7 @@ fun TitleOverlay(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
+                                                .focusRequester(playNowButtonFocus)
                                                 .testTag("play_now_button"),
                                         icon = Icons.Filled.PlayArrow,
                                         iconSize = 22.dp,
@@ -789,20 +981,34 @@ fun TitleOverlay(
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Row(
                                         modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                     ) {
+                                        DockActionButton(
+                                            label = "OPS",
+                                            icon = Icons.Filled.CalendarMonth,
+                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                            highlighted = hasClaimableDailyReward,
+                                            compact = compactDock,
+                                            tag = "daily_ops_button",
+                                            modifier = Modifier.weight(0.95f),
+                                            onClick = onOpenDailyOps,
+                                        )
                                         DockActionButton(
                                             label = stringResource(R.string.armory),
                                             icon = Icons.Filled.Shield,
                                             accent = AegisCyan,
                                             highlighted = false,
+                                            compact = compactDock,
                                             tag = "armory_button",
-                                            modifier = Modifier.weight(0.95f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(0.95f)
+                                                    .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory,
                                         )
                                         DockActionButton(
@@ -810,6 +1016,7 @@ fun TitleOverlay(
                                             icon = Icons.Filled.Storefront,
                                             accent = OrdnanceAmber,
                                             highlighted = true,
+                                            compact = compactDock,
                                             tag = "shop_button",
                                             modifier = Modifier.weight(0.92f),
                                             onClick = onOpenShop,
@@ -819,8 +1026,12 @@ fun TitleOverlay(
                                             icon = Icons.Filled.MenuBook,
                                             accent = HudTextPrimary,
                                             highlighted = false,
+                                            compact = compactDock,
                                             tag = "codex_button",
-                                            modifier = Modifier.weight(0.88f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(0.88f)
+                                                    .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex,
                                         )
                                         DockActionButton(
@@ -828,10 +1039,14 @@ fun TitleOverlay(
                                             icon = Icons.Filled.EmojiEvents,
                                             accent = HudTextPrimary,
                                             highlighted = false,
+                                            compact = compactDock,
                                             tag = "leaderboard_button",
                                             badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                             badgeTag = "scores_milestone_badge",
-                                            modifier = Modifier.weight(1.22f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(1.22f)
+                                                    .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard,
                                         )
                                     }
@@ -839,7 +1054,7 @@ fun TitleOverlay(
                                     if (savedCheckpoint != null) {
                                         Row(
                                             modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             ScalablePrimaryButton(
@@ -848,6 +1063,7 @@ fun TitleOverlay(
                                                 modifier =
                                                     Modifier
                                                         .weight(1f)
+                                                        .focusRequester(playNowButtonFocus)
                                                         .testTag("resume_run_button"),
                                                 icon = Icons.Filled.PlayArrow,
                                                 iconSize = 20.dp,
@@ -859,7 +1075,11 @@ fun TitleOverlay(
                                                     ),
                                                 textStyle = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                                contentPadding =
+                                                    PaddingValues(
+                                                        horizontal = if (compactDock) 10.dp else 12.dp,
+                                                        vertical = 10.dp,
+                                                    ),
                                             )
                                             ScalableOutlinedActionButton(
                                                 text = stringResource(R.string.new_run),
@@ -876,7 +1096,11 @@ fun TitleOverlay(
                                                     ),
                                                 textStyle = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                                contentPadding =
+                                                    PaddingValues(
+                                                        horizontal = if (compactDock) 10.dp else 14.dp,
+                                                        vertical = 10.dp,
+                                                    ),
                                             )
                                         }
                                     } else {
@@ -885,7 +1109,8 @@ fun TitleOverlay(
                                             onClick = onPlayNow,
                                             modifier =
                                                 Modifier
-                                                    .widthIn(min = 196.dp, max = 236.dp)
+                                                    .widthIn(min = 148.dp, max = 220.dp)
+                                                    .focusRequester(playNowButtonFocus)
                                                     .testTag("play_now_button"),
                                             icon = Icons.Filled.PlayArrow,
                                             iconSize = 22.dp,
@@ -897,7 +1122,11 @@ fun TitleOverlay(
                                                 ),
                                             textStyle = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.ExtraBold,
-                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                            contentPadding =
+                                                PaddingValues(
+                                                    horizontal = if (compactDock) 12.dp else 20.dp,
+                                                    vertical = 10.dp,
+                                                ),
                                         )
                                     }
                                 }
@@ -919,13 +1148,14 @@ private fun ActiveCityBannerCard(
     onOpenMaps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    TacticalActionCard(
+        onClick = onOpenMaps,
+        onClickLabel = stringResource(R.string.a11y_action_change_battle_map),
         modifier =
             modifier
                 .heightIn(min = 58.dp)
-                .clickable(onClick = onOpenMaps)
                 .testTag("title_map_banner"),
-        color = CarbonGlass.copy(alpha = 0.88f),
+        containerColor = CarbonGlass.copy(alpha = 0.88f),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.5.dp, mapAccent.copy(alpha = 0.78f)),
     ) {
@@ -947,7 +1177,7 @@ private fun ActiveCityBannerCard(
             ) {
                 AsyncHeroArtImage(
                     resId = selectedMap.bannerRes,
-                    contentDescription = "${selectedMap.displayName} theater preview",
+                    contentDescription = stringResource(R.string.theater_preview_cd, selectedMap.displayName),
                     modifier = Modifier.fillMaxSize(),
                     maxDimensionPx = 360,
                 )
@@ -962,7 +1192,10 @@ private fun ActiveCityBannerCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     ScalableHudBadge(
-                        text = if (selectedMap.isCity) "3D CITY" else "WILD",
+                        text =
+                            stringResource(
+                                if (selectedMap.isCity) R.string.zone_badge_city else R.string.zone_badge_wild,
+                            ),
                         textColor = mapAccent,
                         backgroundColor = mapAccent.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(4.dp),
@@ -971,7 +1204,7 @@ private fun ActiveCityBannerCard(
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        text = selectedMap.displayName.uppercase(),
+                        text = selectedMap.displayName.uppercase(Locale.getDefault()),
                         style = MaterialTheme.typography.labelLarge,
                         color = HudTextPrimary,
                         fontWeight = FontWeight.Bold,
@@ -985,7 +1218,7 @@ private fun ActiveCityBannerCard(
             }
 
             ScalableHudBadge(
-                text = "CHANGE ▸",
+                text = stringResource(R.string.change_action),
                 textColor = mapAccent,
                 backgroundColor = mapAccent.copy(alpha = 0.16f),
                 borderColor = mapAccent.copy(alpha = 0.65f),
@@ -1047,27 +1280,32 @@ private fun DifficultyTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    TacticalSelectableItem(
+        selected = active,
+        onClick = onClick,
+        role = Role.RadioButton,
         modifier =
             modifier
                 .heightIn(min = 58.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    if (active) {
-                        OrdnanceAmber.copy(alpha = 0.22f)
-                    } else {
-                        CarbonSurface.copy(alpha = 0.86f)
-                    },
-                ).border(
-                    width = if (active) 1.5.dp else 1.dp,
-                    color = if (active) OrdnanceAmber else CarbonBorder,
-                    shape = RoundedCornerShape(10.dp),
-                ).clickable(onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .testTag("difficulty_${mode.name.lowercase()}"),
+        containerColor =
+            if (active) {
+                OrdnanceAmber.copy(alpha = 0.22f)
+            } else {
+                CarbonSurface.copy(alpha = 0.86f)
+            },
+        border =
+            BorderStroke(
+                width = if (active) 1.5.dp else 1.dp,
+                color = if (active) OrdnanceAmber else CarbonBorder,
+            ),
+        shape = RoundedCornerShape(10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
                 text = mode.displayName,
                 style = MaterialTheme.typography.labelSmall,
@@ -1076,7 +1314,7 @@ private fun DifficultyTile(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "${mode.scoreMultiplier}x SCORE",
+                text = stringResource(R.string.score_multiplier_format, mode.scoreMultiplier.toString()),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (active) HudTextPrimary else HudTextMuted,
                 textAlign = TextAlign.Center,
@@ -1091,6 +1329,7 @@ private fun BrandTitleLockup(
     mapAccent: Color,
     modifier: Modifier = Modifier,
 ) {
+    val locale = Locale.getDefault()
     Row(
         modifier = modifier.height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
@@ -1106,8 +1345,8 @@ private fun BrandTitleLockup(
                     .background(mapAccent),
         )
         Column {
-            Text(
-                text = "ATOM STRIKE",
+            OverlayHeading(
+                text = stringResource(R.string.app_name).uppercase(locale),
                 style = MaterialTheme.typography.headlineMedium,
                 color = HudTextPrimary,
                 fontWeight = FontWeight.ExtraBold,
@@ -1123,7 +1362,7 @@ private fun BrandTitleLockup(
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
-                    text = "${selectedMap.sectorCode} • ${selectedMap.displayName.uppercase()}",
+                    text = "${selectedMap.sectorCode} • ${selectedMap.displayName.uppercase(locale)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = mapAccent,
                     fontWeight = FontWeight.Bold,
@@ -1133,6 +1372,7 @@ private fun BrandTitleLockup(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickSettingsToggles(
     profile: CareerProfile,
@@ -1141,38 +1381,43 @@ private fun QuickSettingsToggles(
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        GlassIconButton(
-            icon = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-            contentDescription = stringResource(R.string.sfx_label),
-            tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
-            onClick = onToggleSfx,
-            testTag = "title_sfx_toggle",
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        TacticalToggleButton(
+            label = stringResource(R.string.sfx_short),
+            accessibilityLabel = stringResource(R.string.sfx_label),
+            checked = profile.sfxEnabled,
+            checkedIcon = Icons.AutoMirrored.Filled.VolumeUp,
+            uncheckedIcon = Icons.AutoMirrored.Filled.VolumeOff,
+            activeColor = OrdnanceAmber,
+            modifier = Modifier.testTag("title_sfx_toggle"),
+            onToggle = onToggleSfx,
         )
-        GlassIconButton(
-            icon = Icons.Filled.Vibration,
-            contentDescription = stringResource(R.string.haptics_label),
-            tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
-            onClick = onToggleHaptics,
-            testTag = "title_haptics_toggle",
+        TacticalToggleButton(
+            label = stringResource(R.string.haptics_short),
+            accessibilityLabel = stringResource(R.string.haptics_label),
+            checked = profile.hapticsEnabled,
+            checkedIcon = Icons.Filled.Vibration,
+            uncheckedIcon = Icons.Filled.MobileOff,
+            activeColor = AegisCyan,
+            modifier = Modifier.testTag("title_haptics_toggle"),
+            onToggle = onToggleHaptics,
         )
-        val reducedMotionStateLabel =
-            stringResource(
-                if (reducedMotionEnabled) R.string.state_on else R.string.state_off,
-            )
-        GlassIconButton(
+        TacticalToggleIconButton(
+            checked = reducedMotionEnabled,
+            onCheckedChange = onToggleReducedMotion,
+            label = stringResource(R.string.reduced_motion_label),
             icon =
                 if (reducedMotionEnabled) {
                     Icons.Filled.MotionPhotosOff
                 } else {
                     Icons.Filled.MotionPhotosAuto
                 },
-            contentDescription = stringResource(R.string.reduced_motion_label),
-            tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
-            onClick = onToggleReducedMotion,
-            testTag = "title_reduced_motion_toggle",
+            iconTint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
             borderColor = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
-            stateDescription = reducedMotionStateLabel,
+            testTag = "title_reduced_motion_toggle",
         )
     }
 }
@@ -1381,6 +1626,7 @@ private fun DockActionButton(
     badgeText: String? = null,
     badgeTag: String? = null,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val border =
@@ -1393,7 +1639,52 @@ private fun DockActionButton(
             containerColor = if (highlighted) accent.copy(alpha = 0.14f) else CarbonGlass.copy(alpha = 0.86f),
             contentColor = accent,
         )
-    if (badgeText == null) {
+    if (compact) {
+        OutlinedButton(
+            onClick = onClick,
+            modifier =
+                modifier
+                    .heightIn(min = MinTouchTargetDp)
+                    .testTag(tag),
+            shape = RoundedCornerShape(10.dp),
+            border = border,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    if (badgeText != null) {
+                        ScalableHudBadge(
+                            text = badgeText,
+                            textColor = AegisCyan,
+                            backgroundColor = AegisCyan.copy(alpha = 0.16f),
+                            borderColor = AegisCyan.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(5.dp),
+                            horizontalPadding = 4.dp,
+                            verticalPadding = 0.dp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = if (badgeTag != null) Modifier.testTag(badgeTag) else Modifier,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    } else if (badgeText == null) {
         ScalableOutlinedActionButton(
             text = label,
             onClick = onClick,
@@ -1465,5 +1756,67 @@ private fun TelemetryChip(
             color = color,
             fontWeight = FontWeight.Bold,
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DailyOpsStatusPill(
+    displayStreakDay: Int,
+    completedContracts: Int,
+    contractTotal: Int,
+    claimableContracts: Int,
+    hasClaimableDailyReward: Boolean,
+    onOpenDailyOps: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier =
+            modifier
+                .heightIn(min = MinTouchTargetDp)
+                .clickable(onClick = onOpenDailyOps)
+                .testTag("title_daily_ops_pill"),
+        color =
+            if (hasClaimableDailyReward) {
+                OrdnanceAmber.copy(alpha = 0.18f)
+            } else {
+                CarbonGlass.copy(alpha = 0.86f)
+            },
+        shape = RoundedCornerShape(10.dp),
+        border =
+            BorderStroke(
+                width = if (hasClaimableDailyReward) 1.5.dp else 1.dp,
+                color = if (hasClaimableDailyReward) OrdnanceAmber else CarbonBorder,
+            ),
+    ) {
+        FlowRow(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.LocalFireDepartment,
+                contentDescription = null,
+                tint = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                modifier = Modifier.size(16.dp),
+            )
+            TelemetryChip(
+                label = "STREAK",
+                value = "D$displayStreakDay",
+                color = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(CarbonBorder.copy(alpha = 0.6f)),
+            )
+            TelemetryChip(
+                label = "OPS",
+                value = "$completedContracts/$contractTotal",
+                color = if (claimableContracts > 0) SupplyEmerald else AegisCyan,
+            )
+        }
     }
 }

@@ -2,12 +2,12 @@ package com.example.audio
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -493,4 +494,303 @@ class ProceduralSoundEngineTest {
         assertEquals("data", String(bytes, 36, 4))
         assertEquals(expectedSize.toInt() - ProceduralSoundEngine.WAV_HEADER_SIZE, header.getInt(40))
     }
+
+    private fun markAllSoundsLoaded(engine: ProceduralSoundEngine) {
+        val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+        for (effect in SoundEffect.entries) {
+            shadowPool.notifyPathLoaded(engine.cacheFileFor(effect).absolutePath, true)
+        }
+    }
+
+    @Test
+    fun `audio focus is requested before playback and reacts to loss transient duck and gain on API 26+`() =
+        runBlocking {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val shadowAudio = shadowOf(audioManager)
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            engine.initJob.join()
+
+            try {
+                markAllSoundsLoaded(engine)
+                val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+                val nukePath = engine.cacheFileFor(SoundEffect.NUKE).absolutePath
+
+                // Denied focus prevents playback
+                shadowAudio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+                engine.play(SoundEffect.NUKE)
+                assertFalse("Audio focus should not be granted when AudioManager denies it", engine.hasAudioFocus)
+                assertFalse("Sound should not play when audio focus is denied", shadowPool.wasPathPlayed(nukePath))
+
+                // Granted focus allows playback
+                shadowAudio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                engine.play(SoundEffect.NUKE)
+                assertTrue("Audio focus should be granted", engine.hasAudioFocus)
+                assertTrue("Sound should play once audio focus is granted", shadowPool.wasPathPlayed(nukePath))
+
+                // Transient loss pauses and blocks new playback until gain
+                shadowPool.clearPlayed()
+                engine.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                assertFalse(engine.hasAudioFocus)
+                assertTrue(engine.isAudioFocusPaused)
+                engine.play(SoundEffect.NUKE)
+                assertFalse("Playback must be suppressed during transient focus loss", shadowPool.wasPathPlayed(nukePath))
+
+                // Focus gain restores playback
+                engine.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+                assertTrue(engine.hasAudioFocus)
+                assertFalse(engine.isAudioFocusPaused)
+                engine.play(SoundEffect.NUKE)
+                assertTrue("Playback should resume after AUDIOFOCUS_GAIN", shadowPool.wasPathPlayed(nukePath))
+
+                // Ducking lowers volume flag and AUDIOFOCUS_GAIN restores it
+                engine.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+                assertTrue("Engine should enter ducked state on CAN_DUCK", engine.isDucked)
+                engine.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+                assertFalse("Engine should exit ducked state on AUDIOFOCUS_GAIN", engine.isDucked)
+
+                // Permanent loss pauses and drops focus
+                shadowPool.clearPlayed()
+                engine.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                assertFalse(engine.hasAudioFocus)
+                assertTrue(engine.isAudioFocusPaused)
+                engine.play(SoundEffect.NUKE)
+                assertFalse("Playback must be suppressed after AUDIOFOCUS_LOSS", shadowPool.wasPathPlayed(nukePath))
+            } finally {
+                engine.release()
+            }
+        }
+
+    @Test
+    @Config(sdk = [24])
+    fun `legacy audio focus API works cleanly on API 24`() =
+        runBlocking {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            engine.initJob.join()
+
+            try {
+                markAllSoundsLoaded(engine)
+                val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+                val uiClickPath = engine.cacheFileFor(SoundEffect.UI_CLICK).absolutePath
+
+                engine.play(SoundEffect.UI_CLICK)
+                assertTrue("Legacy API 24 audio focus should be granted", engine.hasAudioFocus)
+                assertTrue("UI_CLICK should play on API 24", shadowPool.wasPathPlayed(uiClickPath))
+
+                engine.onPause()
+                assertFalse("onPause should abandon legacy audio focus on API 24", engine.hasAudioFocus)
+                assertTrue(engine.isLifecyclePaused)
+
+                engine.onResume()
+                assertFalse(engine.isLifecyclePaused)
+                assertTrue("onResume should re-request legacy audio focus on API 24", engine.hasAudioFocus)
+            } finally {
+                engine.release()
+            }
+        }
+
+    @Test
+    fun `onPause pauses audio cancels haptics abandons focus and onResume restores when SFX enabled`() =
+        runBlocking {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            val shadowVibrator = shadowOf(vibrator)
+            var nowMs = 1_000L
+
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                    clockMs = { nowMs },
+                    vibratorOverride = vibrator,
+                )
+            engine.initJob.join()
+
+            try {
+                markAllSoundsLoaded(engine)
+                val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+                val bossAlarmPath = engine.cacheFileFor(SoundEffect.BOSS_ALARM).absolutePath
+
+                engine.play(SoundEffect.BOSS_ALARM)
+                engine.triggerHaptic(HapticEvent.ATOM_NUKE)
+                assertTrue(engine.hasAudioFocus)
+                assertTrue(shadowVibrator.isVibrating)
+
+                // Backgrounding pauses streams, cancels vibration, and abandons focus
+                engine.onPause()
+                assertTrue(engine.isLifecyclePaused)
+                assertFalse(engine.hasAudioFocus)
+                assertFalse("Active vibration must be cancelled on pause", shadowVibrator.isVibrating)
+
+                // Calls while backgrounded are suppressed
+                shadowPool.clearPlayed()
+                nowMs += 1_000L
+                engine.play(SoundEffect.BOSS_ALARM)
+                engine.triggerHaptic(HapticEvent.EXPLOSION)
+                assertFalse("Audio must not play while backgrounded", shadowPool.wasPathPlayed(bossAlarmPath))
+                assertFalse("Haptics must not fire while backgrounded", shadowVibrator.isVibrating)
+
+                // Returning to foreground restores focus and playback
+                engine.onResume()
+                assertFalse(engine.isLifecyclePaused)
+                assertTrue("Audio focus should be re-requested on resume", engine.hasAudioFocus)
+                engine.play(SoundEffect.BOSS_ALARM)
+                assertTrue("Audio should play after resume", shadowPool.wasPathPlayed(bossAlarmPath))
+
+                // If SFX is disabled, onResume does not request audio focus
+                engine.sfxEnabled = false
+                engine.onPause()
+                engine.onResume()
+                assertFalse("Audio focus must not be requested on resume when SFX is muted", engine.hasAudioFocus)
+            } finally {
+                engine.release()
+            }
+        }
+
+    @Test
+    fun `muting stops all active streams immediately and stopCombatStreams preserves UI clicks`() =
+        runBlocking {
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            engine.initJob.join()
+
+            try {
+                markAllSoundsLoaded(engine)
+                val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+                val uiClickPath = engine.cacheFileFor(SoundEffect.UI_CLICK).absolutePath
+
+                // Start long combat streams + looping laser
+                engine.play(SoundEffect.NUKE)
+                engine.play(SoundEffect.BOSS_ALARM)
+                engine.startOrbitalLaserLoop()
+                assertTrue(engine.activeStreams.isNotEmpty())
+                assertNotEquals(0, engine.activeLaserStreamId)
+
+                // Stopping combat streams silences NUKE, BOSS_ALARM, and LASER loop, while UI_CLICK still plays
+                engine.stopCombatStreams()
+                assertEquals(0, engine.activeLaserStreamId)
+                assertTrue(engine.activeStreams.values.none { it.effect != SoundEffect.UI_CLICK })
+                shadowPool.clearPlayed()
+                engine.play(SoundEffect.UI_CLICK)
+                assertTrue("UI_CLICK must remain playable on pause menu after stopCombatStreams", shadowPool.wasPathPlayed(uiClickPath))
+
+                // Start combat streams again, then mute SFX
+                engine.play(SoundEffect.NUKE)
+                engine.startOrbitalLaserLoop()
+                assertTrue(engine.activeStreams.isNotEmpty())
+                assertTrue(engine.hasAudioFocus)
+
+                engine.sfxEnabled = false
+                assertTrue("Muting SFX must stop and clear all active streams", engine.activeStreams.isEmpty())
+                assertEquals("Muting SFX must stop active laser loop", 0, engine.activeLaserStreamId)
+                assertFalse("Muting SFX must abandon audio focus", engine.hasAudioFocus)
+            } finally {
+                engine.release()
+            }
+        }
+
+    @Test
+    fun `startOrbitalLaserLoop is idempotent and stops cleanly`() =
+        runBlocking {
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            engine.initJob.join()
+
+            try {
+                markAllSoundsLoaded(engine)
+                val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+                val laserPath = engine.cacheFileFor(SoundEffect.LASER).absolutePath
+
+                engine.startOrbitalLaserLoop()
+                val firstStreamId = engine.activeLaserStreamId
+                assertNotEquals(0, firstStreamId)
+                assertTrue(shadowPool.wasPathPlayed(laserPath))
+
+                // Calling startOrbitalLaserLoop again while already active must not stack another stream
+                shadowPool.clearPlayed()
+                engine.startOrbitalLaserLoop()
+                assertEquals(firstStreamId, engine.activeLaserStreamId)
+                assertFalse("Second startOrbitalLaserLoop must not start a duplicate stream", shadowPool.wasPathPlayed(laserPath))
+
+                engine.stopOrbitalLaserLoop()
+                assertEquals(0, engine.activeLaserStreamId)
+            } finally {
+                engine.release()
+            }
+        }
+
+    @Test
+    fun `haptic cooldowns throttle rapid ORBITAL_TICK and EXPLOSION events and release blocks further triggers`() =
+        runBlocking {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            val shadowVibrator = shadowOf(vibrator)
+            var nowMs = 5_000L
+
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                    clockMs = { nowMs },
+                    vibratorOverride = vibrator,
+                )
+            engine.initJob.join()
+
+            try {
+                // First ORBITAL_TICK triggers vibration
+                engine.triggerHaptic(HapticEvent.ORBITAL_TICK)
+                assertTrue("Initial ORBITAL_TICK should vibrate", shadowVibrator.isVibrating)
+
+                // Rapid second ORBITAL_TICK within 260ms cooldown (e.g. 130ms orbital tick) is dropped
+                vibrator.cancel()
+                nowMs += 130L
+                engine.triggerHaptic(HapticEvent.ORBITAL_TICK)
+                assertFalse("ORBITAL_TICK within cooldown must be dropped", shadowVibrator.isVibrating)
+
+                // Independent EXPLOSION event is not blocked by ORBITAL_TICK cooldown
+                engine.triggerHaptic(HapticEvent.EXPLOSION)
+                assertTrue("EXPLOSION should vibrate independently of ORBITAL_TICK cooldown", shadowVibrator.isVibrating)
+
+                // Rapid second EXPLOSION within 90ms cooldown is dropped
+                vibrator.cancel()
+                nowMs += 40L
+                engine.triggerHaptic(HapticEvent.EXPLOSION)
+                assertFalse("EXPLOSION within cooldown must be dropped", shadowVibrator.isVibrating)
+
+                // After cooldowns elapse, both events fire again
+                nowMs += 100L // total +140ms since EXPLOSION (>= 90ms), +270ms since ORBITAL_TICK (>= 260ms)
+                engine.triggerHaptic(HapticEvent.EXPLOSION)
+                assertTrue("EXPLOSION should vibrate once cooldown elapses", shadowVibrator.isVibrating)
+
+                vibrator.cancel()
+                engine.triggerHaptic(HapticEvent.ORBITAL_TICK)
+                assertTrue("ORBITAL_TICK should vibrate once cooldown elapses", shadowVibrator.isVibrating)
+
+                // release() cancels active vibration and blocks subsequent triggerHaptic() calls
+                engine.release()
+                assertFalse("release() must cancel active vibration", shadowVibrator.isVibrating)
+                nowMs += 1_000L
+                engine.triggerHaptic(HapticEvent.ATOM_NUKE)
+                assertFalse("triggerHaptic() after release() must be a no-op", shadowVibrator.isVibrating)
+            } finally {
+                if (!engine.isReleased) engine.release()
+            }
+        }
 }

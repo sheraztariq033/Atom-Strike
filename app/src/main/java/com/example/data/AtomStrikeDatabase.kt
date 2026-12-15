@@ -12,9 +12,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HighScoreRecord::class,
         CareerProfile::class,
         SavedRunCheckpoint::class,
+        DailyContractRecord::class,
+        DailyOperationRecord::class,
         MonetizationCacheEntity::class,
     ],
-    version = 7,
+    version = 10,
     exportSchema = true,
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -23,6 +25,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun careerProfileDao(): CareerProfileDao
 
     abstract fun runCheckpointDao(): RunCheckpointDao
+
+    abstract fun dailyOpsDao(): DailyOpsDao
 
     abstract fun monetizationCacheDao(): MonetizationCacheDao
 
@@ -135,6 +139,84 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 }
             }
 
+        val MIGRATION_7_8: Migration =
+            object : Migration(7, 8) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE career_profile ADD COLUMN tutorialCompleted INTEGER NOT NULL DEFAULT 0",
+                    )
+                }
+            }
+
+        val MIGRATION_8_9: Migration =
+            object : Migration(8, 9) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN alloyBalance INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN selectedShipName TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN unlockedShipNames TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN hullUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN shieldUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN fireRateUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN turretUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN warheadUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN reactorUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+
+        val MIGRATION_9_10: Migration =
+            object : Migration(9, 10) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN commandCredits INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN currentStreak INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN bestStreak INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN lastStreakEpochDay INTEGER NOT NULL DEFAULT -1")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN lastStreakRewardClaimedEpochDay INTEGER NOT NULL DEFAULT -1")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN completedContractsTotal INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN completedDailyOpsTotal INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN unlockedBadges TEXT NOT NULL DEFAULT ''")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `daily_contracts` (
+                            `id` TEXT NOT NULL,
+                            `epochDay` INTEGER NOT NULL,
+                            `slotIndex` INTEGER NOT NULL,
+                            `templateId` TEXT NOT NULL,
+                            `title` TEXT NOT NULL,
+                            `metricType` TEXT NOT NULL,
+                            `targetMapName` TEXT,
+                            `targetValue` INTEGER NOT NULL,
+                            `progress` INTEGER NOT NULL,
+                            `rewardCredits` INTEGER NOT NULL,
+                            `isClaimed` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `daily_operations` (
+                            `epochDay` INTEGER NOT NULL,
+                            `codeName` TEXT NOT NULL,
+                            `seed` INTEGER NOT NULL,
+                            `seedDisplayCode` TEXT NOT NULL,
+                            `mapName` TEXT NOT NULL,
+                            `difficultyName` TEXT NOT NULL,
+                            `modifierId` TEXT NOT NULL,
+                            `modifierLabel` TEXT NOT NULL,
+                            `scoreBonusPercent` INTEGER NOT NULL,
+                            `rewardCredits` INTEGER NOT NULL,
+                            `bestScore` INTEGER NOT NULL,
+                            `bestWave` INTEGER NOT NULL,
+                            `attempts` INTEGER NOT NULL,
+                            `isCompleted` INTEGER NOT NULL,
+                            `completionRewardClaimed` INTEGER NOT NULL,
+                            PRIMARY KEY(`epochDay`)
+                        )
+                        """.trimIndent(),
+                    )
+                }
+            }
+
         /**
          * Explicit Room schema migration registry. Every future schema version bump must
          * append a verified [Migration] here instead of dropping tables.
@@ -147,6 +229,9 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
+                MIGRATION_7_8,
+                MIGRATION_8_9,
+                MIGRATION_9_10,
             )
 
         @Volatile

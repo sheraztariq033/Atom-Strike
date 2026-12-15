@@ -1,9 +1,12 @@
 package com.example.game
 
 import com.example.data.BattleMap
+import com.example.data.DailyOperationConfig
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -101,6 +104,44 @@ data class ProjectedFloatingText(
     val isLarge: Boolean,
 )
 
+data class ScreenRouteState(
+    val phase: GamePhase = GamePhase.TITLE,
+    val selectedMap: BattleMap = BattleMap.TOKYO,
+    val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val difficulty: DifficultyMode = DifficultyMode.STANDARD,
+)
+
+data class ProjectedOverlayState(
+    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
+    val projectedPopups: List<ProjectedFloatingText> = emptyList(),
+)
+
+enum class OnboardingStep(
+    val stepNumber: Int,
+    val totalSteps: Int = 4,
+) {
+    DRAG_FIRE(1),
+    CRYO_SHATTER(2),
+    FUEL_DEPOT(3),
+    SUPERWEAPON(4),
+}
+
+data class ProjectedTacticalCallout(
+    val label: String,
+    val screenX: Float,
+    val screenY: Float,
+    val isPulsingRing: Boolean = false,
+    val accentHex: Long = 0xFF2CE6FF,
+)
+
+data class OnboardingUiState(
+    val step: OnboardingStep,
+    val promptText: String,
+    val highlightedWarhead: WarheadMode? = null,
+    val highlightedSuperweapon: SuperweaponType? = null,
+    val worldCallout: ProjectedTacticalCallout? = null,
+)
+
 data class SuperweaponChargingNotice(
     val type: SuperweaponType,
     val percent: Int,
@@ -147,21 +188,26 @@ data class GameHudState(
     val debriefAtomCoresEarned: Int = 0,
     val runId: String = "",
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
     val selectedMap: BattleMap = BattleMap.NEW_YORK,
     val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     val autoRandomizeDistrict: Boolean = true,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
+    val activeDailyOperation: DailyOperationConfig? = null,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
+    val lastRunAlloyEarned: Int = 0,
+    val newlyCompletedContractTitles: List<String> = emptyList(),
+    val streakAdvancedToDay: Int? = null,
+    val dailyOpBonusCredits: Int = 0,
+    val newlyUnlockedBadges: List<MilestoneBadge> = emptyList(),
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
     val chargingNotice: SuperweaponChargingNotice? = null,
     val salvosFiredInRun: Int = 0,
     val bufferedFireActive: Boolean = false,
     val bufferedInputSeq: Int = 0,
-    val nukeFlashAlpha: Float = 0f,
-    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
-    val projectedPopups: List<ProjectedFloatingText> = emptyList(),
+    val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList(),
 )

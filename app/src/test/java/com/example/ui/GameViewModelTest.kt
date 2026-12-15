@@ -97,6 +97,7 @@ class GameViewModelTest {
             difficulty: DifficultyMode,
             skin: SiloSkin,
             map: BattleMap,
+            dailyOperationEpochDay: Long?,
         ): RunSaveResult {
             if (failOnWrites) throw SQLiteException("Simulated recordCompletedRun failure")
             return RunSaveResult(isNewHighScore = true, newlyUnlockedSkins = emptyList())
@@ -136,9 +137,28 @@ class GameViewModelTest {
 
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
 
+        override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
+
         override suspend fun updateDailyBountyClaimed(
             epochDay: Long,
             progress: Int,
+        ) = Unit
+
+        override suspend fun updateSelectedShip(shipName: String) = Unit
+
+        override suspend fun updateShipUnlock(
+            alloyBalance: Int,
+            unlockedShipNames: String,
+        ) = Unit
+
+        override suspend fun updateHangarUpgrades(
+            alloyBalance: Int,
+            hullUpgradeRank: Int,
+            shieldUpgradeRank: Int,
+            fireRateUpgradeRank: Int,
+            turretUpgradeRank: Int,
+            warheadUpgradeRank: Int,
+            reactorUpgradeRank: Int,
         ) = Unit
 
         override suspend fun recordRunAggregates(
@@ -146,10 +166,35 @@ class GameViewModelTest {
             waveReached: Int,
             kills: Int,
             bossesDefeated: Int,
+            alloyEarned: Int,
             dailyBountyEpochDay: Long,
             dailyBountyProgress: Int,
             dailyBountyClaimed: Boolean,
             loginStreakDays: Int,
+        ) = Unit
+
+        override suspend fun resetCurrentStreak() = Unit
+
+        override suspend fun applyStreakRewardClaim(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            epochDay: Long,
+            unlockedBadges: String,
+        ) = Unit
+
+        override suspend fun applyContractRewardClaim(
+            creditsDelta: Int,
+            unlockedBadges: String,
+        ) = Unit
+
+        override suspend fun applyDailyOpsRunUpdates(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+            completedDailyOpsDelta: Int,
+            unlockedBadges: String,
         ) = Unit
     }
 

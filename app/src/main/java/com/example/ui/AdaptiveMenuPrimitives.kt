@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +77,7 @@ internal fun AdaptiveModalSheet(
     landscapeMaxWidth: Dp = 680.dp,
     heightFraction: Float = 1f,
     surfaceColor: Color = CarbonSurface.copy(alpha = 0.96f),
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetModifier =
@@ -85,13 +88,13 @@ internal fun AdaptiveModalSheet(
         } else {
             Modifier
                 .fillMaxHeight(heightFraction)
-                .widthIn(max = landscapeMaxWidth)
                 .fillMaxWidth(landscapeWidthFraction)
+                .widthIn(max = landscapeMaxWidth)
         }
 
     Box(
         modifier =
-            Modifier
+            modifier
                 .fillMaxSize()
                 .background(scrimColor)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -154,7 +157,7 @@ internal fun AdaptiveOverlayHeader(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    OverlayHeading(
                         text = title,
                         style = MaterialTheme.typography.headlineMedium,
                         color = titleColor,
@@ -223,7 +226,8 @@ internal fun AdaptiveFilterChipRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -248,7 +252,7 @@ internal fun AdaptiveFilterChip(
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
             .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = minHeight)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .let { if (tag != null) it.testTag(tag) else it }

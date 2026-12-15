@@ -24,6 +24,7 @@ class GameSimulationCombatTest {
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
+    private var latestOverlay: ProjectedOverlayState = ProjectedOverlayState()
     private var nextTestId = 10_000
     private var anchorEnemyId = -1
 
@@ -47,6 +48,10 @@ class GameSimulationCombatTest {
                     latestHud = state
                 }
 
+                override fun onProjectedOverlaySnapshot(state: ProjectedOverlayState) {
+                    latestOverlay = state
+                }
+
                 override fun onRunEnded(
                     runId: Long,
                     score: Int,
@@ -58,6 +63,7 @@ class GameSimulationCombatTest {
                     map: BattleMap,
                 ) = Unit
             }
+        simulation.setTutorialCompleted(true)
         simulation.selectMap(BattleMap.TOKYO)
         simulation.startNewRun()
         simulation.drainPendingCommands()
@@ -177,7 +183,7 @@ class GameSimulationCombatTest {
         assertEquals(12, latestHud.combo)
         assertTrue(latestHud.overdriveActive)
         assertEquals("OVERDRIVE FEVER! 2x FIRE RATE & SCORE", latestHud.calloutBanner)
-        val overdrivePopups = latestHud.projectedPopups.count { it.text == "OVERDRIVE!" }
+        val overdrivePopups = latestOverlay.projectedPopups.count { it.text == "OVERDRIVE!" }
         assertEquals("Chained depots must only trigger Overdrive once", 1, overdrivePopups)
     }
 
@@ -322,7 +328,7 @@ class GameSimulationCombatTest {
         assertEquals(1000f - expectedCritDamage, normalTarget.hp, 0.05f)
         assertTrue(
             "Expected CRIT popup matching dealt damage",
-            latestHud.projectedPopups.any { it.text == "CRIT ${expectedCritDamage.toInt()}!" },
+            latestOverlay.projectedPopups.any { it.text == "CRIT ${expectedCritDamage.toInt()}!" },
         )
 
         // Frozen target hit by Rail Lance center should apply both shatter (1.55x) and rail crit (1.25x)
@@ -362,7 +368,7 @@ class GameSimulationCombatTest {
         assertEquals(1000f - expectedShatterRailDamage, frozenTarget.hp, 0.05f)
         assertTrue(
             "Expected SHATTER popup priority on frozen Rail Lance crit",
-            latestHud.projectedPopups.any { it.text == "SHATTER ${expectedShatterRailDamage.toInt()}!" },
+            latestOverlay.projectedPopups.any { it.text == "SHATTER ${expectedShatterRailDamage.toInt()}!" },
         )
     }
 

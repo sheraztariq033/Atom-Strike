@@ -97,8 +97,8 @@ val AtomStrikeTypography =
             TextStyle(
                 fontFamily = JetBrainsMonoFamily,
                 fontWeight = FontWeight.Medium,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 letterSpacing = 0.4.sp,
             ),
     )

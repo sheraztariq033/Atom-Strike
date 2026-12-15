@@ -14,7 +14,9 @@ import com.example.data.WaveMutator
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.ProjectedEnemyBar
+import com.example.game.ProjectedOverlayState
 import com.example.ui.theme.AtomStrikeTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,19 +37,24 @@ class CombatHudMutatorAndEliteTest {
                 wave = 16,
                 score = 42500,
                 activeMutators = listOf(WaveMutator.ARMORED_PLATING, WaveMutator.ION_SQUALL),
-                projectedBars =
-                    listOf(
-                        ProjectedEnemyBar(
-                            id = 42,
-                            screenX = 0.5f,
-                            screenY = 0.5f,
-                            hpFraction = 0.75f,
-                            isFrozen = false,
-                            isBoss = false,
-                            isElite = true,
-                            eliteTrait = EliteTrait.SHIELDED,
+            )
+        val projectedOverlayFlow =
+            MutableStateFlow(
+                ProjectedOverlayState(
+                    projectedBars =
+                        listOf(
+                            ProjectedEnemyBar(
+                                id = 42,
+                                screenX = 0.5f,
+                                screenY = 0.5f,
+                                hpFraction = 0.75f,
+                                isFrozen = false,
+                                isBoss = false,
+                                isElite = true,
+                                eliteTrait = EliteTrait.SHIELDED,
+                            ),
                         ),
-                    ),
+                ),
             )
 
         composeRule.setContent {
@@ -61,6 +68,7 @@ class CombatHudMutatorAndEliteTest {
                             onToggleSfx = {},
                             onFireSuperweapon = {},
                             onSelectWarhead = {},
+                            projectedOverlayStateFlow = projectedOverlayFlow,
                         )
                     }
                 }

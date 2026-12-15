@@ -35,6 +35,7 @@ class GameSimulationPauseTest {
                 hapticsEnabled = false
             }
         simulation = GameSimulation(soundEngine)
+        simulation.setTutorialCompleted(true)
         simulation.listener =
             object : SimulationListener {
                 override fun onHudSnapshot(state: GameHudState) {

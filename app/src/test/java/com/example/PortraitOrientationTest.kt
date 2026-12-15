@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
@@ -33,9 +34,9 @@ import com.example.data.UpgradeId
 import com.example.game.DefeatSource
 import com.example.game.GameHudState
 import com.example.game.GamePhase
-import com.example.ui.ArmoryOverlay
 import com.example.ui.CodexOverlay
 import com.example.ui.GameOverOverlay
+import com.example.ui.HangarOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
@@ -208,9 +209,9 @@ class PortraitOrientationTest {
 
         composeRule.onNodeWithText("HARDCORE").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("HANGAR").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("SCORES").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("LEADERBOARD").assertIsDisplayed().performClick()
         composeRule
             .onNodeWithText("PLAY NOW")
             .assertIsDisplayed()
@@ -253,31 +254,40 @@ class PortraitOrientationTest {
 
     @Test
     fun armoryOverlay_rendersInPortrait_andClosesCleanly() {
-        var closedArmory = false
+        var closedHangar = false
         val profile =
             CareerProfile(
                 totalKills = 420,
                 totalBossesDefeated = 7,
                 highestWave = 14,
                 highestScore = 148_250,
+                alloyBalance = 900,
+                selectedShipName = DefenseShip.VANGUARD_SILO.name,
+                unlockedShipNames = DefenseShip.VANGUARD_SILO.name,
                 selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
             )
 
         composeRule.setContent {
             AtomStrikeTheme {
-                ArmoryOverlay(
+                HangarOverlay(
                     profile = profile,
+                    previewedShip = DefenseShip.VANGUARD_SILO,
                     previewedSkin = SiloSkin.DESERT_VANGUARD,
+                    onPreviewShip = {},
+                    onUnlockShip = {},
+                    onEquipShip = {},
+                    onDeployShip = {},
+                    onPurchaseUpgrade = {},
                     onPreviewSkin = {},
                     onEquipSkin = {},
-                    onClose = { closedArmory = true },
+                    onClose = { closedHangar = true },
                 )
             }
         }
 
-        composeRule.onNodeWithText("SILO ARMORY").assertIsDisplayed()
-        composeRule.onNodeWithTag("armory_close_button").assertIsDisplayed().performClick()
-        assertTrue(closedArmory)
+        composeRule.onNodeWithText("HANGAR").assertIsDisplayed()
+        composeRule.onNodeWithTag("hangar_close_button").assertIsDisplayed().performClick()
+        assertTrue(closedHangar)
     }
 
     @Test
@@ -502,7 +512,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithText("SILO COMPROMISED").assertIsDisplayed()
         composeRule.onNodeWithText("48,250").assertIsDisplayed()
         composeRule.onNodeWithText("REDEPLOY").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("HANGAR").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("COMMAND MENU").assertIsDisplayed().performClick()
 
         assertTrue(restarted)

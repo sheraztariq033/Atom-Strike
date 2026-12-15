@@ -48,15 +48,15 @@ class PauseOverlayTest {
         assertEquals(0, restartCount)
         assertEquals(0, menuCount)
         assertEquals(0, resumeCount)
-        composeTestRule.onNodeWithTag("pause_confirm_panel").assertIsDisplayed()
-        composeTestRule.onNodeWithText("REDEPLOY RUN?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Current wave progress and unsaved score will be lost.").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pause_confirm_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("REDEPLOY MISSION?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Current wave progress will reset to Wave 1.").assertIsDisplayed()
         composeTestRule.onNodeWithTag("pause_confirm_cancel_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("pause_confirm_action_button").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("pause_confirm_cancel_button").performClick()
 
-        composeTestRule.onNodeWithTag("pause_confirm_panel").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pause_confirm_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("resume_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("pause_restart_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("pause_menu_button").assertIsDisplayed()
@@ -112,9 +112,9 @@ class PauseOverlayTest {
         composeTestRule.onNodeWithTag("pause_menu_button").performClick()
 
         assertEquals(0, menuCount)
-        composeTestRule.onNodeWithTag("pause_confirm_panel").assertIsDisplayed()
-        composeTestRule.onNodeWithText("ABANDON RUN?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("LEAVE RUN").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pause_confirm_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("EXIT TO COMMAND MENU?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("CONFIRM EXIT").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("pause_confirm_action_button").performClick()
 
@@ -147,22 +147,22 @@ class PauseOverlayTest {
         }
 
         composeTestRule.onNodeWithTag("pause_menu_button").performClick()
-        composeTestRule.onNodeWithTag("pause_confirm_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pause_confirm_card").assertIsDisplayed()
 
-        composeTestRule.runOnUiThread {
+        composeTestRule.runOnIdle {
             composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
             Snapshot.sendApplyNotifications()
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("pause_confirm_panel").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pause_confirm_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("resume_button").assertIsDisplayed()
         assertEquals(0, outerBackCount)
         assertEquals(0, resumeCount)
         assertEquals(0, restartCount)
         assertEquals(0, menuCount)
 
-        composeTestRule.runOnUiThread {
+        composeTestRule.runOnIdle {
             composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
             Snapshot.sendApplyNotifications()
         }

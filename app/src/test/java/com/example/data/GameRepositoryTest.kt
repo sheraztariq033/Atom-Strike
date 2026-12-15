@@ -150,16 +150,49 @@ class GameRepositoryTest {
         val contentV7 = schemaV7.readText()
         assertTrue(contentV7.contains("\"tableName\": \"high_scores\""))
         assertTrue(contentV7.contains("\"tableName\": \"career_profile\""))
-        assertTrue(contentV7.contains("\"tableName\": \"saved_run_checkpoint\""))
         assertTrue(contentV7.contains("\"tableName\": \"monetization_cache\""))
 
-        assertEquals(6, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV8 = File("schemas/com.example.data.AtomStrikeDatabase/8.json")
+        assertTrue(
+            "Expected exported Room schema v8 at ${schemaV8.absolutePath}",
+            schemaV8.exists(),
+        )
+        val contentV8 = schemaV8.readText()
+        assertTrue(contentV8.contains("\"tableName\": \"monetization_cache\""))
+        assertTrue(contentV8.contains("\"columnName\": \"tutorialCompleted\""))
+
+        val schemaV9 = File("schemas/com.example.data.AtomStrikeDatabase/9.json")
+        assertTrue(
+            "Expected exported Room schema v9 at ${schemaV9.absolutePath}",
+            schemaV9.exists(),
+        )
+        val contentV9 = schemaV9.readText()
+        assertTrue(contentV9.contains("\"columnName\": \"alloyBalance\""))
+        assertTrue(contentV9.contains("\"columnName\": \"selectedShipName\""))
+        assertTrue(contentV9.contains("\"columnName\": \"unlockedShipNames\""))
+
+        val schemaV10 = File("schemas/com.example.data.AtomStrikeDatabase/10.json")
+        assertTrue(
+            "Expected exported Room schema v10 at ${schemaV10.absolutePath}",
+            schemaV10.exists(),
+        )
+        val contentV10 = schemaV10.readText()
+        assertTrue(contentV10.contains("\"tableName\": \"saved_run_checkpoint\""))
+        assertTrue(contentV10.contains("\"tableName\": \"monetization_cache\""))
+        assertTrue(contentV10.contains("\"tableName\": \"daily_contracts\""))
+        assertTrue(contentV10.contains("\"tableName\": \"daily_operations\""))
+        assertTrue(contentV10.contains("\"columnName\": \"commandCredits\""))
+
+        assertEquals(9, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_4_5))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_5_6))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_6_7))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_7_8))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_8_9))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_9_10))
     }
 
     @Test
