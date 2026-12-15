@@ -65,6 +65,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _reducedMotionEnabled = MutableStateFlow(_systemReducedMotion.value)
     val reducedMotionEnabled: StateFlow<Boolean> = _reducedMotionEnabled.asStateFlow()
 
+    private val _graphicsErrorVisible = MutableStateFlow(false)
+    val graphicsErrorVisible: StateFlow<Boolean> = _graphicsErrorVisible.asStateFlow()
+
     init {
         simulation.listener = this
         simulation.setReducedMotion(_reducedMotionEnabled.value)
@@ -283,6 +286,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         simulation.selectWarheadMode(mode)
     }
 
+    fun onCoreShaderFailure() {
+        _graphicsErrorVisible.value = true
+    }
+
+    fun clearGraphicsError() {
+        _graphicsErrorVisible.value = false
+    }
+
     fun setReticleFocusActive(active: Boolean) {
         simulation.setReticleFocusActive(active)
     }
@@ -311,6 +322,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     override fun onCleared() {
         super.onCleared()
         simulation.listener = null
+        simulation.screenProjector = null
+        simulation.screenRaycaster = null
+        simulation.screenRayUnprojector = null
         soundEngine.release()
     }
 }
