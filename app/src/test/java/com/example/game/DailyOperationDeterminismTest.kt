@@ -43,6 +43,7 @@ class DailyOperationDeterminismTest {
             listener = object : SimulationListener {
                 override fun onHudSnapshot(state: GameHudState) { hudA = state }
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int,
                     wave: Int,
                     kills: Int,
@@ -57,6 +58,7 @@ class DailyOperationDeterminismTest {
             listener = object : SimulationListener {
                 override fun onHudSnapshot(state: GameHudState) { hudB = state }
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int,
                     wave: Int,
                     kills: Int,

@@ -57,8 +57,121 @@ class GameRepositoryTest {
 
         override suspend fun getProfileOnce(): CareerProfile? = profile.value
 
-        override suspend fun upsertProfile(profile: CareerProfile) {
-            this.profile.value = profile
+        override suspend fun insertProfileIfMissing(profile: CareerProfile): Long {
+            if (this.profile.value == null) {
+                this.profile.value = profile
+                return 1L
+            }
+            return -1L
+        }
+
+        override suspend fun updateSelectedSkin(skinName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedSkinName = skinName)
+        }
+
+        override suspend fun updateSelectedDifficulty(difficultyName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedDifficultyName = difficultyName)
+        }
+
+        override suspend fun updateSelectedMap(mapName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedMapName = mapName)
+        }
+
+        override suspend fun updateSfxEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(sfxEnabled = enabled)
+        }
+
+        override suspend fun updateHapticsEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
+        }
+
+        override suspend fun updateReducedMotionEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
+        }
+
+        override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) {
+            profile.value = (profile.value ?: CareerProfile()).copy(
+                dailyBountyEpochDay = epochDay,
+                dailyBountyProgress = progress,
+                dailyBountyClaimed = true
+            )
+        }
+
+        override suspend fun recordRunAggregates(
+            score: Int,
+            waveReached: Int,
+            kills: Int,
+            bossesDefeated: Int,
+            dailyBountyEpochDay: Long,
+            dailyBountyProgress: Int,
+            dailyBountyClaimed: Boolean,
+            loginStreakDays: Int
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                totalKills = current.totalKills + kills,
+                totalBossesDefeated = current.totalBossesDefeated + bossesDefeated,
+                highestWave = maxOf(current.highestWave, waveReached),
+                highestScore = maxOf(current.highestScore, score),
+                totalRuns = current.totalRuns + 1,
+                dailyBountyEpochDay = dailyBountyEpochDay,
+                dailyBountyProgress = dailyBountyProgress,
+                dailyBountyClaimed = dailyBountyClaimed,
+                loginStreakDays = loginStreakDays
+            )
+        }
+
+        override suspend fun resetCurrentStreak() {
+            profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
+        }
+
+        override suspend fun applyStreakRewardClaim(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            epochDay: Long,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                currentStreak = currentStreak,
+                bestStreak = bestStreak,
+                lastStreakEpochDay = epochDay,
+                lastStreakRewardClaimedEpochDay = epochDay,
+                unlockedBadges = unlockedBadges
+            )
+        }
+
+        override suspend fun applyContractRewardClaim(
+            creditsDelta: Int,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                completedContractsTotal = current.completedContractsTotal + 1,
+                unlockedBadges = unlockedBadges
+            )
+        }
+
+        override suspend fun applyDailyOpsRunUpdates(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+            completedDailyOpsDelta: Int,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                currentStreak = currentStreak,
+                bestStreak = bestStreak,
+                lastStreakEpochDay = lastStreakEpochDay,
+                completedDailyOpsTotal = current.completedDailyOpsTotal + completedDailyOpsDelta,
+                unlockedBadges = unlockedBadges
+            )
         }
     }
 

@@ -29,8 +29,121 @@ interface CareerProfileDao {
     @Query("SELECT * FROM career_profile WHERE id = 1")
     suspend fun getProfileOnce(): CareerProfile?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertProfile(profile: CareerProfile)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertProfileIfMissing(profile: CareerProfile = CareerProfile()): Long
+
+    @Query("UPDATE career_profile SET selectedSkinName = :skinName WHERE id = 1")
+    suspend fun updateSelectedSkin(skinName: String)
+
+    @Query("UPDATE career_profile SET selectedDifficultyName = :difficultyName WHERE id = 1")
+    suspend fun updateSelectedDifficulty(difficultyName: String)
+
+    @Query("UPDATE career_profile SET selectedMapName = :mapName WHERE id = 1")
+    suspend fun updateSelectedMap(mapName: String)
+
+    @Query("UPDATE career_profile SET sfxEnabled = :enabled WHERE id = 1")
+    suspend fun updateSfxEnabled(enabled: Boolean)
+
+    @Query("UPDATE career_profile SET hapticsEnabled = :enabled WHERE id = 1")
+    suspend fun updateHapticsEnabled(enabled: Boolean)
+
+    @Query("UPDATE career_profile SET reducedMotionEnabled = :enabled WHERE id = 1")
+    suspend fun updateReducedMotionEnabled(enabled: Boolean)
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET dailyBountyEpochDay = :epochDay,
+            dailyBountyProgress = :progress,
+            dailyBountyClaimed = 1
+        WHERE id = 1
+        """
+    )
+    suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int)
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET totalKills = totalKills + :kills,
+            totalBossesDefeated = totalBossesDefeated + :bossesDefeated,
+            highestWave = MAX(highestWave, :waveReached),
+            highestScore = MAX(highestScore, :score),
+            totalRuns = totalRuns + 1,
+            dailyBountyEpochDay = :dailyBountyEpochDay,
+            dailyBountyProgress = :dailyBountyProgress,
+            dailyBountyClaimed = :dailyBountyClaimed,
+            loginStreakDays = :loginStreakDays
+        WHERE id = 1
+        """
+    )
+    suspend fun recordRunAggregates(
+        score: Int,
+        waveReached: Int,
+        kills: Int,
+        bossesDefeated: Int,
+        dailyBountyEpochDay: Long,
+        dailyBountyProgress: Int,
+        dailyBountyClaimed: Boolean,
+        loginStreakDays: Int
+    )
+
+    @Query("UPDATE career_profile SET currentStreak = 0 WHERE id = 1")
+    suspend fun resetCurrentStreak()
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET commandCredits = commandCredits + :creditsDelta,
+            currentStreak = :currentStreak,
+            bestStreak = :bestStreak,
+            lastStreakEpochDay = :epochDay,
+            lastStreakRewardClaimedEpochDay = :epochDay,
+            unlockedBadges = :unlockedBadges
+        WHERE id = 1
+        """
+    )
+    suspend fun applyStreakRewardClaim(
+        creditsDelta: Int,
+        currentStreak: Int,
+        bestStreak: Int,
+        epochDay: Long,
+        unlockedBadges: String
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET commandCredits = commandCredits + :creditsDelta,
+            completedContractsTotal = completedContractsTotal + 1,
+            unlockedBadges = :unlockedBadges
+        WHERE id = 1
+        """
+    )
+    suspend fun applyContractRewardClaim(
+        creditsDelta: Int,
+        unlockedBadges: String
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET commandCredits = commandCredits + :creditsDelta,
+            currentStreak = :currentStreak,
+            bestStreak = :bestStreak,
+            lastStreakEpochDay = :lastStreakEpochDay,
+            completedDailyOpsTotal = completedDailyOpsTotal + :completedDailyOpsDelta,
+            unlockedBadges = :unlockedBadges
+        WHERE id = 1
+        """
+    )
+    suspend fun applyDailyOpsRunUpdates(
+        creditsDelta: Int,
+        currentStreak: Int,
+        bestStreak: Int,
+        lastStreakEpochDay: Long,
+        completedDailyOpsDelta: Int,
+        unlockedBadges: String
+    )
 }
 
 @Dao
