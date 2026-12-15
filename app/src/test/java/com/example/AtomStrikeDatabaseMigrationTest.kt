@@ -294,7 +294,7 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration5ToCurrent_preservesScoresCountersSkinsHangarAndDailyOpsTables() = runTest {
+    fun migration5ToCurrent_preservesScoresCountersSkinsHangarDailyOpsAndMonetizationTables() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "migration_5_current_test.db"
         context.deleteDatabase(dbName)
@@ -302,7 +302,7 @@ class AtomStrikeDatabaseMigrationTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 5 database matching the pre-hangar / pre-daily-ops Room schema
+        // Create a version 5 database matching the pre-hangar / pre-daily-ops / pre-monetization Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -418,6 +418,23 @@ class AtomStrikeDatabaseMigrationTest {
             val storedOp = migratedDb.dailyOpsDao().getOperationForDay(epochDay)
             assertNotNull(storedOp)
             assertEquals(opRecord.seedDisplayCode, storedOp!!.seedDisplayCode)
+
+            // Verify monetization_cache table is readable & writable
+            migratedDb.monetizationCacheDao().upsertCache(
+                com.example.data.MonetizationCacheEntity(
+                    uid = "pilot-v6",
+                    pilotDisplayName = "Commander",
+                    isSignedIn = true,
+                    atomCores = 3400,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = "ARCTIC_AEGIS,OBSIDIAN_STEALTH"
+                )
+            )
+            val cache = migratedDb.monetizationCacheDao().getCacheOnce()
+            assertNotNull(cache)
+            assertEquals(3400, cache!!.atomCores)
+            assertEquals(true, cache.removeAdsOwned)
+            assertEquals(setOf("ARCTIC_AEGIS", "OBSIDIAN_STEALTH"), cache.ownedSkinsSet())
 
             // Verify Alloy earned from a run and upgrade purchase persist across reopen
             val repo = GameRepository(

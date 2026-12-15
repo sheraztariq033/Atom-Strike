@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -76,6 +77,7 @@ import com.example.ui.MapsOverlay
 import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
+import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -139,6 +141,8 @@ internal fun AtomStrikeScreen(
     val todayEpochDay by viewModel.todayEpochDay.collectAsStateWithLifecycle()
     val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
+    val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
+    val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
     val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
     var showOverwriteDialog by remember { mutableStateOf(false) }
 
@@ -154,6 +158,7 @@ internal fun AtomStrikeScreen(
     val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
 
     SyncPhaseOrientation(phase = route.phase)
 
@@ -176,6 +181,8 @@ internal fun AtomStrikeScreen(
             withFrameNanos { }
             delay(160L)
             glMounted = true
+            // Initialize Firebase Auth, App Check, Firestore, Play Billing v7, and AdMob mediation post-frame
+            viewModel.initializeMonetizationPostFrame()
         }
     }
 
@@ -313,6 +320,7 @@ internal fun AtomStrikeScreen(
                             onOpenDailyOps = viewModel::openDailyOps,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
+                            onOpenShop = viewModel::openShop,
                             onOpenCodex = viewModel::openCodex,
                             onOpenLeaderboard = viewModel::openLeaderboard,
                             onToggleSfx = viewModel::toggleSfx,
@@ -331,6 +339,15 @@ internal fun AtomStrikeScreen(
                             onClaimStreak = viewModel::claimStreakReward,
                             onClaimContract = viewModel::claimContractReward,
                             onLaunchDailyOp = viewModel::launchDailyOperation,
+                            onClose = viewModel::closeModal
+                        )
+                        ActiveModal.SHOP -> ShopOverlay(
+                            state = monetization,
+                            profile = profile,
+                            onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
+                            onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
+                            onEquipSkin = viewModel::equipSkin,
+                            onDismissStatus = viewModel::dismissMonetizationStatus,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.MAPS -> {
@@ -424,7 +441,11 @@ internal fun AtomStrikeScreen(
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
                         onSkip = viewModel::skipUpgradeDraft,
-                        onPause = viewModel::togglePause
+                        onPause = viewModel::togglePause,
+                        removeAdsOwned = monetization.removeAdsOwned,
+                        rewardStatusMessage = monetization.statusMessage,
+                        isRewardError = monetization.isErrorMessage,
+                        onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) }
                     )
                 }
 
@@ -435,7 +456,13 @@ internal fun AtomStrikeScreen(
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
-                        onReturnMenu = viewModel::returnToMenu
+                        onReturnMenu = viewModel::returnToMenu,
+                        removeAdsOwned = monetization.removeAdsOwned,
+                        debriefDoubledRunId = debriefDoubledRunId,
+                        rewardStatusMessage = monetization.statusMessage,
+                        isRewardError = monetization.isErrorMessage,
+                        onSecondWindRevive = { viewModel.requestSecondWindRevive(activity) },
+                        onDoubleDebriefCores = { viewModel.requestDoubleDebriefCores(activity) }
                     )
                 }
             }
@@ -610,7 +637,11 @@ private fun UpgradeDraftHost(
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
     onSkip: () -> Unit,
-    onPause: () -> Unit
+    onPause: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onRewardedReroll: (() -> Unit)? = null
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     UpgradeDraftOverlay(
@@ -618,7 +649,11 @@ private fun UpgradeDraftHost(
         onPickUpgrade = onPickUpgrade,
         onReroll = onReroll,
         onSkip = onSkip,
-        onPause = onPause
+        onPause = onPause,
+        removeAdsOwned = removeAdsOwned,
+        rewardStatusMessage = rewardStatusMessage,
+        isRewardError = isRewardError,
+        onRewardedReroll = onRewardedReroll
     )
 }
 
@@ -629,7 +664,13 @@ private fun GameOverHost(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
-    onReturnMenu: () -> Unit
+    onReturnMenu: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    debriefDoubledRunId: String? = null,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onSecondWindRevive: (() -> Unit)? = null,
+    onDoubleDebriefCores: (() -> Unit)? = null
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     GameOverOverlay(
@@ -638,7 +679,13 @@ private fun GameOverHost(
         onEquipSkin = onEquipSkin,
         onRestart = onRestart,
         onOpenArmory = onOpenArmory,
-        onReturnMenu = onReturnMenu
+        onReturnMenu = onReturnMenu,
+        removeAdsOwned = removeAdsOwned,
+        debriefCoresDoubled = debriefDoubledRunId == hud.runId && hud.runId.isNotEmpty(),
+        rewardStatusMessage = rewardStatusMessage,
+        isRewardError = isRewardError,
+        onSecondWindRevive = onSecondWindRevive,
+        onDoubleDebriefCores = onDoubleDebriefCores
     )
 }
 
