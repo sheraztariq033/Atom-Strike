@@ -14,6 +14,8 @@ val AegisCyan = Color(0xFF2CE6FF)
 val SignalCrimson = Color(0xFFFF3652)
 val SupplyEmerald = Color(0xFF2AF5A8)
 val PrototypeGold = Color(0xFFFFD166)
+val OverclockViolet = Color(0xFFE1BFFF)
+val OverclockVioletContainer = Color(0xFF490080)
 
 val HudTextPrimary = Color(0xFFF3F6FA)
 val HudTextSecondary = Color(0xFFB2BECE)
