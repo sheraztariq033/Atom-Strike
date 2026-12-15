@@ -308,6 +308,7 @@ class ScalableUiFontScaleTest {
         composeRule.onNodeWithTag("pause_restart_button").performScrollTo()
         assertMinTouchHeightByTag("pause_restart_button")
         composeRule.onNodeWithTag("pause_restart_button").performClick()
+
         composeRule.onNodeWithTag("pause_confirm_cancel_button").performScrollTo()
         assertMinTouchHeightByTag("pause_confirm_cancel_button")
         composeRule.onNodeWithTag("pause_confirm_action_button").performScrollTo()
@@ -317,6 +318,7 @@ class ScalableUiFontScaleTest {
         composeRule.onNodeWithTag("pause_menu_button").performScrollTo()
         assertMinTouchHeightByTag("pause_menu_button")
         composeRule.onNodeWithTag("pause_menu_button").performClick()
+
         composeRule.onNodeWithTag("pause_confirm_action_button").performScrollTo()
         assertMinTouchHeightByTag("pause_confirm_action_button")
         composeRule.onNodeWithTag("pause_confirm_action_button").performClick()
