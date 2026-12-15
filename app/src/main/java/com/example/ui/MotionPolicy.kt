@@ -16,15 +16,16 @@ val LocalReducedMotion = compositionLocalOf { false }
  * falling back to 1f (standard motion) on restricted devices.
  */
 fun isSystemReducedMotionEnabled(context: Context): Boolean {
-    val scale = try {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
+    val scale =
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        } catch (_: Throwable) {
             1f
-        )
-    } catch (_: Throwable) {
-        1f
-    }
+        }
     return scale <= 0f
 }
 
@@ -34,5 +35,5 @@ fun isSystemReducedMotionEnabled(context: Context): Boolean {
  */
 fun resolveReducedMotion(
     systemReducedMotion: Boolean,
-    userReducedMotionEnabled: Boolean
+    userReducedMotionEnabled: Boolean,
 ): Boolean = systemReducedMotion || userReducedMotionEnabled

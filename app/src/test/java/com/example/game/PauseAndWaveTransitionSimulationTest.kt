@@ -21,37 +21,43 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PauseAndWaveTransitionSimulationTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
+    private var latestNukeFlashAlpha: Float = 0f
     private var hudEmitCount: Int = 0
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
-                hudEmitCount++
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                    hudEmitCount++
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onNukeFlashAlpha(alpha: Float) {
+                    latestNukeFlashAlpha = alpha
+                }
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
         simulation.startNewRun()
         simulation.drainPendingCommands()
         hudEmitCount = 0
@@ -156,7 +162,7 @@ class PauseAndWaveTransitionSimulationTest {
 
         // Nuke flash must have faded cleanly to zero and emitted HUD updates while changing
         assertEquals(0f, simulation.nukeFlashAlpha, 0.0001f)
-        assertEquals(0f, latestHud.nukeFlashAlpha, 0.0001f)
+        assertEquals(0f, latestNukeFlashAlpha, 0.0001f)
         assertTrue("Expected HUD emissions while nukeFlashAlpha decayed", hudEmitCount > 0)
 
         // Idle paused frames after flash reaches zero should not spam emitHudNow()
@@ -187,7 +193,7 @@ class PauseAndWaveTransitionSimulationTest {
         assertEquals(draftShakeBefore, simulation.cameraShake, 0.0001f)
         assertEquals(draftRecoilBefore, simulation.siloRecoil, 0.0001f)
         assertEquals(0f, simulation.nukeFlashAlpha, 0.0001f)
-        assertEquals(0f, latestHud.nukeFlashAlpha, 0.0001f)
+        assertEquals(0f, latestNukeFlashAlpha, 0.0001f)
     }
 
     @Test
@@ -195,7 +201,7 @@ class PauseAndWaveTransitionSimulationTest {
         simulation.setOrbitalLaserStateForTest(
             active = true,
             remainingSeconds = 2.4f,
-            currentLaserCharge = 0f
+            currentLaserCharge = 0f,
         )
 
         simulation.openUpgradeDraft()
@@ -213,28 +219,48 @@ class PauseAndWaveTransitionSimulationTest {
         simulation.setUpgradeStackForTest(UpgradeId.TWIN_SALVO, 2)
         simulation.enemyShots.add(
             EnemyShot(
-                x = 0f, y = 2f, z = -10f,
-                targetX = 0f, targetY = 1f, targetZ = 14f,
-                startX = 0f, startY = 2f, startZ = -10f,
-                duration = 1.0f, damage = 12f, isLaserBolt = false
-            )
+                x = 0f,
+                y = 2f,
+                z = -10f,
+                targetX = 0f,
+                targetY = 1f,
+                targetZ = 14f,
+                startX = 0f,
+                startY = 2f,
+                startZ = -10f,
+                duration = 1.0f,
+                damage = 12f,
+                isLaserBolt = false,
+            ),
         )
         simulation.meteors.add(
             MeteorStrike(
                 id = 999,
-                targetX = 0f, targetY = 0f, targetZ = 14f,
-                startX = -5f, startY = 30f, startZ = -5f,
-                duration = 2.0f
-            )
+                targetX = 0f,
+                targetY = 0f,
+                targetZ = 14f,
+                startX = -5f,
+                startY = 30f,
+                startZ = -5f,
+                duration = 2.0f,
+            ),
         )
         simulation.setMeteorStormActiveForTest(true)
         simulation.missiles.add(
             MissileProjectile(
-                id = 1000, kind = WarheadKind.STANDARD,
-                startX = 0f, startY = 3f, startZ = 14f,
-                targetX = 0f, targetY = 0f, targetZ = -10f,
-                apexHeight = 12f, duration = 1.0f, damage = 50f, blastRadius = 4f
-            )
+                id = 1000,
+                kind = WarheadKind.STANDARD,
+                startX = 0f,
+                startY = 3f,
+                startZ = 14f,
+                targetX = 0f,
+                targetY = 0f,
+                targetZ = -10f,
+                apexHeight = 12f,
+                duration = 1.0f,
+                damage = 50f,
+                blastRadius = 4f,
+            ),
         )
         simulation.craters.add(ScorchCrater(x = 1f, z = -5f, radius = 2.5f))
 
@@ -251,19 +277,31 @@ class PauseAndWaveTransitionSimulationTest {
         // Re-populate stray hazards before transitioning to next wave via skipUpgradeDraft -> beginWave
         simulation.enemyShots.add(
             EnemyShot(
-                x = 1f, y = 2f, z = -8f,
-                targetX = 0f, targetY = 1f, targetZ = 14f,
-                startX = 1f, startY = 2f, startZ = -8f,
-                duration = 1.0f, damage = 12f, isLaserBolt = true
-            )
+                x = 1f,
+                y = 2f,
+                z = -8f,
+                targetX = 0f,
+                targetY = 1f,
+                targetZ = 14f,
+                startX = 1f,
+                startY = 2f,
+                startZ = -8f,
+                duration = 1.0f,
+                damage = 12f,
+                isLaserBolt = true,
+            ),
         )
         simulation.meteors.add(
             MeteorStrike(
                 id = 1001,
-                targetX = 0f, targetY = 0f, targetZ = 14f,
-                startX = -4f, startY = 25f, startZ = -4f,
-                duration = 2.0f
-            )
+                targetX = 0f,
+                targetY = 0f,
+                targetZ = 14f,
+                startX = -4f,
+                startY = 25f,
+                startZ = -4f,
+                duration = 2.0f,
+            ),
         )
         simulation.setMeteorStormActiveForTest(true)
 

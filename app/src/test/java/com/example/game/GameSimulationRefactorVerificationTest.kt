@@ -25,7 +25,6 @@ import kotlin.math.atan2
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationRefactorVerificationTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private val latestHud = AtomicReference<GameHudState?>(null)
@@ -33,27 +32,29 @@ class GameSimulationRefactorVerificationTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud.set(state)
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud.set(state)
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
     }
 
     @After
@@ -82,11 +83,12 @@ class GameSimulationRefactorVerificationTest {
 
     @Test
     fun fireCooldownAndHudReloadProgressMatchAcrossUpgradesModesAndMaps() {
-        val cases = listOf(
-            Triple(BattleMap.TOKYO, WarheadMode.THERMOBARIC, 0),
-            Triple(BattleMap.NEW_YORK, WarheadMode.CRYO_SHATTER, 2),
-            Triple(BattleMap.LONDON, WarheadMode.RAIL_LANCE, 5)
-        )
+        val cases =
+            listOf(
+                Triple(BattleMap.TOKYO, WarheadMode.THERMOBARIC, 0),
+                Triple(BattleMap.NEW_YORK, WarheadMode.CRYO_SHATTER, 2),
+                Triple(BattleMap.LONDON, WarheadMode.RAIL_LANCE, 5),
+            )
 
         for ((map, mode, autoloaderStacks) in cases) {
             startCleanRun(map)
@@ -145,11 +147,12 @@ class GameSimulationRefactorVerificationTest {
 
     @Test
     fun launchedMissileAndReticleMatchCurrentPreviewRadius() {
-        val cases = listOf(
-            Triple(BattleMap.TOKYO, WarheadMode.THERMOBARIC, 0),
-            Triple(BattleMap.GLACIER_OUTPOST, WarheadMode.CRYO_SHATTER, 2),
-            Triple(BattleMap.OBSIDIAN_CALDERA, WarheadMode.RAIL_LANCE, 3)
-        )
+        val cases =
+            listOf(
+                Triple(BattleMap.TOKYO, WarheadMode.THERMOBARIC, 0),
+                Triple(BattleMap.GLACIER_OUTPOST, WarheadMode.CRYO_SHATTER, 2),
+                Triple(BattleMap.OBSIDIAN_CALDERA, WarheadMode.RAIL_LANCE, 3),
+            )
 
         for ((map, mode, blastStacks) in cases) {
             startCleanRun(map)
@@ -180,27 +183,31 @@ class GameSimulationRefactorVerificationTest {
         // Place a supply pod and a fuel depot inside the missile's blast radius
         // but far enough apart (>11f) that neither's chain blast overlaps the other
         simulation.supplyPods.add(
-            SupplyPod(id = 1, x = -3.0f, y = ty, z = -12f, groundY = ty, landed = true)
+            SupplyPod(id = 1, x = -3.0f, y = ty, z = -12f, groundY = ty, landed = true),
         )
         simulation.fuelDepots.add(
-            FuelDepot(id = 2, x = 3.0f, y = ty, z = -12f)
+            FuelDepot(id = 2, x = 3.0f, y = ty, z = -12f),
         )
         simulation.enemies.add(
-            EnemyUnit(id = 3, archetype = EnemyArchetype.ARACHNID, x = 0f, y = ty, z = -12f, hp = 10f, maxHp = 10f)
+            EnemyUnit(id = 3, archetype = EnemyArchetype.ARACHNID, x = 0f, y = ty, z = -12f, hp = 10f, maxHp = 10f),
         )
 
         simulation.missiles.add(
             MissileProjectile(
                 id = 10,
                 kind = WarheadKind.STANDARD,
-                startX = 0f, startY = 3.4f, startZ = TerrainHeightfield.SILO_Z,
-                targetX = 0f, targetY = ty, targetZ = -12f,
+                startX = 0f,
+                startY = 3.4f,
+                startZ = TerrainHeightfield.SILO_Z,
+                targetX = 0f,
+                targetY = ty,
+                targetZ = -12f,
                 apexHeight = 10f,
                 duration = 0.05f,
                 damage = 50f,
                 blastRadius = 4.6f,
-                elapsed = 0.04f
-            )
+                elapsed = 0.04f,
+            ),
         )
 
         simulation.step(0.02f)
@@ -216,7 +223,7 @@ class GameSimulationRefactorVerificationTest {
         assertTrue("Expected fuel depot shockwave", depotIdx >= 0)
         assertTrue(
             "applySplashImpact must check supply pods before fuel depots (podIdx=$podIdx, depotIdx=$depotIdx)",
-            podIdx < depotIdx
+            podIdx < depotIdx,
         )
     }
 
@@ -230,21 +237,25 @@ class GameSimulationRefactorVerificationTest {
         simulation.fuelDepots.add(FuelDepot(id = 1, x = 0f, y = ty, z = -12f))
         simulation.fuelDepots.add(FuelDepot(id = 2, x = 8.0f, y = ty, z = -12f))
         simulation.supplyPods.add(
-            SupplyPod(id = 3, x = -8.0f, y = ty, z = -12f, groundY = ty, landed = true)
+            SupplyPod(id = 3, x = -8.0f, y = ty, z = -12f, groundY = ty, landed = true),
         )
 
         simulation.missiles.add(
             MissileProjectile(
                 id = 11,
                 kind = WarheadKind.STANDARD,
-                startX = 0f, startY = 3.4f, startZ = TerrainHeightfield.SILO_Z,
-                targetX = 0f, targetY = ty, targetZ = -12f,
+                startX = 0f,
+                startY = 3.4f,
+                startZ = TerrainHeightfield.SILO_Z,
+                targetX = 0f,
+                targetY = ty,
+                targetZ = -12f,
                 apexHeight = 10f,
                 duration = 0.05f,
                 damage = 50f,
                 blastRadius = 3.0f,
-                elapsed = 0.04f
-            )
+                elapsed = 0.04f,
+            ),
         )
 
         simulation.step(0.02f)
@@ -253,16 +264,17 @@ class GameSimulationRefactorVerificationTest {
         assertTrue("Nearby supply pod should chain-detonate", simulation.supplyPods.isEmpty())
 
         // Depot A and recursive Depot B shockwaves (r=1.0, g=0.55, b=0.14) must BOTH precede Pod P's shockwave (r=0.25, g=1.0, b=0.78)
-        val depotIndices = simulation.shockwaves.mapIndexedNotNull { idx, sw ->
-            if (sw.r == 1.0f && sw.g == 0.55f && sw.b == 0.14f) idx else null
-        }
+        val depotIndices =
+            simulation.shockwaves.mapIndexedNotNull { idx, sw ->
+                if (sw.r == 1.0f && sw.g == 0.55f && sw.b == 0.14f) idx else null
+            }
         val podIdx = simulation.shockwaves.indexOfFirst { it.r == 0.25f && it.g == 1.0f && it.b == 0.78f }
 
         assertEquals("Expected 2 chained fuel depot shockwaves", 2, depotIndices.size)
         assertTrue("Expected chained supply pod shockwave", podIdx >= 0)
         assertTrue(
             "checkFuelDepotsInRadius must recurse into chained depots before checking supply pods (depots=$depotIndices, pod=$podIdx)",
-            depotIndices.last() < podIdx
+            depotIndices.last() < podIdx,
         )
     }
 
@@ -271,7 +283,7 @@ class GameSimulationRefactorVerificationTest {
         startCleanRun()
         // Keep an enemy alive so stepping doesn't transition to UPGRADE_DRAFT
         simulation.enemies.add(
-            EnemyUnit(id = 1, archetype = EnemyArchetype.COLOSSUS, x = 0f, y = 0f, z = -35f, hp = 5000f, maxHp = 5000f, stunTimer = 10f)
+            EnemyUnit(id = 1, archetype = EnemyArchetype.COLOSSUS, x = 0f, y = 0f, z = -35f, hp = 5000f, maxHp = 5000f, stunTimer = 10f),
         )
 
         simulation.explosions.add(ExplosionVfx(0f, 0f, -10f, 3f, duration = 0.04f, r = 1f, g = 0.5f, b = 0.2f))
@@ -280,13 +292,21 @@ class GameSimulationRefactorVerificationTest {
         simulation.reticles.add(TargetReticle(0f, 0f, -10f, duration = 0.04f))
         simulation.shieldRipples.add(ShieldRipple(0f, 1f, 0f, duration = 0.04f))
 
-        val particle = DebrisParticle(
-            x = 0f, y = 5f, z = -10f,
-            vx = 2f, vy = 10f, vz = -4f,
-            size = 0.2f, r = 1f, g = 0.5f, b = 0.1f,
-            lifetime = 0.08f,
-            affectedByGravity = true
-        )
+        val particle =
+            DebrisParticle(
+                x = 0f,
+                y = 5f,
+                z = -10f,
+                vx = 2f,
+                vy = 10f,
+                vz = -4f,
+                size = 0.2f,
+                r = 1f,
+                g = 0.5f,
+                b = 0.1f,
+                lifetime = 0.08f,
+                affectedByGravity = true,
+            )
         simulation.particles.add(particle)
 
         // Step 0.02f: all VFX advance but stay alive; particle integrates gravity
@@ -331,16 +351,17 @@ class GameSimulationRefactorVerificationTest {
     @Test
     fun autoTurretsStepBothLeftAndRightWithMatchingYawAndDamage() {
         startCleanRun()
-        val target = EnemyUnit(
-            id = 50,
-            archetype = EnemyArchetype.IRONCLAD,
-            x = 1.5f,
-            y = TerrainHeightfield.getHeight(1.5f, 2f),
-            z = 2f,
-            hp = 500f,
-            maxHp = 500f,
-            stunTimer = 10f
-        )
+        val target =
+            EnemyUnit(
+                id = 50,
+                archetype = EnemyArchetype.IRONCLAD,
+                x = 1.5f,
+                y = TerrainHeightfield.getHeight(1.5f, 2f),
+                z = 2f,
+                hp = 500f,
+                maxHp = 500f,
+                stunTimer = 10f,
+            )
         simulation.enemies.add(target)
 
         // Step 0.55s in 0.05s increments so both left (initial cd 0.25s) and right (initial cd 0.5s) fire
@@ -362,24 +383,34 @@ class GameSimulationRefactorVerificationTest {
         simulation.meteors.add(
             MeteorStrike(
                 id = 1,
-                targetX = 0f, targetY = ty, targetZ = -10f,
-                startX = 0f, startY = ty + 10f, startZ = -10f,
+                targetX = 0f,
+                targetY = ty,
+                targetZ = -10f,
+                startX = 0f,
+                startY = ty + 10f,
+                startZ = -10f,
                 duration = 2f,
-                x = 0f, y = ty + 5f, z = -10f
-            )
+                x = 0f,
+                y = ty + 5f,
+                z = -10f,
+            ),
         )
         simulation.missiles.add(
             MissileProjectile(
                 id = 2,
                 kind = WarheadKind.STANDARD,
-                startX = 0f, startY = ty + 5f, startZ = -10f,
-                targetX = 0f, targetY = ty, targetZ = -10f,
+                startX = 0f,
+                startY = ty + 5f,
+                startZ = -10f,
+                targetX = 0f,
+                targetY = ty,
+                targetZ = -10f,
                 apexHeight = 0f,
                 duration = 0.04f,
                 damage = 0f,
                 blastRadius = 4.2f,
-                elapsed = 0.03f
-            )
+                elapsed = 0.03f,
+            ),
         )
         simulation.step(0.02f)
         assertTrue("Title attract missile should complete and be removed", simulation.missiles.isEmpty())
@@ -390,28 +421,38 @@ class GameSimulationRefactorVerificationTest {
         // 2. PLAYING mode: mid-air meteor interception removes both missile and meteor and awards score
         startCleanRun()
         simulation.enemies.add(
-            EnemyUnit(id = 99, archetype = EnemyArchetype.COLOSSUS, x = 0f, y = 0f, z = -35f, hp = 5000f, maxHp = 5000f, stunTimer = 10f)
+            EnemyUnit(id = 99, archetype = EnemyArchetype.COLOSSUS, x = 0f, y = 0f, z = -35f, hp = 5000f, maxHp = 5000f, stunTimer = 10f),
         )
         simulation.meteors.add(
             MeteorStrike(
                 id = 3,
-                targetX = 0f, targetY = ty, targetZ = -10f,
-                startX = 0f, startY = 10f, startZ = -10f,
+                targetX = 0f,
+                targetY = ty,
+                targetZ = -10f,
+                startX = 0f,
+                startY = 10f,
+                startZ = -10f,
                 duration = 10f,
-                x = 0f, y = 10f, z = -10f
-            )
+                x = 0f,
+                y = 10f,
+                z = -10f,
+            ),
         )
         simulation.missiles.add(
             MissileProjectile(
                 id = 4,
                 kind = WarheadKind.STANDARD,
-                startX = 0f, startY = 10f, startZ = -10f,
-                targetX = 0f, targetY = 10f, targetZ = -20f,
+                startX = 0f,
+                startY = 10f,
+                startZ = -10f,
+                targetX = 0f,
+                targetY = 10f,
+                targetZ = -20f,
                 apexHeight = 0f,
                 duration = 1.0f,
                 damage = 50f,
-                blastRadius = 4.6f
-            )
+                blastRadius = 4.6f,
+            ),
         )
         simulation.step(0.02f)
         simulation.emitHudNow()
@@ -423,21 +464,25 @@ class GameSimulationRefactorVerificationTest {
         // 3. PLAYING mode: arrival with CLUSTER_MUNITIONS appends cluster children
         startCleanRun()
         simulation.enemies.add(
-            EnemyUnit(id = 100, archetype = EnemyArchetype.COLOSSUS, x = 0f, y = 0f, z = -35f, hp = 5000f, maxHp = 5000f, stunTimer = 10f)
+            EnemyUnit(id = 100, archetype = EnemyArchetype.COLOSSUS, x = 0f, y = 0f, z = -35f, hp = 5000f, maxHp = 5000f, stunTimer = 10f),
         )
         simulation.setUpgradeStackForTest(UpgradeId.CLUSTER_MUNITIONS, 1)
         simulation.missiles.add(
             MissileProjectile(
                 id = 5,
                 kind = WarheadKind.STANDARD,
-                startX = 0f, startY = 3.4f, startZ = TerrainHeightfield.SILO_Z,
-                targetX = 0f, targetY = ty, targetZ = -12f,
+                startX = 0f,
+                startY = 3.4f,
+                startZ = TerrainHeightfield.SILO_Z,
+                targetX = 0f,
+                targetY = ty,
+                targetZ = -12f,
                 apexHeight = 10f,
                 duration = 0.05f,
                 damage = 46f,
                 blastRadius = 4.6f,
-                elapsed = 0.04f
-            )
+                elapsed = 0.04f,
+            ),
         )
         simulation.step(0.02f)
         assertEquals(3, simulation.missiles.size)

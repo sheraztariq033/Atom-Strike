@@ -52,19 +52,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
 class ScalableUiFontScaleTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Composable
     private fun LandscapeScaledHost(
         fontScale: Float,
-        content: @Composable () -> Unit
+        content: @Composable () -> Unit,
     ) {
         AtomStrikeTheme {
             CompositionLocalProvider(
                 LocalReducedMotion provides true,
-                LocalDensity provides Density(density = 2f, fontScale = fontScale)
+                LocalDensity provides Density(density = 2f, fontScale = fontScale),
             ) {
                 Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
                     content()
@@ -73,20 +72,26 @@ class ScalableUiFontScaleTest {
         }
     }
 
-    private fun assertMinTouchHeightByTag(tag: String, minDp: Dp = 48.dp): Dp {
+    private fun assertMinTouchHeightByTag(
+        tag: String,
+        minDp: Dp = 48.dp,
+    ): Dp {
         val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertTrue(
             "Expected node '$tag' height (${bounds.height}) >= $minDp",
-            bounds.height >= minDp - 0.5.dp
+            bounds.height >= minDp - 0.5.dp,
         )
         return bounds.height
     }
 
-    private fun assertMinTouchHeightByText(text: String, minDp: Dp = 48.dp): Dp {
+    private fun assertMinTouchHeightByText(
+        text: String,
+        minDp: Dp = 48.dp,
+    ): Dp {
         val bounds = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot()
         assertTrue(
             "Expected text node '$text' height (${bounds.height}) >= $minDp",
-            bounds.height >= minDp - 0.5.dp
+            bounds.height >= minDp - 0.5.dp,
         )
         return bounds.height
     }
@@ -116,7 +121,7 @@ class ScalableUiFontScaleTest {
                     onOpenLeaderboard = { leaderboardClicks++ },
                     onToggleSfx = {},
                     onToggleHaptics = {},
-                    onToggleReducedMotion = {}
+                    onToggleReducedMotion = {},
                 )
             }
         }
@@ -162,25 +167,26 @@ class ScalableUiFontScaleTest {
         var lastWarhead: WarheadMode? = null
         var lastSuperweapon: SuperweaponType? = null
 
-        val hud = GameHudState(
-            phase = GamePhase.PLAYING,
-            wave = 9,
-            score = 92_400,
-            kills = 128,
-            combo = 6,
-            overdriveActive = true,
-            overdriveFraction = 0.8f,
-            hull = 82f,
-            maxHull = 100f,
-            shield = 64f,
-            maxShield = 100f,
-            reloadProgress = 1f,
-            empCharge = 1f,
-            laserCharge = 1f,
-            nukeCharge = 1f,
-            activeBossName = "COLOSSUS DREADNOUGHT MK-IV",
-            activeBossHpFraction = 0.62f
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.PLAYING,
+                wave = 9,
+                score = 92_400,
+                kills = 128,
+                combo = 6,
+                overdriveActive = true,
+                overdriveFraction = 0.8f,
+                hull = 82f,
+                maxHull = 100f,
+                shield = 64f,
+                maxShield = 100f,
+                reloadProgress = 1f,
+                empCharge = 1f,
+                laserCharge = 1f,
+                nukeCharge = 1f,
+                activeBossName = "COLOSSUS DREADNOUGHT MK-IV",
+                activeBossHpFraction = 0.62f,
+            )
 
         composeRule.setContent {
             LandscapeScaledHost(fontScale = fontScale) {
@@ -190,7 +196,7 @@ class ScalableUiFontScaleTest {
                     onPause = {},
                     onToggleSfx = {},
                     onFireSuperweapon = { lastSuperweapon = it },
-                    onSelectWarhead = { lastWarhead = it }
+                    onSelectWarhead = { lastWarhead = it },
                 )
             }
         }
@@ -214,7 +220,7 @@ class ScalableUiFontScaleTest {
 
         assertTrue(
             "Expected superweapon pad diameter to expand at 2.0x ($empHeight2x > $empHeight1x)",
-            empHeight2x > empHeight1x
+            empHeight2x > empHeight1x,
         )
 
         composeRule.onNodeWithText("OVERDRIVE 2X").assertIsDisplayed()
@@ -234,18 +240,19 @@ class ScalableUiFontScaleTest {
         var rerolled = 0
         var skipped = 0
 
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 4,
-            hull = 60f,
-            maxHull = 100f,
-            shield = 50f,
-            maxShield = 100f,
-            upgradeChoices = choices,
-            activeUpgrades = mapOf(choices.first().id to 1),
-            canRerollDraft = true,
-            draftRerollsRemaining = 1
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 4,
+                hull = 60f,
+                maxHull = 100f,
+                shield = 50f,
+                maxShield = 100f,
+                upgradeChoices = choices,
+                activeUpgrades = mapOf(choices.first().id to 1),
+                canRerollDraft = true,
+                draftRerollsRemaining = 1,
+            )
 
         composeRule.setContent {
             LandscapeScaledHost(fontScale = 2.0f) {
@@ -253,7 +260,7 @@ class ScalableUiFontScaleTest {
                     hud = hud,
                     onPickUpgrade = { picked = it },
                     onReroll = { rerolled++ },
-                    onSkip = { skipped++ }
+                    onSkip = { skipped++ },
                 )
             }
         }
@@ -294,7 +301,7 @@ class ScalableUiFontScaleTest {
                     onToggleReducedMotion = { reducedToggled++ },
                     onResume = { resumed++ },
                     onRestart = { restarted++ },
-                    onReturnMenu = { returned++ }
+                    onReturnMenu = { returned++ },
                 )
             }
         }
@@ -336,19 +343,20 @@ class ScalableUiFontScaleTest {
         var returned = 0
 
         val unlockedSkin = SiloSkin.entries.last()
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 11,
-            score = 132_500,
-            kills = 184,
-            bossesDefeated = 2,
-            peakCombo = 9,
-            isNewHighScore = true,
-            selectedMap = BattleMap.TOKYO,
-            difficulty = DifficultyMode.HARDCORE,
-            activeUpgrades = mapOf(UpgradeCatalog.all.first().id to 2),
-            newlyUnlockedSkins = listOf(unlockedSkin)
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 11,
+                score = 132_500,
+                kills = 184,
+                bossesDefeated = 2,
+                peakCombo = 9,
+                isNewHighScore = true,
+                selectedMap = BattleMap.TOKYO,
+                difficulty = DifficultyMode.HARDCORE,
+                activeUpgrades = mapOf(UpgradeCatalog.all.first().id to 2),
+                newlyUnlockedSkins = listOf(unlockedSkin),
+            )
 
         composeRule.setContent {
             LandscapeScaledHost(fontScale = 2.0f) {
@@ -358,7 +366,7 @@ class ScalableUiFontScaleTest {
                     onEquipSkin = { equippedSkin = it },
                     onRestart = { redeployed++ },
                     onOpenArmory = { openedArmory++ },
-                    onReturnMenu = { returned++ }
+                    onReturnMenu = { returned++ },
                 )
             }
         }
@@ -395,7 +403,7 @@ class ScalableUiFontScaleTest {
                     selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = { deployed++ },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -426,18 +434,19 @@ class ScalableUiFontScaleTest {
 
     @Test
     fun leaderboardOverlay_filterChipsMeet48dpTouchTargetsAt2x() {
-        val sampleScores = listOf(
-            HighScoreRecord(
-                id = 1,
-                score = 148_250,
-                waveReached = 14,
-                kills = 218,
-                bossesDefeated = 2,
-                difficultyName = DifficultyMode.OVERDRIVE.name,
-                skinName = SiloSkin.DESERT_VANGUARD.name,
-                mapName = BattleMap.TOKYO.name
+        val sampleScores =
+            listOf(
+                HighScoreRecord(
+                    id = 1,
+                    score = 148_250,
+                    waveReached = 14,
+                    kills = 218,
+                    bossesDefeated = 2,
+                    difficultyName = DifficultyMode.OVERDRIVE.name,
+                    skinName = SiloSkin.DESERT_VANGUARD.name,
+                    mapName = BattleMap.TOKYO.name,
+                ),
             )
-        )
 
         var selectedDifficulty: DifficultyMode? = null
         composeRule.setContent {
@@ -446,7 +455,7 @@ class ScalableUiFontScaleTest {
                     scores = sampleScores,
                     selectedDifficulty = selectedDifficulty,
                     onSelectDifficulty = { selectedDifficulty = it },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }

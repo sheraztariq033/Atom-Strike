@@ -14,7 +14,6 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MainActivityWindowFocusTest {
-
     @Test
     fun onWindowFocusChangedFalse_pausesActiveGameplay() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).create()

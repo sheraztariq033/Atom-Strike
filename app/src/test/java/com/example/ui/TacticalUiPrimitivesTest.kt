@@ -31,7 +31,6 @@ import com.example.ui.theme.AtomStrikeTheme
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SignalCrimson
-import java.text.NumberFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -40,11 +39,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.text.NumberFormat
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TacticalUiPrimitivesTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -66,7 +65,7 @@ class TacticalUiPrimitivesTest {
                     height = 48.dp,
                     horizontalPadding = 0.dp,
                     testTag = "maps_filter_cities",
-                    maxLines = 1
+                    maxLines = 1,
                 )
             }
         }
@@ -87,22 +86,24 @@ class TacticalUiPrimitivesTest {
                     TacticalProgressBar(
                         progress = -0.25f,
                         fillColor = SignalCrimson,
-                        modifier = Modifier
-                            .width(62.dp)
-                            .testTag("progress_low"),
+                        modifier =
+                            Modifier
+                                .width(62.dp)
+                                .testTag("progress_low"),
                         height = 6.dp,
                         cornerRadius = 3.dp,
                         trackColor = Color(0xC80A0D12),
-                        border = BorderStroke(0.75.dp, AegisCyan)
+                        border = BorderStroke(0.75.dp, AegisCyan),
                     )
                     TacticalProgressBar(
                         progress = 1.75f,
                         fillColor = OrdnanceAmber,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("progress_high"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("progress_high"),
                         height = 4.dp,
-                        cornerRadius = 2.dp
+                        cornerRadius = 2.dp,
                     )
                 }
             }
@@ -123,7 +124,7 @@ class TacticalUiPrimitivesTest {
                     contentDescription = "Pause Command",
                     tint = HudTextPrimary,
                     onClick = { clicks++ },
-                    testTag = "pause_button"
+                    testTag = "pause_button",
                 )
             }
         }
@@ -147,7 +148,7 @@ class TacticalUiPrimitivesTest {
                 captured.add(fmt)
                 Button(
                     onClick = { recomposeTrigger++ },
-                    modifier = Modifier.testTag("recompose_button")
+                    modifier = Modifier.testTag("recompose_button"),
                 ) {
                     Text(text = fmt.format(formattedValue))
                 }
@@ -173,7 +174,7 @@ class TacticalUiPrimitivesTest {
                         selectedMap = BattleMap.entries.first(),
                         onSelectMap = {},
                         onDeployNow = {},
-                        onClose = {}
+                        onClose = {},
                     )
                 } else {
                     CodexOverlay(onClose = {})
@@ -214,7 +215,7 @@ class TacticalUiPrimitivesTest {
                         onOpenCodex = {},
                         onOpenLeaderboard = {},
                         onToggleSfx = { titleSfxClicks++ },
-                        onToggleHaptics = { titleHapticsClicks++ }
+                        onToggleHaptics = { titleHapticsClicks++ },
                     )
                 } else {
                     CombatHud(
@@ -223,7 +224,7 @@ class TacticalUiPrimitivesTest {
                         onPause = { pauseClicks++ },
                         onToggleSfx = { hudSfxClicks++ },
                         onFireSuperweapon = {},
-                        onSelectWarhead = {}
+                        onSelectWarhead = {},
                     )
                 }
             }

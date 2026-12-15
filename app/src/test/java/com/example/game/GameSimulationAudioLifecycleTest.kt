@@ -23,7 +23,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationAudioLifecycleTest {
-
     private lateinit var context: Context
 
     @Before
@@ -32,18 +31,20 @@ class GameSimulationAudioLifecycleTest {
         context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
     }
 
-    private fun createReadyEngine(): ProceduralSoundEngine = runBlocking {
-        val engine = ProceduralSoundEngine(
-            context = context,
-            ioDispatcher = UnconfinedTestDispatcher()
-        )
-        engine.initJob.join()
-        val shadowPool = shadowOf(requireNotNull(engine.soundPool))
-        for (effect in SoundEffect.entries) {
-            shadowPool.notifyPathLoaded(engine.cacheFileFor(effect).absolutePath, true)
+    private fun createReadyEngine(): ProceduralSoundEngine =
+        runBlocking {
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            engine.initJob.join()
+            val shadowPool = shadowOf(requireNotNull(engine.soundPool))
+            for (effect in SoundEffect.entries) {
+                shadowPool.notifyPathLoaded(engine.cacheFileFor(effect).absolutePath, true)
+            }
+            engine
         }
-        engine
-    }
 
     private fun prepareSimulationWithChargedLaser(engine: ProceduralSoundEngine): GameSimulation {
         val sim = GameSimulation(engine)
@@ -84,7 +85,7 @@ class GameSimulationAudioLifecycleTest {
             assertEquals("Same managed loop stream should remain active", initialStreamId, engine.activeLaserStreamId)
             assertFalse(
                 "Orbital laser ticks must not stack additional SoundEffect.LASER play() calls",
-                shadowPool.wasPathPlayed(laserPath)
+                shadowPool.wasPathPlayed(laserPath),
             )
 
             // Step remaining 1.0 second to expire the 4.8s beam

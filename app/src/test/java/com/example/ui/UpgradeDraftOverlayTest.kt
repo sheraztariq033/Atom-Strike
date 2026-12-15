@@ -32,15 +32,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w800dp-h360dp-land-xhdpi")
 class UpgradeDraftOverlayTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val sampleChoices: List<UpgradeDefinition> = listOf(
-        UpgradeCatalog.all.first { it.id == UpgradeId.REPAIR_NANOBOTS },
-        UpgradeCatalog.all.first { it.id == UpgradeId.AEGIS_CAPACITOR },
-        UpgradeCatalog.all.first { it.id == UpgradeId.CLUSTER_MUNITIONS }
-    )
+    private val sampleChoices: List<UpgradeDefinition> =
+        listOf(
+            UpgradeCatalog.all.first { it.id == UpgradeId.REPAIR_NANOBOTS },
+            UpgradeCatalog.all.first { it.id == UpgradeId.AEGIS_CAPACITOR },
+            UpgradeCatalog.all.first { it.id == UpgradeId.CLUSTER_MUNITIONS },
+        )
 
     @Test
     fun displaysTelemetryBars_installedModules_andTriggersActions() {
@@ -48,23 +48,25 @@ class UpgradeDraftOverlayTest {
         var rerollClicks = 0
         var skipClicks = 0
 
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 4,
-            hull = 32f,
-            maxHull = 100f,
-            shield = 65f,
-            maxShield = 100f,
-            upgradeChoices = sampleChoices,
-            activeUpgrades = mapOf(
-                UpgradeId.TWIN_SALVO to 1,
-                UpgradeId.THERMOBARIC_BLAST to 2,
-                UpgradeId.CIWS_RAILGUNS to 1,
-                UpgradeId.AEGIS_CAPACITOR to 1
-            ),
-            draftRerollsRemaining = 1,
-            canRerollDraft = true
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 4,
+                hull = 32f,
+                maxHull = 100f,
+                shield = 65f,
+                maxShield = 100f,
+                upgradeChoices = sampleChoices,
+                activeUpgrades =
+                    mapOf(
+                        UpgradeId.TWIN_SALVO to 1,
+                        UpgradeId.THERMOBARIC_BLAST to 2,
+                        UpgradeId.CIWS_RAILGUNS to 1,
+                        UpgradeId.AEGIS_CAPACITOR to 1,
+                    ),
+                draftRerollsRemaining = 1,
+                canRerollDraft = true,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -73,7 +75,7 @@ class UpgradeDraftOverlayTest {
                         hud = hud,
                         onPickUpgrade = { picked = it },
                         onReroll = { rerollClicks++ },
-                        onSkip = { skipClicks++ }
+                        onSkip = { skipClicks++ },
                     )
                 }
             }
@@ -93,14 +95,16 @@ class UpgradeDraftOverlayTest {
         composeRule.onNodeWithText("AEGIS x1").assertIsDisplayed()
 
         // Action bar buttons: >= 48dp height and functional
-        composeRule.onNodeWithTag("draft_reroll_button")
+        composeRule
+            .onNodeWithTag("draft_reroll_button")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.onNodeWithText("REROLL (1 LEFT)").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("draft_skip_button")
+        composeRule
+            .onNodeWithTag("draft_skip_button")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertHeightIsAtLeast(48.dp)
@@ -117,18 +121,19 @@ class UpgradeDraftOverlayTest {
 
     @Test
     fun displaysEmptyStateOnWaveOne_andDisabledRerollWhenZeroLeft() {
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 1,
-            hull = 100f,
-            maxHull = 100f,
-            shield = 80f,
-            maxShield = 100f,
-            upgradeChoices = sampleChoices,
-            activeUpgrades = emptyMap(),
-            draftRerollsRemaining = 0,
-            canRerollDraft = false
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 1,
+                hull = 100f,
+                maxHull = 100f,
+                shield = 80f,
+                maxShield = 100f,
+                upgradeChoices = sampleChoices,
+                activeUpgrades = emptyMap(),
+                draftRerollsRemaining = 0,
+                canRerollDraft = false,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -137,7 +142,7 @@ class UpgradeDraftOverlayTest {
                         hud = hud,
                         onPickUpgrade = {},
                         onReroll = {},
-                        onSkip = {}
+                        onSkip = {},
                     )
                 }
             }
@@ -152,18 +157,19 @@ class UpgradeDraftOverlayTest {
     @Test
     fun displaysAccessiblePauseButton_andInvokesOnPause() {
         var pauseClicks = 0
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 3,
-            hull = 68f,
-            maxHull = 100f,
-            shield = 42f,
-            maxShield = 100f,
-            upgradeChoices = sampleChoices,
-            activeUpgrades = emptyMap(),
-            draftRerollsRemaining = 1,
-            canRerollDraft = true
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 3,
+                hull = 68f,
+                maxHull = 100f,
+                shield = 42f,
+                maxShield = 100f,
+                upgradeChoices = sampleChoices,
+                activeUpgrades = emptyMap(),
+                draftRerollsRemaining = 1,
+                canRerollDraft = true,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -173,19 +179,21 @@ class UpgradeDraftOverlayTest {
                         onPickUpgrade = {},
                         onReroll = {},
                         onSkip = {},
-                        onPause = { pauseClicks++ }
+                        onPause = { pauseClicks++ },
                     )
                 }
             }
         }
 
-        composeRule.onNodeWithTag("draft_pause_button")
+        composeRule
+            .onNodeWithTag("draft_pause_button")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
-        composeRule.onNodeWithContentDescription("COMMAND PAUSED")
+        composeRule
+            .onNodeWithContentDescription("COMMAND PAUSED")
             .assertIsDisplayed()
 
         assertEquals(1, pauseClicks)
@@ -195,25 +203,27 @@ class UpgradeDraftOverlayTest {
     fun displaysOverclockDraftCards_tierLabels_andNextWaveMutatorPreview() {
         var picked: UpgradeDefinition? = null
         val overclockChoices = OverclockCatalog.all.take(3)
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 38,
-            hull = 150f,
-            maxHull = 150f,
-            shield = 180f,
-            maxShield = 180f,
-            upgradeChoices = overclockChoices,
-            activeUpgrades = mapOf(
-                UpgradeId.TWIN_SALVO to 3,
-                UpgradeId.THERMOBARIC_BLAST to 4,
-                UpgradeId.AEGIS_CAPACITOR to 4,
-                UpgradeId.SUPERWEAPON_REACTOR to 3,
-                UpgradeId.OVERCLOCK_AEGIS_SURGE to 1
-            ),
-            draftRerollsRemaining = 1,
-            canRerollDraft = true,
-            nextWaveMutators = listOf(WaveMutator.ARMORED_PLATING, WaveMutator.ION_SQUALL)
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 38,
+                hull = 150f,
+                maxHull = 150f,
+                shield = 180f,
+                maxShield = 180f,
+                upgradeChoices = overclockChoices,
+                activeUpgrades =
+                    mapOf(
+                        UpgradeId.TWIN_SALVO to 3,
+                        UpgradeId.THERMOBARIC_BLAST to 4,
+                        UpgradeId.AEGIS_CAPACITOR to 4,
+                        UpgradeId.SUPERWEAPON_REACTOR to 3,
+                        UpgradeId.OVERCLOCK_AEGIS_SURGE to 1,
+                    ),
+                draftRerollsRemaining = 1,
+                canRerollDraft = true,
+                nextWaveMutators = listOf(WaveMutator.ARMORED_PLATING, WaveMutator.ION_SQUALL),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -222,7 +232,7 @@ class UpgradeDraftOverlayTest {
                         hud = hud,
                         onPickUpgrade = { picked = it },
                         onReroll = {},
-                        onSkip = {}
+                        onSkip = {},
                     )
                 }
             }
