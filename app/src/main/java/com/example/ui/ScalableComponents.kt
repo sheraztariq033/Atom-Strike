@@ -62,11 +62,10 @@ internal val MinTouchTargetDp: Dp = 48.dp
  * Threshold above which compact horizontal control rows adapt into stacked or wrapping layouts
  * so 200% Android system font scaling stays legible without crowding or clipping.
  */
-internal const val ExpandedFontScaleThreshold: Float = 1.35f
+internal const val EXPANDED_FONT_SCALE_THRESHOLD: Float = 1.35f
 
 @Composable
-internal fun isExpandedFontScale(): Boolean =
-    LocalDensity.current.fontScale >= ExpandedFontScaleThreshold
+internal fun isExpandedFontScale(): Boolean = LocalDensity.current.fontScale >= EXPANDED_FONT_SCALE_THRESHOLD
 
 /**
  * Minimum-bound filled action button that expands cleanly with scaled `sp` typography
@@ -84,7 +83,7 @@ internal fun ScalablePrimaryButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     textStyle: TextStyle = MaterialTheme.typography.labelLarge,
     fontWeight: FontWeight = FontWeight.Bold,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
 ) {
     Button(
         onClick = onClick,
@@ -92,13 +91,13 @@ internal fun ScalablePrimaryButton(
         modifier = modifier.heightIn(min = MinTouchTargetDp),
         shape = shape,
         colors = colors,
-        contentPadding = contentPadding
+        contentPadding = contentPadding,
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(iconSize)
+                modifier = Modifier.size(iconSize),
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
@@ -106,7 +105,7 @@ internal fun ScalablePrimaryButton(
             text = text,
             style = textStyle,
             fontWeight = fontWeight,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -129,7 +128,7 @@ internal fun ScalableOutlinedActionButton(
     textStyle: TextStyle = MaterialTheme.typography.labelMedium,
     fontWeight: FontWeight = FontWeight.Bold,
     textColor: Color = Color.Unspecified,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
 ) {
     OutlinedButton(
         onClick = onClick,
@@ -138,13 +137,13 @@ internal fun ScalableOutlinedActionButton(
         shape = shape,
         border = border,
         colors = colors,
-        contentPadding = contentPadding
+        contentPadding = contentPadding,
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(iconSize)
+                modifier = Modifier.size(iconSize),
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
@@ -153,7 +152,7 @@ internal fun ScalableOutlinedActionButton(
             style = textStyle,
             color = textColor,
             fontWeight = fontWeight,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -171,24 +170,25 @@ internal fun ScalableFilterChip(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
     horizontalPadding: Dp = 12.dp,
-    verticalPadding: Dp = 8.dp
+    verticalPadding: Dp = 8.dp,
 ) {
     Box(
-        modifier = modifier
-            .clip(shape)
-            .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accentColor else CarbonBorder, shape)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .clip(shape)
+                .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
+                .border(1.dp, if (selected) accentColor else CarbonBorder, shape)
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) HudTextPrimary else HudTextSecondary,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -208,32 +208,32 @@ internal fun ScalableHudBadge(
     verticalPadding: Dp = 3.dp,
     fontWeight: FontWeight = FontWeight.Bold,
     leadingIcon: ImageVector? = null,
-    iconSize: Dp = 13.dp
+    iconSize: Dp = 13.dp,
 ) {
     Row(
-        modifier = modifier
-            .clip(shape)
-            .background(backgroundColor)
-            .then(
-                if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier
-            )
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        modifier =
+            modifier
+                .clip(shape)
+                .background(backgroundColor)
+                .then(
+                    if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier,
+                ).padding(horizontal = horizontalPadding, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = textColor,
-                modifier = Modifier.size(iconSize)
+                modifier = Modifier.size(iconSize),
             )
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = textColor,
-            fontWeight = fontWeight
+            fontWeight = fontWeight,
         )
     }
 }
@@ -251,30 +251,33 @@ internal fun ScalableScrollableModal(
     horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = 10.dp,
     contentAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = scrimAlpha))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(ObsidianBackdrop.copy(alpha = scrimAlpha))
+                .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         val viewportMinHeight = (maxHeight - verticalPadding * 2).coerceAtLeast(0.dp)
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .heightIn(min = viewportMinHeight),
+                modifier =
+                    Modifier
+                        .widthIn(max = maxWidth)
+                        .fillMaxWidth()
+                        .heightIn(min = viewportMinHeight),
                 horizontalAlignment = contentAlignment,
                 verticalArrangement = Arrangement.Center,
-                content = content
+                content = content,
             )
         }
     }

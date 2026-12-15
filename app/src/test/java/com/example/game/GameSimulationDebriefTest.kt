@@ -19,36 +19,38 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationDebriefTest {
-
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine).apply {
-            setTutorialCompleted(true)
-        }
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
+        val soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation =
+            GameSimulation(soundEngine).apply {
+                setTutorialCompleted(true)
+            }
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
     }
 
     @Test
@@ -66,8 +68,8 @@ class GameSimulationDebriefTest {
                     z = TerrainHeightfield.SILO_Z - 5f,
                     hp = 50_000f,
                     maxHp = 50_000f,
-                    attackCooldown = 0.01f
-                )
+                    attackCooldown = 0.01f,
+                ),
             )
         }
 
@@ -104,8 +106,8 @@ class GameSimulationDebriefTest {
                 duration = 0.02f,
                 damage = 500f,
                 isLaserBolt = false,
-                source = DefeatSource.MORTAR
-            )
+                source = DefeatSource.MORTAR,
+            ),
         )
 
         simulation.step(0.05f)
@@ -132,8 +134,8 @@ class GameSimulationDebriefTest {
                     startX = TerrainHeightfield.SILO_X,
                     startY = 10f,
                     startZ = TerrainHeightfield.SILO_Z - 2f,
-                    duration = 0.02f
-                )
+                    duration = 0.02f,
+                ),
             )
         }
 
@@ -161,21 +163,25 @@ class GameSimulationDebriefTest {
                 z = -40f,
                 hp = 9999f,
                 maxHp = 9999f,
-                attackCooldown = 99f
-            )
+                attackCooldown = 99f,
+            ),
         )
         // Fire a warhead directly onto the fuel depot (adds +3 combo)
         simulation.missiles.add(
             MissileProjectile(
                 id = 502,
                 kind = WarheadKind.STANDARD,
-                startX = 0f, startY = 3f, startZ = 0f,
-                targetX = 0f, targetY = 0f, targetZ = -10f,
+                startX = 0f,
+                startY = 3f,
+                startZ = 0f,
+                targetX = 0f,
+                targetY = 0f,
+                targetZ = -10f,
                 apexHeight = 5f,
                 duration = 0.02f,
                 damage = 50f,
-                blastRadius = 4f
-            )
+                blastRadius = 4f,
+            ),
         )
 
         simulation.step(0.05f)

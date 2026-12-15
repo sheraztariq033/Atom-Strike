@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
@@ -33,17 +34,15 @@ import com.example.data.UpgradeId
 import com.example.game.DefeatSource
 import com.example.game.GameHudState
 import com.example.game.GamePhase
-import com.example.ui.ArmoryOverlay
 import com.example.ui.CodexOverlay
 import com.example.ui.GameOverOverlay
+import com.example.ui.HangarOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,12 +51,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w390dp-h844dp-port-xxhdpi")
 class PortraitOrientationTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -102,42 +102,42 @@ class PortraitOrientationTest {
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-            composeRule.activity.requestedOrientation
+            composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.PLAYING
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-            composeRule.activity.requestedOrientation
+            composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.PAUSED
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-            composeRule.activity.requestedOrientation
+            composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.UPGRADE_DRAFT
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-            composeRule.activity.requestedOrientation
+            composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.GAME_OVER
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-            composeRule.activity.requestedOrientation
+            composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.TITLE
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-            composeRule.activity.requestedOrientation
+            composeRule.activity.requestedOrientation,
         )
     }
 
@@ -153,26 +153,28 @@ class PortraitOrientationTest {
         var reducedMotionToggles = 0
         var selectedDiff = DifficultyMode.STANDARD
 
-        val profile = CareerProfile(
-            totalKills = 420,
-            totalBossesDefeated = 7,
-            highestWave = 14,
-            highestScore = 148_250,
-            totalRuns = 12,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
-            selectedDifficultyName = DifficultyMode.STANDARD.name,
-            selectedMapName = BattleMap.LONDON.name,
-            sfxEnabled = true,
-            hapticsEnabled = true,
-            reducedMotionEnabled = false
-        )
+        val profile =
+            CareerProfile(
+                totalKills = 420,
+                totalBossesDefeated = 7,
+                highestWave = 14,
+                highestScore = 148_250,
+                totalRuns = 12,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+                selectedDifficultyName = DifficultyMode.STANDARD.name,
+                selectedMapName = BattleMap.LONDON.name,
+                sfxEnabled = true,
+                hapticsEnabled = true,
+                reducedMotionEnabled = false,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFF0A1019))
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF0A1019)),
                 ) {
                     TitleOverlay(
                         profile = profile,
@@ -186,7 +188,7 @@ class PortraitOrientationTest {
                         onOpenLeaderboard = { scoresClicks++ },
                         onToggleSfx = { sfxToggles++ },
                         onToggleHaptics = { hapticsToggles++ },
-                        onToggleReducedMotion = { reducedMotionToggles++ }
+                        onToggleReducedMotion = { reducedMotionToggles++ },
                     )
                 }
             }
@@ -207,10 +209,14 @@ class PortraitOrientationTest {
 
         composeRule.onNodeWithText("HARDCORE").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("HANGAR").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("SCORES").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("PLAY NOW").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("LEADERBOARD").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithText("PLAY NOW")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
 
         assertEquals(1, sfxToggles)
         assertEquals(1, hapticsToggles)
@@ -234,7 +240,7 @@ class PortraitOrientationTest {
                     selectedMap = BattleMap.LONDON,
                     onSelectMap = { selectedMap = it },
                     onDeployNow = {},
-                    onClose = { closedMaps = true }
+                    onClose = { closedMaps = true },
                 )
             }
         }
@@ -248,30 +254,40 @@ class PortraitOrientationTest {
 
     @Test
     fun armoryOverlay_rendersInPortrait_andClosesCleanly() {
-        var closedArmory = false
-        val profile = CareerProfile(
-            totalKills = 420,
-            totalBossesDefeated = 7,
-            highestWave = 14,
-            highestScore = 148_250,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
+        var closedHangar = false
+        val profile =
+            CareerProfile(
+                totalKills = 420,
+                totalBossesDefeated = 7,
+                highestWave = 14,
+                highestScore = 148_250,
+                alloyBalance = 900,
+                selectedShipName = DefenseShip.VANGUARD_SILO.name,
+                unlockedShipNames = DefenseShip.VANGUARD_SILO.name,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
-                ArmoryOverlay(
+                HangarOverlay(
                     profile = profile,
+                    previewedShip = DefenseShip.VANGUARD_SILO,
                     previewedSkin = SiloSkin.DESERT_VANGUARD,
+                    onPreviewShip = {},
+                    onUnlockShip = {},
+                    onEquipShip = {},
+                    onDeployShip = {},
+                    onPurchaseUpgrade = {},
                     onPreviewSkin = {},
                     onEquipSkin = {},
-                    onClose = { closedArmory = true }
+                    onClose = { closedHangar = true },
                 )
             }
         }
 
-        composeRule.onNodeWithText("SILO ARMORY").assertIsDisplayed()
-        composeRule.onNodeWithTag("armory_close_button").assertIsDisplayed().performClick()
-        assertTrue(closedArmory)
+        composeRule.onNodeWithText("HANGAR").assertIsDisplayed()
+        composeRule.onNodeWithTag("hangar_close_button").assertIsDisplayed().performClick()
+        assertTrue(closedHangar)
     }
 
     @Test
@@ -297,39 +313,41 @@ class PortraitOrientationTest {
     fun leaderboardOverlay_rendersInPortrait_andFiltersScores() {
         var closed = false
         var selectedDifficulty by mutableStateOf<DifficultyMode?>(null)
-        val allScores = listOf(
-            HighScoreRecord(
-                id = 1,
-                score = 148_250,
-                waveReached = 14,
-                kills = 218,
-                bossesDefeated = 2,
-                difficultyName = DifficultyMode.OVERDRIVE.name,
-                skinName = SiloSkin.DESERT_VANGUARD.name,
-                mapName = BattleMap.TOKYO.name
-            ),
-            HighScoreRecord(
-                id = 2,
-                score = 94_850,
-                waveReached = 10,
-                kills = 149,
-                bossesDefeated = 1,
-                difficultyName = DifficultyMode.HARDCORE.name,
-                skinName = SiloSkin.DESERT_VANGUARD.name,
-                mapName = BattleMap.LONDON.name
+        val allScores =
+            listOf(
+                HighScoreRecord(
+                    id = 1,
+                    score = 148_250,
+                    waveReached = 14,
+                    kills = 218,
+                    bossesDefeated = 2,
+                    difficultyName = DifficultyMode.OVERDRIVE.name,
+                    skinName = SiloSkin.DESERT_VANGUARD.name,
+                    mapName = BattleMap.TOKYO.name,
+                ),
+                HighScoreRecord(
+                    id = 2,
+                    score = 94_850,
+                    waveReached = 10,
+                    kills = 149,
+                    bossesDefeated = 1,
+                    difficultyName = DifficultyMode.HARDCORE.name,
+                    skinName = SiloSkin.DESERT_VANGUARD.name,
+                    mapName = BattleMap.LONDON.name,
+                ),
             )
-        )
 
         composeRule.setContent {
-            val visibleScores = selectedDifficulty?.let { diff ->
-                allScores.filter { it.difficultyName == diff.name }
-            } ?: allScores
+            val visibleScores =
+                selectedDifficulty?.let { diff ->
+                    allScores.filter { it.difficultyName == diff.name }
+                } ?: allScores
             AtomStrikeTheme {
                 LeaderboardOverlay(
                     scores = visibleScores,
                     selectedDifficulty = selectedDifficulty,
                     onSelectDifficulty = { selectedDifficulty = it },
-                    onClose = { closed = true }
+                    onClose = { closed = true },
                 )
             }
         }
@@ -351,26 +369,29 @@ class PortraitOrientationTest {
         var picked: UpgradeDefinition? = null
         var rerolls = 0
         var skips = 0
-        val choices = listOf(
-            UpgradeCatalog.all.first { it.id == UpgradeId.REPAIR_NANOBOTS },
-            UpgradeCatalog.all.first { it.id == UpgradeId.AEGIS_CAPACITOR },
-            UpgradeCatalog.all.first { it.id == UpgradeId.CLUSTER_MUNITIONS }
-        )
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 4,
-            hull = 32f,
-            maxHull = 100f,
-            shield = 65f,
-            maxShield = 100f,
-            upgradeChoices = choices,
-            activeUpgrades = mapOf(
-                UpgradeId.TWIN_SALVO to 1,
-                UpgradeId.THERMOBARIC_BLAST to 2
-            ),
-            draftRerollsRemaining = 1,
-            canRerollDraft = true
-        )
+        val choices =
+            listOf(
+                UpgradeCatalog.all.first { it.id == UpgradeId.REPAIR_NANOBOTS },
+                UpgradeCatalog.all.first { it.id == UpgradeId.AEGIS_CAPACITOR },
+                UpgradeCatalog.all.first { it.id == UpgradeId.CLUSTER_MUNITIONS },
+            )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 4,
+                hull = 32f,
+                maxHull = 100f,
+                shield = 65f,
+                maxShield = 100f,
+                upgradeChoices = choices,
+                activeUpgrades =
+                    mapOf(
+                        UpgradeId.TWIN_SALVO to 1,
+                        UpgradeId.THERMOBARIC_BLAST to 2,
+                    ),
+                draftRerollsRemaining = 1,
+                canRerollDraft = true,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -378,7 +399,7 @@ class PortraitOrientationTest {
                     hud = hud,
                     onPickUpgrade = { picked = it },
                     onReroll = { rerolls++ },
-                    onSkip = { skips++ }
+                    onSkip = { skips++ },
                 )
             }
         }
@@ -388,12 +409,14 @@ class PortraitOrientationTest {
         composeRule.onNodeWithText("WAVE 4 CLEARED", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("AEGIS SHIELD").assertIsDisplayed()
         composeRule.onNodeWithText("SILO HULL").assertIsDisplayed()
-        composeRule.onNodeWithTag("draft_reroll_button")
+        composeRule
+            .onNodeWithTag("draft_reroll_button")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        composeRule.onNodeWithTag("draft_skip_button")
+        composeRule
+            .onNodeWithTag("draft_skip_button")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertHeightIsAtLeast(48.dp)
@@ -408,13 +431,14 @@ class PortraitOrientationTest {
     @Test
     fun pauseAndGameOverOverlays_renderInPortrait_andTriggerActions() {
         var resumed = false
-        val profile = CareerProfile(
-            totalKills = 142,
-            totalBossesDefeated = 1,
-            highestWave = 6,
-            highestScore = 48_250,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
+        val profile =
+            CareerProfile(
+                totalKills = 142,
+                totalBossesDefeated = 1,
+                highestWave = 6,
+                highestScore = 48_250,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -427,7 +451,7 @@ class PortraitOrientationTest {
                     onReturnMenu = {},
                     onToggleSfx = {},
                     onToggleHaptics = {},
-                    onToggleReducedMotion = {}
+                    onToggleReducedMotion = {},
                 )
             }
         }
@@ -442,30 +466,33 @@ class PortraitOrientationTest {
         var restarted = false
         var openedArmory = false
         var returnedMenu = false
-        val profile = CareerProfile(
-            totalKills = 142,
-            totalBossesDefeated = 1,
-            highestWave = 6,
-            highestScore = 48_250,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 6,
-            score = 48_250,
-            kills = 142,
-            bossesDefeated = 1,
-            peakCombo = 14,
-            selectedMap = BattleMap.TOKYO,
-            difficulty = DifficultyMode.HARDCORE,
-            isNewHighScore = true,
-            defeatSource = DefeatSource.COLOSSUS,
-            activeUpgrades = mapOf(
-                UpgradeId.TWIN_SALVO to 2,
-                UpgradeId.THERMOBARIC_BLAST to 3
-            ),
-            newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS)
-        )
+        val profile =
+            CareerProfile(
+                totalKills = 142,
+                totalBossesDefeated = 1,
+                highestWave = 6,
+                highestScore = 48_250,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 6,
+                score = 48_250,
+                kills = 142,
+                bossesDefeated = 1,
+                peakCombo = 14,
+                selectedMap = BattleMap.TOKYO,
+                difficulty = DifficultyMode.HARDCORE,
+                isNewHighScore = true,
+                defeatSource = DefeatSource.COLOSSUS,
+                activeUpgrades =
+                    mapOf(
+                        UpgradeId.TWIN_SALVO to 2,
+                        UpgradeId.THERMOBARIC_BLAST to 3,
+                    ),
+                newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -475,7 +502,7 @@ class PortraitOrientationTest {
                     onEquipSkin = {},
                     onRestart = { restarted = true },
                     onOpenArmory = { openedArmory = true },
-                    onReturnMenu = { returnedMenu = true }
+                    onReturnMenu = { returnedMenu = true },
                 )
             }
         }
@@ -485,7 +512,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithText("SILO COMPROMISED").assertIsDisplayed()
         composeRule.onNodeWithText("48,250").assertIsDisplayed()
         composeRule.onNodeWithText("REDEPLOY").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("HANGAR").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("COMMAND MENU").assertIsDisplayed().performClick()
 
         assertTrue(restarted)

@@ -37,19 +37,18 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ScalableUiFontScaleInstrumentedTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Composable
     private fun ScaledLandscapeContainer(
         fontScale: Float,
-        content: @Composable () -> Unit
+        content: @Composable () -> Unit,
     ) {
         AtomStrikeTheme {
             CompositionLocalProvider(
                 LocalReducedMotion provides true,
-                LocalDensity provides Density(density = 2f, fontScale = fontScale)
+                LocalDensity provides Density(density = 2f, fontScale = fontScale),
             ) {
                 Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
                     content()
@@ -58,11 +57,14 @@ class ScalableUiFontScaleInstrumentedTest {
         }
     }
 
-    private fun assertMinTouchHeight(tag: String, minDp: Dp = 48.dp) {
+    private fun assertMinTouchHeight(
+        tag: String,
+        minDp: Dp = 48.dp,
+    ) {
         val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertTrue(
             "Expected '$tag' height (${bounds.height}) >= $minDp",
-            bounds.height >= minDp - 0.5.dp
+            bounds.height >= minDp - 0.5.dp,
         )
     }
 
@@ -84,7 +86,7 @@ class ScalableUiFontScaleInstrumentedTest {
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
                     onToggleHaptics = {},
-                    onToggleReducedMotion = {}
+                    onToggleReducedMotion = {},
                 )
             }
         }
@@ -102,17 +104,18 @@ class ScalableUiFontScaleInstrumentedTest {
         composeRule.setContent {
             ScaledLandscapeContainer(fontScale = 2.0f) {
                 CombatHud(
-                    hud = GameHudState(
-                        phase = GamePhase.PLAYING,
-                        empCharge = 1f,
-                        laserCharge = 1f,
-                        nukeCharge = 1f
-                    ),
+                    hud =
+                        GameHudState(
+                            phase = GamePhase.PLAYING,
+                            empCharge = 1f,
+                            laserCharge = 1f,
+                            nukeCharge = 1f,
+                        ),
                     sfxEnabled = true,
                     onPause = {},
                     onToggleSfx = {},
                     onFireSuperweapon = {},
-                    onSelectWarhead = {}
+                    onSelectWarhead = {},
                 )
             }
         }
@@ -138,7 +141,7 @@ class ScalableUiFontScaleInstrumentedTest {
                     onToggleReducedMotion = {},
                     onResume = { resumed++ },
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -155,15 +158,16 @@ class ScalableUiFontScaleInstrumentedTest {
         composeRule.setContent {
             ScaledLandscapeContainer(fontScale = 2.0f) {
                 UpgradeDraftOverlay(
-                    hud = GameHudState(
-                        phase = GamePhase.UPGRADE_DRAFT,
-                        upgradeChoices = UpgradeCatalog.all.take(3),
-                        canRerollDraft = true,
-                        draftRerollsRemaining = 1
-                    ),
+                    hud =
+                        GameHudState(
+                            phase = GamePhase.UPGRADE_DRAFT,
+                            upgradeChoices = UpgradeCatalog.all.take(3),
+                            canRerollDraft = true,
+                            draftRerollsRemaining = 1,
+                        ),
                     onPickUpgrade = {},
                     onReroll = {},
-                    onSkip = { skipped++ }
+                    onSkip = { skipped++ },
                 )
             }
         }

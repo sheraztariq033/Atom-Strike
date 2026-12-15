@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GameSimulationWave1AndInputBufferTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private val latestHud = AtomicReference<GameHudState?>(null)
@@ -32,27 +31,29 @@ class GameSimulationWave1AndInputBufferTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud.set(state)
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud.set(state)
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
     }
 
     @After
@@ -158,21 +159,22 @@ class GameSimulationWave1AndInputBufferTest {
         simulation.startNewRun()
         simulation.drainPendingCommands()
 
-        // Starting charges: empCharge = 50/100 (50%), laserCharge = 35/140 (25%), nukeCharge = 25/220 (11%)
+        // Starting charges with default Vanguard Silo (+15% starting charge perk):
+        // empCharge = 65/100 (65%), laserCharge = 56/140 (40%), nukeCharge = 58/220 (26%)
         simulation.activateSuperweapon(SuperweaponType.EMP_PULSE)
         simulation.drainPendingCommands()
 
         val empNotice = latestHud.get()?.chargingNotice
         assertNotNull(empNotice)
         assertEquals(SuperweaponType.EMP_PULSE, empNotice?.type)
-        assertEquals(50, empNotice?.percent)
+        assertEquals(65, empNotice?.percent)
 
         simulation.activateSuperweapon(SuperweaponType.ORBITAL_LASER)
         simulation.drainPendingCommands()
         val beamNotice = latestHud.get()?.chargingNotice
         assertNotNull(beamNotice)
         assertEquals(SuperweaponType.ORBITAL_LASER, beamNotice?.type)
-        assertEquals(25, beamNotice?.percent)
+        assertEquals(40, beamNotice?.percent)
 
         // Advance past CHARGING_NOTICE_DURATION_SEC (2.0s)
         repeat(50) { simulation.step(0.045f) }

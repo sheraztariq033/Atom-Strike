@@ -19,7 +19,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class WaveMutatorAndEliteSimulationTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
@@ -27,27 +26,29 @@ class WaveMutatorAndEliteSimulationTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
         simulation.startNewRun()
         simulation.drainPendingCommands()
     }
@@ -89,7 +90,7 @@ class WaveMutatorAndEliteSimulationTest {
         val eliteCount = simulation.pendingEliteCountForTest()
         assertTrue(
             "Expected excess wave budget past 48 to convert into high elite count, got $eliteCount",
-            eliteCount >= 35
+            eliteCount >= 35,
         )
 
         // Step long enough to saturate spawner and verify concurrent enemy cap holds
@@ -98,11 +99,11 @@ class WaveMutatorAndEliteSimulationTest {
         }
         assertTrue(
             "Concurrent active enemies (${simulation.enemies.size}) must stay within MAX_CONCURRENT_ENEMIES",
-            simulation.enemies.size <= GameSimulation.MAX_CONCURRENT_ENEMIES
+            simulation.enemies.size <= GameSimulation.MAX_CONCURRENT_ENEMIES,
         )
         assertTrue(
             "Expected spawned wave to contain elite enemies",
-            simulation.enemies.any { it.isElite }
+            simulation.enemies.any { it.isElite },
         )
     }
 

@@ -11,7 +11,28 @@ Instructions for contributors and coding agents working in the **Atom Strike** A
 
 Run the same Gradle checks that GitHub Actions executes in `.github/workflows/build-apk.yml` before opening or updating a pull request:
 
-### 1. Unit Tests
+### 1. Kotlin Formatting & Style Enforcement (Spotless)
+
+This repository enforces official Kotlin code style (`ktlint_official` via `.editorconfig` and `gradle.properties`) using **Spotless** (`com.diffplug.spotless`) with `ktlint` across all `.kt` files under `app/src/` and all `.kts` Gradle scripts.
+
+- **Check formatting (strict mode, matches CI):**
+  ```bash
+  ./gradlew spotlessCheck
+  ```
+- **Check formatting with CI flags (exact CI command):**
+  ```bash
+  ./gradlew spotlessCheck --stacktrace --no-daemon
+  ```
+- **Auto-format all Kotlin and Gradle Kotlin DSL files:**
+  ```bash
+  ./gradlew spotlessApply
+  ```
+- **Install Git pre-commit hooks (sets `core.hooksPath` to `.githooks`):**
+  ```bash
+  ./gradlew installGitHooks
+  ```
+
+### 2. Unit Tests
 
 ```bash
 ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
@@ -19,7 +40,7 @@ Run the same Gradle checks that GitHub Actions executes in `.github/workflows/bu
 
 HTML test reports are written to `app/build/reports/tests/testDebugUnitTest/`.
 
-### 2. Android Lint
+### 3. Android Lint
 
 ```bash
 ./gradlew :app:lintDebug --stacktrace --no-daemon
@@ -27,7 +48,7 @@ HTML test reports are written to `app/build/reports/tests/testDebugUnitTest/`.
 
 Lint reports are written to `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml`.
 
-### 3. Debug APK Assembly
+### 4. Debug APK Assembly
 
 ```bash
 ./gradlew :app:assembleDebug --stacktrace --no-daemon
@@ -43,8 +64,15 @@ Lint reports are written to `app/build/reports/lint-results-debug.html` and `app
 
 If `gradle/wrapper/gradle-wrapper.jar` is unavailable in an environment, substitute `gradle` (version 9.3.1) in place of `./gradlew`.
 
+## Git Hooks
+
+A versioned pre-commit hook lives at `.githooks/pre-commit`. Once installed via `./gradlew installGitHooks`, every `git commit` automatically runs `./gradlew spotlessCheck` in strict mode and aborts the commit if any formatting violations exist.
+
 ## Guardrails
 
-- Do not modify `signingConfigs` or `buildTypes` in `app/build.gradle.kts`.
+- Do **not** modify `signingConfigs`, `signingConfig` assignments, or `buildTypes` in `app/build.gradle.kts`.
 - Keep `testOptions { unitTests { isIncludeAndroidResources = true } }` in `app/build.gradle.kts` so Robolectric tests can load Android resources.
+- Keep `org.gradle.caching=true` and `org.gradle.configuration-cache=true` in `gradle.properties` working with Gradle 9.3.1.
+- Keep `repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)` in `settings.gradle.kts`.
 - Do not disable Android Lint checks or weaken test assertions to bypass CI failures.
+- Always run `./gradlew spotlessApply` and `./gradlew spotlessCheck --stacktrace --no-daemon` before opening a pull request.

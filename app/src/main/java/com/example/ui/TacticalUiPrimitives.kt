@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -31,8 +33,11 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
-internal fun rememberIntegerFormatter(): NumberFormat = remember {
-    NumberFormat.getIntegerInstance(Locale.US)
+internal fun rememberIntegerFormatter(): NumberFormat {
+    val locale = Locale.getDefault()
+    return remember(locale) {
+        NumberFormat.getIntegerInstance(locale)
+    }
 }
 
 @Composable
@@ -46,7 +51,7 @@ internal fun TacticalPillTab(
     horizontalPadding: Dp = 12.dp,
     verticalPadding: Dp = 8.dp,
     testTag: String? = null,
-    maxLines: Int = Int.MAX_VALUE
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     TacticalTabChip(
         label = label,
@@ -57,7 +62,7 @@ internal fun TacticalPillTab(
         minHeight = height,
         horizontalPadding = horizontalPadding,
         verticalPadding = verticalPadding,
-        maxLines = maxLines
+        maxLines = maxLines,
     )
 }
 
@@ -70,21 +75,23 @@ internal fun TacticalProgressBar(
     cornerRadius: Dp = 3.dp,
     trackColor: Color = CarbonSurface,
     border: BorderStroke? = null,
-    overlayContent: @Composable BoxScope.() -> Unit = {}
+    overlayContent: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
-        modifier = modifier
-            .height(height)
-            .clip(shape)
-            .background(trackColor)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+        modifier =
+            modifier
+                .height(height)
+                .clip(shape)
+                .background(trackColor)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(height)
-                .background(fillColor)
+            modifier =
+                Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(height)
+                    .background(fillColor),
         )
         overlayContent()
     }
@@ -99,33 +106,41 @@ internal fun GlassIconButton(
     testTag: String,
     modifier: Modifier = Modifier,
     borderColor: Color = CarbonBorder,
-    stateDescription: String? = null
+    stateDescription: String? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     Surface(
         modifier = modifier,
         color = CarbonGlass,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(1.dp, borderColor),
     ) {
         IconButton(
             onClick = onClick,
-            modifier = Modifier
-                .size(48.dp)
-                .testTag(testTag)
-                .then(
-                    if (stateDescription != null) {
-                        Modifier.semantics {
-                            this.stateDescription = stateDescription
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .then(
+                        if (focusRequester != null) {
+                            Modifier.focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).testTag(testTag)
+                    .then(
+                        if (stateDescription != null) {
+                            Modifier.semantics {
+                                this.stateDescription = stateDescription
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = tint
+                tint = tint,
             )
         }
     }

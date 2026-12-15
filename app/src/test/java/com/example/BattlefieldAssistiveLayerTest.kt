@@ -36,7 +36,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class BattlefieldAssistiveLayerTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -62,7 +61,7 @@ class BattlefieldAssistiveLayerTest {
                 onRedirectOrbitalBeam = { true },
                 onSelectWarhead = { warheads.add(it) },
                 onFireSuperweapon = { superweapons.add(it) },
-                onPause = { pauseCount++ }
+                onPause = { pauseCount++ },
             )
         }
 
@@ -106,16 +105,16 @@ class BattlefieldAssistiveLayerTest {
 
         assertEquals(
             listOf(1 to false, -1 to false, 1 to true, -1 to true),
-            cycles
+            cycles,
         )
         assertEquals(2, fireCount)
         assertEquals(
             listOf(WarheadMode.THERMOBARIC, WarheadMode.CRYO_SHATTER, WarheadMode.RAIL_LANCE),
-            warheads
+            warheads,
         )
         assertEquals(
             listOf(SuperweaponType.EMP_PULSE, SuperweaponType.ORBITAL_LASER, SuperweaponType.ATOM_STRIKE),
-            superweapons
+            superweapons,
         )
         assertEquals(1, pauseCount)
     }
@@ -126,14 +125,15 @@ class BattlefieldAssistiveLayerTest {
 
         composeRule.setContent {
             BattlefieldAssistiveLayer(
-                hud = GameHudState(
-                    phase = GamePhase.PLAYING,
-                    warheadMode = WarheadMode.CRYO_SHATTER,
-                    lockedTargetLabel = "Ironclad Walker",
-                    waveEnemiesRemaining = 3,
-                    orbitalLaserActive = true,
-                    orbitalLaserAutoSweep = true
-                ),
+                hud =
+                    GameHudState(
+                        phase = GamePhase.PLAYING,
+                        warheadMode = WarheadMode.CRYO_SHATTER,
+                        lockedTargetLabel = "Ironclad Walker",
+                        waveEnemiesRemaining = 3,
+                        orbitalLaserActive = true,
+                        orbitalLaserAutoSweep = true,
+                    ),
                 onFocusChanged = {},
                 onMoveReticle = { _, _ -> },
                 onCycleTarget = { dir, _ ->
@@ -147,19 +147,19 @@ class BattlefieldAssistiveLayerTest {
                 },
                 onSelectWarhead = {},
                 onFireSuperweapon = {},
-                onPause = {}
+                onPause = {},
             )
         }
 
         val node = composeRule.onNodeWithTag(BATTLEFIELD_ASSISTIVE_LAYER_TAG)
         node.assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
         )
         node.assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ContentDescription,
-                listOf("Battlefield tactical targeting area")
-            )
+                listOf("Battlefield tactical targeting area"),
+            ),
         )
         node.assert(
             SemanticsMatcher.expectValue(
@@ -169,16 +169,16 @@ class BattlefieldAssistiveLayerTest {
                     lockedTargetLabel = "Ironclad Walker",
                     orbitalLaserActive = true,
                     orbitalLaserAutoSweep = true,
-                    waveEnemiesRemaining = 3
-                )
-            )
+                    waveEnemiesRemaining = 3,
+                ),
+            ),
         )
 
         val semanticsNode = node.fetchSemanticsNode()
         val actions = semanticsNode.config[SemanticsActions.CustomActions]
         assertEquals(
             listOf("Cycle next target", "Cycle previous target", "Fire salvo", "Redirect orbital beam"),
-            actions.map { it.label }
+            actions.map { it.label },
         )
 
         actions.forEach { it.action() }
@@ -191,26 +191,29 @@ class BattlefieldAssistiveLayerTest {
 
         composeRule.setContent {
             CombatHud(
-                hud = GameHudState(
-                    phase = GamePhase.PLAYING,
-                    orbitalLaserActive = true,
-                    orbitalLaserAutoSweep = false,
-                    waveEnemiesRemaining = 5
-                ),
+                hud =
+                    GameHudState(
+                        phase = GamePhase.PLAYING,
+                        orbitalLaserActive = true,
+                        orbitalLaserAutoSweep = false,
+                        waveEnemiesRemaining = 5,
+                    ),
                 sfxEnabled = true,
                 onPause = {},
                 onToggleSfx = {},
                 onFireSuperweapon = {},
                 onSelectWarhead = {},
-                onToggleOrbitalAutoSweep = { sweepToggleClicks++ }
+                onToggleOrbitalAutoSweep = { sweepToggleClicks++ },
             )
         }
 
-        composeRule.onNodeWithTag("combat_alert_banner")
+        composeRule
+            .onNodeWithTag("combat_alert_banner")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
 
-        composeRule.onNodeWithTag("orbital_auto_sweep_toggle")
+        composeRule
+            .onNodeWithTag("orbital_auto_sweep_toggle")
             .assertIsDisplayed()
             .performClick()
 

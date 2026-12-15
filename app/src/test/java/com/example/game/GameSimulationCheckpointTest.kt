@@ -23,16 +23,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GameSimulationCheckpointTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
     }
 
     @After
@@ -45,26 +45,27 @@ class GameSimulationCheckpointTest {
         val sim = GameSimulation(soundEngine)
         val checkpoints = mutableListOf<RunCheckpoint>()
         var latestHud = GameHudState()
-        sim.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
-            }
+        sim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
 
-            override fun onCheckpointReady(checkpoint: RunCheckpoint) {
-                checkpoints.add(checkpoint)
+                override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+                    checkpoints.add(checkpoint)
+                }
             }
-        }
 
         sim.setTutorialCompleted(true)
         sim.selectMap(BattleMap.OBSIDIAN_CALDERA)
@@ -95,22 +96,23 @@ class GameSimulationCheckpointTest {
         // Restore into a fresh GameSimulation instance (simulating process death & relaunch)
         val restoredSim = GameSimulation(soundEngine)
         var restoredHud = GameHudState()
-        restoredSim.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                restoredHud = state
-            }
+        restoredSim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    restoredHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
         restoredSim.restoreCheckpoint(draftCheckpoint)
         restoredSim.drainPendingCommands()
 
@@ -129,26 +131,27 @@ class GameSimulationCheckpointTest {
         val sim = GameSimulation(soundEngine)
         val checkpoints = mutableListOf<RunCheckpoint>()
         var latestHud = GameHudState()
-        sim.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
-            }
+        sim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
 
-            override fun onCheckpointReady(checkpoint: RunCheckpoint) {
-                checkpoints.add(checkpoint)
+                override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+                    checkpoints.add(checkpoint)
+                }
             }
-        }
 
         sim.setTutorialCompleted(true)
         sim.selectMap(BattleMap.GLACIER_OUTPOST)
@@ -179,22 +182,23 @@ class GameSimulationCheckpointTest {
         // Restore Wave 2 into a brand new simulation
         val restoredSim = GameSimulation(soundEngine)
         var restoredHud = GameHudState()
-        restoredSim.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                restoredHud = state
-            }
+        restoredSim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    restoredHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
         restoredSim.restoreCheckpoint(wave2Checkpoint)
         restoredSim.drainPendingCommands()
 
@@ -215,22 +219,25 @@ class GameSimulationCheckpointTest {
     fun `captureCheckpoint returns null on TITLE and non-null on PAUSED`() {
         val sim = GameSimulation(soundEngine)
         val emitted = mutableListOf<RunCheckpoint>()
-        sim.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) = Unit
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-            override fun onCheckpointReady(checkpoint: RunCheckpoint) {
-                emitted.add(checkpoint)
+        sim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) = Unit
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+
+                override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+                    emitted.add(checkpoint)
+                }
             }
-        }
         assertNull(sim.captureCheckpoint())
 
         sim.startNewRun()

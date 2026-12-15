@@ -14,7 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DailyBountyAndMilestonesTest {
-
     @Test
     fun dailyBountyCatalog_isDeterministicPerUtcEpochDay() {
         val dayA = DailyBountyCatalog.forEpochDay(20_000L)
@@ -29,12 +28,13 @@ class DailyBountyAndMilestonesTest {
 
     @Test
     fun dailyBountyState_resetsProgressOnNewDayWhilePreservingYesterdayStreak() {
-        val profile = CareerProfile(
-            dailyBountyEpochDay = 20_000L,
-            dailyBountyProgress = 80,
-            dailyBountyClaimed = true,
-            loginStreakDays = 4
-        )
+        val profile =
+            CareerProfile(
+                dailyBountyEpochDay = 20_000L,
+                dailyBountyProgress = 80,
+                dailyBountyClaimed = true,
+                loginStreakDays = 4,
+            )
 
         val sameDay = DailyBountyCatalog.resolveState(profile, 20_000L)
         assertEquals(80, sameDay.progress)
@@ -60,12 +60,13 @@ class DailyBountyAndMilestonesTest {
             assertNull(category.highestUnlockedTier)
         }
 
-        val veteranProfile = CareerProfile(
-            totalKills = 5_200,        // Obsidian (4/4)
-            totalBossesDefeated = 16,  // Gold (3/4)
-            highestWave = 11,          // Silver (2/4)
-            totalRuns = 4              // Bronze (1/4)
-        )
+        val veteranProfile =
+            CareerProfile(
+                totalKills = 5_200, // Obsidian (4/4)
+                totalBossesDefeated = 16, // Gold (3/4)
+                highestWave = 11, // Silver (2/4)
+                totalRuns = 4, // Bronze (1/4)
+            )
         val summary = CareerMilestoneLadder.evaluate(veteranProfile)
         assertEquals(10, summary.unlockedCount)
         assertEquals(16, summary.totalCount)
