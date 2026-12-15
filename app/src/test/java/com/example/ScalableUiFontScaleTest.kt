@@ -110,7 +110,7 @@ class ScalableUiFontScaleTest {
             LandscapeScaledHost(fontScale = fontScale) {
                 TitleOverlay(
                     profile = CareerProfile(highestScore = 148_250, highestWave = 14, totalKills = 612),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = selectedDifficulty,
                     reducedMotionEnabled = true,
                     onSelectDifficulty = { selectedDifficulty = it },
@@ -352,7 +352,7 @@ class ScalableUiFontScaleTest {
                 bossesDefeated = 2,
                 peakCombo = 9,
                 isNewHighScore = true,
-                selectedMap = BattleMap.NEO_TOKYO,
+                selectedMap = BattleMap.TOKYO,
                 difficulty = DifficultyMode.HARDCORE,
                 activeUpgrades = mapOf(UpgradeCatalog.all.first().id to 2),
                 newlyUnlockedSkins = listOf(unlockedSkin),
@@ -400,7 +400,7 @@ class ScalableUiFontScaleTest {
         composeRule.setContent {
             LandscapeScaledHost(fontScale = 2.0f) {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = { deployed++ },
                     onClose = {},
@@ -444,7 +444,7 @@ class ScalableUiFontScaleTest {
                     bossesDefeated = 2,
                     difficultyName = DifficultyMode.OVERDRIVE.name,
                     skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.NEO_TOKYO.name,
+                    mapName = BattleMap.TOKYO.name,
                 ),
             )
 

@@ -25,34 +25,131 @@ object TerrainHeightfield {
     const val PLAYABLE_MIN_Z = -42f
     const val PLAYABLE_MAX_Z = 16f
 
+    const val DEFAULT_SEED: Long = 0x84F2A9L
+
     @Volatile
-    var activeMap: com.example.data.BattleMap = com.example.data.BattleMap.NEO_TOKYO
+    var activeMap: com.example.data.BattleMap = com.example.data.BattleMap.NEW_YORK
+
+    @Volatile
+    var activeSeed: Long = DEFAULT_SEED
+
+    fun formatDistrictSeed(
+        map: com.example.data.BattleMap,
+        seed: Long,
+    ): String {
+        val hex = (seed and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')
+        return "${map.cityCode}-$hex"
+    }
+
+    /** Zero-allocation deterministic hash returning a float in [0f, 1f) for a given seed and slot. */
+    private fun seedUnit(
+        seed: Long,
+        slot: Int,
+    ): Float {
+        var h = seed xor (slot.toLong() * 0x9E3779B97F4A7C15UL.toLong())
+        h = (h xor (h ushr 30)) * -0x40a7b892e31b1a47L // 0xBF58476D1CE4E5B9
+        h = (h xor (h ushr 27)) * -0x6b2fb644ecceee15L // 0x94D049BB133111EB
+        h = h xor (h ushr 31)
+        return ((h ushr 40) and 0xFFFFFFL).toFloat() / 16777216f
+    }
 
     fun getHeight(
         x: Float,
         z: Float,
-    ): Float {
-        val map = activeMap
+    ): Float = getHeight(x, z, activeMap, activeSeed)
 
-        // Dedicated flat urban avenue + raised sidewalks & stepped outer metropolitan blocks for all 4 Cities
+    fun getHeight(
+        x: Float,
+        z: Float,
+        map: com.example.data.BattleMap,
+        seed: Long,
+    ): Float {
+        // Dedicated seeded urban heightfields for each of the 4 real-world cities
         if (map.isCity) {
             val absX = abs(x)
-            // Crisp flat central highway avenue (|x| < 14.5) with gentle curb step-up onto city sidewalks
-            val sidewalkStep = smoothStep(14.0f, 15.6f, absX) * 0.58f
-            // Stepped urban retaining plazas far out on the flanks so skyscrapers tower cleanly above the street
-            val outerBlock = smoothStep(24.5f, 27.5f, absX) * 2.2f + smoothStep(33.0f, 36.5f, absX) * 3.0f
-            // Subtle metropolitan northern overpass horizon shelf behind the city skyline
-            val northShelf = smoothStep(46.0f, 54.0f, -z) * 2.8f
-            // Slight asphalt crown in the center of the avenue
-            val roadCrown = 0.08f * cos((x / 14f).coerceIn(-1.5f, 1.5f))
-            var h = roadCrown + sidewalkStep + outerBlock + northShelf
+            val s0 = seedUnit(seed, 0)
+            val s1 = seedUnit(seed, 1)
+            val s2 = seedUnit(seed, 2)
+            val s3 = seedUnit(seed, 3)
 
+            val rawCityH =
+                when (map) {
+                    com.example.data.BattleMap.NEW_YORK -> {
+                        // Manhattan Midtown avenue grid: crisp curb step, seeded cross-street undulation, stepped Art Deco flank plinths
+                        val avenueHalf = 13.7f + s0 * 0.9f
+                        val curbStep = smoothStep(avenueHalf, avenueHalf + 1.4f, absX) * (0.55f + s1 * 0.25f)
+                        val crossStreetPhase = s2 * 6.2831855f
+                        val crossRipple =
+                            0.14f * sin(z * (0.22f + s3 * 0.08f) + crossStreetPhase) *
+                                (1f - smoothStep(13.5f, 17.0f, absX))
+                        val blockTier1 = smoothStep(23.5f + s1 * 1.5f, 26.8f + s1 * 1.5f, absX) * (2.1f + s2 * 0.8f)
+                        val blockTier2 = smoothStep(32.5f, 36.2f, absX) * (2.8f + s3 * 1.1f)
+                        val northPlateau = smoothStep(45.5f, 53.5f, -z) * (2.6f + s0 * 1.0f)
+                        val roadCrown = 0.09f * cos((x / avenueHalf).coerceIn(-1.5f, 1.5f))
+                        roadCrown + crossRipple + curbStep + blockTier1 + blockTier2 + northPlateau
+                    }
+
+                    com.example.data.BattleMap.TOKYO -> {
+                        // Minato neon ward: subtly winding elevated expressway crown + dense multi-tiered flank wards
+                        val curveShift = (1.1f + s0 * 0.9f) * sin(z * (0.075f + s1 * 0.03f) + s2 * 6.2831855f)
+                        val laneDist = abs(x - curveShift)
+                        val curbStep = smoothStep(13.4f, 15.0f, laneDist) * (0.68f + s2 * 0.28f)
+                        val wardTerrace1 = smoothStep(21.5f, 24.8f, laneDist) * (2.4f + s0 * 1.0f)
+                        val wardTerrace2 = smoothStep(30.5f, 34.5f, laneDist) * (3.4f + s3 * 1.2f)
+                        val baySlope = smoothStep(43.0f, 52.5f, -z) * (3.1f + s1 * 1.1f)
+                        val expresswayCrown =
+                            0.12f * cos((laneDist / 13.5f).coerceIn(0f, 1.5f)) +
+                                0.11f * sin(z * 0.19f + s3 * 6.2831855f) * smoothStep(13.0f, 22.0f, laneDist)
+                        expresswayCrown + curbStep + wardTerrace1 + wardTerrace2 + baySlope
+                    }
+
+                    com.example.data.BattleMap.LONDON -> {
+                        // Thames Embankment: fortified riverfront basin, dual stepped stone quay walls, and bridge-approach swells
+                        val quayWidth = 14.2f + s0 * 0.8f
+                        val lowerQuay = smoothStep(quayWidth, quayWidth + 1.5f, absX) * (0.78f + s1 * 0.26f)
+                        val upperEmbankment = smoothStep(24.0f, 27.5f, absX) * (2.3f + s2 * 0.9f)
+                        val cityRise = smoothStep(33.5f, 37.5f, absX) * (2.6f + s0 * 0.9f)
+                        val bridgeApproachZ = -18.0f - s3 * 14.0f
+                        val bridgeSwell =
+                            (0.32f + s1 * 0.18f) *
+                                exp(-(((z - bridgeApproachZ) * (z - bridgeApproachZ)) / 85.0f)) *
+                                smoothStep(11.0f, 16.5f, absX)
+                        val northBank = smoothStep(46.5f, 54.5f, -z) * (2.9f + s2 * 0.8f)
+                        val riverCrown = -0.08f * cos((x / quayWidth).coerceIn(-1.5f, 1.5f))
+                        riverCrown + lowerQuay + upperEmbankment + cityRise + bridgeSwell + northBank
+                    }
+
+                    com.example.data.BattleMap.PARIS -> {
+                        // Seine & Haussmannian grand boulevard: symmetrical promenade crown, stone balustrades, and Champs-de-Mars terrace
+                        val boulevardHalf = 14.0f + s0 * 0.7f
+                        val balustrade = smoothStep(boulevardHalf, boulevardHalf + 1.6f, absX) * (0.52f + s2 * 0.22f)
+                        val plazaZ = -12.0f - s1 * 18.0f
+                        val radialPlaza =
+                            (0.45f + s3 * 0.28f) *
+                                exp(-(((z - plazaZ) * (z - plazaZ)) / 110.0f)) *
+                                smoothStep(14.5f, 22.0f, absX)
+                        val haussmannBlock = smoothStep(25.0f, 28.5f, absX) * (1.85f + s0 * 0.75f)
+                        val outerTerrace = smoothStep(34.0f, 38.0f, absX) * (2.4f + s1 * 0.9f)
+                        val champDeMars = smoothStep(44.5f, 53.0f, -z) * (3.2f + s3 * 0.9f)
+                        val promenadeCrown = 0.11f * cos((x / boulevardHalf).coerceIn(-1.5f, 1.5f))
+                        promenadeCrown + balustrade + radialPlaza + haussmannBlock + outerTerrace + champDeMars
+                    }
+
+                    else -> {
+                        val sidewalkStep = smoothStep(14.0f, 15.6f, absX) * 0.58f
+                        val outerBlock = smoothStep(24.5f, 27.5f, absX) * 2.2f + smoothStep(33.0f, 36.5f, absX) * 3.0f
+                        val northShelf = smoothStep(46.0f, 54.0f, -z) * 2.8f
+                        val roadCrown = 0.08f * cos((x / 14f).coerceIn(-1.5f, 1.5f))
+                        roadCrown + sidewalkStep + outerBlock + northShelf
+                    }
+                }
+
+            // Preserve the flat concrete silo pad around SILO_X and SILO_Z within SILO_PAD_RADIUS
             val dx = x - SILO_X
             val dz = z - SILO_Z
             val dist = sqrt(dx * dx + dz * dz)
             val padBlend = smoothStep(SILO_PAD_RADIUS * 0.72f, SILO_PAD_RADIUS * 1.45f, dist)
-            h *= padBlend
-            return h
+            return rawCityH * padBlend
         }
 
         // Gentle terrain undulations tailored per frontier wilderness theater

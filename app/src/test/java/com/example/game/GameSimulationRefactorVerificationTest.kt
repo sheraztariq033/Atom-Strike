@@ -63,7 +63,7 @@ class GameSimulationRefactorVerificationTest {
         soundEngine.release()
     }
 
-    private fun startCleanRun(map: BattleMap = BattleMap.NEO_TOKYO) {
+    private fun startCleanRun(map: BattleMap = BattleMap.TOKYO) {
         simulation.setMap(map)
         simulation.startNewRun()
         simulation.drainPendingCommands()
@@ -85,9 +85,9 @@ class GameSimulationRefactorVerificationTest {
     fun fireCooldownAndHudReloadProgressMatchAcrossUpgradesModesAndMaps() {
         val cases =
             listOf(
-                Triple(BattleMap.NEO_TOKYO, WarheadMode.THERMOBARIC, 0),
-                Triple(BattleMap.SOLAR_CITADEL, WarheadMode.CRYO_SHATTER, 2),
-                Triple(BattleMap.IRON_METROPOLIS, WarheadMode.RAIL_LANCE, 5),
+                Triple(BattleMap.TOKYO, WarheadMode.THERMOBARIC, 0),
+                Triple(BattleMap.NEW_YORK, WarheadMode.CRYO_SHATTER, 2),
+                Triple(BattleMap.LONDON, WarheadMode.RAIL_LANCE, 5),
             )
 
         for ((map, mode, autoloaderStacks) in cases) {
@@ -149,7 +149,7 @@ class GameSimulationRefactorVerificationTest {
     fun launchedMissileAndReticleMatchCurrentPreviewRadius() {
         val cases =
             listOf(
-                Triple(BattleMap.NEO_TOKYO, WarheadMode.THERMOBARIC, 0),
+                Triple(BattleMap.TOKYO, WarheadMode.THERMOBARIC, 0),
                 Triple(BattleMap.GLACIER_OUTPOST, WarheadMode.CRYO_SHATTER, 2),
                 Triple(BattleMap.OBSIDIAN_CALDERA, WarheadMode.RAIL_LANCE, 3),
             )

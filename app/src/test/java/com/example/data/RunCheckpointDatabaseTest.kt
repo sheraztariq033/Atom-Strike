@@ -114,7 +114,7 @@ class RunCheckpointDatabaseTest {
             assertEquals(12, profile.highestWave)
             assertEquals(48920, profile.highestScore)
             assertEquals("OBSIDIAN_STEALTH", profile.selectedSkinName)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
             assertEquals(false, profile.reducedMotionEnabled)
             assertEquals(false, profile.hapticsEnabled)
 
@@ -276,7 +276,7 @@ class RunCheckpointDatabaseTest {
             },
     ): RunCheckpoint =
         RunCheckpoint(
-            map = BattleMap.NEO_TOKYO,
+            map = BattleMap.TOKYO,
             skin = SiloSkin.ARCTIC_AEGIS,
             difficulty = DifficultyMode.HARDCORE,
             warheadMode = WarheadMode.CRYO_SHATTER,

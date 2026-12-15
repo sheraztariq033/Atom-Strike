@@ -75,7 +75,7 @@ class ScalableUiFontScaleInstrumentedTest {
             ScaledLandscapeContainer(fontScale = 2.0f) {
                 TitleOverlay(
                     profile = CareerProfile(highestScore = 100_000, highestWave = 10, totalKills = 300),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = true,
                     onSelectDifficulty = {},

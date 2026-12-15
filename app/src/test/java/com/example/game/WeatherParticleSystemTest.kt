@@ -11,7 +11,7 @@ class WeatherParticleSystemTest {
     fun resolveProfile_coversDistinctBiomeAndWeatherTypes() {
         val snow = WeatherParticleSystem.resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.GLACIER_OUTPOST)
         val ash = WeatherParticleSystem.resolveProfile(WeatherPhase.TACTICAL_NIGHT, BattleMap.OBSIDIAN_CALDERA)
-        val rain = WeatherParticleSystem.resolveProfile(WeatherPhase.TACTICAL_NIGHT, BattleMap.NEO_TOKYO)
+        val rain = WeatherParticleSystem.resolveProfile(WeatherPhase.TACTICAL_NIGHT, BattleMap.TOKYO)
         val sand = WeatherParticleSystem.resolveProfile(WeatherPhase.SANDSTORM, BattleMap.RED_CANYON)
 
         assertEquals(WeatherParticleKind.SNOW_FLURRIES, snow.kind)
@@ -53,7 +53,7 @@ class WeatherParticleSystemTest {
                 dt = 0.05f,
                 worldTime = i * 0.05f,
                 phase = WeatherPhase.SANDSTORM,
-                map = BattleMap.NEO_TOKYO,
+                map = BattleMap.TOKYO,
                 dustIntensity = 1.0f,
             )
         }

@@ -168,7 +168,7 @@ class WeatherParticleSystem(
                     }
                 }
 
-                BattleMap.NEO_TOKYO, BattleMap.NEON_MEGACITY, BattleMap.EMERALD_WASTELAND -> {
+                BattleMap.TOKYO, BattleMap.PARIS, BattleMap.EMERALD_WASTELAND -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
                             WeatherParticleProfile(
@@ -225,7 +225,7 @@ class WeatherParticleSystem(
                         }
 
                         WeatherPhase.CANYON_NOON -> {
-                            if (map == BattleMap.NEON_MEGACITY) {
+                            if (map == BattleMap.PARIS) {
                                 WeatherParticleProfile(
                                     kind = WeatherParticleKind.RAIN_STREAKS,
                                     activeCount = 220,
@@ -262,7 +262,7 @@ class WeatherParticleSystem(
                     }
                 }
 
-                // RED_CANYON, SOLAR_CITADEL, IRON_METROPOLIS
+                // RED_CANYON, NEW_YORK, LONDON
                 else -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
@@ -303,23 +303,16 @@ class WeatherParticleSystem(
 
                         WeatherPhase.TACTICAL_NIGHT -> {
                             WeatherParticleProfile(
-                                kind =
-                                    if (map ==
-                                        BattleMap.IRON_METROPOLIS
-                                    ) {
-                                        WeatherParticleKind.VOLCANIC_ASH
-                                    } else {
-                                        WeatherParticleKind.AMBIENT_MOTES
-                                    },
+                                kind = if (map == BattleMap.LONDON) WeatherParticleKind.VOLCANIC_ASH else WeatherParticleKind.AMBIENT_MOTES,
                                 activeCount = 190,
                                 velX = 3.2f,
-                                velY = if (map == BattleMap.IRON_METROPOLIS) 1.4f else -0.4f,
+                                velY = if (map == BattleMap.LONDON) 1.4f else -0.4f,
                                 velZ = 0.6f,
                                 width = 0.085f,
                                 length = 0.16f,
-                                colorR = if (map == BattleMap.IRON_METROPOLIS) 1.5f else 0.52f,
-                                colorG = if (map == BattleMap.IRON_METROPOLIS) 0.64f else 0.66f,
-                                colorB = if (map == BattleMap.IRON_METROPOLIS) 0.22f else 0.92f,
+                                colorR = if (map == BattleMap.LONDON) 1.5f else 0.52f,
+                                colorG = if (map == BattleMap.LONDON) 0.64f else 0.66f,
+                                colorB = if (map == BattleMap.LONDON) 0.22f else 0.92f,
                                 alpha = 0.30f,
                                 swirlAmp = 0.8f,
                                 swirlFreq = 1.6f,
@@ -351,11 +344,11 @@ class WeatherParticleSystem(
     /** Flat instance buffer: `[x0, y0, z0, seed0, x1, y1, z1, seed1, ...]`. */
     val instanceData = FloatArray(MAX_PARTICLES * FLOATS_PER_INSTANCE)
 
-    var activeProfile: WeatherParticleProfile = resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.NEO_TOKYO)
+    var activeProfile: WeatherParticleProfile = resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.NEW_YORK)
         private set
 
     private var lastPhase: WeatherPhase = WeatherPhase.CANYON_NOON
-    private var lastMap: BattleMap = BattleMap.NEO_TOKYO
+    private var lastMap: BattleMap = BattleMap.NEW_YORK
 
     init {
         val rng = Random(seed)

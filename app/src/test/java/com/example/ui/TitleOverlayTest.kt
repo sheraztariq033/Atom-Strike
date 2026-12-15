@@ -50,7 +50,7 @@ class TitleOverlayTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = profile,
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.HARDCORE,
                     onSelectDifficulty = {},
                     onPlayNow = { startedGame = true },

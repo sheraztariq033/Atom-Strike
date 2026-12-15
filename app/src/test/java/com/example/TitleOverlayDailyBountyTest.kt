@@ -46,7 +46,7 @@ class TitleOverlayDailyBountyTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = claimableProfile,
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = true,
                     onSelectDifficulty = {},
@@ -93,7 +93,7 @@ class TitleOverlayDailyBountyTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = claimedProfile,
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = false,
                     onSelectDifficulty = {},

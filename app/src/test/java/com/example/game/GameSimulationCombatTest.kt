@@ -58,7 +58,7 @@ class GameSimulationCombatTest {
                     map: BattleMap,
                 ) = Unit
             }
-        simulation.selectMap(BattleMap.NEO_TOKYO)
+        simulation.selectMap(BattleMap.TOKYO)
         simulation.startNewRun()
         simulation.drainPendingCommands()
         clearFieldWithAnchorEnemy()

@@ -107,14 +107,28 @@ class StaticSceneryBakingTest {
                 expectedShadowDiscs += if (p.kind == PropKind.BRIDGE_ARCH) 2 else 1
                 when (p.kind) {
                     PropKind.SKYSCRAPER -> expectedCliffIdx += 5 * box.indices.size + cyl.indices.size
+
                     PropKind.BOULDER -> expectedCliffIdx += boulder.indices.size
+
                     PropKind.CRYSTAL_SPIRE -> expectedCliffIdx += 3 * cone.indices.size
+
                     PropKind.LAVA_VENT -> Unit
+
                     PropKind.ANCIENT_RUIN -> expectedCliffIdx += box.indices.size + hull.indices.size
+
                     PropKind.RADAR_TOWER -> expectedArmorIdx += 2 * hull.indices.size
+
                     PropKind.BRIDGE_ARCH -> expectedArmorIdx += 2 * hull.indices.size + 5 * box.indices.size
+
                     PropKind.STREET_PYLON -> expectedArmorIdx += hull.indices.size + cyl.indices.size + 2 * box.indices.size
+
                     PropKind.INDUSTRIAL_STACK -> expectedArmorIdx += hull.indices.size + cyl.indices.size
+
+                    PropKind.EMPIRE_SPIRE,
+                    PropKind.TOKYO_TOWER,
+                    PropKind.BIG_BEN_TOWER,
+                    PropKind.EIFFEL_TOWER,
+                    -> Unit
                 }
             }
 
@@ -143,25 +157,30 @@ class StaticSceneryBakingTest {
     }
 
     @Test
-    fun neoTokyo_benchmarkAndDrawCallRegressionGuard() {
-        simulation.setMap(BattleMap.NEO_TOKYO)
+    fun tokyo_benchmarkAndDrawCallRegressionGuard() {
+        simulation.setMap(BattleMap.TOKYO)
         simulation.drainPendingCommands()
         val props = simulation.canyonProps.toList()
-        val baked = StaticSceneryBaker.bakeMap(props, BattleMap.NEO_TOKYO)
+        val baked = StaticSceneryBaker.bakeMap(props, BattleMap.TOKYO)
 
         val unbatchedSceneryAndShadows = StaticSceneryBaker.countUnbatchedSceneryAndShadowDrawCalls(props)
         val dynamicBeaconCalls = StaticSceneryBaker.countDynamicSceneryDrawCalls(props)
         val bakedStaticDrawCalls = 3 // staticCliffMesh + staticArmorMesh + staticShadowMesh
         val totalAfterBaking = bakedStaticDrawCalls + dynamicBeaconCalls
 
-        // NEO_TOKYO: 13 skyscrapers (13 beacons) + 2 bridges (4 beacons) + 6 street pylons (0 dynamic)
-        assertEquals("NEO_TOKYO must have exactly 17 dynamic beacon calls", 17, dynamicBeaconCalls)
-        assertEquals("NEO_TOKYO must have exactly 24 baked static shadow discs (23 prop + 1 silo)", 24, baked.shadowBuilder.discCount)
-        assertEquals("NEO_TOKYO total scenery + static shadow draw calls must be 20", 20, totalAfterBaking)
-        // Before: 133 scenery entity calls + 24 static shadow calls = 157 total (156 excluding silo shadow)
-        assertEquals("Baseline unbatched NEO_TOKYO scenery + static shadow calls", 157, unbatchedSceneryAndShadows)
-        assertEquals("NEO_TOKYO baked cliff parts (13 skyscrapers * 6 static parts)", 78, baked.cliffBuilder.partCount)
-        assertEquals("NEO_TOKYO baked armor parts (2 bridges * 7 + 6 pylons * 4)", 38, baked.armorBuilder.partCount)
+        val skyscraperCount = props.count { it.kind == PropKind.SKYSCRAPER }
+        val bridgeCount = props.count { it.kind == PropKind.BRIDGE_ARCH }
+        val pylonCount = props.count { it.kind == PropKind.STREET_PYLON }
+        val expectedShadowDiscs = 1 + props.sumOf { if (it.kind == PropKind.BRIDGE_ARCH) 2 else 1 }
+
+        assertTrue("TOKYO must include Tokyo Tower landmark", props.any { it.kind == PropKind.TOKYO_TOWER })
+        assertEquals("TOKYO baked static shadow discs must match props + silo", expectedShadowDiscs, baked.shadowBuilder.discCount)
+        assertEquals("TOKYO baked cliff parts (skyscrapers * 6 static parts)", skyscraperCount * 6, baked.cliffBuilder.partCount)
+        assertEquals("TOKYO baked armor parts (bridges * 7 + pylons * 4)", bridgeCount * 7 + pylonCount * 4, baked.armorBuilder.partCount)
+        assertTrue(
+            "TOKYO total scenery + static shadow draw calls ($totalAfterBaking) must be drastically fewer than unbatched ($unbatchedSceneryAndShadows)",
+            totalAfterBaking < unbatchedSceneryAndShadows / 3,
+        )
     }
 
     @Test

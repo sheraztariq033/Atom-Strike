@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.HudTextPrimary
@@ -34,6 +35,8 @@ fun TacticalBadge(
     cornerRadius: Dp = 5.dp,
     horizontalPadding: Dp = 6.dp,
     verticalPadding: Dp = 2.dp,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
     val clampedFillAlpha =
         fillAlpha.coerceIn(
@@ -54,6 +57,8 @@ fun TacticalBadge(
             style = MaterialTheme.typography.labelSmall,
             color = TacticalBadgeTextColor,
             fontWeight = FontWeight.Bold,
+            maxLines = maxLines,
+            overflow = overflow,
         )
     }
 }

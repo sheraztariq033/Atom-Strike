@@ -12,10 +12,16 @@ import org.junit.Test
 class LeaderboardFilterTest {
     @Test
     fun resolveBattleMap_returnsMatchingMapOrNullForLegacy() {
-        assertEquals(BattleMap.NEO_TOKYO, resolveBattleMap(BattleMap.NEO_TOKYO.name))
-        assertEquals(BattleMap.IRON_METROPOLIS, resolveBattleMap(BattleMap.IRON_METROPOLIS.name))
-        assertEquals(BattleMap.SOLAR_CITADEL, resolveBattleMap(BattleMap.SOLAR_CITADEL.name))
+        assertEquals(BattleMap.NEW_YORK, resolveBattleMap(BattleMap.NEW_YORK.name))
+        assertEquals(BattleMap.TOKYO, resolveBattleMap(BattleMap.TOKYO.name))
+        assertEquals(BattleMap.LONDON, resolveBattleMap(BattleMap.LONDON.name))
+        assertEquals(BattleMap.PARIS, resolveBattleMap(BattleMap.PARIS.name))
         assertEquals(BattleMap.EMERALD_WASTELAND, resolveBattleMap(BattleMap.EMERALD_WASTELAND.name))
+        // Legacy city names migrate cleanly to their real-world equivalents
+        assertEquals(BattleMap.TOKYO, resolveBattleMap("NEO_TOKYO"))
+        assertEquals(BattleMap.NEW_YORK, resolveBattleMap("SOLAR_CITADEL"))
+        assertEquals(BattleMap.LONDON, resolveBattleMap("IRON_METROPOLIS"))
+        assertEquals(BattleMap.PARIS, resolveBattleMap("NEON_MEGACITY"))
         assertNull(resolveBattleMap(""))
         assertNull(resolveBattleMap("REMOVED_MAP"))
     }

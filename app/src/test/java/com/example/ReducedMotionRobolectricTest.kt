@@ -132,7 +132,7 @@ class ReducedMotionRobolectricTest {
             helper.writableDatabase.close()
             helper.close()
 
-            // Reopen with Room v6 and explicit migrations
+            // Reopen with Room v7 and explicit migration registry
             val migratedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
@@ -173,7 +173,7 @@ class ReducedMotionRobolectricTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = CareerProfile(),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.NEW_YORK,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = false,
                     onSelectDifficulty = {},

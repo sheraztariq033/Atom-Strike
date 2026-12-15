@@ -392,45 +392,48 @@ object StaticSceneryBaker {
         variant: Int,
     ): Triple<Float, Float, Float> =
         when (map) {
-            BattleMap.NEO_TOKYO -> {
+            BattleMap.NEW_YORK -> {
                 when (variant % 3) {
-                    1 -> Triple(1.0f, 0.18f, 0.56f)
+                    1 -> Triple(1.0f, 0.78f, 0.34f)
 
-                    // Neon magenta signage
-                    2 -> Triple(1.0f, 0.58f, 0.14f)
+                    // Warm Midtown Art Deco gold
+                    2 -> Triple(0.42f, 0.86f, 1.0f)
 
-                    // Harbor amber beacon
-                    else -> Triple(0.08f, 0.94f, 1.0f) // Electric cyan
+                    // Sky-ice cyan
+                    else -> Triple(0.08f, 0.94f, 1.0f) // Electric Aegis cyan
                 }
             }
 
-            BattleMap.SOLAR_CITADEL -> {
+            BattleMap.TOKYO -> {
                 when (variant % 3) {
-                    1 -> Triple(0.32f, 0.92f, 1.0f)
+                    1 -> Triple(1.0f, 0.24f, 0.42f)
 
-                    // Solar cyan glass
-                    else -> Triple(1.0f, 0.82f, 0.30f) // Gilded sun-gold
+                    // Minato vermilion-magenta
+                    2 -> Triple(1.0f, 0.62f, 0.16f)
+
+                    // Tokyo Tower warm amber
+                    else -> Triple(0.10f, 0.94f, 1.0f) // Neon ward cyan
                 }
             }
 
-            BattleMap.IRON_METROPOLIS -> {
-                when (variant % 2) {
-                    1 -> Triple(1.0f, 0.28f, 0.10f)
+            BattleMap.LONDON -> {
+                when (variant % 3) {
+                    1 -> Triple(1.0f, 0.74f, 0.28f)
 
-                    // Blast furnace red-orange
-                    else -> Triple(1.0f, 0.58f, 0.14f) // Foundry hazard amber
+                    // Clockface & Embankment warm gold
+                    2 -> Triple(0.28f, 0.82f, 0.96f)
+
+                    // Thames perimeter cyan
+                    else -> Triple(1.0f, 0.56f, 0.20f) // Fortified bridge amber
                 }
             }
 
-            BattleMap.NEON_MEGACITY -> {
+            BattleMap.PARIS -> {
                 when (variant % 3) {
-                    1 -> Triple(0.10f, 0.94f, 1.0f)
+                    1 -> Triple(0.76f, 0.54f, 1.0f)
 
-                    // Cyber cyan
-                    2 -> Triple(1.0f, 0.24f, 0.74f)
-
-                    // Hot pink-magenta
-                    else -> Triple(0.76f, 0.42f, 1.0f) // Ultraviolet
+                    // Twilight Parisian violet
+                    else -> Triple(1.0f, 0.84f, 0.42f) // Champagne Eiffel gold
                 }
             }
 
@@ -481,6 +484,18 @@ object StaticSceneryBaker {
 
                 PropKind.RADAR_TOWER -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, 2.2f, 0.48f)
+                }
+
+                PropKind.EMPIRE_SPIRE -> {
+                    shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.92f, 0.56f)
+                }
+
+                PropKind.TOKYO_TOWER, PropKind.EIFFEL_TOWER -> {
+                    shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.85f, 0.52f)
+                }
+
+                PropKind.BIG_BEN_TOWER -> {
+                    shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.88f, 0.54f)
                 }
 
                 else -> {
@@ -536,6 +551,14 @@ object StaticSceneryBaker {
                 PropKind.INDUSTRIAL_STACK -> {
                     bakeIndustrialStackStatic(armor, m, prop)
                 }
+
+                PropKind.EMPIRE_SPIRE,
+                PropKind.TOKYO_TOWER,
+                PropKind.BIG_BEN_TOWER,
+                PropKind.EIFFEL_TOWER,
+                -> {
+                    Unit
+                } // City landmarks pulse/shimmer with worldTime; drawn dynamically
             }
         }
 
@@ -566,6 +589,18 @@ object StaticSceneryBaker {
                     PropKind.RADAR_TOWER -> 2
 
                     // Spinning radar dish + blinking beacon
+                    PropKind.EMPIRE_SPIRE -> 8
+
+                    // Illuminated Art Deco spire + pulsing beacon
+                    PropKind.TOKYO_TOWER -> 9
+
+                    // Illuminated vermilion lattice tower + blinking beacon
+                    PropKind.BIG_BEN_TOWER -> 6
+
+                    // Illuminated Westminster clock tower + finial
+                    PropKind.EIFFEL_TOWER -> 9
+
+                    // Shimmering wrought-iron tower + searchlight beacon
                     PropKind.BOULDER -> 0
 
                     PropKind.CRYSTAL_SPIRE -> 0
@@ -592,6 +627,10 @@ object StaticSceneryBaker {
                     PropKind.BRIDGE_ARCH -> 9
                     PropKind.STREET_PYLON -> 4
                     PropKind.INDUSTRIAL_STACK -> 4
+                    PropKind.EMPIRE_SPIRE -> 8
+                    PropKind.TOKYO_TOWER -> 9
+                    PropKind.BIG_BEN_TOWER -> 6
+                    PropKind.EIFFEL_TOWER -> 9
                 }
             shadowCalls += if (prop.kind == PropKind.BRIDGE_ARCH) 2 else 1
         }
@@ -614,9 +653,10 @@ object StaticSceneryBaker {
 
         val (br, bg, bb) =
             when (map) {
-                BattleMap.SOLAR_CITADEL -> Triple(0.84f, 0.80f, 0.72f)
-                BattleMap.IRON_METROPOLIS -> Triple(0.34f, 0.32f, 0.31f)
-                BattleMap.NEO_TOKYO -> Triple(0.36f, 0.44f, 0.56f)
+                BattleMap.NEW_YORK -> Triple(0.36f, 0.43f, 0.54f)
+                BattleMap.TOKYO -> Triple(0.32f, 0.34f, 0.46f)
+                BattleMap.LONDON -> Triple(0.46f, 0.44f, 0.42f)
+                BattleMap.PARIS -> Triple(0.76f, 0.72f, 0.64f)
                 else -> Triple(0.30f, 0.36f, 0.48f)
             }
 
