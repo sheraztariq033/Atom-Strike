@@ -24,7 +24,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class Wave1OnboardingSimulationTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
@@ -33,37 +32,40 @@ class Wave1OnboardingSimulationTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine).apply {
-            screenProjector = { _, _, _, out ->
-                out[0] = 0.5f
-                out[1] = 0.5f
-                true
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
-            listener = object : SimulationListener {
-                override fun onHudSnapshot(state: GameHudState) {
-                    latestHud = state
+        simulation =
+            GameSimulation(soundEngine).apply {
+                screenProjector = { _, _, _, out ->
+                    out[0] = 0.5f
+                    out[1] = 0.5f
+                    true
                 }
+                listener =
+                    object : SimulationListener {
+                        override fun onHudSnapshot(state: GameHudState) {
+                            latestHud = state
+                        }
 
-                override fun onRunEnded(
-                    runId: Long,
-                    score: Int,
-                    wave: Int,
-                    kills: Int,
-                    bossesDefeated: Int,
-                    difficulty: DifficultyMode,
-                    skin: SiloSkin,
-                    map: BattleMap
-                ) = Unit
+                        override fun onRunEnded(
+                            runId: Long,
+                            score: Int,
+                            wave: Int,
+                            kills: Int,
+                            bossesDefeated: Int,
+                            difficulty: DifficultyMode,
+                            skin: SiloSkin,
+                            map: BattleMap,
+                        ) = Unit
 
-                override fun onOnboardingCompleted() {
-                    onboardingCompletedCallbacks += 1
-                }
+                        override fun onOnboardingCompleted() {
+                            onboardingCompletedCallbacks += 1
+                        }
+                    }
             }
-        }
     }
 
     @After
@@ -194,11 +196,19 @@ class Wave1OnboardingSimulationTest {
         repeat(15) {
             simulation.enemyShots.add(
                 EnemyShot(
-                    x = TerrainHeightfield.SILO_X, y = 2f, z = TerrainHeightfield.SILO_Z,
-                    targetX = TerrainHeightfield.SILO_X, targetY = 1.5f, targetZ = TerrainHeightfield.SILO_Z,
-                    startX = 0f, startY = 2f, startZ = -10f,
-                    duration = 0.02f, damage = 40f, isLaserBolt = true
-                )
+                    x = TerrainHeightfield.SILO_X,
+                    y = 2f,
+                    z = TerrainHeightfield.SILO_Z,
+                    targetX = TerrainHeightfield.SILO_X,
+                    targetY = 1.5f,
+                    targetZ = TerrainHeightfield.SILO_Z,
+                    startX = 0f,
+                    startY = 2f,
+                    startZ = -10f,
+                    duration = 0.02f,
+                    damage = 40f,
+                    isLaserBolt = true,
+                ),
             )
         }
         repeat(5) { simulation.step(0.03f) }
@@ -207,7 +217,7 @@ class Wave1OnboardingSimulationTest {
         assertEquals(GamePhase.PLAYING, simulation.phase)
         assertTrue(
             "Hull should be clamped >= 50% during onboarding, was ${latestHud.hull}/${latestHud.maxHull}",
-            latestHud.hull >= latestHud.maxHull * 0.5f - 0.01f
+            latestHud.hull >= latestHud.maxHull * 0.5f - 0.01f,
         )
 
         // After skipping onboarding, lethal damage triggers GAME_OVER normally
@@ -216,11 +226,19 @@ class Wave1OnboardingSimulationTest {
         repeat(10) {
             simulation.enemyShots.add(
                 EnemyShot(
-                    x = TerrainHeightfield.SILO_X, y = 2f, z = TerrainHeightfield.SILO_Z,
-                    targetX = TerrainHeightfield.SILO_X, targetY = 1.5f, targetZ = TerrainHeightfield.SILO_Z,
-                    startX = 0f, startY = 2f, startZ = -10f,
-                    duration = 0.02f, damage = 50f, isLaserBolt = true
-                )
+                    x = TerrainHeightfield.SILO_X,
+                    y = 2f,
+                    z = TerrainHeightfield.SILO_Z,
+                    targetX = TerrainHeightfield.SILO_X,
+                    targetY = 1.5f,
+                    targetZ = TerrainHeightfield.SILO_Z,
+                    startX = 0f,
+                    startY = 2f,
+                    startZ = -10f,
+                    duration = 0.02f,
+                    damage = 50f,
+                    isLaserBolt = true,
+                ),
             )
         }
         repeat(5) { simulation.step(0.03f) }

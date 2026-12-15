@@ -24,42 +24,42 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LeaderboardOverlayTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScores = listOf(
-        HighScoreRecord(
-            id = 1,
-            score = 148_250,
-            waveReached = 14,
-            kills = 218,
-            bossesDefeated = 2,
-            difficultyName = DifficultyMode.OVERDRIVE.name,
-            skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.NEW_YORK.name
-        ),
-        HighScoreRecord(
-            id = 2,
-            score = 94_850,
-            waveReached = 10,
-            kills = 149,
-            bossesDefeated = 1,
-            difficultyName = DifficultyMode.HARDCORE.name,
-            skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = BattleMap.LONDON.name
-        ),
-        HighScoreRecord(
-            id = 3,
-            score = 58_900,
-            waveReached = 7,
-            kills = 96,
-            bossesDefeated = 0,
-            difficultyName = DifficultyMode.STANDARD.name,
-            skinName = SiloSkin.DESERT_VANGUARD.name,
-            mapName = ""
+    private val testScores =
+        listOf(
+            HighScoreRecord(
+                id = 1,
+                score = 148_250,
+                waveReached = 14,
+                kills = 218,
+                bossesDefeated = 2,
+                difficultyName = DifficultyMode.OVERDRIVE.name,
+                skinName = SiloSkin.DESERT_VANGUARD.name,
+                mapName = BattleMap.NEW_YORK.name,
+            ),
+            HighScoreRecord(
+                id = 2,
+                score = 94_850,
+                waveReached = 10,
+                kills = 149,
+                bossesDefeated = 1,
+                difficultyName = DifficultyMode.HARDCORE.name,
+                skinName = SiloSkin.DESERT_VANGUARD.name,
+                mapName = BattleMap.LONDON.name,
+            ),
+            HighScoreRecord(
+                id = 3,
+                score = 58_900,
+                waveReached = 7,
+                kills = 96,
+                bossesDefeated = 0,
+                difficultyName = DifficultyMode.STANDARD.name,
+                skinName = SiloSkin.DESERT_VANGUARD.name,
+                mapName = "",
+            ),
         )
-    )
 
     @Test
     fun leaderboardOverlay_showsTheaterBadgesOmitsLegacyBadgeAndEmitsDifficultySelection() {
@@ -70,7 +70,7 @@ class LeaderboardOverlayTest {
                     scores = testScores,
                     selectedDifficulty = null,
                     onSelectDifficulty = { selectedFilter = it },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -104,7 +104,7 @@ class LeaderboardOverlayTest {
                     scores = emptyList(),
                     selectedDifficulty = DifficultyMode.HARDCORE,
                     onSelectDifficulty = { selectedFilter = it },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -123,7 +123,7 @@ class LeaderboardOverlayTest {
                     scores = emptyList(),
                     selectedDifficulty = null,
                     onSelectDifficulty = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -134,18 +134,19 @@ class LeaderboardOverlayTest {
 
     @Test
     fun leaderboardOverlay_togglesBetweenTopScoresAndCareerMilestones() {
-        val profile = CareerProfile(
-            totalKills = 1_600,
-            totalBossesDefeated = 6,
-            highestWave = 12,
-            totalRuns = 12
-        )
+        val profile =
+            CareerProfile(
+                totalKills = 1_600,
+                totalBossesDefeated = 6,
+                highestWave = 12,
+                totalRuns = 12,
+            )
         composeRule.setContent {
             AtomStrikeTheme {
                 LeaderboardOverlay(
                     scores = testScores,
                     profile = profile,
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }

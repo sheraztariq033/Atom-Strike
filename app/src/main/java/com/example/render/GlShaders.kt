@@ -4,7 +4,6 @@ import android.opengl.GLES30
 import android.util.Log
 
 object GlShaders {
-
     private const val TAG = "GlShaders"
 
     // =========================================================================
@@ -88,7 +87,7 @@ object GlShaders {
         includeLocalDir: Boolean,
         includeUv: Boolean,
         normalizeNormal: Boolean,
-        includeLightSpacePos: Boolean = false
+        includeLightSpacePos: Boolean = false,
     ): String {
         val uvIn = if (includeUv) "\n        layout(location = 2) in vec2 aUv;" else ""
         val lightViewProjUniform = if (includeLightSpacePos) "\n        uniform mat4 uLightViewProj;" else ""
@@ -96,11 +95,12 @@ object GlShaders {
         val uvOut = if (includeUv) "\n        out vec2 vUv;" else ""
         val lightSpacePosOut = if (includeLightSpacePos) "\n        out vec4 vLightSpacePos;" else ""
         val localDirAssign = if (includeLocalDir) "\n            vLocalDir = normalize(aPos);" else ""
-        val normalExpr = if (normalizeNormal) {
-            "normalize(mat3(uModel) * aNormal)"
-        } else {
-            "mat3(uModel) * aNormal"
-        }
+        val normalExpr =
+            if (normalizeNormal) {
+                "normalize(mat3(uModel) * aNormal)"
+            } else {
+                "mat3(uModel) * aNormal"
+            }
         val uvAssign = if (includeUv) "\n            vUv = aUv;" else ""
         val lightSpacePosAssign = if (includeLightSpacePos) "\n            vLightSpacePos = uLightViewProj * wp;" else ""
         return """#version 300 es
@@ -317,12 +317,13 @@ $GLSL_SHADOW_PCF
     // =========================================================================
     // 3. METALLIC ENTITY PBR SHADER (SURFACE MAPS + SKYSCRAPER WINDOWS + 4-TAP PCF SHADOWS)
     // =========================================================================
-    val ENTITY_VERTEX = buildModelVertexShader(
-        includeLocalDir = false,
-        includeUv = true,
-        normalizeNormal = false,
-        includeLightSpacePos = true
-    )
+    val ENTITY_VERTEX =
+        buildModelVertexShader(
+            includeLocalDir = false,
+            includeUv = true,
+            normalizeNormal = false,
+            includeLightSpacePos = true,
+        )
 
     const val ENTITY_FRAGMENT = """#version 300 es
         precision highp float;
@@ -841,11 +842,12 @@ $GLSL_TONEMAP_GAMMA
     // =========================================================================
     // 4. GEODESIC FRESNEL ENERGY SHIELD DOME SHADER
     // =========================================================================
-    val SHIELD_VERTEX = buildModelVertexShader(
-        includeLocalDir = true,
-        includeUv = false,
-        normalizeNormal = true
-    )
+    val SHIELD_VERTEX =
+        buildModelVertexShader(
+            includeLocalDir = true,
+            includeUv = false,
+            normalizeNormal = true,
+        )
 
     const val SHIELD_FRAGMENT = """#version 300 es
         precision highp float;
@@ -906,11 +908,12 @@ $GLSL_TONEMAP_GAMMA
     // =========================================================================
     // 5. VOLUMETRIC EMISSIVE VFX SHADER (BLASTS, RINGS, BEAMS, TRAILS, RETICLES)
     // =========================================================================
-    val VFX_VERTEX = buildModelVertexShader(
-        includeLocalDir = false,
-        includeUv = false,
-        normalizeNormal = true
-    )
+    val VFX_VERTEX =
+        buildModelVertexShader(
+            includeLocalDir = false,
+            includeUv = false,
+            normalizeNormal = true,
+        )
 
     const val VFX_FRAGMENT = """#version 300 es
         precision highp float;
@@ -1094,7 +1097,10 @@ $GLSL_TONEMAP_GAMMA
         }
     """
 
-    fun createProgram(vertexSrc: String, fragmentSrc: String): Int {
+    fun createProgram(
+        vertexSrc: String,
+        fragmentSrc: String,
+    ): Int {
         var vs = 0
         var fs = 0
         try {
@@ -1125,7 +1131,10 @@ $GLSL_TONEMAP_GAMMA
         }
     }
 
-    private fun compileShader(type: Int, src: String): Int {
+    private fun compileShader(
+        type: Int,
+        src: String,
+    ): Int {
         val shader = GLES30.glCreateShader(type)
         if (shader == 0) {
             Log.e(TAG, "Failed to create shader ($type)")

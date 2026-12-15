@@ -4,7 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
-import androidx.test.core.app.ApplicationProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
@@ -27,8 +27,6 @@ import com.example.game.DefeatSource
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.ui.theme.AtomStrikeTheme
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,12 +35,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class GameOverOverlayTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -54,34 +53,36 @@ class GameOverOverlayTest {
                 totalBossesDefeated = 1,
                 highestWave = 6,
                 highestScore = 48250,
-                selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-            )
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            ),
         )
         var equippedSkin: SiloSkin? = null
         var restarted = false
         var openedArmory = false
         var returnedMenu = false
 
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 6,
-            score = 48250,
-            kills = 142,
-            bossesDefeated = 1,
-            peakCombo = 14,
-            selectedMap = BattleMap.NEW_YORK,
-            difficulty = DifficultyMode.HARDCORE,
-            isNewHighScore = true,
-            defeatSource = DefeatSource.COLOSSUS,
-            activeUpgrades = mapOf(
-                UpgradeId.TWIN_SALVO to 2,
-                UpgradeId.THERMOBARIC_BLAST to 3,
-                UpgradeId.CIWS_RAILGUNS to 2,
-                UpgradeId.AEGIS_CAPACITOR to 1,
-                UpgradeId.RAPID_AUTOLOADER to 2
-            ),
-            newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS)
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 6,
+                score = 48250,
+                kills = 142,
+                bossesDefeated = 1,
+                peakCombo = 14,
+                selectedMap = BattleMap.NEW_YORK,
+                difficulty = DifficultyMode.HARDCORE,
+                isNewHighScore = true,
+                defeatSource = DefeatSource.COLOSSUS,
+                activeUpgrades =
+                    mapOf(
+                        UpgradeId.TWIN_SALVO to 2,
+                        UpgradeId.THERMOBARIC_BLAST to 3,
+                        UpgradeId.CIWS_RAILGUNS to 2,
+                        UpgradeId.AEGIS_CAPACITOR to 1,
+                        UpgradeId.RAPID_AUTOLOADER to 2,
+                    ),
+                newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -94,7 +95,7 @@ class GameOverOverlayTest {
                     },
                     onRestart = { restarted = true },
                     onOpenArmory = { openedArmory = true },
-                    onReturnMenu = { returnedMenu = true }
+                    onReturnMenu = { returnedMenu = true },
                 )
             }
         }
@@ -163,25 +164,27 @@ class GameOverOverlayTest {
 
     @Test
     fun waveOneDefeatShowsEmptyUpgradeStateAndMeteorDefeatCause() {
-        val profile = CareerProfile(
-            totalKills = 12,
-            totalBossesDefeated = 0,
-            highestWave = 1,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 1,
-            score = 350,
-            kills = 12,
-            bossesDefeated = 0,
-            peakCombo = 4,
-            selectedMap = BattleMap.RED_CANYON,
-            difficulty = DifficultyMode.STANDARD,
-            defeatSource = DefeatSource.METEOR_STRIKE,
-            activeUpgrades = emptyMap(),
-            newlyUnlockedSkins = emptyList()
-        )
+        val profile =
+            CareerProfile(
+                totalKills = 12,
+                totalBossesDefeated = 0,
+                highestWave = 1,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 1,
+                score = 350,
+                kills = 12,
+                bossesDefeated = 0,
+                peakCombo = 4,
+                selectedMap = BattleMap.RED_CANYON,
+                difficulty = DifficultyMode.STANDARD,
+                defeatSource = DefeatSource.METEOR_STRIKE,
+                activeUpgrades = emptyMap(),
+                newlyUnlockedSkins = emptyList(),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -191,7 +194,7 @@ class GameOverOverlayTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -205,24 +208,26 @@ class GameOverOverlayTest {
     @Test
     fun tappingUnlockBannerDisplaysAllUnlockedSkinsAndOpensArmoryWithFirstSkin() {
         var previewedSkin: SiloSkin? = null
-        val profile = CareerProfile(
-            totalKills = 160,
-            totalBossesDefeated = 1,
-            highestWave = 6,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 6,
-            score = 52000,
-            kills = 160,
-            bossesDefeated = 1,
-            peakCombo = 12,
-            selectedMap = BattleMap.TOKYO,
-            difficulty = DifficultyMode.HARDCORE,
-            defeatSource = DefeatSource.COLOSSUS,
-            newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS, SiloSkin.SOLAR_TITAN)
-        )
+        val profile =
+            CareerProfile(
+                totalKills = 160,
+                totalBossesDefeated = 1,
+                highestWave = 6,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 6,
+                score = 52000,
+                kills = 160,
+                bossesDefeated = 1,
+                peakCombo = 12,
+                selectedMap = BattleMap.TOKYO,
+                difficulty = DifficultyMode.HARDCORE,
+                defeatSource = DefeatSource.COLOSSUS,
+                newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS, SiloSkin.SOLAR_TITAN),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -232,7 +237,7 @@ class GameOverOverlayTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = { skin -> previewedSkin = skin },
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }

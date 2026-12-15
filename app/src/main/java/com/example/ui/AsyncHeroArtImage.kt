@@ -32,57 +32,62 @@ fun AsyncHeroArtImage(
     @DrawableRes resId: Int,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    maxDimensionPx: Int = 720
+    maxDimensionPx: Int = 720,
 ) {
     val context = LocalContext.current.applicationContext
-    val imageBitmap = produceState<ImageBitmap?>(initialValue = heroBitmapCache[resId], key1 = resId) {
-        if (value != null) return@produceState
-        val decoded = withContext(Dispatchers.IO) {
-            try {
-                val bounds = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inJustDecodeBounds = true
+    val imageBitmap =
+        produceState<ImageBitmap?>(initialValue = heroBitmapCache[resId], key1 = resId) {
+            if (value != null) return@produceState
+            val decoded =
+                withContext(Dispatchers.IO) {
+                    try {
+                        val bounds =
+                            BitmapFactory.Options().apply {
+                                inScaled = false
+                                inJustDecodeBounds = true
+                            }
+                        BitmapFactory.decodeResource(context.resources, resId, bounds)
+                        var sample = 1
+                        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                        while (maxDim / sample > maxDimensionPx) {
+                            sample *= 2
+                        }
+                        val opts =
+                            BitmapFactory.Options().apply {
+                                inScaled = false
+                                inSampleSize = sample
+                                inPreferredConfig = Bitmap.Config.RGB_565
+                            }
+                        BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
+                    } catch (_: Throwable) {
+                        null
+                    }
                 }
-                BitmapFactory.decodeResource(context.resources, resId, bounds)
-                var sample = 1
-                val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-                while (maxDim / sample > maxDimensionPx) {
-                    sample *= 2
-                }
-                val opts = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
-            } catch (_: Throwable) {
-                null
+            if (decoded != null) {
+                heroBitmapCache[resId] = decoded
+                value = decoded
             }
-        }
-        if (decoded != null) {
-            heroBitmapCache[resId] = decoded
-            value = decoded
-        }
-    }.value
+        }.value
 
     if (imageBitmap != null) {
         Image(
             bitmap = imageBitmap,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
-            modifier = modifier
+            modifier = modifier,
         )
     } else {
         Box(
-            modifier = modifier.background(
-                Brush.linearGradient(
-                    listOf(
-                        ObsidianBackdrop,
-                        CarbonSurface,
-                        WarheadOrange.copy(alpha = 0.28f)
-                    )
-                )
-            )
+            modifier =
+                modifier.background(
+                    Brush.linearGradient(
+                        listOf(
+                            ObsidianBackdrop,
+                            CarbonSurface,
+                            WarheadOrange.copy(alpha = 0.28f),
+                        ),
+                    ),
+                ),
         )
     }
 }

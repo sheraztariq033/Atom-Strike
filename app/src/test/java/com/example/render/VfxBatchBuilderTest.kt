@@ -4,21 +4,21 @@ import com.example.game.AtmosphereParams
 import com.example.game.DebrisParticle
 import com.example.game.MissileProjectile
 import com.example.game.WarheadKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.abs
 import kotlin.math.sqrt
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class VfxBatchBuilderTest {
-
     private fun directFloatBuffer(floatCount: Int): FloatBuffer =
-        ByteBuffer.allocateDirect(floatCount * 4)
+        ByteBuffer
+            .allocateDirect(floatCount * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
 
@@ -57,12 +57,22 @@ class VfxBatchBuilderTest {
             assertTrue(i1 in 0 until vertexCount)
             assertTrue(i2 in 0 until vertexCount)
 
-            val x0 = geom.vertices[i0 * 8]; val y0 = geom.vertices[i0 * 8 + 1]; val z0 = geom.vertices[i0 * 8 + 2]
-            val x1 = geom.vertices[i1 * 8]; val y1 = geom.vertices[i1 * 8 + 1]; val z1 = geom.vertices[i1 * 8 + 2]
-            val x2 = geom.vertices[i2 * 8]; val y2 = geom.vertices[i2 * 8 + 1]; val z2 = geom.vertices[i2 * 8 + 2]
+            val x0 = geom.vertices[i0 * 8]
+            val y0 = geom.vertices[i0 * 8 + 1]
+            val z0 = geom.vertices[i0 * 8 + 2]
+            val x1 = geom.vertices[i1 * 8]
+            val y1 = geom.vertices[i1 * 8 + 1]
+            val z1 = geom.vertices[i1 * 8 + 2]
+            val x2 = geom.vertices[i2 * 8]
+            val y2 = geom.vertices[i2 * 8 + 1]
+            val z2 = geom.vertices[i2 * 8 + 2]
 
-            val e1x = x1 - x0; val e1y = y1 - y0; val e1z = z1 - z0
-            val e2x = x2 - x0; val e2y = y2 - y0; val e2z = z2 - z0
+            val e1x = x1 - x0
+            val e1y = y1 - y0
+            val e1z = z1 - z0
+            val e2x = x2 - x0
+            val e2y = y2 - y0
+            val e2z = z2 - z0
             val cx = e1y * e2z - e1z * e2y
             val cy = e1z * e2x - e1x * e2z
             val cz = e1x * e2y - e1y * e2x
@@ -73,39 +83,66 @@ class VfxBatchBuilderTest {
 
     @Test
     fun packParticleAndDustInstances_matchesOriginalFormulasExactly() {
-        val particles = listOf(
-            // Fresh particle (elapsed = 0 -> fade = 1)
-            DebrisParticle(
-                x = 1.5f, y = 2.5f, z = -3.5f,
-                vx = 0f, vy = 1f, vz = 0f,
-                size = 0.8f, r = 1.0f, g = 0.6f, b = 0.2f,
-                lifetime = 2.0f, elapsed = 0.0f
-            ),
-            // Mid-life particle (fade = 0.25)
-            DebrisParticle(
-                x = -4.0f, y = 5.0f, z = 6.0f,
-                vx = 0f, vy = 0f, vz = 0f,
-                size = 1.2f, r = 0.24f, g = 0.92f, b = 1.0f,
-                lifetime = 1.0f, elapsed = 0.75f
-            ),
-            // Expired particle (clamped to fade = 0)
-            DebrisParticle(
-                x = 0.0f, y = 1.0f, z = 0.0f,
-                vx = 0f, vy = 0f, vz = 0f,
-                size = 0.5f, r = 0.9f, g = 0.3f, b = 0.1f,
-                lifetime = 0.5f, elapsed = 0.9f
+        val particles =
+            listOf(
+                // Fresh particle (elapsed = 0 -> fade = 1)
+                DebrisParticle(
+                    x = 1.5f,
+                    y = 2.5f,
+                    z = -3.5f,
+                    vx = 0f,
+                    vy = 1f,
+                    vz = 0f,
+                    size = 0.8f,
+                    r = 1.0f,
+                    g = 0.6f,
+                    b = 0.2f,
+                    lifetime = 2.0f,
+                    elapsed = 0.0f,
+                ),
+                // Mid-life particle (fade = 0.25)
+                DebrisParticle(
+                    x = -4.0f,
+                    y = 5.0f,
+                    z = 6.0f,
+                    vx = 0f,
+                    vy = 0f,
+                    vz = 0f,
+                    size = 1.2f,
+                    r = 0.24f,
+                    g = 0.92f,
+                    b = 1.0f,
+                    lifetime = 1.0f,
+                    elapsed = 0.75f,
+                ),
+                // Expired particle (clamped to fade = 0)
+                DebrisParticle(
+                    x = 0.0f,
+                    y = 1.0f,
+                    z = 0.0f,
+                    vx = 0f,
+                    vy = 0f,
+                    vz = 0f,
+                    size = 0.5f,
+                    r = 0.9f,
+                    g = 0.3f,
+                    b = 0.1f,
+                    lifetime = 0.5f,
+                    elapsed = 0.9f,
+                ),
             )
-        )
-        val dust = arrayOf(
-            floatArrayOf(10.0f, 3.2f, -12.5f, 0.75f, 1.2f),
-            floatArrayOf(-8.5f, 6.0f, 4.0f, 0.50f, 2.5f)
-        )
-        val atm = AtmosphereParams(
-            skyHorizonR = 0.88f,
-            skyHorizonG = 0.58f,
-            skyHorizonB = 0.36f,
-            dustIntensity = 0.65f
-        )
+        val dust =
+            arrayOf(
+                floatArrayOf(10.0f, 3.2f, -12.5f, 0.75f, 1.2f),
+                floatArrayOf(-8.5f, 6.0f, 4.0f, 0.50f, 2.5f),
+            )
+        val atm =
+            AtmosphereParams(
+                skyHorizonR = 0.88f,
+                skyHorizonG = 0.58f,
+                skyHorizonB = 0.36f,
+                dustIntensity = 0.65f,
+            )
 
         val buf = directFloatBuffer((particles.size + dust.size) * VfxBatchBuilder.PARTICLE_INSTANCE_FLOATS)
         val count = VfxBatchBuilder.packParticleAndDustInstances(particles, dust, atm, buf)
@@ -166,44 +203,47 @@ class VfxBatchBuilderTest {
             val baseWidth: Float,
             val r: Float,
             val g: Float,
-            val b: Float
+            val b: Float,
         )
 
-        val expectations = listOf(
-            WarheadExpectation(WarheadKind.STANDARD, 0.56f, 0.30f, 1.0f, 0.72f, 0.16f),
-            WarheadExpectation(WarheadKind.CLUSTER_CHILD, 0.56f, 0.30f, 1.0f, 0.72f, 0.16f),
-            WarheadExpectation(WarheadKind.CRYO, 0.56f, 0.30f, 0.24f, 0.92f, 1.0f),
-            WarheadExpectation(WarheadKind.RAIL, 0.85f, 0.24f, 0.90f, 0.36f, 1.0f),
-            WarheadExpectation(WarheadKind.NUKE, 0.72f, 0.52f, 1.0f, 0.86f, 0.32f)
-        )
+        val expectations =
+            listOf(
+                WarheadExpectation(WarheadKind.STANDARD, 0.56f, 0.30f, 1.0f, 0.72f, 0.16f),
+                WarheadExpectation(WarheadKind.CLUSTER_CHILD, 0.56f, 0.30f, 1.0f, 0.72f, 0.16f),
+                WarheadExpectation(WarheadKind.CRYO, 0.56f, 0.30f, 0.24f, 0.92f, 1.0f),
+                WarheadExpectation(WarheadKind.RAIL, 0.85f, 0.24f, 0.90f, 0.36f, 1.0f),
+                WarheadExpectation(WarheadKind.NUKE, 0.72f, 0.52f, 1.0f, 0.86f, 0.32f),
+            )
 
         assertEquals(
             "Test must cover every WarheadKind variant",
             WarheadKind.entries.size,
-            expectations.size
+            expectations.size,
         )
 
-        val missiles = expectations.mapIndexed { idx, exp ->
-            MissileProjectile(
-                id = idx + 1,
-                kind = exp.kind,
-                startX = 0f,
-                startY = 2.0f,
-                startZ = 14.0f,
-                targetX = -8f + idx * 4f,
-                targetY = 0.5f,
-                targetZ = -18.0f,
-                apexHeight = 12.0f,
-                duration = 2.0f,
-                damage = 100f,
-                blastRadius = 5f,
-                elapsed = 1.6f // tNow = 0.8
+        val missiles =
+            expectations.mapIndexed { idx, exp ->
+                MissileProjectile(
+                    id = idx + 1,
+                    kind = exp.kind,
+                    startX = 0f,
+                    startY = 2.0f,
+                    startZ = 14.0f,
+                    targetX = -8f + idx * 4f,
+                    targetY = 0.5f,
+                    targetZ = -18.0f,
+                    apexHeight = 12.0f,
+                    duration = 2.0f,
+                    damage = 100f,
+                    blastRadius = 5f,
+                    elapsed = 1.6f, // tNow = 0.8
+                )
+            }
+
+        val buf =
+            directFloatBuffer(
+                missiles.size * VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE * VfxBatchBuilder.RIBBON_VERTEX_FLOATS,
             )
-        }
-
-        val buf = directFloatBuffer(
-            missiles.size * VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE * VfxBatchBuilder.RIBBON_VERTEX_FLOATS
-        )
         val packed = VfxBatchBuilder.packMissileRibbons(missiles, camX, camY, camZ, buf)
         assertEquals(missiles.size, packed)
 
@@ -230,8 +270,12 @@ class VfxBatchBuilderTest {
                 val leftOff = mIdx * floatsPerMissile + (i * 2) * VfxBatchBuilder.RIBBON_VERTEX_FLOATS
                 val rightOff = leftOff + VfxBatchBuilder.RIBBON_VERTEX_FLOATS
 
-                val lx = buf.get(leftOff + 0); val ly = buf.get(leftOff + 1); val lz = buf.get(leftOff + 2)
-                val rx = buf.get(rightOff + 0); val ry = buf.get(rightOff + 1); val rz = buf.get(rightOff + 2)
+                val lx = buf.get(leftOff + 0)
+                val ly = buf.get(leftOff + 1)
+                val lz = buf.get(leftOff + 2)
+                val rx = buf.get(rightOff + 0)
+                val ry = buf.get(rightOff + 1)
+                val rz = buf.get(rightOff + 2)
 
                 // Midpoint of left/right edges must lie exactly on the parabolic arc
                 val midX = (lx + rx) * 0.5f
@@ -246,14 +290,18 @@ class VfxBatchBuilderTest {
                 prevMidZ = midZ
 
                 // Ribbon width must match exact tapering formula and strictly increase toward missile head
-                val dx = rx - lx; val dy = ry - ly; val dz = rz - lz
+                val dx = rx - lx
+                val dy = ry - ly
+                val dz = rz - lz
                 val actualWidth = sqrt(dx * dx + dy * dy + dz * dz)
                 assertEquals("${exp.kind} width at i=$i", expectedWidth, actualWidth, 1e-4f)
                 assertTrue("${exp.kind} width must taper monotonically", actualWidth > prevWidth)
                 prevWidth = actualWidth
 
                 // Camera-facing: ribbon side vector must be orthogonal to view vector (cam - spine)
-                val vx = camX - midX; val vy = camY - midY; val vz = camZ - midZ
+                val vx = camX - midX
+                val vy = camY - midY
+                val vz = camZ - midZ
                 val vLen = sqrt(vx * vx + vy * vy + vz * vz)
                 val sideDotView = abs((dx * vx + dy * vy + dz * vz) / (actualWidth * vLen))
                 assertTrue("${exp.kind} ribbon must be camera-facing (|dot|=$sideDotView)", sideDotView < 1e-4f)
@@ -323,12 +371,14 @@ class VfxBatchBuilderTest {
 
     @Test
     fun regression_drawVfxPassDoesNotCallDrawMeshVfxSphereMeshForParticlesOrAmbientDust() {
-        val candidates = listOf(
-            File("src/main/java/com/example/render/AtomStrikeRenderer.kt"),
-            File("app/src/main/java/com/example/render/AtomStrikeRenderer.kt")
-        )
-        val rendererFile = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate AtomStrikeRenderer.kt from ${File(".").absolutePath}")
+        val candidates =
+            listOf(
+                File("src/main/java/com/example/render/AtomStrikeRenderer.kt"),
+                File("app/src/main/java/com/example/render/AtomStrikeRenderer.kt"),
+            )
+        val rendererFile =
+            candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate AtomStrikeRenderer.kt from ${File(".").absolutePath}")
         val src = rendererFile.readText()
 
         val drawVfxStart = src.indexOf("private fun drawVfxPass()")
@@ -340,15 +390,15 @@ class VfxBatchBuilderTest {
         // Must NOT loop over simulation.particles or simulation.ambientDust calling drawMeshVfx(sphereMesh, ...)
         assertFalse(
             "Regression: drawVfxPass must not loop over simulation.particles",
-            drawVfxBody.contains("for (p in simulation.particles)")
+            drawVfxBody.contains("for (p in simulation.particles)"),
         )
         assertFalse(
             "Regression: drawVfxPass must not loop over simulation.ambientDust",
-            drawVfxBody.contains("for (d in simulation.ambientDust)")
+            drawVfxBody.contains("for (d in simulation.ambientDust)"),
         )
         assertFalse(
             "Regression: drawVfxPass must not loop over simulation.missiles with per-missile draws",
-            drawVfxBody.contains("for (m in simulation.missiles)")
+            drawVfxBody.contains("for (m in simulation.missiles)"),
         )
 
         // Must call the batched ribbon and instanced particle/dust helpers
@@ -358,7 +408,10 @@ class VfxBatchBuilderTest {
         // Instanced helper must submit via glDrawElementsInstanced and configure glVertexAttribDivisor(..., 1)
         assertTrue("Renderer must submit particles/dust with glDrawElementsInstanced", src.contains("GLES30.glDrawElementsInstanced("))
         assertTrue("Renderer must set glVertexAttribDivisor(3, 1)", src.contains("GLES30.glVertexAttribDivisor(3, 1)"))
-        assertTrue("Renderer must use MeshBuilders.createIcosahedron() for particleMesh", src.contains("particleMesh = MeshBuilders.createIcosahedron()"))
+        assertTrue(
+            "Renderer must use MeshBuilders.createIcosahedron() for particleMesh",
+            src.contains("particleMesh = MeshBuilders.createIcosahedron()"),
+        )
     }
 
     @Test
@@ -378,8 +431,9 @@ class VfxBatchBuilderTest {
         // - 1 glDrawElements call on 18-triangle ribbon per missile for all 6 missiles
         val icoTriangles = MeshBuilders.buildIcosahedronGeometry().indices.size / 3
         val newDrawCalls = 1 + 1 // 2
-        val newTriangles = (particleCount + dustCount) * icoTriangles +
-            missileCount * VfxBatchBuilder.RIBBON_TRIANGLES_PER_MISSILE // 6,360 + 108 = 6,468
+        val newTriangles =
+            (particleCount + dustCount) * icoTriangles +
+                missileCount * VfxBatchBuilder.RIBBON_TRIANGLES_PER_MISSILE // 6,360 + 108 = 6,468
 
         val drawCallReduction = 1.0 - newDrawCalls.toDouble() / legacyDrawCalls.toDouble()
         val triangleReduction = 1.0 - newTriangles.toDouble() / legacyTriangles.toDouble()
@@ -398,34 +452,53 @@ class VfxBatchBuilderTest {
         assertEquals(1_360, newIdleTriangles)
 
         // CPU packing microbenchmark on fixed peak-combat scenario (250 particles, 68 dust, 6 missiles)
-        val particles = List(particleCount) { i ->
-            DebrisParticle(
-                x = (i % 25) - 12f, y = 2f + (i % 10) * 0.5f, z = -20f + (i % 20),
-                vx = 0f, vy = 1f, vz = 0f,
-                size = 0.5f, r = 1f, g = 0.6f, b = 0.2f,
-                lifetime = 1.0f, elapsed = (i % 10) * 0.08f
-            )
-        }
-        val dust = Array(dustCount) { i ->
-            floatArrayOf((i % 20) - 10f, 3f, -15f + (i % 15), 0.7f, 0f)
-        }
-        val missiles = List(missileCount) { i ->
-            MissileProjectile(
-                id = i + 1,
-                kind = WarheadKind.entries[i % WarheadKind.entries.size],
-                startX = 0f, startY = 2f, startZ = 14f,
-                targetX = -10f + i * 4f, targetY = 0f, targetZ = -20f,
-                apexHeight = 12f, duration = 2f, damage = 100f, blastRadius = 5f,
-                elapsed = 1.1f
-            )
-        }
+        val particles =
+            List(particleCount) { i ->
+                DebrisParticle(
+                    x = (i % 25) - 12f,
+                    y = 2f + (i % 10) * 0.5f,
+                    z = -20f + (i % 20),
+                    vx = 0f,
+                    vy = 1f,
+                    vz = 0f,
+                    size = 0.5f,
+                    r = 1f,
+                    g = 0.6f,
+                    b = 0.2f,
+                    lifetime = 1.0f,
+                    elapsed = (i % 10) * 0.08f,
+                )
+            }
+        val dust =
+            Array(dustCount) { i ->
+                floatArrayOf((i % 20) - 10f, 3f, -15f + (i % 15), 0.7f, 0f)
+            }
+        val missiles =
+            List(missileCount) { i ->
+                MissileProjectile(
+                    id = i + 1,
+                    kind = WarheadKind.entries[i % WarheadKind.entries.size],
+                    startX = 0f,
+                    startY = 2f,
+                    startZ = 14f,
+                    targetX = -10f + i * 4f,
+                    targetY = 0f,
+                    targetZ = -20f,
+                    apexHeight = 12f,
+                    duration = 2f,
+                    damage = 100f,
+                    blastRadius = 5f,
+                    elapsed = 1.1f,
+                )
+            }
         val atm = AtmosphereParams()
         val instBuf = directFloatBuffer(VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY * VfxBatchBuilder.PARTICLE_INSTANCE_FLOATS)
-        val ribBuf = directFloatBuffer(
-            VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY *
-                VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
-                VfxBatchBuilder.RIBBON_VERTEX_FLOATS
-        )
+        val ribBuf =
+            directFloatBuffer(
+                VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY *
+                    VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                    VfxBatchBuilder.RIBBON_VERTEX_FLOATS,
+            )
 
         // Warmup
         repeat(200) {
@@ -450,7 +523,7 @@ class VfxBatchBuilderTest {
                 "(${String.format("%.2f", drawCallReduction * 100)}%), " +
                 "triangles=$legacyTriangles->$newTriangles " +
                 "(${String.format("%.2f", triangleReduction * 100)}%), " +
-                "avgPackTimeUs=${String.format("%.2f", avgMicros)}"
+                "avgPackTimeUs=${String.format("%.2f", avgMicros)}",
         )
     }
 }
