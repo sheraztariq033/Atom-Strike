@@ -346,14 +346,14 @@ class ResponsiveHudAndOverlaysTest {
             )
         }
 
-        val maps = composeRule.onNodeWithTag("maps_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val mapBanner = composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().getUnclippedBoundsInRoot()
         val armory = composeRule.onNodeWithTag("armory_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val codex = composeRule.onNodeWithTag("codex_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val scores = composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val playNow = composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
+        assertInsideViewport(mapBanner, viewportW, viewportH, "title_map_banner")
         val allButtons = listOf(
-            "maps_button" to maps,
             "armory_button" to armory,
             "codex_button" to codex,
             "leaderboard_button" to scores,
@@ -363,13 +363,10 @@ class ResponsiveHudAndOverlaysTest {
             assertInsideViewport(bounds, viewportW, viewportH, name)
             assertTrue("$name height (${bounds.height}) should be >= 48.dp", bounds.height >= 47.5.dp)
         }
-        assertNoHorizontalOverlap(maps, armory, "maps_button", "armory_button")
         assertNoHorizontalOverlap(armory, codex, "armory_button", "codex_button")
         assertNoHorizontalOverlap(codex, scores, "codex_button", "leaderboard_button")
         assertNoHorizontalOverlap(scores, playNow, "leaderboard_button", "play_now_button")
 
-        val citiesText = "CITIES (${BattleMap.entries.size})"
-        assertNoTextTruncation(composeRule.onNodeWithText(citiesText, useUnmergedTree = true), citiesText, "CITIES label")
         assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
         assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
         assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
@@ -430,8 +427,7 @@ class ResponsiveHudAndOverlaysTest {
         val playNow = composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertInsideViewport(playNow, viewportW, viewportH, "play_now_button")
         assertTrue("play_now_button width (${playNow.width}) should be in [148.dp, 220.dp]", playNow.width in 147.5.dp..220.5.dp)
-        val citiesText = "CITIES (${BattleMap.entries.size})"
-        assertNoTextTruncation(composeRule.onNodeWithText(citiesText, useUnmergedTree = true), citiesText, "CITIES label")
+        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed()
         assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
         assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
         assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
