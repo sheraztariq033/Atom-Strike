@@ -102,6 +102,7 @@ class GameSimulation(
     @Volatile
     var phase: GamePhase = GamePhase.TITLE
         private set
+    private var phaseBeforePause: GamePhase = GamePhase.PLAYING
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
@@ -874,6 +875,7 @@ class GameSimulation(
 
     private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
+        phaseBeforePause = GamePhase.PLAYING
         clearDynamicEntities()
         activeWaveMutators = emptyList()
         currentUpgradeChoices = emptyList()
@@ -939,6 +941,7 @@ class GameSimulation(
         availableTargetCount = 0
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
+        phaseBeforePause = GamePhase.PLAYING
         defeatSource = null
         phase = GamePhase.PLAYING
         beginWave(1)
@@ -947,13 +950,14 @@ class GameSimulation(
 
     private fun applyTogglePause() {
         when (phase) {
-            GamePhase.PLAYING -> {
+            GamePhase.PLAYING, GamePhase.UPGRADE_DRAFT -> {
+                phaseBeforePause = phase
                 phase = GamePhase.PAUSED
                 pointerActive = false
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
-                phase = GamePhase.PLAYING
+                phase = phaseBeforePause
                 emitHudNow()
             }
             else -> Unit
@@ -962,11 +966,12 @@ class GameSimulation(
 
     private fun applySetPaused(paused: Boolean) {
         if (paused && phase == GamePhase.PLAYING) {
+            phaseBeforePause = GamePhase.PLAYING
             phase = GamePhase.PAUSED
             pointerActive = false
             emitHudNow()
         } else if (!paused && phase == GamePhase.PAUSED) {
-            phase = GamePhase.PLAYING
+            phase = phaseBeforePause
             emitHudNow()
         }
     }

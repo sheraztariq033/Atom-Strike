@@ -10,6 +10,11 @@
     <string name="resume">RESUME</string>
     <string name="restart">REDEPLOY</string>
     <string name="return_command">COMMAND MENU</string>
+    <string name="pause_confirm_abandon_title">ABANDON RUN?</string>
+    <string name="pause_confirm_redeploy_title">REDEPLOY RUN?</string>
+    <string name="pause_confirm_warning">Current wave progress and unsaved score will be lost.</string>
+    <string name="pause_confirm_cancel">CANCEL</string>
+    <string name="pause_confirm_leave">LEAVE RUN</string>
     <string name="upgrade_draft_title">SILO UPGRADE PROTOCOL</string>
     <string name="upgrade_draft_subtitle">Select one ordnance module before the next wave arrives</string>
     <string name="overclock_draft_title">OVERCLOCK DRAFT</string>
