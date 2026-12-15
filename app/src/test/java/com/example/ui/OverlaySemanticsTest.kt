@@ -19,7 +19,9 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
@@ -80,7 +83,7 @@ class OverlaySemanticsTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = CareerProfile(sfxEnabled = true, hapticsEnabled = false),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.HARDCORE,
                     reducedMotionEnabled = false,
                     onSelectDifficulty = { selectedDiff = it },
@@ -483,7 +486,7 @@ class OverlaySemanticsTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = { selected = it },
                     onDeployNow = {},
                     onClose = {}
@@ -493,28 +496,36 @@ class OverlaySemanticsTest {
 
         composeRule.onNodeWithText("CITIES & ZONES").assert(isHeading())
 
-        composeRule.onNodeWithTag("maps_filter_all")
-            .assert(hasRole(Role.Tab))
-            .assert(isInSelectableGroup())
-            .assertIsSelected()
         composeRule.onNodeWithTag("maps_filter_cities")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
+            .assertIsSelected()
+        composeRule.onNodeWithTag("maps_filter_all")
+            .assert(hasRole(Role.Tab))
+            .assert(isInSelectableGroup())
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.onNodeWithTag("maps_filter_all").assertIsSelected()
+        composeRule.onNodeWithTag("maps_filter_cities")
             .assertIsNotSelected()
             .performClick()
         composeRule.onNodeWithTag("maps_filter_cities").assertIsSelected()
 
-        composeRule.onNodeWithTag("map_card_neo_tokyo")
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("map_card_tokyo"))
+        composeRule.onNodeWithTag("map_card_tokyo")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("map_card_solar_citadel")
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("map_card_new_york"))
+        composeRule.onNodeWithTag("map_card_new_york")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
             .performClick()
-        assertEquals(BattleMap.SOLAR_CITADEL, selected)
+        assertEquals(BattleMap.NEW_YORK, selected)
     }
 
     @Test
