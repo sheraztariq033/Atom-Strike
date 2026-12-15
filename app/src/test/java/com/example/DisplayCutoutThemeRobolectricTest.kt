@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -60,7 +60,7 @@ class DisplayCutoutThemeRobolectricTest {
             )
         } finally {
             controller.destroy()
-            shadowOf(Looper.getMainLooper()).idle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -77,7 +77,7 @@ class DisplayCutoutThemeRobolectricTest {
             )
         } finally {
             controller.destroy()
-            shadowOf(Looper.getMainLooper()).idle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 }
