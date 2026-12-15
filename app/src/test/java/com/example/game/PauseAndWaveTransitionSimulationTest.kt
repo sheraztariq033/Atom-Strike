@@ -42,6 +42,7 @@ class PauseAndWaveTransitionSimulationTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -75,8 +76,8 @@ class PauseAndWaveTransitionSimulationTest {
         assertEquals(GamePhase.PAUSED, simulation.phase)
         assertEquals(GamePhase.PAUSED, latestHud.phase)
 
-        // Calling setPaused(true) while already paused must not overwrite pausedReturnPhase
-        simulation.setPaused(true)
+        // Calling pauseIfPlaying() while already paused must not overwrite pausedReturnPhase
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
@@ -87,12 +88,8 @@ class PauseAndWaveTransitionSimulationTest {
         assertEquals(GamePhase.UPGRADE_DRAFT, latestHud.phase)
         assertEquals(initialChoices, latestHud.upgradeChoices)
 
-        // Pause and resume via setPaused(true/false) also restores UPGRADE_DRAFT
-        simulation.setPaused(true)
-        simulation.drainPendingCommands()
-        assertEquals(GamePhase.PAUSED, simulation.phase)
-
-        simulation.setPaused(false)
+        // Calling pauseIfPlaying() during UPGRADE_DRAFT leaves draft intact
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertEquals(initialChoices, latestHud.upgradeChoices)
