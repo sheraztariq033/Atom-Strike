@@ -301,19 +301,23 @@ class CloudMonetizationRepository(
             entity.isSignedIn && entity.uid.isNotBlank() -> CloudSyncStatus.CLOUD_SYNCED
             else -> CloudSyncStatus.GUEST_LOCAL
         }
-        _uiState.update {
-            it.copy(
-                isOnline = online,
-                isSignedIn = entity.isSignedIn,
-                uid = entity.uid,
-                pilotDisplayName = entity.pilotDisplayName,
-                syncStatus = status,
-                atomCores = entity.atomCores,
-                removeAdsOwned = entity.removeAdsOwned,
-                ownedSkins = entity.ownedSkinsSet(),
-                bonusDraftRerolls = entity.bonusDraftRerolls,
-                lastSyncedEpochMs = entity.lastSyncedEpochMs
-            )
+        _uiState.update { current ->
+            if (entity.uid == current.uid && entity.lastSyncedEpochMs < current.lastSyncedEpochMs) {
+                current.copy(isOnline = online)
+            } else {
+                current.copy(
+                    isOnline = online,
+                    isSignedIn = entity.isSignedIn,
+                    uid = entity.uid,
+                    pilotDisplayName = entity.pilotDisplayName,
+                    syncStatus = status,
+                    atomCores = entity.atomCores,
+                    removeAdsOwned = entity.removeAdsOwned,
+                    ownedSkins = entity.ownedSkinsSet(),
+                    bonusDraftRerolls = entity.bonusDraftRerolls,
+                    lastSyncedEpochMs = entity.lastSyncedEpochMs
+                )
+            }
         }
     }
 
