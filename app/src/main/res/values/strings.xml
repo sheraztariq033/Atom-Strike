@@ -33,6 +33,14 @@
     <string name="action_cycle_previous_target">Cycle previous target</string>
     <string name="action_fire_salvo">Fire salvo</string>
     <string name="action_redirect_orbital_beam">Redirect orbital beam</string>
+    <string name="wave1_aim_hint">TAP OR DRAG BATTLEFIELD TO LAUNCH</string>
+    <string name="warhead_role_thermobaric">HE • Wide blast for swarms</string>
+    <string name="warhead_role_cryo">CRYO • Slows advancing walkers</string>
+    <string name="warhead_role_rail">RAIL • Pierces armored hulls</string>
+    <string name="superweapon_ready">READY</string>
+    <string name="superweapon_live">LIVE</string>
+    <string name="superweapon_percent_format">%1$d%%</string>
+    <string name="superweapon_charging_callout">%1$s CHARGING • %2$d%%</string>
     <string name="mission_failed">SILO COMPROMISED</string>
     <string name="new_high_score">NEW RECORD</string>
     <string name="no_scores_title">NO MISSION RECORDS YET</string>
