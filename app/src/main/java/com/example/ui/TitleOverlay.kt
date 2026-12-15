@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +80,7 @@ import com.example.data.CareerProfile
 import com.example.data.DailyBountyCatalog
 import com.example.data.DailyBountyState
 import com.example.data.DifficultyMode
+import com.example.data.RunCheckpoint
 import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
@@ -89,6 +92,7 @@ import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SupplyEmerald
+import java.text.NumberFormat
 
 /**
  * Tactical command deck that adapts cleanly to both landscape and portrait viewports.
@@ -101,9 +105,11 @@ fun TitleOverlay(
     profile: CareerProfile,
     selectedMap: BattleMap,
     selectedDifficulty: DifficultyMode,
+    savedCheckpoint: RunCheckpoint? = null,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
+    onResumeRun: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
     onOpenShop: () -> Unit = {},
@@ -297,6 +303,15 @@ fun TitleOverlay(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            if (savedCheckpoint != null) {
+                                SavedRunSummaryPill(
+                                    savedCheckpoint = savedCheckpoint,
+                                    fmt = fmt,
+                                    expandedFontScale = expandedFontScale,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
                             ActiveCityBannerCard(
                                 selectedMap = selectedMap,
                                 mapAccent = mapAccent,
@@ -426,25 +441,106 @@ fun TitleOverlay(
                                 }
                             }
 
-                            // Full-width primary CTA
-                            ScalablePrimaryButton(
-                                text = stringResource(R.string.play_now),
-                                onClick = onPlayNow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .testTag("play_now_button"),
-                                icon = Icons.Filled.PlayArrow,
-                                iconSize = 22.dp,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = OrdnanceAmber,
-                                    contentColor = ObsidianBackdrop
-                                ),
-                                textStyle = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
-                            )
+                            // Full-width primary CTA / Split Resume Group
+                            if (savedCheckpoint != null) {
+                                if (expandedFontScale) {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
+                                        onClick = onResumeRun,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .testTag("resume_run_button"),
+                                        icon = Icons.Filled.PlayArrow,
+                                        iconSize = 20.dp,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = OrdnanceAmber,
+                                            contentColor = ObsidianBackdrop
+                                        ),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                                    )
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.new_run),
+                                        onClick = onPlayNow,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .testTag("new_run_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = CarbonGlass.copy(alpha = 0.88f),
+                                            contentColor = HudTextPrimary
+                                        ),
+                                        textStyle = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ScalablePrimaryButton(
+                                            text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
+                                            onClick = onResumeRun,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 52.dp)
+                                                .testTag("resume_run_button"),
+                                            icon = Icons.Filled.PlayArrow,
+                                            iconSize = 20.dp,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = OrdnanceAmber,
+                                                contentColor = ObsidianBackdrop
+                                            ),
+                                            textStyle = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                                        )
+                                        ScalableOutlinedActionButton(
+                                            text = stringResource(R.string.new_run),
+                                            onClick = onPlayNow,
+                                            modifier = Modifier
+                                                .heightIn(min = 52.dp)
+                                                .testTag("new_run_button"),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, CarbonBorder),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = CarbonGlass.copy(alpha = 0.88f),
+                                                contentColor = HudTextPrimary
+                                            ),
+                                            textStyle = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                ScalablePrimaryButton(
+                                    text = stringResource(R.string.play_now),
+                                    onClick = onPlayNow,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .testTag("play_now_button"),
+                                    icon = Icons.Filled.PlayArrow,
+                                    iconSize = 22.dp,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = OrdnanceAmber,
+                                        contentColor = ObsidianBackdrop
+                                    ),
+                                    textStyle = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                                )
+                            }
                         }
                     } else {
                         // ==================== TOP BAR (LANDSCAPE) ====================
@@ -525,6 +621,19 @@ fun TitleOverlay(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (savedCheckpoint != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    SavedRunSummaryPill(
+                                        savedCheckpoint = savedCheckpoint,
+                                        fmt = fmt,
+                                        expandedFontScale = expandedFontScale
+                                    )
+                                }
+                            }
+
                             // Row 1: Active City Card + Difficulty Selector
                             if (expandedFontScale) {
                                 ActiveCityBannerCard(
@@ -619,23 +728,59 @@ fun TitleOverlay(
                                         onClick = onOpenLeaderboard
                                     )
                                 }
-                                ScalablePrimaryButton(
-                                    text = stringResource(R.string.play_now),
-                                    onClick = onPlayNow,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("play_now_button"),
-                                    icon = Icons.Filled.PlayArrow,
-                                    iconSize = 22.dp,
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = OrdnanceAmber,
-                                        contentColor = ObsidianBackdrop
-                                    ),
-                                    textStyle = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
-                                )
+                                if (savedCheckpoint != null) {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
+                                        onClick = onResumeRun,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("resume_run_button"),
+                                        icon = Icons.Filled.PlayArrow,
+                                        iconSize = 20.dp,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = OrdnanceAmber,
+                                            contentColor = ObsidianBackdrop
+                                        ),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                                    )
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.new_run),
+                                        onClick = onPlayNow,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("new_run_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = CarbonGlass.copy(alpha = 0.88f),
+                                            contentColor = HudTextPrimary
+                                        ),
+                                        textStyle = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                    )
+                                } else {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.play_now),
+                                        onClick = onPlayNow,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("play_now_button"),
+                                        icon = Icons.Filled.PlayArrow,
+                                        iconSize = 22.dp,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = OrdnanceAmber,
+                                            contentColor = ObsidianBackdrop
+                                        ),
+                                        textStyle = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                                    )
+                                }
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -643,7 +788,7 @@ fun TitleOverlay(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         DockActionButton(
@@ -686,23 +831,64 @@ fun TitleOverlay(
                                         )
                                     }
 
-                                    ScalablePrimaryButton(
-                                        text = stringResource(R.string.play_now),
-                                        onClick = onPlayNow,
-                                        modifier = Modifier
-                                            .widthIn(min = 176.dp, max = 216.dp)
-                                            .testTag("play_now_button"),
-                                        icon = Icons.Filled.PlayArrow,
-                                        iconSize = 22.dp,
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = OrdnanceAmber,
-                                            contentColor = ObsidianBackdrop
-                                        ),
-                                        textStyle = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-                                    )
+                                    if (savedCheckpoint != null) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            ScalablePrimaryButton(
+                                                text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
+                                                onClick = onResumeRun,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("resume_run_button"),
+                                                icon = Icons.Filled.PlayArrow,
+                                                iconSize = 20.dp,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = OrdnanceAmber,
+                                                    contentColor = ObsidianBackdrop
+                                                ),
+                                                textStyle = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                            )
+                                            ScalableOutlinedActionButton(
+                                                text = stringResource(R.string.new_run),
+                                                onClick = onPlayNow,
+                                                modifier = Modifier
+                                                    .testTag("new_run_button"),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, CarbonBorder),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = CarbonGlass.copy(alpha = 0.88f),
+                                                    contentColor = HudTextPrimary
+                                                ),
+                                                textStyle = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                            )
+                                        }
+                                    } else {
+                                        ScalablePrimaryButton(
+                                            text = stringResource(R.string.play_now),
+                                            onClick = onPlayNow,
+                                            modifier = Modifier
+                                                .widthIn(min = 176.dp, max = 216.dp)
+                                                .testTag("play_now_button"),
+                                            icon = Icons.Filled.PlayArrow,
+                                            iconSize = 22.dp,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = OrdnanceAmber,
+                                                contentColor = ObsidianBackdrop
+                                            ),
+                                            textStyle = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -793,6 +979,44 @@ private fun ActiveCityBannerCard(
                 horizontalPadding = 8.dp,
                 verticalPadding = 5.dp,
                 fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavedRunSummaryPill(
+    savedCheckpoint: RunCheckpoint,
+    fmt: NumberFormat,
+    expandedFontScale: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {}
+            .testTag("saved_run_pill"),
+        color = CarbonGlass.copy(alpha = 0.88f),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(SupplyEmerald)
+            )
+            Text(
+                text = "SAVED RUN • ${savedCheckpoint.map.displayName.uppercase()} • WAVE ${savedCheckpoint.wave} • ${fmt.format(savedCheckpoint.score)} PTS • ${savedCheckpoint.difficulty.displayName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = SupplyEmerald,
+                fontWeight = FontWeight.Bold,
+                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                overflow = if (expandedFontScale) TextOverflow.Clip else TextOverflow.Ellipsis
             )
         }
     }
