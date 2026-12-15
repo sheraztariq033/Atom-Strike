@@ -384,6 +384,69 @@ class TacticalModalDialogTest {
         assertEquals(UpgradeId.AEGIS_CAPACITOR, picked?.id)
     }
 
+    @Test
+    fun upgradeDraftOverlay_withOnPause_routesEscapeAndBackToPause() {
+        var pauseCount = 0
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                UpgradeDraftOverlay(
+                    hud = GameHudState(
+                        phase = GamePhase.UPGRADE_DRAFT,
+                        wave = 3,
+                        upgradeChoices = sampleUpgrades
+                    ),
+                    onPickUpgrade = {},
+                    onReroll = {},
+                    onSkip = {},
+                    onPause = { pauseCount++ }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("upgrade_draft_modal").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, pauseCount)
+
+        composeRule.runOnUiThread {
+            ShadowDialog.getLatestDialog()?.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, pauseCount)
+    }
+
+    @Test
+    fun pauseOverlay_escapeAndBackCancelConfirmationBeforeResuming() {
+        var resumeCount = 0
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                PauseOverlay(
+                    sfxEnabled = true,
+                    hapticsEnabled = true,
+                    onToggleSfx = {},
+                    onToggleHaptics = {},
+                    onResume = { resumeCount++ },
+                    onRestart = {},
+                    onReturnMenu = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("pause_menu_button").performClick()
+        composeRule.onNodeWithTag("pause_confirm_panel").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("pause_modal").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pause_confirm_panel").assertDoesNotExist()
+        assertEquals(0, resumeCount)
+
+        composeRule.onNodeWithTag("pause_modal").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, resumeCount)
+    }
+
     // =========================================================================
     // 4. FOCUS RESTORATION ON DIALOG CLOSE
     // =========================================================================
