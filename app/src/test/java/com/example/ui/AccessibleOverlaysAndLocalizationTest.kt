@@ -122,7 +122,7 @@ class AccessibleOverlaysAndLocalizationTest {
                         sfxEnabled = true,
                         hapticsEnabled = false
                     ),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = selectedDifficulty,
                     onSelectDifficulty = { selectedDifficulty = it },
                     onPlayNow = {},
@@ -230,7 +230,7 @@ class AccessibleOverlaysAndLocalizationTest {
                     bossesDefeated = 2,
                     difficultyName = DifficultyMode.OVERDRIVE.name,
                     skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.NEO_TOKYO.name
+                    mapName = BattleMap.TOKYO.name
                 ),
                 HighScoreRecord(
                     id = 2,
@@ -240,7 +240,7 @@ class AccessibleOverlaysAndLocalizationTest {
                     bossesDefeated = 1,
                     difficultyName = DifficultyMode.HARDCORE.name,
                     skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.IRON_METROPOLIS.name
+                    mapName = BattleMap.NEW_YORK.name
                 ),
                 HighScoreRecord(
                     id = 3,
@@ -313,7 +313,7 @@ class AccessibleOverlaysAndLocalizationTest {
                     bossesDefeated = 3,
                     difficultyName = DifficultyMode.OVERDRIVE.name,
                     skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.NEO_TOKYO.name
+                    mapName = BattleMap.TOKYO.name
                 )
             )
 
@@ -336,7 +336,7 @@ class AccessibleOverlaysAndLocalizationTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = {},
                     onClose = {}
@@ -344,14 +344,14 @@ class AccessibleOverlaysAndLocalizationTest {
             }
         }
 
-        composeRule.onNodeWithTag("maps_filter_all")
+        composeRule.onNodeWithTag("maps_filter_cities")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .assert(hasRole(Role.Tab))
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("maps_filter_cities")
+        composeRule.onNodeWithTag("maps_filter_all")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -359,8 +359,8 @@ class AccessibleOverlaysAndLocalizationTest {
             .assertIsNotSelected()
             .performClick()
 
-        composeRule.onNodeWithTag("maps_filter_cities").assertIsSelected()
-        composeRule.onNodeWithTag("maps_filter_all").assertIsNotSelected()
+        composeRule.onNodeWithTag("maps_filter_all").assertIsSelected()
+        composeRule.onNodeWithTag("maps_filter_cities").assertIsNotSelected()
     }
 
     @Test

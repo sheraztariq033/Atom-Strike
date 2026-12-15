@@ -97,6 +97,16 @@
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <string name="shop">SHOP</string>
+    <string name="shop_title">LIVE SUPPLY SHOP</string>
+    <string name="shop_sign_in_sync">SIGN IN / SYNC</string>
+    <string name="shop_server_verified">SERVER VERIFIED</string>
+    <string name="draft_rewarded_reroll">WATCH AD · +1 REROLL</string>
+    <string name="draft_instant_reroll">INSTANT REROLL (AD-FREE)</string>
+    <string name="gameover_second_wind">SECOND WIND REVIVE</string>
+    <string name="gameover_double_cores">2X ATOM CORES</string>
+    <string name="gameover_cores_doubled">2X CORES CLAIMED</string>
+
     <!-- Daily Bounty & Career Milestones -->
     <string name="daily_bounty_prefix">DAILY BOUNTY:</string>
     <string name="daily_bounty_claim">CLAIM</string>
@@ -138,8 +148,8 @@
 
     <!-- Maps & Codex Overlays -->
     <string name="maps_title">CITIES &amp; ZONES</string>
-    <string name="maps_subtitle_portrait_format">%1$d 3D Cities • %2$d Wilds</string>
-    <string name="maps_subtitle_format">%1$d 3D Cities • %2$d Wilds — live 3D preview on right</string>
+    <string name="maps_subtitle_portrait_format">%1$d Real-World Cities · %2$d Wilds</string>
+    <string name="maps_subtitle_format">%1$d Real-World Cities · %2$d Wilds · 3D preview</string>
     <string name="maps_filter_all_format">ALL (%1$d)</string>
     <string name="maps_filter_cities_format">CITIES (%1$d)</string>
     <string name="maps_filter_wilds_format">WILDS (%1$d)</string>
