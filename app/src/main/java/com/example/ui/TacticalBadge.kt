@@ -36,19 +36,21 @@ fun TacticalBadge(
     horizontalPadding: Dp = 6.dp,
     verticalPadding: Dp = 2.dp,
     maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
-    val clampedFillAlpha = fillAlpha.coerceIn(
-        TACTICAL_BADGE_MIN_FILL_ALPHA,
-        TACTICAL_BADGE_MAX_FILL_ALPHA
-    )
+    val clampedFillAlpha =
+        fillAlpha.coerceIn(
+            TACTICAL_BADGE_MIN_FILL_ALPHA,
+            TACTICAL_BADGE_MAX_FILL_ALPHA,
+        )
     val shape = RoundedCornerShape(cornerRadius)
     Box(
-        modifier = modifier
-            .clip(shape)
-            .background(accent.copy(alpha = clampedFillAlpha))
-            .border(1.dp, accent.copy(alpha = borderAlpha), shape)
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+        modifier =
+            modifier
+                .clip(shape)
+                .background(accent.copy(alpha = clampedFillAlpha))
+                .border(1.dp, accent.copy(alpha = borderAlpha), shape)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
     ) {
         Text(
             text = text,
@@ -56,7 +58,7 @@ fun TacticalBadge(
             color = TacticalBadgeTextColor,
             fontWeight = FontWeight.Bold,
             maxLines = maxLines,
-            overflow = overflow
+            overflow = overflow,
         )
     }
 }

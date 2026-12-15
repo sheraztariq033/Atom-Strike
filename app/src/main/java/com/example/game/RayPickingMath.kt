@@ -9,15 +9,17 @@ import kotlin.math.sqrt
  * and deterministic lead-intercept math for aerial and meteor targets.
  */
 object RayPickingMath {
-
     /**
      * Multiplies a 4x4 column-major matrix [m] by a 4-element vector (x, y, z, w)
      * and writes the resulting 4-element vector into [out4].
      */
     fun multiplyMat4Vec4(
         m: FloatArray,
-        x: Float, y: Float, z: Float, w: Float,
-        out4: FloatArray
+        x: Float,
+        y: Float,
+        z: Float,
+        w: Float,
+        out4: FloatArray,
     ) {
         out4[0] = m[0] * x + m[4] * y + m[8] * z + m[12] * w
         out4[1] = m[1] * x + m[5] * y + m[9] * z + m[13] * w
@@ -40,7 +42,7 @@ object RayPickingMath {
         invViewProj: FloatArray,
         scratchNear: FloatArray,
         scratchFar: FloatArray,
-        outRay: FloatArray
+        outRay: FloatArray,
     ): Boolean {
         if (viewportW <= 1 || viewportH <= 1) return false
 
@@ -89,10 +91,16 @@ object RayPickingMath {
      * - [outMetrics][2] = angular distance `sin(angle) = perpDist / distToOrigin`
      */
     fun rayPointMetrics(
-        ox: Float, oy: Float, oz: Float,
-        dx: Float, dy: Float, dz: Float,
-        px: Float, py: Float, pz: Float,
-        outMetrics: FloatArray
+        ox: Float,
+        oy: Float,
+        oz: Float,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        px: Float,
+        py: Float,
+        pz: Float,
+        outMetrics: FloatArray,
     ): Boolean {
         val vx = px - ox
         val vy = py - oy
@@ -115,9 +123,11 @@ object RayPickingMath {
      * Shared missile flight duration formula matching [GameSimulation.launchSingleMissile].
      */
     fun computeMissileDuration(
-        sx: Float, sz: Float,
-        tx: Float, tz: Float,
-        kind: WarheadKind
+        sx: Float,
+        sz: Float,
+        tx: Float,
+        tz: Float,
+        kind: WarheadKind,
     ): Float {
         val dx = tx - sx
         val dz = tz - sz
@@ -130,9 +140,11 @@ object RayPickingMath {
      * Shared missile parabolic apex formula matching [GameSimulation.launchSingleMissile].
      */
     fun computeMissileApex(
-        sx: Float, sz: Float,
-        tx: Float, tz: Float,
-        kind: WarheadKind
+        sx: Float,
+        sz: Float,
+        tx: Float,
+        tz: Float,
+        kind: WarheadKind,
     ): Float {
         val dx = tx - sx
         val dz = tz - sz
@@ -149,11 +161,15 @@ object RayPickingMath {
      * and writes `[x, y, z]` into [outPos] (length >= 3) without heap allocation.
      */
     fun sampleParabolaPoint(
-        sx: Float, sy: Float, sz: Float,
-        tx: Float, ty: Float, tz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        tx: Float,
+        ty: Float,
+        tz: Float,
         apexHeight: Float,
         t: Float,
-        outPos: FloatArray
+        outPos: FloatArray,
     ) {
         outPos[0] = sx + (tx - sx) * t
         outPos[1] = sy + (ty - sy) * t + 4f * apexHeight * t * (1f - t)
@@ -171,7 +187,7 @@ object RayPickingMath {
         siloX: Float,
         siloZ: Float,
         kind: WarheadKind,
-        outPos: FloatArray
+        outPos: FloatArray,
     ) {
         var px = met.x
         var py = met.y
@@ -209,7 +225,7 @@ object RayPickingMath {
         siloX: Float,
         siloZ: Float,
         kind: WarheadKind,
-        outPos: FloatArray
+        outPos: FloatArray,
     ) {
         var targetX = enemy.x
         var targetY = enemy.y
@@ -249,8 +265,9 @@ object RayPickingMath {
                 val dirZ = dz / dist
                 val moveZ = if (dist > enemy.archetype.attackRange) speed else 0.8f
 
-                simX = (simX + (dirX * moveZ + strafe * 0.4f) * stepDt)
-                    .coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                simX =
+                    (simX + (dirX * moveZ + strafe * 0.4f) * stepDt)
+                        .coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
                 simZ += dirZ * moveZ * stepDt
                 val gY = TerrainHeightfield.getHeight(simX, simZ)
                 simY = gY + 5.8f + sin(simTime * 3.1f + enemy.id) * 0.8f

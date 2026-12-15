@@ -19,10 +19,6 @@ import com.example.data.BattleMap
 import com.example.game.GameSimulation
 import com.example.ui.GameViewModel
 import com.example.ui.theme.AtomStrikeTheme
-import java.nio.Buffer
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,11 +34,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import java.nio.Buffer
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [ShadowGLES20::class, ShadowGLES30::class, ShadowGLUtils::class])
 class RendererLifecycleAndShaderGuardTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -84,20 +83,20 @@ class RendererLifecycleAndShaderGuardTest {
             assertEquals(
                 "Expected zero leaked VBO/IBO handles across 20 map switches",
                 baselineBuffers,
-                ShadowGLES30.liveBuffers.size
+                ShadowGLES30.liveBuffers.size,
             )
             assertEquals(
                 "Expected zero leaked VAO handles across 20 map switches",
                 baselineVaos,
-                ShadowGLES30.liveVaos.size
+                ShadowGLES30.liveVaos.size,
             )
             assertTrue(
                 "Expected at least 40 deleted terrain buffer handles (VBO+IBO x 20)",
-                ShadowGLES30.deletedBuffersCount >= 40
+                ShadowGLES30.deletedBuffersCount >= 40,
             )
             assertTrue(
                 "Expected at least 20 deleted terrain VAO handles",
-                ShadowGLES30.deletedVaosCount >= 20
+                ShadowGLES30.deletedVaosCount >= 20,
             )
         } finally {
             renderer.dispose()
@@ -116,7 +115,11 @@ class RendererLifecycleAndShaderGuardTest {
             // Clear any uploads that may have been queued by async decode
             while (true) {
                 val item = queue.poll() ?: break
-                val bmp = item.javaClass.getDeclaredField("bitmap").apply { isAccessible = true }.get(item) as Bitmap
+                val bmp =
+                    item.javaClass
+                        .getDeclaredField("bitmap")
+                        .apply { isAccessible = true }
+                        .get(item) as Bitmap
                 bmp.recycle()
             }
             ShadowGLUtils.reset()
@@ -153,15 +156,17 @@ class RendererLifecycleAndShaderGuardTest {
 
     @Test
     fun renderer_storesApplicationContext_andDisposeCleansUpSafely() {
-        val fakeActivityContext = object : ContextWrapper(appContext) {
-            override fun getApplicationContext(): Context = appContext
-        }
+        val fakeActivityContext =
+            object : ContextWrapper(appContext) {
+                override fun getApplicationContext(): Context = appContext
+            }
 
         val renderer = AtomStrikeRenderer(fakeActivityContext, simulation)
-        val storedAppContext = AtomStrikeRenderer::class.java
-            .getDeclaredField("appContext")
-            .apply { isAccessible = true }
-            .get(renderer) as Context
+        val storedAppContext =
+            AtomStrikeRenderer::class.java
+                .getDeclaredField("appContext")
+                .apply { isAccessible = true }
+                .get(renderer) as Context
         assertSame("Renderer must store applicationContext, not Activity context", appContext, storedAppContext)
 
         assertNotNull(simulation.screenProjector)
@@ -178,10 +183,11 @@ class RendererLifecycleAndShaderGuardTest {
         assertNull("dispose() must clear simulation.screenRayUnprojector", simulation.screenRayUnprojector)
         assertTrue("dispose() must recycle queued bitmaps", pendingBmp.isRecycled)
 
-        val executor = AtomStrikeRenderer::class.java
-            .getDeclaredField("texDecodeExecutor")
-            .apply { isAccessible = true }
-            .get(renderer) as ExecutorService
+        val executor =
+            AtomStrikeRenderer::class.java
+                .getDeclaredField("texDecodeExecutor")
+                .apply { isAccessible = true }
+                .get(renderer) as ExecutorService
         assertTrue("dispose() must shut down texDecodeExecutor", executor.isShutdown)
     }
 
@@ -198,7 +204,7 @@ class RendererLifecycleAndShaderGuardTest {
             assertSame(
                 "Disposing an older renderer must not clear callbacks owned by a newer renderer",
                 projector2,
-                simulation.screenProjector
+                simulation.screenProjector,
             )
             assertNotNull(simulation.screenRaycaster)
             assertNotNull(simulation.screenRayUnprojector)
@@ -261,9 +267,10 @@ class RendererLifecycleAndShaderGuardTest {
             ShadowGLES30.failLinkWhenSourceContains = marker
 
             var failureCallbacks = 0
-            val renderer = AtomStrikeRenderer(appContext, simulation) {
-                failureCallbacks += 1
-            }
+            val renderer =
+                AtomStrikeRenderer(appContext, simulation) {
+                    failureCallbacks += 1
+                }
             try {
                 initializeRendererToStage6(renderer)
                 // Run several regular render frames
@@ -271,16 +278,16 @@ class RendererLifecycleAndShaderGuardTest {
 
                 assertFalse(
                     "Renderer must never call glUseProgram(0) when $marker fails to link",
-                    ShadowGLES30.useProgramCalls.contains(0)
+                    ShadowGLES30.useProgramCalls.contains(0),
                 )
                 assertFalse(
                     "Renderer must never query uniform locations on program 0 when $marker fails to link",
-                    ShadowGLES30.getUniformLocationProgramCalls.contains(0)
+                    ShadowGLES30.getUniformLocationProgramCalls.contains(0),
                 )
                 assertEquals(
                     "Core shader failure callback should fire once for $marker",
                     1,
-                    failureCallbacks
+                    failureCallbacks,
                 )
             } finally {
                 renderer.dispose()
@@ -299,7 +306,8 @@ class RendererLifecycleAndShaderGuardTest {
 
         composeRule.onNodeWithTag("graphics_recovery_banner").assertIsDisplayed()
         composeRule.onNodeWithText("Display issue detected").assertIsDisplayed()
-        composeRule.onNodeWithText("3D graphics couldn't load properly. Tap Retry to reload the battlefield.")
+        composeRule
+            .onNodeWithText("3D graphics couldn't load properly. Tap Retry to reload the battlefield.")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("graphics_recovery_retry_button").assertIsDisplayed().performClick()
 
@@ -315,7 +323,10 @@ class RendererLifecycleAndShaderGuardTest {
         }
     }
 
-    private fun getAtomicIntField(renderer: AtomStrikeRenderer, name: String): AtomicInteger {
+    private fun getAtomicIntField(
+        renderer: AtomStrikeRenderer,
+        name: String,
+    ): AtomicInteger {
         val field = AtomStrikeRenderer::class.java.getDeclaredField(name)
         field.isAccessible = true
         return field.get(renderer) as AtomicInteger
@@ -328,9 +339,20 @@ class RendererLifecycleAndShaderGuardTest {
         return field.get(renderer) as ConcurrentLinkedQueue<Any>
     }
 
-    private fun newPendingUpload(texId: Int, bitmap: Bitmap, ctxGen: Int, mapGen: Int): Any {
+    private fun newPendingUpload(
+        texId: Int,
+        bitmap: Bitmap,
+        ctxGen: Int,
+        mapGen: Int,
+    ): Any {
         val clazz = Class.forName("com.example.render.AtomStrikeRenderer\$PendingTextureUpload")
-        val ctor = clazz.getDeclaredConstructor(Int::class.javaPrimitiveType, Bitmap::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+        val ctor =
+            clazz.getDeclaredConstructor(
+                Int::class.javaPrimitiveType,
+                Bitmap::class.java,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )
         ctor.isAccessible = true
         return ctor.newInstance(texId, bitmap, ctxGen, mapGen)
     }
@@ -390,7 +412,11 @@ class ShadowGLES30 {
 
         @JvmStatic
         @Implementation
-        fun glGenVertexArrays(n: Int, arrays: IntArray, offset: Int) {
+        fun glGenVertexArrays(
+            n: Int,
+            arrays: IntArray,
+            offset: Int,
+        ) {
             for (i in 0 until n) {
                 val id = allocId()
                 arrays[offset + i] = id
@@ -400,7 +426,11 @@ class ShadowGLES30 {
 
         @JvmStatic
         @Implementation
-        fun glDeleteVertexArrays(n: Int, arrays: IntArray, offset: Int) {
+        fun glDeleteVertexArrays(
+            n: Int,
+            arrays: IntArray,
+            offset: Int,
+        ) {
             for (i in 0 until n) {
                 val id = arrays[offset + i]
                 if (liveVaos.remove(id)) {
@@ -420,7 +450,11 @@ class ShadowGLES20 {
     companion object {
         @JvmStatic
         @Implementation
-        fun glGenBuffers(n: Int, buffers: IntArray, offset: Int) {
+        fun glGenBuffers(
+            n: Int,
+            buffers: IntArray,
+            offset: Int,
+        ) {
             for (i in 0 until n) {
                 val id = ShadowGLES30.allocId()
                 buffers[offset + i] = id
@@ -430,7 +464,11 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glDeleteBuffers(n: Int, buffers: IntArray, offset: Int) {
+        fun glDeleteBuffers(
+            n: Int,
+            buffers: IntArray,
+            offset: Int,
+        ) {
             for (i in 0 until n) {
                 val id = buffers[offset + i]
                 if (ShadowGLES30.liveBuffers.remove(id)) {
@@ -441,11 +479,19 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glBindBuffer(target: Int, buffer: Int) {}
+        fun glBindBuffer(
+            target: Int,
+            buffer: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glBufferData(target: Int, size: Int, data: Buffer?, usage: Int) {}
+        fun glBufferData(
+            target: Int,
+            size: Int,
+            data: Buffer?,
+            usage: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
@@ -453,11 +499,22 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glVertexAttribPointer(indx: Int, size: Int, type: Int, normalized: Boolean, stride: Int, offset: Int) {}
+        fun glVertexAttribPointer(
+            indx: Int,
+            size: Int,
+            type: Int,
+            normalized: Boolean,
+            stride: Int,
+            offset: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glGenTextures(n: Int, textures: IntArray, offset: Int) {
+        fun glGenTextures(
+            n: Int,
+            textures: IntArray,
+            offset: Int,
+        ) {
             for (i in 0 until n) {
                 textures[offset + i] = ShadowGLES30.allocId()
             }
@@ -465,19 +522,33 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glBindTexture(target: Int, texture: Int) {
+        fun glBindTexture(
+            target: Int,
+            texture: Int,
+        ) {
             ShadowGLES30.lastBoundTextureId = texture
         }
 
         @JvmStatic
         @Implementation
-        fun glTexParameteri(target: Int, pname: Int, param: Int) {}
+        fun glTexParameteri(
+            target: Int,
+            pname: Int,
+            param: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
         fun glTexImage2D(
-            target: Int, level: Int, internalformat: Int, width: Int, height: Int,
-            border: Int, format: Int, type: Int, pixels: Buffer?
+            target: Int,
+            level: Int,
+            internalformat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            format: Int,
+            type: Int,
+            pixels: Buffer?,
         ) {}
 
         @JvmStatic
@@ -499,7 +570,10 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glShaderSource(shader: Int, string: String) {
+        fun glShaderSource(
+            shader: Int,
+            string: String,
+        ) {
             ShadowGLES30.shaderSources[shader] = string
         }
 
@@ -507,14 +581,20 @@ class ShadowGLES20 {
         @Implementation
         fun glCompileShader(shader: Int) {
             val type = ShadowGLES30.shaderTypes[shader]
-            val failed = (type == GLES30.GL_VERTEX_SHADER && ShadowGLES30.failVertexCompile) ||
-                (type == GLES30.GL_FRAGMENT_SHADER && ShadowGLES30.failFragmentCompile)
+            val failed =
+                (type == GLES30.GL_VERTEX_SHADER && ShadowGLES30.failVertexCompile) ||
+                    (type == GLES30.GL_FRAGMENT_SHADER && ShadowGLES30.failFragmentCompile)
             ShadowGLES30.shaderCompileOk[shader] = !failed
         }
 
         @JvmStatic
         @Implementation
-        fun glGetShaderiv(shader: Int, pname: Int, params: IntArray, offset: Int) {
+        fun glGetShaderiv(
+            shader: Int,
+            pname: Int,
+            params: IntArray,
+            offset: Int,
+        ) {
             if (pname == GLES30.GL_COMPILE_STATUS) {
                 params[offset] = if (ShadowGLES30.shaderCompileOk[shader] == true) 1 else 0
             }
@@ -543,7 +623,10 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glAttachShader(program: Int, shader: Int) {
+        fun glAttachShader(
+            program: Int,
+            shader: Int,
+        ) {
             ShadowGLES30.programShaders.getOrPut(program) { mutableListOf() }.add(shader)
         }
 
@@ -558,7 +641,12 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glGetProgramiv(program: Int, pname: Int, params: IntArray, offset: Int) {
+        fun glGetProgramiv(
+            program: Int,
+            pname: Int,
+            params: IntArray,
+            offset: Int,
+        ) {
             if (pname == GLES30.GL_LINK_STATUS) {
                 params[offset] = if (ShadowGLES30.programLinkOk[program] == true) 1 else 0
             }
@@ -582,7 +670,10 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glGetUniformLocation(program: Int, name: String): Int {
+        fun glGetUniformLocation(
+            program: Int,
+            name: String,
+        ): Int {
             ShadowGLES30.getUniformLocationProgramCalls.add(program)
             return if (program == 0) -1 else 1
         }
@@ -609,15 +700,28 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glBlendFunc(sfactor: Int, dfactor: Int) {}
+        fun glBlendFunc(
+            sfactor: Int,
+            dfactor: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glViewport(x: Int, y: Int, width: Int, height: Int) {}
+        fun glViewport(
+            x: Int,
+            y: Int,
+            width: Int,
+            height: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glClearColor(red: Float, green: Float, blue: Float, alpha: Float) {}
+        fun glClearColor(
+            red: Float,
+            green: Float,
+            blue: Float,
+            alpha: Float,
+        ) {}
 
         @JvmStatic
         @Implementation
@@ -625,39 +729,79 @@ class ShadowGLES20 {
 
         @JvmStatic
         @Implementation
-        fun glDrawArrays(mode: Int, first: Int, count: Int) {}
+        fun glDrawArrays(
+            mode: Int,
+            first: Int,
+            count: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glDrawElements(mode: Int, count: Int, type: Int, offset: Int) {}
+        fun glDrawElements(
+            mode: Int,
+            count: Int,
+            type: Int,
+            offset: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniform1i(location: Int, x: Int) {}
+        fun glUniform1i(
+            location: Int,
+            x: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniform1f(location: Int, x: Float) {}
+        fun glUniform1f(
+            location: Int,
+            x: Float,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniform2f(location: Int, x: Float, y: Float) {}
+        fun glUniform2f(
+            location: Int,
+            x: Float,
+            y: Float,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniform3f(location: Int, x: Float, y: Float, z: Float) {}
+        fun glUniform3f(
+            location: Int,
+            x: Float,
+            y: Float,
+            z: Float,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniform3fv(location: Int, count: Int, v: FloatArray, offset: Int) {}
+        fun glUniform3fv(
+            location: Int,
+            count: Int,
+            v: FloatArray,
+            offset: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniform4fv(location: Int, count: Int, v: FloatArray, offset: Int) {}
+        fun glUniform4fv(
+            location: Int,
+            count: Int,
+            v: FloatArray,
+            offset: Int,
+        ) {}
 
         @JvmStatic
         @Implementation
-        fun glUniformMatrix4fv(location: Int, count: Int, transpose: Boolean, value: FloatArray, offset: Int) {}
+        fun glUniformMatrix4fv(
+            location: Int,
+            count: Int,
+            transpose: Boolean,
+            value: FloatArray,
+            offset: Int,
+        ) {}
     }
 }
 
@@ -674,7 +818,12 @@ class ShadowGLUtils {
 
         @JvmStatic
         @Implementation
-        fun texImage2D(target: Int, level: Int, bitmap: Bitmap, border: Int) {
+        fun texImage2D(
+            target: Int,
+            level: Int,
+            bitmap: Bitmap,
+            border: Int,
+        ) {
             uploadedBitmaps.add(bitmap)
             // Capture the most recently bound texture via ShadowGLES30 if needed;
             // we track bound texId in ShadowGLES30 via glBindTexture below.

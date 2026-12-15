@@ -26,31 +26,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w840dp-h412dp-land")
 class OnboardingHudUiTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun combatHudDisplaysOnboardingBannerWorldCalloutAndSkipButton() {
         var skipped = false
-        val hud = GameHudState(
-            phase = GamePhase.PLAYING,
-            wave = 1,
-            score = 420,
-            waveEnemiesRemaining = 11,
-            warheadMode = WarheadMode.CRYO_SHATTER,
-            onboarding = OnboardingUiState(
-                step = OnboardingStep.CRYO_SHATTER,
-                promptText = "TAP CRYO TO FREEZE, THEN FIRE RAIL FOR +55% SHATTER CRIT",
-                highlightedWarhead = WarheadMode.CRYO_SHATTER,
-                worldCallout = ProjectedTacticalCallout(
-                    label = "FROZEN • FIRE RAIL",
-                    screenX = 0.55f,
-                    screenY = 0.48f,
-                    isPulsingRing = false
-                )
+        val hud =
+            GameHudState(
+                phase = GamePhase.PLAYING,
+                wave = 1,
+                score = 420,
+                waveEnemiesRemaining = 11,
+                warheadMode = WarheadMode.CRYO_SHATTER,
+                onboarding =
+                    OnboardingUiState(
+                        step = OnboardingStep.CRYO_SHATTER,
+                        promptText = "TAP CRYO TO FREEZE, THEN FIRE RAIL FOR +55% SHATTER CRIT",
+                        highlightedWarhead = WarheadMode.CRYO_SHATTER,
+                        worldCallout =
+                            ProjectedTacticalCallout(
+                                label = "FROZEN • FIRE RAIL",
+                                screenX = 0.55f,
+                                screenY = 0.48f,
+                                isPulsingRing = false,
+                            ),
+                    ),
             )
-        )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -61,7 +63,7 @@ class OnboardingHudUiTest {
                     onToggleSfx = {},
                     onFireSuperweapon = {},
                     onSelectWarhead = {},
-                    onSkipOnboarding = { skipped = true }
+                    onSkipOnboarding = { skipped = true },
                 )
             }
         }
@@ -69,7 +71,8 @@ class OnboardingHudUiTest {
         composeRule.onNodeWithTag("onboarding_banner").assertIsDisplayed()
         composeRule.onNodeWithText("STEP 2 OF 4").assertIsDisplayed()
         composeRule.onNodeWithText("FROZEN • FIRE RAIL").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_skip_button")
+        composeRule
+            .onNodeWithTag("onboarding_skip_button")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
@@ -91,12 +94,13 @@ class OnboardingHudUiTest {
                     onResume = {},
                     onRestart = {},
                     onReturnMenu = {},
-                    onReplayTraining = { replayed = true }
+                    onReplayTraining = { replayed = true },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("pause_replay_training_button")
+        composeRule
+            .onNodeWithTag("pause_replay_training_button")
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -112,12 +116,13 @@ class OnboardingHudUiTest {
             AtomStrikeTheme {
                 CodexOverlay(
                     onClose = {},
-                    onReplayTraining = { replayed = true }
+                    onReplayTraining = { replayed = true },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("codex_replay_training_button")
+        composeRule
+            .onNodeWithTag("codex_replay_training_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()

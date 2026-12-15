@@ -28,24 +28,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w1024dp-h600dp-land")
 class ShopOverlayTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun shopOverlay_displaysHeroOfferAndSwitchesAcrossAllThreeCatalogTabs() {
         var purchasedProductId: String? = null
-        val state = MonetizationUiState(
-            initialized = true,
-            isOnline = true,
-            isSignedIn = true,
-            uid = "pilot-1",
-            pilotDisplayName = "PILOT ACCOUNT",
-            syncStatus = CloudSyncStatus.CLOUD_SYNCED,
-            atomCores = 3400,
-            removeAdsOwned = false,
-            ownedSkins = emptySet()
-        )
+        val state =
+            MonetizationUiState(
+                initialized = true,
+                isOnline = true,
+                isSignedIn = true,
+                uid = "pilot-1",
+                pilotDisplayName = "PILOT ACCOUNT",
+                syncStatus = CloudSyncStatus.CLOUD_SYNCED,
+                atomCores = 3400,
+                removeAdsOwned = false,
+                ownedSkins = emptySet(),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -56,7 +56,7 @@ class ShopOverlayTest {
                     onPurchaseProduct = { purchasedProductId = it },
                     onEquipSkin = {},
                     onDismissStatus = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -86,14 +86,15 @@ class ShopOverlayTest {
     @Test
     fun upgradeDraftOverlay_showsRewardedRerollButtonWhenFreeRerollsExhausted() {
         var rewardedClicked = false
-        val hud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 3,
-            upgradeChoices = UpgradeCatalog.all.take(3),
-            draftRerollsRemaining = 0,
-            canRerollDraft = false,
-            canUseRewardedReroll = true
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 3,
+                upgradeChoices = UpgradeCatalog.all.take(3),
+                draftRerollsRemaining = 0,
+                canRerollDraft = false,
+                canUseRewardedReroll = true,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -104,12 +105,16 @@ class ShopOverlayTest {
                     onSkip = {},
                     rewardStatusMessage = "Offline — reconnect to verify Bonus Draft Reroll.",
                     isRewardError = true,
-                    onRewardedReroll = { rewardedClicked = true }
+                    onRewardedReroll = { rewardedClicked = true },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("draft_rewarded_reroll_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag("draft_rewarded_reroll_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         composeRule.onNodeWithTag("draft_reward_status_banner").performScrollTo().assertIsDisplayed()
         assertTrue(rewardedClicked)
     }
@@ -118,15 +123,16 @@ class ShopOverlayTest {
     fun gameOverOverlay_showsSecondWindReviveAndDoubleCoresPlacements() {
         var reviveClicked = false
         var doubleCoresClicked = false
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 5,
-            score = 12_500,
-            kills = 48,
-            canUseSecondWindRevive = true,
-            debriefAtomCoresEarned = 221,
-            runId = "run_test_1"
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 5,
+                score = 12_500,
+                kills = 48,
+                canUseSecondWindRevive = true,
+                debriefAtomCoresEarned = 221,
+                runId = "run_test_1",
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -138,7 +144,7 @@ class ShopOverlayTest {
                     onOpenArmory = {},
                     onReturnMenu = {},
                     onSecondWindRevive = { reviveClicked = true },
-                    onDoubleDebriefCores = { doubleCoresClicked = true }
+                    onDoubleDebriefCores = { doubleCoresClicked = true },
                 )
             }
         }

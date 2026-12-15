@@ -16,14 +16,14 @@ import kotlin.math.sqrt
 
 internal class MeshGeometry(
     val vertices: FloatArray,
-    val indices: IntArray
+    val indices: IntArray,
 )
 
 open class GlMesh(
     val vao: Int,
     val vbo: Int,
     val ibo: Int,
-    val indexCount: Int
+    val indexCount: Int,
 ) {
     fun draw() {
         GLES30.glBindVertexArray(vao)
@@ -40,7 +40,7 @@ open class GlMesh(
 
 class RawMeshData(
     val vertices: FloatArray,
-    val indices: IntArray
+    val indices: IntArray,
 )
 
 /**
@@ -51,16 +51,29 @@ class RawMeshData(
 object BakedTransformMatrix {
     fun setIdentity(m: FloatArray) {
         for (i in 0 until 16) m[i] = 0f
-        m[0] = 1f; m[5] = 1f; m[10] = 1f; m[15] = 1f
+        m[0] = 1f
+        m[5] = 1f
+        m[10] = 1f
+        m[15] = 1f
     }
 
-    fun translate(m: FloatArray, tx: Float, ty: Float, tz: Float) {
+    fun translate(
+        m: FloatArray,
+        tx: Float,
+        ty: Float,
+        tz: Float,
+    ) {
         for (i in 0 until 4) {
             m[12 + i] += m[i] * tx + m[4 + i] * ty + m[8 + i] * tz
         }
     }
 
-    fun scale(m: FloatArray, sx: Float, sy: Float, sz: Float) {
+    fun scale(
+        m: FloatArray,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+    ) {
         for (i in 0 until 4) {
             m[i] *= sx
             m[4 + i] *= sy
@@ -68,7 +81,10 @@ object BakedTransformMatrix {
         }
     }
 
-    fun rotateX(m: FloatArray, deg: Float) {
+    fun rotateX(
+        m: FloatArray,
+        deg: Float,
+    ) {
         val rad = deg * (PI / 180.0)
         val c = cos(rad).toFloat()
         val s = sin(rad).toFloat()
@@ -80,7 +96,10 @@ object BakedTransformMatrix {
         }
     }
 
-    fun rotateY(m: FloatArray, deg: Float) {
+    fun rotateY(
+        m: FloatArray,
+        deg: Float,
+    ) {
         val rad = deg * (PI / 180.0)
         val c = cos(rad).toFloat()
         val s = sin(rad).toFloat()
@@ -92,7 +111,10 @@ object BakedTransformMatrix {
         }
     }
 
-    fun rotateZ(m: FloatArray, deg: Float) {
+    fun rotateZ(
+        m: FloatArray,
+        deg: Float,
+    ) {
         val rad = deg * (PI / 180.0)
         val c = cos(rad).toFloat()
         val s = sin(rad).toFloat()
@@ -106,9 +128,13 @@ object BakedTransformMatrix {
 
     fun setTransform(
         m: FloatArray,
-        x: Float, y: Float, z: Float,
+        x: Float,
+        y: Float,
+        z: Float,
         yawDeg: Float,
-        sx: Float, sy: Float, sz: Float
+        sx: Float,
+        sy: Float,
+        sz: Float,
     ) {
         setIdentity(m)
         translate(m, x, y, z)
@@ -122,7 +148,10 @@ object BakedTransformMatrix {
  * Vertex layout (17 floats): pos(3), normal(3), uv(2), albedo(3), emissive(3), material(3: metallic, roughness, texMix).
  * Normals are transformed via mat3(modelMatrix) * normal without normalizing, matching GlShaders.ENTITY_VERTEX.
  */
-class StaticPbrMeshBuilder(initialVertexCapacity: Int = 1024, initialIndexCapacity: Int = 2048) {
+class StaticPbrMeshBuilder(
+    initialVertexCapacity: Int = 1024,
+    initialIndexCapacity: Int = 2048,
+) {
     private var vertData = FloatArray(initialVertexCapacity * VERTEX_FLOATS)
     private var vertFloatCount = 0
     private var idxData = IntArray(initialIndexCapacity)
@@ -132,14 +161,21 @@ class StaticPbrMeshBuilder(initialVertexCapacity: Int = 1024, initialIndexCapaci
 
     val vertexCount: Int get() = vertFloatCount / VERTEX_FLOATS
     val indexCount: Int get() = idxCount
+
     fun isEmpty(): Boolean = idxCount == 0
 
     fun addPart(
         raw: RawMeshData,
         modelMatrix: FloatArray,
-        ar: Float, ag: Float, ab: Float,
-        er: Float, eg: Float, eb: Float,
-        metallic: Float, roughness: Float, texMix: Float
+        ar: Float,
+        ag: Float,
+        ab: Float,
+        er: Float,
+        eg: Float,
+        eb: Float,
+        metallic: Float,
+        roughness: Float,
+        texMix: Float,
     ) {
         val srcVerts = raw.vertices
         val srcVertCount = srcVerts.size / 8
@@ -149,10 +185,18 @@ class StaticPbrMeshBuilder(initialVertexCapacity: Int = 1024, initialIndexCapaci
         ensureVertexCapacity(vertFloatCount + srcVertCount * VERTEX_FLOATS)
         ensureIndexCapacity(idxCount + srcIndices.size)
 
-        val m0 = modelMatrix[0]; val m1 = modelMatrix[1]; val m2 = modelMatrix[2]
-        val m4 = modelMatrix[4]; val m5 = modelMatrix[5]; val m6 = modelMatrix[6]
-        val m8 = modelMatrix[8]; val m9 = modelMatrix[9]; val m10 = modelMatrix[10]
-        val m12 = modelMatrix[12]; val m13 = modelMatrix[13]; val m14 = modelMatrix[14]
+        val m0 = modelMatrix[0]
+        val m1 = modelMatrix[1]
+        val m2 = modelMatrix[2]
+        val m4 = modelMatrix[4]
+        val m5 = modelMatrix[5]
+        val m6 = modelMatrix[6]
+        val m8 = modelMatrix[8]
+        val m9 = modelMatrix[9]
+        val m10 = modelMatrix[10]
+        val m12 = modelMatrix[12]
+        val m13 = modelMatrix[13]
+        val m14 = modelMatrix[14]
 
         var out = vertFloatCount
         var src = 0
@@ -206,8 +250,7 @@ class StaticPbrMeshBuilder(initialVertexCapacity: Int = 1024, initialIndexCapaci
         partCount++
     }
 
-    fun toRawMeshData(): RawMeshData =
-        RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
 
     fun build(): GlMesh? {
         if (isEmpty()) return null
@@ -238,7 +281,10 @@ class StaticPbrMeshBuilder(initialVertexCapacity: Int = 1024, initialIndexCapaci
  * CPU builder that merges static contact shadow discs into a single world-space buffer.
  * Vertex layout (6 floats): pos(3), uv(2), opacity(1).
  */
-class StaticShadowMeshBuilder(initialVertexCapacity: Int = 512, initialIndexCapacity: Int = 1024) {
+class StaticShadowMeshBuilder(
+    initialVertexCapacity: Int = 512,
+    initialIndexCapacity: Int = 1024,
+) {
     private var vertData = FloatArray(initialVertexCapacity * VERTEX_FLOATS)
     private var vertFloatCount = 0
     private var idxData = IntArray(initialIndexCapacity)
@@ -248,6 +294,7 @@ class StaticShadowMeshBuilder(initialVertexCapacity: Int = 512, initialIndexCapa
 
     val vertexCount: Int get() = vertFloatCount / VERTEX_FLOATS
     val indexCount: Int get() = idxCount
+
     fun isEmpty(): Boolean = idxCount == 0
 
     fun addShadowDisc(
@@ -256,7 +303,7 @@ class StaticShadowMeshBuilder(initialVertexCapacity: Int = 512, initialIndexCapa
         groundY: Float,
         z: Float,
         radius: Float,
-        opacity: Float
+        opacity: Float,
     ) {
         val srcVerts = rawDisc.vertices
         val srcVertCount = srcVerts.size / 8
@@ -295,8 +342,7 @@ class StaticShadowMeshBuilder(initialVertexCapacity: Int = 512, initialIndexCapa
         discCount++
     }
 
-    fun toRawMeshData(): RawMeshData =
-        RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
 
     fun build(): GlMesh? {
         if (isEmpty()) return null
@@ -326,7 +372,7 @@ class StaticShadowMeshBuilder(initialVertexCapacity: Int = 512, initialIndexCapa
 class BakedSceneryResult(
     val cliffBuilder: StaticPbrMeshBuilder,
     val armorBuilder: StaticPbrMeshBuilder,
-    val shadowBuilder: StaticShadowMeshBuilder
+    val shadowBuilder: StaticShadowMeshBuilder,
 )
 
 /**
@@ -334,7 +380,6 @@ class BakedSceneryResult(
  * Keeps exact visual parity with AtomStrikeRenderer while enabling JVM unit verification.
  */
 object StaticSceneryBaker {
-
     private val boxRaw by lazy { MeshBuilders.unitBoxData() }
     private val armoredHullRaw by lazy { MeshBuilders.armoredHullData(8, 0.74f) }
     private val boulderRaw by lazy { MeshBuilders.boulderData() }
@@ -342,30 +387,65 @@ object StaticSceneryBaker {
     private val coneRaw by lazy { MeshBuilders.coneData(12) }
     private val shadowDiscRaw by lazy { MeshBuilders.shadowDiscData(20) }
 
-    fun cityNeonColor(map: BattleMap, variant: Int): Triple<Float, Float, Float> = when (map) {
-        BattleMap.NEW_YORK -> when (variant % 3) {
-            1 -> Triple(1.0f, 0.78f, 0.34f) // Warm Midtown Art Deco gold
-            2 -> Triple(0.42f, 0.86f, 1.0f) // Sky-ice cyan
-            else -> Triple(0.08f, 0.94f, 1.0f) // Electric Aegis cyan
-        }
-        BattleMap.TOKYO -> when (variant % 3) {
-            1 -> Triple(1.0f, 0.24f, 0.42f) // Minato vermilion-magenta
-            2 -> Triple(1.0f, 0.62f, 0.16f) // Tokyo Tower warm amber
-            else -> Triple(0.10f, 0.94f, 1.0f) // Neon ward cyan
-        }
-        BattleMap.LONDON -> when (variant % 3) {
-            1 -> Triple(1.0f, 0.74f, 0.28f) // Clockface & Embankment warm gold
-            2 -> Triple(0.28f, 0.82f, 0.96f) // Thames perimeter cyan
-            else -> Triple(1.0f, 0.56f, 0.20f) // Fortified bridge amber
-        }
-        BattleMap.PARIS -> when (variant % 3) {
-            1 -> Triple(0.76f, 0.54f, 1.0f) // Twilight Parisian violet
-            else -> Triple(1.0f, 0.84f, 0.42f) // Champagne Eiffel gold
-        }
-        else -> Triple(map.neonR, map.neonG, map.neonB)
-    }
+    fun cityNeonColor(
+        map: BattleMap,
+        variant: Int,
+    ): Triple<Float, Float, Float> =
+        when (map) {
+            BattleMap.NEW_YORK -> {
+                when (variant % 3) {
+                    1 -> Triple(1.0f, 0.78f, 0.34f)
 
-    fun bakeMap(props: List<CanyonProp>, map: BattleMap): BakedSceneryResult {
+                    // Warm Midtown Art Deco gold
+                    2 -> Triple(0.42f, 0.86f, 1.0f)
+
+                    // Sky-ice cyan
+                    else -> Triple(0.08f, 0.94f, 1.0f) // Electric Aegis cyan
+                }
+            }
+
+            BattleMap.TOKYO -> {
+                when (variant % 3) {
+                    1 -> Triple(1.0f, 0.24f, 0.42f)
+
+                    // Minato vermilion-magenta
+                    2 -> Triple(1.0f, 0.62f, 0.16f)
+
+                    // Tokyo Tower warm amber
+                    else -> Triple(0.10f, 0.94f, 1.0f) // Neon ward cyan
+                }
+            }
+
+            BattleMap.LONDON -> {
+                when (variant % 3) {
+                    1 -> Triple(1.0f, 0.74f, 0.28f)
+
+                    // Clockface & Embankment warm gold
+                    2 -> Triple(0.28f, 0.82f, 0.96f)
+
+                    // Thames perimeter cyan
+                    else -> Triple(1.0f, 0.56f, 0.20f) // Fortified bridge amber
+                }
+            }
+
+            BattleMap.PARIS -> {
+                when (variant % 3) {
+                    1 -> Triple(0.76f, 0.54f, 1.0f)
+
+                    // Twilight Parisian violet
+                    else -> Triple(1.0f, 0.84f, 0.42f) // Champagne Eiffel gold
+                }
+            }
+
+            else -> {
+                Triple(map.neonR, map.neonG, map.neonB)
+            }
+        }
+
+    fun bakeMap(
+        props: List<CanyonProp>,
+        map: BattleMap,
+    ): BakedSceneryResult {
         val cliff = StaticPbrMeshBuilder()
         val armor = StaticPbrMeshBuilder()
         val shadows = StaticShadowMeshBuilder()
@@ -378,54 +458,107 @@ object StaticSceneryBaker {
         for (prop in props) {
             // 1. Bake static contact shadow(s) for this prop
             when (prop.kind) {
-                PropKind.SKYSCRAPER ->
+                PropKind.SKYSCRAPER -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.96f, 0.54f)
+                }
+
                 PropKind.BRIDGE_ARCH -> {
                     val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
                     val cx = cos(rad) * 13.5f * prop.scaleX
                     val sz = -sin(rad) * 13.5f * prop.scaleX
-                    val lx = prop.x - cx; val lz = prop.z - sz
-                    val rx = prop.x + cx; val rz = prop.z + sz
+                    val lx = prop.x - cx
+                    val lz = prop.z - sz
+                    val rx = prop.x + cx
+                    val rz = prop.z + sz
                     shadows.addShadowDisc(shadowDiscRaw, lx, TerrainHeightfield.getHeight(lx, lz), lz, 3.2f, 0.50f)
                     shadows.addShadowDisc(shadowDiscRaw, rx, TerrainHeightfield.getHeight(rx, rz), rz, 3.2f, 0.50f)
                 }
-                PropKind.STREET_PYLON ->
+
+                PropKind.STREET_PYLON -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, 1.05f, 0.40f)
-                PropKind.INDUSTRIAL_STACK ->
+                }
+
+                PropKind.INDUSTRIAL_STACK -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, 2.6f, 0.52f)
-                PropKind.RADAR_TOWER ->
+                }
+
+                PropKind.RADAR_TOWER -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, 2.2f, 0.48f)
-                PropKind.EMPIRE_SPIRE ->
+                }
+
+                PropKind.EMPIRE_SPIRE -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.92f, 0.56f)
-                PropKind.TOKYO_TOWER, PropKind.EIFFEL_TOWER ->
+                }
+
+                PropKind.TOKYO_TOWER, PropKind.EIFFEL_TOWER -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.85f, 0.52f)
-                PropKind.BIG_BEN_TOWER ->
+                }
+
+                PropKind.BIG_BEN_TOWER -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.88f, 0.54f)
-                else ->
+                }
+
+                else -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
+                }
             }
 
             // 2. Bake static PBR geometry into the matching texture bucket (texCliff or texArmor)
             when (prop.kind) {
-                PropKind.SKYSCRAPER -> bakeSkyscraperStatic(cliff, m, prop, map)
+                PropKind.SKYSCRAPER -> {
+                    bakeSkyscraperStatic(cliff, m, prop, map)
+                }
+
                 PropKind.BOULDER -> {
                     BakedTransformMatrix.setTransform(
-                        m, prop.x, prop.y + prop.scaleY * 0.32f, prop.z,
-                        prop.yawDeg, prop.scaleX, prop.scaleY, prop.scaleZ
+                        m,
+                        prop.x,
+                        prop.y + prop.scaleY * 0.32f,
+                        prop.z,
+                        prop.yawDeg,
+                        prop.scaleX,
+                        prop.scaleY,
+                        prop.scaleZ,
                     )
                     cliff.addPart(boulderRaw, m, map.boulderR, map.boulderG, map.boulderB, 0f, 0f, 0f, 0.05f, 0.88f, 0.92f)
                 }
-                PropKind.CRYSTAL_SPIRE -> bakeCrystalSpireStatic(cliff, m, prop)
-                PropKind.LAVA_VENT -> Unit // Both sub-parts pulse with worldTime; drawn dynamically
-                PropKind.ANCIENT_RUIN -> bakeAncientRuinStatic(cliff, m, prop)
-                PropKind.RADAR_TOWER -> bakeRadarTowerStatic(armor, m, prop)
-                PropKind.BRIDGE_ARCH -> bakeBridgeArchStatic(armor, m, prop, map)
-                PropKind.STREET_PYLON -> bakeStreetPylonStatic(armor, m, prop, map)
-                PropKind.INDUSTRIAL_STACK -> bakeIndustrialStackStatic(armor, m, prop)
+
+                PropKind.CRYSTAL_SPIRE -> {
+                    bakeCrystalSpireStatic(cliff, m, prop)
+                }
+
+                PropKind.LAVA_VENT -> {
+                    Unit
+                }
+
+                // Both sub-parts pulse with worldTime; drawn dynamically
+                PropKind.ANCIENT_RUIN -> {
+                    bakeAncientRuinStatic(cliff, m, prop)
+                }
+
+                PropKind.RADAR_TOWER -> {
+                    bakeRadarTowerStatic(armor, m, prop)
+                }
+
+                PropKind.BRIDGE_ARCH -> {
+                    bakeBridgeArchStatic(armor, m, prop, map)
+                }
+
+                PropKind.STREET_PYLON -> {
+                    bakeStreetPylonStatic(armor, m, prop, map)
+                }
+
+                PropKind.INDUSTRIAL_STACK -> {
+                    bakeIndustrialStackStatic(armor, m, prop)
+                }
+
                 PropKind.EMPIRE_SPIRE,
-                PropKind.TOKYO_TOWER,
                 PropKind.BIG_BEN_TOWER,
-                PropKind.EIFFEL_TOWER -> Unit // City landmarks pulse/shimmer with worldTime; drawn dynamically
+                PropKind.TOKYO_TOWER,
+                PropKind.EIFFEL_TOWER,
+                -> {
+                    Unit
+                } // Hero real-world landmarks drawn dynamically
             }
         }
 
@@ -436,21 +569,44 @@ object StaticSceneryBaker {
     fun countDynamicSceneryDrawCalls(props: List<CanyonProp>): Int {
         var count = 0
         for (prop in props) {
-            count += when (prop.kind) {
-                PropKind.SKYSCRAPER -> 1       // Rooftop blinking beacon
-                PropKind.BRIDGE_ARCH -> 2      // 2 pier beacons
-                PropKind.INDUSTRIAL_STACK -> 2 // Hazard ring + exhaust crown
-                PropKind.LAVA_VENT -> 2        // Pulsing basalt cone + magma core
-                PropKind.ANCIENT_RUIN -> 1     // Pulsing emerald rune band
-                PropKind.RADAR_TOWER -> 2      // Spinning radar dish + blinking beacon
-                PropKind.EMPIRE_SPIRE -> 8     // Illuminated Art Deco spire + pulsing beacon
-                PropKind.TOKYO_TOWER -> 9      // Illuminated vermilion lattice tower + blinking beacon
-                PropKind.BIG_BEN_TOWER -> 6    // Illuminated Westminster clock tower + finial
-                PropKind.EIFFEL_TOWER -> 9     // Shimmering wrought-iron tower + searchlight beacon
-                PropKind.BOULDER -> 0
-                PropKind.CRYSTAL_SPIRE -> 0
-                PropKind.STREET_PYLON -> 0
-            }
+            count +=
+                when (prop.kind) {
+                    PropKind.SKYSCRAPER -> 1
+
+                    // Rooftop blinking beacon
+                    PropKind.BRIDGE_ARCH -> 2
+
+                    // 2 pier beacons
+                    PropKind.INDUSTRIAL_STACK -> 2
+
+                    // Hazard ring + exhaust crown
+                    PropKind.LAVA_VENT -> 2
+
+                    // Pulsing basalt cone + magma core
+                    PropKind.ANCIENT_RUIN -> 1
+
+                    // Pulsing emerald rune band
+                    PropKind.RADAR_TOWER -> 2
+
+                    // Spinning radar dish + blinking beacon
+                    PropKind.EMPIRE_SPIRE -> 8
+
+                    // Hero Empire State spire
+                    PropKind.BIG_BEN_TOWER -> 8
+
+                    // Hero Elizabeth Tower clockface
+                    PropKind.TOKYO_TOWER -> 8
+
+                    // Hero Tokyo lattice tower
+                    PropKind.EIFFEL_TOWER -> 8
+
+                    // Hero Eiffel lattice tower
+                    PropKind.BOULDER -> 0
+
+                    PropKind.CRYSTAL_SPIRE -> 0
+
+                    PropKind.STREET_PYLON -> 0
+                }
         }
         return count
     }
@@ -460,38 +616,49 @@ object StaticSceneryBaker {
         var entityCalls = 0
         var shadowCalls = 1 // Silo bunker shadow
         for (prop in props) {
-            entityCalls += when (prop.kind) {
-                PropKind.SKYSCRAPER -> 7
-                PropKind.BOULDER -> 1
-                PropKind.CRYSTAL_SPIRE -> 3
-                PropKind.LAVA_VENT -> 2
-                PropKind.ANCIENT_RUIN -> 3
-                PropKind.RADAR_TOWER -> 4
-                PropKind.BRIDGE_ARCH -> 9
-                PropKind.STREET_PYLON -> 4
-                PropKind.INDUSTRIAL_STACK -> 4
-                PropKind.EMPIRE_SPIRE -> 8
-                PropKind.TOKYO_TOWER -> 9
-                PropKind.BIG_BEN_TOWER -> 6
-                PropKind.EIFFEL_TOWER -> 9
-            }
+            entityCalls +=
+                when (prop.kind) {
+                    PropKind.SKYSCRAPER -> 7
+                    PropKind.BOULDER -> 1
+                    PropKind.CRYSTAL_SPIRE -> 3
+                    PropKind.LAVA_VENT -> 2
+                    PropKind.ANCIENT_RUIN -> 3
+                    PropKind.RADAR_TOWER -> 4
+                    PropKind.BRIDGE_ARCH -> 9
+                    PropKind.STREET_PYLON -> 4
+                    PropKind.INDUSTRIAL_STACK -> 4
+                    PropKind.EMPIRE_SPIRE -> 8
+                    PropKind.BIG_BEN_TOWER -> 8
+                    PropKind.TOKYO_TOWER -> 8
+                    PropKind.EIFFEL_TOWER -> 8
+                }
             shadowCalls += if (prop.kind == PropKind.BRIDGE_ARCH) 2 else 1
         }
         return entityCalls + shadowCalls
     }
 
-    private fun bakeSkyscraperStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp, map: BattleMap) {
-        val x = prop.x; val y = prop.y; val z = prop.z
-        val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
+    private fun bakeSkyscraperStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
 
-        val (br, bg, bb) = when (map) {
-            BattleMap.NEW_YORK -> Triple(0.36f, 0.43f, 0.54f)
-            BattleMap.TOKYO -> Triple(0.32f, 0.34f, 0.46f)
-            BattleMap.LONDON -> Triple(0.46f, 0.44f, 0.42f)
-            BattleMap.PARIS -> Triple(0.76f, 0.72f, 0.64f)
-            else -> Triple(0.30f, 0.36f, 0.48f)
-        }
+        val (br, bg, bb) =
+            when (map) {
+                BattleMap.NEW_YORK -> Triple(0.36f, 0.43f, 0.54f)
+                BattleMap.TOKYO -> Triple(0.32f, 0.34f, 0.46f)
+                BattleMap.LONDON -> Triple(0.46f, 0.44f, 0.42f)
+                BattleMap.PARIS -> Triple(0.76f, 0.72f, 0.64f)
+                else -> Triple(0.30f, 0.36f, 0.48f)
+            }
 
         // 1. Wide reinforced ground podium
         val podiumH = h * 0.16f
@@ -503,10 +670,17 @@ object StaticSceneryBaker {
         val shaftCenterY = y + podiumH + shaftH * 0.5f
         BakedTransformMatrix.setTransform(m, x, shaftCenterY, z, prop.yawDeg, w, shaftH, d)
         out.addPart(
-            boxRaw, m,
-            br, bg, bb,
-            nr * 0.16f + 0.08f, ng * 0.16f + 0.08f, nb * 0.18f + 0.08f,
-            0.78f, 0.26f, 0.94f
+            boxRaw,
+            m,
+            br,
+            bg,
+            bb,
+            nr * 0.16f + 0.08f,
+            ng * 0.16f + 0.08f,
+            nb * 0.18f + 0.08f,
+            0.78f,
+            0.26f,
+            0.94f,
         )
 
         // 3. Stepped upper crown penthouse
@@ -531,8 +705,14 @@ object StaticSceneryBaker {
         out.addPart(cylRaw, m, 0.55f, 0.58f, 0.64f, 0f, 0f, 0f, 0.9f, 0.25f, 0.3f)
     }
 
-    private fun bakeCrystalSpireStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp) {
-        val x = prop.x; val y = prop.y; val z = prop.z
+    private fun bakeCrystalSpireStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
         val h = prop.scaleY
         val w = prop.scaleX
 
@@ -555,9 +735,17 @@ object StaticSceneryBaker {
         }
     }
 
-    private fun bakeAncientRuinStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp) {
-        val x = prop.x; val y = prop.y; val z = prop.z
-        val w = prop.scaleX; val h = prop.scaleY; val d = prop.scaleZ
+    private fun bakeAncientRuinStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
         // Mossy stepped stone plinth
         BakedTransformMatrix.setTransform(m, x, y + 0.55f, z, prop.yawDeg, w * 1.25f, 1.1f, d * 1.25f)
         out.addPart(boxRaw, m, 0.36f, 0.48f, 0.34f, 0f, 0f, 0f, 0.08f, 0.88f, 0.94f)
@@ -566,8 +754,14 @@ object StaticSceneryBaker {
         out.addPart(armoredHullRaw, m, 0.40f, 0.52f, 0.38f, 0.02f, 0.12f, 0.06f, 0.12f, 0.84f, 0.95f)
     }
 
-    private fun bakeRadarTowerStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp) {
-        val x = prop.x; val y = prop.y; val z = prop.z
+    private fun bakeRadarTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
         // Concrete base
         BakedTransformMatrix.setTransform(m, x, y + 0.5f, z, prop.yawDeg, 2.4f, 1.0f, 2.4f)
         out.addPart(armoredHullRaw, m, 0.34f, 0.35f, 0.38f, 0f, 0f, 0f, 0.4f, 0.72f, 0.85f)
@@ -576,21 +770,30 @@ object StaticSceneryBaker {
         out.addPart(armoredHullRaw, m, 0.28f, 0.30f, 0.34f, 0f, 0f, 0f, 0.78f, 0.42f, 0.9f)
     }
 
-    private fun bakeBridgeArchStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp, map: BattleMap) {
-        val x = prop.x; val y = prop.y; val z = prop.z
+    private fun bakeBridgeArchStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
         val halfSpan = 13.5f * prop.scaleX
         val deckH = 10.5f * prop.scaleY
         val towerH = 18.5f * prop.scaleY
         val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
-        val cosA = cos(rad); val sinA = sin(rad)
+        val cosA = cos(rad)
+        val sinA = sin(rad)
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
 
-        val (pr, pg, pb) = when (prop.accentVariant) {
-            1 -> Triple(0.84f, 0.20f, 0.18f)
-            2 -> Triple(0.90f, 0.86f, 0.78f)
-            3 -> Triple(0.32f, 0.30f, 0.28f)
-            else -> Triple(0.28f, 0.34f, 0.44f)
-        }
+        val (pr, pg, pb) =
+            when (prop.accentVariant) {
+                1 -> Triple(0.84f, 0.20f, 0.18f)
+                2 -> Triple(0.90f, 0.86f, 0.78f)
+                3 -> Triple(0.32f, 0.30f, 0.28f)
+                else -> Triple(0.28f, 0.34f, 0.44f)
+            }
 
         // Twin monumental bridge piers (beacons atop piers stay dynamic)
         for (side in floatArrayOf(-1f, 1f)) {
@@ -617,12 +820,20 @@ object StaticSceneryBaker {
         out.addPart(boxRaw, m, nr, ng, nb, nr * 2.4f, ng * 2.4f, nb * 2.4f, 0.2f, 0.2f, 0f)
     }
 
-    private fun bakeStreetPylonStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp, map: BattleMap) {
-        val x = prop.x; val y = prop.y; val z = prop.z
+    private fun bakeStreetPylonStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
         val h = 5.4f * prop.scaleY
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
         val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
-        val fwdX = sin(rad); val fwdZ = cos(rad)
+        val fwdX = sin(rad)
+        val fwdZ = cos(rad)
 
         BakedTransformMatrix.setTransform(m, x, y + 0.35f, z, prop.yawDeg, 0.72f, 0.70f, 0.72f)
         out.addPart(armoredHullRaw, m, 0.24f, 0.26f, 0.30f, 0f, 0f, 0f, 0.75f, 0.42f, 0.8f)
@@ -637,8 +848,14 @@ object StaticSceneryBaker {
         out.addPart(boxRaw, m, nr, ng, nb, nr * 3.0f, ng * 3.0f, nb * 3.0f, 0.1f, 0.2f, 0f)
     }
 
-    private fun bakeIndustrialStackStatic(out: StaticPbrMeshBuilder, m: FloatArray, prop: CanyonProp) {
-        val x = prop.x; val y = prop.y; val z = prop.z
+    private fun bakeIndustrialStackStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
         val h = 11.5f * prop.scaleY
         // Heavy concrete furnace base
         BakedTransformMatrix.setTransform(m, x, y + 1.6f, z, prop.yawDeg, 3.8f * prop.scaleX, 3.2f, 3.8f * prop.scaleZ)
@@ -650,8 +867,10 @@ object StaticSceneryBaker {
 }
 
 object MeshBuilders {
-
-    private fun uploadMesh(vertices: FloatArray, indices: IntArray): GlMesh {
+    private fun uploadMesh(
+        vertices: FloatArray,
+        indices: IntArray,
+    ): GlMesh {
         val vaos = IntArray(1)
         val vbos = IntArray(1)
         val ibos = IntArray(1)
@@ -661,19 +880,23 @@ object MeshBuilders {
 
         GLES30.glBindVertexArray(vaos[0])
 
-        val vBuf = ByteBuffer.allocateDirect(vertices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(vertices)
+        val vBuf =
+            ByteBuffer
+                .allocateDirect(vertices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .put(vertices)
         vBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
 
-        val iBuf = ByteBuffer.allocateDirect(indices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asIntBuffer()
-            .put(indices)
+        val iBuf =
+            ByteBuffer
+                .allocateDirect(indices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asIntBuffer()
+                .put(indices)
         iBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
@@ -691,7 +914,10 @@ object MeshBuilders {
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
 
-    internal fun uploadStaticPbrMesh(vertices: FloatArray, indices: IntArray): GlMesh {
+    internal fun uploadStaticPbrMesh(
+        vertices: FloatArray,
+        indices: IntArray,
+    ): GlMesh {
         val vaos = IntArray(1)
         val vbos = IntArray(1)
         val ibos = IntArray(1)
@@ -701,19 +927,23 @@ object MeshBuilders {
 
         GLES30.glBindVertexArray(vaos[0])
 
-        val vBuf = ByteBuffer.allocateDirect(vertices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(vertices)
+        val vBuf =
+            ByteBuffer
+                .allocateDirect(vertices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .put(vertices)
         vBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
 
-        val iBuf = ByteBuffer.allocateDirect(indices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asIntBuffer()
-            .put(indices)
+        val iBuf =
+            ByteBuffer
+                .allocateDirect(indices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asIntBuffer()
+                .put(indices)
         iBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
@@ -737,7 +967,10 @@ object MeshBuilders {
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
 
-    internal fun uploadStaticShadowMesh(vertices: FloatArray, indices: IntArray): GlMesh {
+    internal fun uploadStaticShadowMesh(
+        vertices: FloatArray,
+        indices: IntArray,
+    ): GlMesh {
         val vaos = IntArray(1)
         val vbos = IntArray(1)
         val ibos = IntArray(1)
@@ -747,19 +980,23 @@ object MeshBuilders {
 
         GLES30.glBindVertexArray(vaos[0])
 
-        val vBuf = ByteBuffer.allocateDirect(vertices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(vertices)
+        val vBuf =
+            ByteBuffer
+                .allocateDirect(vertices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .put(vertices)
         vBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
 
-        val iBuf = ByteBuffer.allocateDirect(indices.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asIntBuffer()
-            .put(indices)
+        val iBuf =
+            ByteBuffer
+                .allocateDirect(indices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asIntBuffer()
+                .put(indices)
         iBuf.position(0)
 
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
@@ -777,7 +1014,11 @@ object MeshBuilders {
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
 
-    private fun appendQuadStripIndices(indices: MutableList<Int>, segments: Int, baseVertex: Int = 0) {
+    private fun appendQuadStripIndices(
+        indices: MutableList<Int>,
+        segments: Int,
+        baseVertex: Int = 0,
+    ) {
         for (i in 0 until segments) {
             val b = baseVertex + i * 2
             indices.add(b)
@@ -789,7 +1030,12 @@ object MeshBuilders {
         }
     }
 
-    private fun appendGridIndices(indices: MutableList<Int>, rows: Int, cols: Int, baseVertex: Int = 0) {
+    private fun appendGridIndices(
+        indices: MutableList<Int>,
+        rows: Int,
+        cols: Int,
+        baseVertex: Int = 0,
+    ) {
         val stride = cols + 1
         for (r in 0 until rows) {
             for (c in 0 until cols) {
@@ -811,7 +1057,7 @@ object MeshBuilders {
         indices: MutableList<Int>,
         centerVertex: Int,
         segments: Int,
-        ringStartVertex: Int = centerVertex + 1
+        ringStartVertex: Int = centerVertex + 1,
     ) {
         for (i in 0 until segments) {
             indices.add(centerVertex)
@@ -825,7 +1071,7 @@ object MeshBuilders {
         topScale: Float,
         angleOffset: Double,
         sideNormalY: Float,
-        uScale: Float
+        uScale: Float,
     ): RawMeshData {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
@@ -866,7 +1112,7 @@ object MeshBuilders {
     private inline fun sphericalGridData(
         rings: Int,
         sectors: Int,
-        appendVertex: (verts: MutableList<Float>, x: Float, y: Float, z: Float, u: Float, v: Float) -> Unit
+        appendVertex: (verts: MutableList<Float>, x: Float, y: Float, z: Float, u: Float, v: Float) -> Unit,
     ): RawMeshData {
         val verts = ArrayList<Float>((rings + 1) * (sectors + 1) * 8)
         val indices = ArrayList<Int>(rings * sectors * 6)
@@ -890,13 +1136,16 @@ object MeshBuilders {
     private inline fun createSphericalGrid(
         rings: Int,
         sectors: Int,
-        appendVertex: (verts: MutableList<Float>, x: Float, y: Float, z: Float, u: Float, v: Float) -> Unit
+        appendVertex: (verts: MutableList<Float>, x: Float, y: Float, z: Float, u: Float, v: Float) -> Unit,
     ): GlMesh {
         val raw = sphericalGridData(rings, sectors, appendVertex)
         return uploadMesh(raw.vertices, raw.indices)
     }
 
-    fun createTerrainMesh(cols: Int = 64, rows: Int = 68): GlMesh {
+    fun createTerrainMesh(
+        cols: Int = 64,
+        rows: Int = 68,
+    ): GlMesh {
         val stride = cols + 1
         val heights = FloatArray(stride * (rows + 1))
         val stepX = (TerrainHeightfield.MAX_X - TerrainHeightfield.MIN_X) / cols
@@ -951,44 +1200,217 @@ object MeshBuilders {
     }
 
     fun unitBoxData(): RawMeshData {
-        val v = floatArrayOf(
-            // Front (+Z)
-            -0.5f, -0.5f, 0.5f, 0f, 0f, 1f, 0f, 0f,
-            0.5f, -0.5f, 0.5f, 0f, 0f, 1f, 1f, 0f,
-            0.5f, 0.5f, 0.5f, 0f, 0f, 1f, 1f, 1f,
-            -0.5f, 0.5f, 0.5f, 0f, 0f, 1f, 0f, 1f,
-            // Back (-Z)
-            0.5f, -0.5f, -0.5f, 0f, 0f, -1f, 0f, 0f,
-            -0.5f, -0.5f, -0.5f, 0f, 0f, -1f, 1f, 0f,
-            -0.5f, 0.5f, -0.5f, 0f, 0f, -1f, 1f, 1f,
-            0.5f, 0.5f, -0.5f, 0f, 0f, -1f, 0f, 1f,
-            // Right (+X)
-            0.5f, -0.5f, 0.5f, 1f, 0f, 0f, 0f, 0f,
-            0.5f, -0.5f, -0.5f, 1f, 0f, 0f, 1f, 0f,
-            0.5f, 0.5f, -0.5f, 1f, 0f, 0f, 1f, 1f,
-            0.5f, 0.5f, 0.5f, 1f, 0f, 0f, 0f, 1f,
-            // Left (-X)
-            -0.5f, -0.5f, -0.5f, -1f, 0f, 0f, 0f, 0f,
-            -0.5f, -0.5f, 0.5f, -1f, 0f, 0f, 1f, 0f,
-            -0.5f, 0.5f, 0.5f, -1f, 0f, 0f, 1f, 1f,
-            -0.5f, 0.5f, -0.5f, -1f, 0f, 0f, 0f, 1f,
-            // Top (+Y)
-            -0.5f, 0.5f, 0.5f, 0f, 1f, 0f, 0f, 0f,
-            0.5f, 0.5f, 0.5f, 0f, 1f, 0f, 1f, 0f,
-            0.5f, 0.5f, -0.5f, 0f, 1f, 0f, 1f, 1f,
-            -0.5f, 0.5f, -0.5f, 0f, 1f, 0f, 0f, 1f,
-            // Bottom (-Y)
-            -0.5f, -0.5f, -0.5f, 0f, -1f, 0f, 0f, 0f,
-            0.5f, -0.5f, -0.5f, 0f, -1f, 0f, 1f, 0f,
-            0.5f, -0.5f, 0.5f, 0f, -1f, 0f, 1f, 1f,
-            -0.5f, -0.5f, 0.5f, 0f, -1f, 0f, 0f, 1f
-        )
+        val v =
+            floatArrayOf(
+                // Front (+Z)
+                -0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                0f,
+                0f,
+                0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                1f,
+                0f,
+                0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                1f,
+                1f,
+                -0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                0f,
+                1f,
+                0f,
+                1f,
+                // Back (-Z)
+                0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                1f,
+                0f,
+                -0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                1f,
+                1f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                1f,
+                // Right (+X)
+                0.5f,
+                -0.5f,
+                0.5f,
+                1f,
+                0f,
+                0f,
+                0f,
+                0f,
+                0.5f,
+                -0.5f,
+                -0.5f,
+                1f,
+                0f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                1f,
+                0f,
+                0f,
+                1f,
+                1f,
+                0.5f,
+                0.5f,
+                0.5f,
+                1f,
+                0f,
+                0f,
+                0f,
+                1f,
+                // Left (-X)
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                -1f,
+                0f,
+                0f,
+                0f,
+                0f,
+                -0.5f,
+                -0.5f,
+                0.5f,
+                -1f,
+                0f,
+                0f,
+                1f,
+                0f,
+                -0.5f,
+                0.5f,
+                0.5f,
+                -1f,
+                0f,
+                0f,
+                1f,
+                1f,
+                -0.5f,
+                0.5f,
+                -0.5f,
+                -1f,
+                0f,
+                0f,
+                0f,
+                1f,
+                // Top (+Y)
+                -0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                1f,
+                0f,
+                0f,
+                0f,
+                0.5f,
+                0.5f,
+                0.5f,
+                0f,
+                1f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                1f,
+                0f,
+                1f,
+                1f,
+                -0.5f,
+                0.5f,
+                -0.5f,
+                0f,
+                1f,
+                0f,
+                0f,
+                1f,
+                // Bottom (-Y)
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                0f,
+                0.5f,
+                -0.5f,
+                -0.5f,
+                0f,
+                -1f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                -1f,
+                0f,
+                1f,
+                1f,
+                -0.5f,
+                -0.5f,
+                0.5f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                1f,
+            )
         val idx = IntArray(36)
         for (f in 0 until 6) {
             val base = f * 4
             val o = f * 6
-            idx[o] = base; idx[o + 1] = base + 1; idx[o + 2] = base + 2
-            idx[o + 3] = base; idx[o + 4] = base + 2; idx[o + 5] = base + 3
+            idx[o] = base
+            idx[o + 1] = base + 1
+            idx[o + 2] = base + 2
+            idx[o + 3] = base
+            idx[o + 4] = base + 2
+            idx[o + 5] = base + 3
         }
         return RawMeshData(v, idx)
     }
@@ -998,17 +1420,23 @@ object MeshBuilders {
         return uploadMesh(raw.vertices, raw.indices)
     }
 
-    fun armoredHullData(segments: Int = 8, topScale: Float = 0.72f): RawMeshData =
+    fun armoredHullData(
+        segments: Int = 8,
+        topScale: Float = 0.72f,
+    ): RawMeshData =
         cappedFrustumData(
             segments = segments,
             topScale = topScale,
             angleOffset = PI / segments,
             sideNormalY = 0.28f,
-            uScale = 2f
+            uScale = 2f,
         )
 
     /** Tapered armored hexagonal/octagonal chassis hull for realistic military vehicles & mechs. */
-    fun createArmoredHull(segments: Int = 8, topScale: Float = 0.72f): GlMesh {
+    fun createArmoredHull(
+        segments: Int = 8,
+        topScale: Float = 0.72f,
+    ): GlMesh {
         val raw = armoredHullData(segments, topScale)
         return uploadMesh(raw.vertices, raw.indices)
     }
@@ -1035,7 +1463,7 @@ object MeshBuilders {
             topScale = 1f,
             angleOffset = 0.0,
             sideNormalY = 0f,
-            uScale = 1f
+            uScale = 1f,
         )
 
     fun createCylinder(segments: Int = 12): GlMesh {
@@ -1066,7 +1494,10 @@ object MeshBuilders {
         return uploadMesh(raw.vertices, raw.indices)
     }
 
-    fun createSphere(rings: Int = 14, sectors: Int = 22): GlMesh =
+    fun createSphere(
+        rings: Int = 14,
+        sectors: Int = 22,
+    ): GlMesh =
         createSphericalGrid(rings = rings, sectors = sectors) { verts, x, y, z, u, v ->
             verts.addAll(listOf(x, y, z, x, y, z, u, v))
         }
@@ -1081,20 +1512,45 @@ object MeshBuilders {
         val a = invLen
         val b = phi * invLen
 
-        val rawPositions = floatArrayOf(
-            -a,  b,  0f,
-             a,  b,  0f,
-            -a, -b,  0f,
-             a, -b,  0f,
-             0f, -a,  b,
-             0f,  a,  b,
-             0f, -a, -b,
-             0f,  a, -b,
-             b,  0f, -a,
-             b,  0f,  a,
-            -b,  0f, -a,
-            -b,  0f,  a
-        )
+        val rawPositions =
+            floatArrayOf(
+                -a,
+                b,
+                0f,
+                a,
+                b,
+                0f,
+                -a,
+                -b,
+                0f,
+                a,
+                -b,
+                0f,
+                0f,
+                -a,
+                b,
+                0f,
+                a,
+                b,
+                0f,
+                -a,
+                -b,
+                0f,
+                a,
+                -b,
+                b,
+                0f,
+                -a,
+                b,
+                0f,
+                a,
+                -b,
+                0f,
+                -a,
+                -b,
+                0f,
+                a,
+            )
 
         val verts = FloatArray(12 * 8)
         for (i in 0 until 12) {
@@ -1114,12 +1570,69 @@ object MeshBuilders {
             verts[o + 7] = v
         }
 
-        val indices = intArrayOf(
-            0, 11, 5,   0, 5, 1,    0, 1, 7,    0, 7, 10,   0, 10, 11,
-            1, 5, 9,    5, 11, 4,   11, 10, 2,  10, 7, 6,   7, 1, 8,
-            3, 9, 4,    3, 4, 2,    3, 2, 6,    3, 6, 8,    3, 8, 9,
-            4, 9, 5,    2, 4, 11,   6, 2, 10,   8, 6, 7,    9, 8, 1
-        )
+        val indices =
+            intArrayOf(
+                0,
+                11,
+                5,
+                0,
+                5,
+                1,
+                0,
+                1,
+                7,
+                0,
+                7,
+                10,
+                0,
+                10,
+                11,
+                1,
+                5,
+                9,
+                5,
+                11,
+                4,
+                11,
+                10,
+                2,
+                10,
+                7,
+                6,
+                7,
+                1,
+                8,
+                3,
+                9,
+                4,
+                3,
+                4,
+                2,
+                3,
+                2,
+                6,
+                3,
+                6,
+                8,
+                3,
+                8,
+                9,
+                4,
+                9,
+                5,
+                2,
+                4,
+                11,
+                6,
+                2,
+                10,
+                8,
+                6,
+                7,
+                9,
+                8,
+                1,
+            )
         return MeshGeometry(verts, indices)
     }
 
@@ -1129,7 +1642,10 @@ object MeshBuilders {
         return uploadMesh(geom.vertices, geom.indices)
     }
 
-    fun createFlatRing(innerRatio: Float = 0.78f, segments: Int = 32): GlMesh {
+    fun createFlatRing(
+        innerRatio: Float = 0.78f,
+        segments: Int = 32,
+    ): GlMesh {
         val verts = ArrayList<Float>()
         val indices = ArrayList<Int>()
         for (i in 0..segments) {
