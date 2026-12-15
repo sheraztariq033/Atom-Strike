@@ -13,9 +13,11 @@ import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
 import com.example.data.WaveMutator
+import com.example.data.WeatherPhase
 
 enum class GamePhase {
     TITLE,
+    RAID_INTRO,
     PLAYING,
     PAUSED,
     UPGRADE_DRAFT,
@@ -32,10 +34,30 @@ enum class DefeatSource(
         tacticalTip = EnemyArchetype.ARACHNID.tacticalTip,
         archetype = EnemyArchetype.ARACHNID,
     ),
+    CYBORG_TROOPER(
+        displayName = EnemyArchetype.CYBORG_TROOPER.label,
+        tacticalTip = EnemyArchetype.CYBORG_TROOPER.tacticalTip,
+        archetype = EnemyArchetype.CYBORG_TROOPER,
+    ),
+    CYBORG_BERSERKER(
+        displayName = EnemyArchetype.CYBORG_BERSERKER.label,
+        tacticalTip = EnemyArchetype.CYBORG_BERSERKER.tacticalTip,
+        archetype = EnemyArchetype.CYBORG_BERSERKER,
+    ),
+    CYBORG_SHIELD_GUARD(
+        displayName = EnemyArchetype.CYBORG_SHIELD_GUARD.label,
+        tacticalTip = EnemyArchetype.CYBORG_SHIELD_GUARD.tacticalTip,
+        archetype = EnemyArchetype.CYBORG_SHIELD_GUARD,
+    ),
     IRONCLAD(
         displayName = EnemyArchetype.IRONCLAD.label,
         tacticalTip = EnemyArchetype.IRONCLAD.tacticalTip,
         archetype = EnemyArchetype.IRONCLAD,
+    ),
+    HOVER_DRONE(
+        displayName = EnemyArchetype.HOVER_DRONE.label,
+        tacticalTip = EnemyArchetype.HOVER_DRONE.tacticalTip,
+        archetype = EnemyArchetype.HOVER_DRONE,
     ),
     VIPER(
         displayName = EnemyArchetype.VIPER.label,
@@ -63,7 +85,11 @@ enum class DefeatSource(
         fun fromArchetype(archetype: EnemyArchetype): DefeatSource =
             when (archetype) {
                 EnemyArchetype.ARACHNID -> ARACHNID
+                EnemyArchetype.CYBORG_TROOPER -> CYBORG_TROOPER
+                EnemyArchetype.CYBORG_BERSERKER -> CYBORG_BERSERKER
+                EnemyArchetype.CYBORG_SHIELD_GUARD -> CYBORG_SHIELD_GUARD
                 EnemyArchetype.IRONCLAD -> IRONCLAD
+                EnemyArchetype.HOVER_DRONE -> HOVER_DRONE
                 EnemyArchetype.VIPER -> VIPER
                 EnemyArchetype.MORTAR -> MORTAR
                 EnemyArchetype.COLOSSUS -> COLOSSUS
@@ -210,6 +236,13 @@ data class GameHudState(
     val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList(),
+    val weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON,
+    val weaponState: WeaponSystemState = WeaponSystemState(),
+    val modularBase: ModularBaseState = ModularBaseState(),
+    val storyChapterNumber: Int? = null,
+    val storyChapterCodeName: String? = null,
+    val raidIntroProgress: Float = 0f,
+    val raidIntroStageLabel: String? = null,
 )
 
 class EnemyUnit(
@@ -305,7 +338,16 @@ enum class PropKind {
     BOULDER,
     RADAR_TOWER,
     SKYSCRAPER,
+    ART_DECO_TOWER,
+    PAGODA_MEGATOWER,
+    GOTHIC_CITADEL,
+    HAUSSMANN_BLOCK,
+    OBELISK_SPIRE,
+    FORTRESS_DOME,
     BRIDGE_ARCH,
+    SUSPENSION_BRIDGE,
+    STONE_ARCH_BRIDGE,
+    MONORAIL_VIADUCT,
     STREET_PYLON,
     INDUSTRIAL_STACK,
     CRYSTAL_SPIRE,
@@ -315,6 +357,7 @@ enum class PropKind {
     TOKYO_TOWER,
     BIG_BEN_TOWER,
     EIFFEL_TOWER,
+    PYRAMID_MONUMENT,
 }
 
 class CanyonProp(

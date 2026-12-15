@@ -43,11 +43,11 @@ class CityProceduralGenerationTest {
     }
 
     @Test
-    fun battleMap_exposesFourRealWorldCitiesAndNoFictionalCityNames() {
+    fun battleMap_exposesSixRealWorldCitiesAndNoFictionalCityNames() {
         val cities = BattleMap.entries.filter { it.isCity }
-        assertEquals(4, cities.size)
+        assertEquals(6, cities.size)
         assertEquals(
-            setOf("NEW_YORK", "TOKYO", "LONDON", "PARIS"),
+            setOf("NEW_YORK", "TOKYO", "LONDON", "PARIS", "CAIRO", "NEO_MOSCOW"),
             cities.map { it.name }.toSet(),
         )
         val allNames = BattleMap.entries.map { it.name }.toSet()

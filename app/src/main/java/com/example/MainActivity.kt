@@ -77,6 +77,7 @@ import com.example.ui.MapsOverlay
 import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
+import com.example.ui.RaidIntroOverlay
 import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
@@ -149,7 +150,7 @@ internal fun AtomStrikeScreen(
         if (savedCheckpoint != null) {
             showOverwriteDialog = true
         } else {
-            viewModel.startGame()
+            viewModel.startGame(playRaidIntro = true)
         }
     }
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
@@ -372,9 +373,14 @@ internal fun AtomStrikeScreen(
                                 selectedMap = route.selectedMap,
                                 activeSeed = mapsHud.activeSeed,
                                 autoRandomize = mapsHud.autoRandomizeDistrict,
+                                highestStoryChapterUnlocked = profile.highestStoryChapterUnlocked,
+                                completedStoryChapters = profile.completedStoryChapters(),
                                 onSelectMap = viewModel::selectMap,
                                 onRerollDistrict = viewModel::rerollDistrict,
                                 onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
+                                onLaunchStoryChapter = { chapter ->
+                                    viewModel.startStoryChapter(chapterNumber = chapter, playRaidIntro = true)
+                                },
                                 onDeployNow = requestNewRun,
                                 onClose = viewModel::closeModal,
                             )
@@ -416,6 +422,14 @@ internal fun AtomStrikeScreen(
                     }
                 }
 
+                GamePhase.RAID_INTRO -> {
+                    val raidHud by viewModel.hudState.collectAsStateWithLifecycle()
+                    RaidIntroOverlay(
+                        hud = raidHud,
+                        onSkip = viewModel::skipRaidIntro,
+                    )
+                }
+
                 GamePhase.PLAYING, GamePhase.PAUSED -> {
                     CombatHudHost(
                         hudStateFlow = viewModel.hudState,
@@ -429,6 +443,9 @@ internal fun AtomStrikeScreen(
                         pauseButtonFocusRequester = combatPauseFocusRequester,
                         onSkipOnboarding = viewModel::skipOnboarding,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep,
+                        onJoystickAim = viewModel::setJoystickAim,
+                        onFireAtCurrentAim = viewModel::fireAtCurrentAim,
+                        onReloadWeapon = viewModel::reloadWeapon,
                     )
                     if (route.phase == GamePhase.PAUSED) {
                         val pausedHud by viewModel.hudState.collectAsStateWithLifecycle()
@@ -642,6 +659,9 @@ private fun CombatHudHost(
     pauseButtonFocusRequester: FocusRequester? = null,
     onSkipOnboarding: () -> Unit = {},
     onToggleOrbitalAutoSweep: () -> Unit,
+    onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
+    onFireAtCurrentAim: () -> Unit = {},
+    onReloadWeapon: () -> Unit = {},
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     CombatHud(
@@ -654,6 +674,9 @@ private fun CombatHudHost(
         pauseButtonFocusRequester = pauseButtonFocusRequester,
         onSkipOnboarding = onSkipOnboarding,
         onToggleOrbitalAutoSweep = onToggleOrbitalAutoSweep,
+        onJoystickAim = onJoystickAim,
+        onFireAtCurrentAim = onFireAtCurrentAim,
+        onReloadWeapon = onReloadWeapon,
         isPaused = isPaused,
         projectedOverlayStateFlow = projectedOverlayStateFlow,
     )
@@ -719,13 +742,13 @@ private fun GameOverHost(
 
 internal fun orientationForPhase(phase: GamePhase): Int =
     when (phase) {
-        GamePhase.PLAYING -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-
         GamePhase.TITLE,
+        GamePhase.RAID_INTRO,
+        GamePhase.PLAYING,
         GamePhase.PAUSED,
         GamePhase.UPGRADE_DRAFT,
         GamePhase.GAME_OVER,
-        -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
 internal tailrec fun Context.findActivity(): Activity? =

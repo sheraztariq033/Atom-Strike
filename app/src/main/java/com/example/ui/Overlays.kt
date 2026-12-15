@@ -197,23 +197,24 @@ fun UpgradeDraftOverlay(
         style = TacticalModalStyle.CENTERED,
         dismissOnBackPress = onPause != null,
         dismissOnClickOutside = false,
-        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.26f),
         testTag = "upgrade_draft_modal",
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val compactHeight = !stackVertically && maxHeight < 400.dp
+        BoxWithConstraints(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .consumeModalBackdropPointers(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            val compactHeight = true
 
             ScalableScrollableModal(
-                modifier = Modifier.consumeModalBackdropPointers(),
+                modifier = Modifier.align(Alignment.BottomCenter),
                 scrimAlpha = 0f,
-                maxWidth = 880.dp,
-                horizontalPadding = if (isPortrait) 16.dp else 20.dp,
-                verticalPadding =
-                    when {
-                        isPortrait -> 12.dp
-                        compactHeight -> 4.dp
-                        else -> 8.dp
-                    },
+                maxWidth = 780.dp,
+                horizontalPadding = 14.dp,
+                verticalPadding = 6.dp,
             ) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -636,23 +637,28 @@ private fun UpgradeDraftCard(
         onClick = onPickUpgrade,
         onClickLabel = stringResource(R.string.a11y_action_install_upgrade, def.title),
         modifier = modifier.testTag("upgrade_card_$index"),
-        containerColor = CarbonSurface.copy(alpha = 0.96f),
+        containerColor = CarbonGlass.copy(alpha = 0.90f),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.5.dp, cardBorderColor),
     ) {
         Column(
             modifier =
                 Modifier.padding(
-                    horizontal = 11.dp,
-                    vertical = if (compactHeight) 6.dp else 9.dp,
+                    horizontal = 10.dp,
+                    vertical = 7.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                UpgradeVisualIcon(
+                    id = def.id,
+                    accent = if (isOverclock) PrototypeGold else rarityColor,
+                    modifier = Modifier.size(30.dp),
+                )
                 ScalableHudBadge(
                     text = def.rarity.label,
                     textColor = if (isOverclock) OverclockViolet else rarityColor,
@@ -668,28 +674,22 @@ private fun UpgradeDraftCard(
                     verticalPadding = 2.dp,
                     fontWeight = FontWeight.Bold,
                 )
-                Icon(
-                    imageVector = upgradeIcon(def.id),
-                    contentDescription = null,
-                    tint = if (isOverclock) PrototypeGold else rarityColor,
-                    modifier = Modifier.size(if (compactHeight) 18.dp else 20.dp),
-                )
             }
 
             Text(
                 text = def.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = HudTextPrimary,
-                maxLines = if (compactHeight) 1 else Int.MAX_VALUE,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
 
             Text(
                 text = def.description,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = HudTextSecondary,
-                minLines = if (compactHeight) 1 else 2,
-                maxLines = if (compactHeight) 2 else Int.MAX_VALUE,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 

@@ -15,6 +15,8 @@ import com.example.data.MilestoneBadge
 import com.example.data.OverclockCatalog
 import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
+import com.example.data.StoryCampaignCatalog
+import com.example.data.StoryChapter
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
@@ -50,6 +52,11 @@ interface SimulationListener {
     fun onCheckpointReady(checkpoint: RunCheckpoint) {}
 
     fun onOnboardingCompleted() {}
+
+    fun onStoryChapterCompleted(
+        chapterNumber: Int,
+        rewardAlloy: Int,
+    ) {}
 }
 
 class GameSimulation(
@@ -115,7 +122,26 @@ class GameSimulation(
 
         data class StartNewRun(
             val forceOnboarding: Boolean = false,
+            val playRaidIntro: Boolean = false,
+            val storyChapterNumber: Int? = null,
         ) : SimulationCommand
+
+        data class StartStoryChapter(
+            val chapterNumber: Int,
+            val playRaidIntro: Boolean = true,
+        ) : SimulationCommand
+
+        data object SkipRaidIntro : SimulationCommand
+
+        data class SetJoystickAim(
+            val normX: Float,
+            val normY: Float,
+            val firing: Boolean,
+        ) : SimulationCommand
+
+        data object FireAtCurrentAim : SimulationCommand
+
+        data object ReloadWeapon : SimulationCommand
 
         data class StartDailyOperation(
             val config: DailyOperationConfig,
@@ -506,6 +532,36 @@ class GameSimulation(
     private var shieldRegenDelay: Float = 0f
 
     // Ordnance & upgrade stacks
+    val weaponController = TacticalWeaponController()
+    var modularBaseState: ModularBaseState = ModularBaseState()
+        private set
+    private var baseTransformProgress: Float = 1f
+    private var baseUpgradePulse: Float = 0f
+
+    // Story campaign & cinematic raid intro state
+    var activeStoryChapter: StoryChapter? = null
+        private set
+    private var storyChapterAwarded: Boolean = false
+    var raidIntroElapsed: Float = 0f
+        private set
+    val raidIntroDuration: Float = 4.8f
+
+    // Joystick & always-on tactical aim state (read by renderer for 3D arrow & reticle)
+    var joystickActive: Boolean = false
+        private set
+    var joystickFiring: Boolean = false
+        private set
+    var aimWorldX: Float = 0f
+        private set
+    var aimWorldY: Float = 0f
+        private set
+    var aimWorldZ: Float = -14f
+        private set
+
+    // Dynamic mid-combat weather & time-of-day timer
+    private var dynamicWeatherTimer: Float = 0f
+    private var dynamicWeatherIndex: Int = 0
+
     private val upgradeStacks = mutableMapOf<UpgradeId, Int>()
     private var activeUpgradesSnapshot: Map<UpgradeId, Int> = emptyMap()
     private var currentUpgradeChoices: List<UpgradeDefinition> = emptyList()
@@ -781,8 +837,39 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.ReturnToTitle)
     }
 
-    fun startNewRun(forceOnboarding: Boolean = false) {
-        commandQueue.offer(SimulationCommand.StartNewRun(forceOnboarding))
+    fun startNewRun(
+        forceOnboarding: Boolean = false,
+        playRaidIntro: Boolean = false,
+        storyChapterNumber: Int? = null,
+    ) {
+        commandQueue.offer(SimulationCommand.StartNewRun(forceOnboarding, playRaidIntro, storyChapterNumber))
+    }
+
+    fun startStoryChapter(
+        chapterNumber: Int,
+        playRaidIntro: Boolean = true,
+    ) {
+        commandQueue.offer(SimulationCommand.StartStoryChapter(chapterNumber, playRaidIntro))
+    }
+
+    fun skipRaidIntro() {
+        commandQueue.offer(SimulationCommand.SkipRaidIntro)
+    }
+
+    fun setJoystickAim(
+        normX: Float,
+        normY: Float,
+        firing: Boolean,
+    ) {
+        commandQueue.offer(SimulationCommand.SetJoystickAim(normX, normY, firing))
+    }
+
+    fun fireAtCurrentAim() {
+        commandQueue.offer(SimulationCommand.FireAtCurrentAim)
+    }
+
+    fun reloadWeapon() {
+        commandQueue.offer(SimulationCommand.ReloadWeapon)
     }
 
     fun restoreCheckpoint(checkpoint: RunCheckpoint) {
@@ -1040,7 +1127,42 @@ class GameSimulation(
             }
 
             is SimulationCommand.StartNewRun -> {
-                applyStartNewRun(forceOnboarding = command.forceOnboarding, dailyOperation = null)
+                applyStartNewRun(
+                    forceOnboarding = command.forceOnboarding,
+                    dailyOperation = null,
+                    playRaidIntro = command.playRaidIntro,
+                    storyChapterNumber = command.storyChapterNumber,
+                )
+            }
+
+            is SimulationCommand.StartStoryChapter -> {
+                applyStartNewRun(
+                    forceOnboarding = false,
+                    dailyOperation = null,
+                    playRaidIntro = command.playRaidIntro,
+                    storyChapterNumber = command.chapterNumber,
+                )
+            }
+
+            SimulationCommand.SkipRaidIntro -> {
+                applySkipRaidIntro()
+            }
+
+            is SimulationCommand.SetJoystickAim -> {
+                applySetJoystickAim(command.normX, command.normY, command.firing)
+            }
+
+            SimulationCommand.FireAtCurrentAim -> {
+                if (phase == GamePhase.PLAYING && !orbitalLaserActive) {
+                    tryFirePlayerSalvo(aimWorldX, aimWorldY, aimWorldZ, allowBuffer = true)
+                }
+            }
+
+            SimulationCommand.ReloadWeapon -> {
+                if (phase == GamePhase.PLAYING) {
+                    weaponController.startReload()
+                    emitHudNow()
+                }
             }
 
             is SimulationCommand.StartDailyOperation -> {
@@ -1230,6 +1352,7 @@ class GameSimulation(
 
     private fun applySetHangarUpgrades(upgrades: HangarUpgradeRanks) {
         hangarUpgrades = upgrades
+        refreshWeaponAndModularBase(pulseUpgrade = false)
     }
 
     private fun applySetMap(map: BattleMap) {
@@ -1403,14 +1526,22 @@ class GameSimulation(
     private fun applyStartNewRun(
         forceOnboarding: Boolean = false,
         dailyOperation: DailyOperationConfig? = null,
+        playRaidIntro: Boolean = false,
+        storyChapterNumber: Int? = null,
     ) {
         finalizeActiveRunIfProgressed()
         activeRunId += 1L
         activeDailyOperation = dailyOperation
+        val chapter = storyChapterNumber?.let { num -> StoryCampaignCatalog.chapters.firstOrNull { it.chapterNumber == num } }
+        activeStoryChapter = chapter
+        storyChapterAwarded = false
         if (dailyOperation != null) {
             applyMapSelection(dailyOperation.map)
             difficulty = dailyOperation.difficulty
             runRandom = Random(dailyOperation.seed)
+        } else if (chapter != null) {
+            applyMapSelection(chapter.map)
+            runRandom = Random.Default
         } else {
             runRandom = Random.Default
         }
@@ -1493,9 +1624,216 @@ class GameSimulation(
         secondWindUsedThisRun = false
         runSequence += 1
         currentRunId = "run_${System.currentTimeMillis()}_$runSequence"
+        weaponController.reset(hangarUpgrades, upgradeStacks)
+        refreshWeaponAndModularBase(pulseUpgrade = false)
+        joystickActive = false
+        joystickFiring = false
+        aimWorldX = 0f
+        aimWorldZ = -14f
+        aimWorldY = TerrainHeightfield.getHeight(aimWorldX, aimWorldZ)
+        dynamicWeatherTimer = 0f
+        dynamicWeatherIndex = 0
+        if (playRaidIntro) {
+            startRaidIntroSequence()
+        } else {
+            baseTransformProgress = 1f
+            phase = GamePhase.PLAYING
+            beginWave(1)
+        }
+        emitHudNow()
+    }
+
+    private fun refreshWeaponAndModularBase(pulseUpgrade: Boolean) {
+        weaponController.recomputeUpgrades(hangarUpgrades, upgradeStacks)
+        if (pulseUpgrade) {
+            baseTransformProgress = 0.35f
+            baseUpgradePulse = 1.0f
+        }
+        modularBaseState =
+            ModularBaseState.compute(
+                hangar = hangarUpgrades,
+                inRunUpgrades = upgradeStacks,
+                transformProgress = baseTransformProgress,
+                upgradePulse = baseUpgradePulse,
+            )
+    }
+
+    private fun startRaidIntroSequence() {
+        phase = GamePhase.RAID_INTRO
+        raidIntroElapsed = 0f
+        baseTransformProgress = 0.05f
+        baseUpgradePulse = 0.6f
+        val startWeather = resolveWeatherSequence().first()
+        applyWeatherTarget(startWeather, instant = true)
+        waveBannerText =
+            activeStoryChapter?.let { "CH ${it.chapterNumber} • ${it.codeName}" } ?: "${selectedMap.displayName} • RAID INBOUND"
+        waveBannerTimer = raidIntroDuration
+        enemies.clear()
+        // Spawn a dramatic marching vanguard formation behind the war zone for Stage 1 of the raid intro
+        val vanguardSpecs =
+            listOf(
+                Triple(EnemyArchetype.CYBORG_SHIELD_GUARD, -7.5f, -38.5f),
+                Triple(EnemyArchetype.CYBORG_TROOPER, -3.5f, -40.5f),
+                Triple(EnemyArchetype.CYBORG_BERSERKER, 0.0f, -37.5f),
+                Triple(EnemyArchetype.CYBORG_TROOPER, 3.8f, -40.5f),
+                Triple(EnemyArchetype.CYBORG_SHIELD_GUARD, 7.5f, -38.5f),
+                Triple(EnemyArchetype.HOVER_DRONE, -5.2f, -42.5f),
+                Triple(EnemyArchetype.HOVER_DRONE, 5.2f, -42.5f),
+            )
+        for ((arch, vx, vz) in vanguardSpecs) {
+            val gY = TerrainHeightfield.getHeight(vx, vz)
+            val y = if (arch.isAerial || arch == EnemyArchetype.HOVER_DRONE) gY + 3.0f else gY
+            enemies.add(
+                EnemyUnit(
+                    id = nextEntityId++,
+                    archetype = arch,
+                    x = vx,
+                    y = y,
+                    z = vz,
+                    groundY = gY,
+                    hp = arch.baseHp,
+                    maxHp = arch.baseHp,
+                    animPhase = runRandom.nextFloat() * 6.28f,
+                    attackCooldown = 2.0f,
+                    strafeSign = if (vx < 0f) 1f else -1f,
+                ),
+            )
+        }
+        modularBaseState =
+            ModularBaseState.compute(
+                hangar = hangarUpgrades,
+                inRunUpgrades = upgradeStacks,
+                transformProgress = baseTransformProgress,
+                upgradePulse = baseUpgradePulse,
+            )
+    }
+
+    private fun applySkipRaidIntro() {
+        if (phase != GamePhase.RAID_INTRO) return
+        finishRaidIntroAndBeginCombat()
+    }
+
+    private fun finishRaidIntroAndBeginCombat() {
+        enemies.clear()
+        raidIntroElapsed = raidIntroDuration
+        baseTransformProgress = 1f
+        baseUpgradePulse = 0.8f
+        refreshWeaponAndModularBase(pulseUpgrade = false)
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
+    }
+
+    private fun applySetJoystickAim(
+        normX: Float,
+        normY: Float,
+        firing: Boolean,
+    ) {
+        if (phase != GamePhase.PLAYING) {
+            joystickActive = false
+            joystickFiring = false
+            return
+        }
+        val cx = normX.coerceIn(-1f, 1f)
+        val cy = normY.coerceIn(-1f, 1f)
+        val mag = sqrt(cx * cx + cy * cy)
+        joystickActive = mag > 0.06f || firing
+        joystickFiring = firing
+        if (mag > 0.06f) {
+            // Map joystick deflection onto the playable battlefield grid in front of the silo
+            val targetX = (cx * 17.5f).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+            // normY: -1 = push up (farther downrange z = -34), +1 = pull down (closer z = -4)
+            val targetZ = (-16f + cy * 15f).coerceIn(-35f, -3.5f)
+            aimWorldX = targetX
+            aimWorldZ = targetZ
+            aimWorldY = TerrainHeightfield.getHeight(targetX, targetZ)
+            pointerTargetX = aimWorldX
+            pointerTargetY = aimWorldY
+            pointerTargetZ = aimWorldZ
+        }
+        if (firing && !orbitalLaserActive) {
+            tryFirePlayerSalvo(aimWorldX, aimWorldY, aimWorldZ, allowBuffer = true)
+        }
+    }
+
+    private fun resolveWeatherSequence(): List<WeatherPhase> {
+        activeStoryChapter?.let { return it.weatherSequence }
+        return when (selectedMap) {
+            BattleMap.NEW_YORK -> {
+                listOf(
+                    WeatherPhase.DAWN_MIST,
+                    WeatherPhase.CANYON_NOON,
+                    WeatherPhase.RAIN_STORM,
+                    WeatherPhase.TACTICAL_NIGHT,
+                )
+            }
+
+            BattleMap.TOKYO -> {
+                listOf(
+                    WeatherPhase.CRIMSON_DUSK,
+                    WeatherPhase.RAIN_STORM,
+                    WeatherPhase.TACTICAL_NIGHT,
+                    WeatherPhase.DAWN_MIST,
+                )
+            }
+
+            BattleMap.LONDON -> {
+                listOf(
+                    WeatherPhase.DAWN_MIST,
+                    WeatherPhase.RAIN_STORM,
+                    WeatherPhase.TACTICAL_NIGHT,
+                    WeatherPhase.CRIMSON_DUSK,
+                )
+            }
+
+            BattleMap.PARIS -> {
+                listOf(
+                    WeatherPhase.DAWN_MIST,
+                    WeatherPhase.CRIMSON_DUSK,
+                    WeatherPhase.RAIN_STORM,
+                    WeatherPhase.TACTICAL_NIGHT,
+                )
+            }
+
+            BattleMap.CAIRO -> {
+                listOf(
+                    WeatherPhase.CANYON_NOON,
+                    WeatherPhase.SANDSTORM,
+                    WeatherPhase.CRIMSON_DUSK,
+                    WeatherPhase.TACTICAL_NIGHT,
+                )
+            }
+
+            BattleMap.NEO_MOSCOW -> {
+                listOf(
+                    WeatherPhase.SNOW_BLIZZARD,
+                    WeatherPhase.DAWN_MIST,
+                    WeatherPhase.TACTICAL_NIGHT,
+                    WeatherPhase.CRIMSON_DUSK,
+                )
+            }
+
+            BattleMap.GLACIER_OUTPOST -> {
+                listOf(WeatherPhase.SNOW_BLIZZARD, WeatherPhase.DAWN_MIST, WeatherPhase.TACTICAL_NIGHT)
+            }
+
+            BattleMap.OBSIDIAN_CALDERA -> {
+                listOf(WeatherPhase.EMBER_FOG, WeatherPhase.CRIMSON_DUSK, WeatherPhase.TACTICAL_NIGHT)
+            }
+
+            BattleMap.EMERALD_WASTELAND -> {
+                listOf(WeatherPhase.DAWN_MIST, WeatherPhase.RAIN_STORM, WeatherPhase.TACTICAL_NIGHT)
+            }
+
+            BattleMap.RED_CANYON -> {
+                listOf(
+                    WeatherPhase.CANYON_NOON,
+                    WeatherPhase.SANDSTORM,
+                    WeatherPhase.CRIMSON_DUSK,
+                    WeatherPhase.TACTICAL_NIGHT,
+                )
+            }
+        }
     }
 
     @VisibleForTesting
@@ -1675,6 +2013,7 @@ class GameSimulation(
 
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.9f, 0.03f)
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        refreshWeaponAndModularBase(pulseUpgrade = true)
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         phase = GamePhase.PLAYING
@@ -2333,12 +2672,45 @@ class GameSimulation(
             return
         }
 
+        if (phase == GamePhase.RAID_INTRO) {
+            stepRaidIntro(clamped)
+            updateVfx(dt)
+            hudEmitAccumulator += clamped
+            if (hudEmitAccumulator >= 0.05f) {
+                hudEmitAccumulator = 0f
+                emitHudNow()
+            }
+            return
+        }
+
         if (phase == GamePhase.GAME_OVER) {
             updateVfx(dt)
             return
         }
 
         // === ACTIVE GAMEPLAY ===
+        weaponController.step(dt)
+        if (baseTransformProgress < 1f || baseUpgradePulse > 0f) {
+            baseTransformProgress = (baseTransformProgress + dt * 1.45f).coerceAtMost(1f)
+            baseUpgradePulse = (baseUpgradePulse - dt * 1.15f).coerceAtLeast(0f)
+            modularBaseState =
+                modularBaseState.copy(
+                    transformProgress = baseTransformProgress,
+                    upgradePulse = baseUpgradePulse,
+                )
+        }
+        // Dynamic mid-combat weather & time-of-day progression every ~22s
+        dynamicWeatherTimer += dt
+        if (dynamicWeatherTimer >= 22f) {
+            dynamicWeatherTimer = 0f
+            val seq = resolveWeatherSequence()
+            dynamicWeatherIndex = (dynamicWeatherIndex + 1) % seq.size
+            val nextPhase = seq[dynamicWeatherIndex]
+            if (nextPhase != weatherPhase) {
+                applyWeatherTarget(nextPhase, instant = false)
+                showCallout("${nextPhase.shortBadge} • ${nextPhase.displayName}")
+            }
+        }
         if (waveBannerTimer > 0f) {
             waveBannerTimer -= clamped
             if (waveBannerTimer <= 0f) waveBannerText = null
@@ -2398,6 +2770,9 @@ class GameSimulation(
                 clearBufferedFire()
             }
         }
+        if (joystickFiring && !orbitalLaserActive && fireCooldown <= 0f) {
+            tryFirePlayerSalvo(aimWorldX, aimWorldY, aimWorldZ)
+        }
         if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
             if (hasPointerRay) {
                 val isAerial =
@@ -2454,6 +2829,12 @@ class GameSimulation(
             if (onboardingStep != null) {
                 replenishOnboardingTargets()
             } else {
+                val chapter = activeStoryChapter
+                if (chapter != null && !storyChapterAwarded && wave >= chapter.targetWaves) {
+                    storyChapterAwarded = true
+                    showCallout("CHAPTER ${chapter.chapterNumber} CLEARED • +${chapter.rewardAlloy} ALLOY")
+                    listener?.onStoryChapterCompleted(chapter.chapterNumber, chapter.rewardAlloy)
+                }
                 openUpgradeDraft()
             }
         }
@@ -2462,6 +2843,35 @@ class GameSimulation(
         if (hudEmitAccumulator >= 0.05f) {
             hudEmitAccumulator = 0f
             emitHudNow()
+        }
+    }
+
+    private fun stepRaidIntro(dt: Float) {
+        raidIntroElapsed += dt
+        // Stage 1 (0..2.4s): vanguard enemies march in formation behind the war zone
+        for (e in enemies) {
+            e.animPhase += dt * 6.5f
+            e.z += dt * 2.4f
+            val gY = TerrainHeightfield.getHeight(e.x, e.z)
+            e.groundY = gY
+            e.y = if (e.archetype == EnemyArchetype.HOVER_DRONE) gY + 2.6f + sin(worldTime * 3.5f + e.id) * 0.4f else gY
+            e.yaw = 0f
+        }
+        // Stage 2 (2.4..4.6s): camera pans to our modular base transforming & powering up
+        if (raidIntroElapsed >= 2.2f) {
+            val t = ((raidIntroElapsed - 2.2f) / 2.2f).coerceIn(0f, 1f)
+            baseTransformProgress = 0.05f + t * 0.95f
+            baseUpgradePulse = sin(t * 3.14159f).coerceIn(0f, 1f)
+            leftTurretYaw = sin(t * 4.5f) * 0.55f
+            rightTurretYaw = -sin(t * 4.5f) * 0.55f
+            modularBaseState =
+                modularBaseState.copy(
+                    transformProgress = baseTransformProgress,
+                    upgradePulse = baseUpgradePulse,
+                )
+        }
+        if (raidIntroElapsed >= raidIntroDuration) {
+            finishRaidIntroAndBeginCombat()
         }
     }
 
@@ -2508,8 +2918,9 @@ class GameSimulation(
 
         activeWaveMutators = computeWaveMutators(waveNum)
 
-        val cycleIdx = ((waveNum - 1) / 2) % WeatherPhase.entries.size
-        val nextWeather = WeatherPhase.entries[cycleIdx]
+        val seq = resolveWeatherSequence()
+        dynamicWeatherIndex = ((waveNum - 1) / 2) % seq.size
+        val nextWeather = seq[dynamicWeatherIndex]
         applyWeatherTarget(nextWeather, instant = false)
 
         val isBossWave = waveNum % 5 == 0
@@ -2551,9 +2962,13 @@ class GameSimulation(
                 when {
                     onboardingStep != null && waveNum == 1 && i < 3 -> EnemyArchetype.ARACHNID
                     onboardingStep != null && waveNum == 1 && i == 3 -> EnemyArchetype.IRONCLAD
-                    waveNum >= 3 && r < mortarThreshold -> EnemyArchetype.MORTAR
-                    waveNum >= 2 && r < (viperThreshold + aerialBias) -> EnemyArchetype.VIPER
-                    r < ironcladThreshold -> EnemyArchetype.IRONCLAD
+                    waveNum >= 3 && r < mortarThreshold * 0.65f -> EnemyArchetype.MORTAR
+                    waveNum >= 3 && r < mortarThreshold -> EnemyArchetype.HOVER_DRONE
+                    waveNum >= 2 && r < (viperThreshold + aerialBias) * 0.6f -> EnemyArchetype.VIPER
+                    waveNum >= 2 && r < (viperThreshold + aerialBias) -> EnemyArchetype.CYBORG_BERSERKER
+                    r < ironcladThreshold * 0.55f -> EnemyArchetype.IRONCLAD
+                    r < ironcladThreshold -> EnemyArchetype.CYBORG_SHIELD_GUARD
+                    r < 0.80f -> EnemyArchetype.CYBORG_TROOPER
                     else -> EnemyArchetype.ARACHNID
                 }
             val trait = if (i in eliteIndices) traits[runRandom.nextInt(traits.size)] else null
@@ -2859,9 +3274,16 @@ class GameSimulation(
             }
             return
         }
+        if (!weaponController.consumeShot(overdriveActive = overdriveTimer > 0f)) {
+            emitHudNow()
+            return
+        }
         clearBufferedFire()
         salvosFiredInRun += 1
         fireCooldown = computeFireCooldown()
+        aimWorldX = tx
+        aimWorldY = ty
+        aimWorldZ = tz
 
         var aimX = tx
         var aimY = ty
@@ -3350,6 +3772,11 @@ class GameSimulation(
                 if (e.eliteTrait == EliteTrait.SHIELDED && e.hp > e.maxHp * 0.5f && kind != WarheadKind.RAIL && kind != WarheadKind.NUKE) {
                     finalDmg *= 0.75f
                 }
+                if (e.archetype == EnemyArchetype.CYBORG_SHIELD_GUARD && e.hp > e.maxHp * 0.35f && kind != WarheadKind.RAIL &&
+                    kind != WarheadKind.NUKE
+                ) {
+                    finalDmg *= 0.65f
+                }
                 e.hp -= finalDmg
                 e.hitFlash = 1f
 
@@ -3673,15 +4100,35 @@ class GameSimulation(
                     )
                 }
             } else if (dist > e.archetype.attackRange) {
-                e.x = (e.x + (dx / dist) * speed * dt).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                val zigZag =
+                    when (e.archetype) {
+                        EnemyArchetype.CYBORG_BERSERKER -> sin(worldTime * 4.2f + e.id) * 3.2f * e.strafeSign
+                        EnemyArchetype.HOVER_DRONE -> sin(worldTime * 2.6f + e.id) * 4.0f * e.strafeSign
+                        else -> 0f
+                    }
+                e.x =
+                    (e.x + ((dx / dist) * speed + zigZag) * dt).coerceIn(
+                        TerrainHeightfield.PLAYABLE_MIN_X,
+                        TerrainHeightfield.PLAYABLE_MAX_X,
+                    )
                 e.z += (dz / dist) * speed * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.groundY = gY
-                e.y = gY
+                e.y =
+                    if (e.archetype == EnemyArchetype.HOVER_DRONE) {
+                        gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
+                    } else {
+                        gY
+                    }
             } else {
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.groundY = gY
-                e.y = gY
+                e.y =
+                    if (e.archetype == EnemyArchetype.HOVER_DRONE) {
+                        gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
+                    } else {
+                        gY
+                    }
             }
 
             if (dist <= e.archetype.attackRange + 1.2f) {
@@ -3699,6 +4146,10 @@ class GameSimulation(
                             EnemyArchetype.IRONCLAD -> 1.9f
                             EnemyArchetype.MORTAR -> 2.7f
                             EnemyArchetype.COLOSSUS -> 1.95f
+                            EnemyArchetype.CYBORG_TROOPER -> 1.25f
+                            EnemyArchetype.CYBORG_BERSERKER -> 0.95f
+                            EnemyArchetype.CYBORG_SHIELD_GUARD -> 1.75f
+                            EnemyArchetype.HOVER_DRONE -> 1.45f
                         }
                     val cadenceMult = waveAttackCadenceMultiplier(wave) * (e.eliteTrait?.cadenceMult ?: 1.0f)
                     e.attackCooldown = (baseCd / cadenceMult).coerceAtLeast(0.55f)
@@ -4155,6 +4606,114 @@ class GameSimulation(
         weatherPhase = phase
         val dst = if (instant) atmosphere else targetAtmosphere
         when (phase) {
+            WeatherPhase.DAWN_MIST -> {
+                dst.sunDirX = 0.72f
+                dst.sunDirY = 0.36f
+                dst.sunDirZ = -0.58f
+                dst.sunR = 1.0f
+                dst.sunG = 0.76f
+                dst.sunB = 0.56f
+                dst.sunIntensity = 2.7f
+                dst.skyZenithR = 0.14f
+                dst.skyZenithG = 0.22f
+                dst.skyZenithB = 0.38f
+                dst.skyHorizonR = 0.94f
+                dst.skyHorizonG = 0.68f
+                dst.skyHorizonB = 0.54f
+                dst.fogR = 0.64f
+                dst.fogG = 0.56f
+                dst.fogB = 0.58f
+                dst.fogDensity = 0.016f
+                dst.ambientSkyR = 0.36f
+                dst.ambientSkyG = 0.36f
+                dst.ambientSkyB = 0.44f
+                dst.ambientGroundR = 0.24f
+                dst.ambientGroundG = 0.18f
+                dst.ambientGroundB = 0.16f
+                dst.dustIntensity = 0.38f
+            }
+
+            WeatherPhase.RAIN_STORM -> {
+                dst.sunDirX = -0.25f
+                dst.sunDirY = 0.62f
+                dst.sunDirZ = 0.74f
+                dst.sunR = 0.62f
+                dst.sunG = 0.72f
+                dst.sunB = 0.88f
+                dst.sunIntensity = 1.85f
+                dst.skyZenithR = 0.07f
+                dst.skyZenithG = 0.11f
+                dst.skyZenithB = 0.18f
+                dst.skyHorizonR = 0.24f
+                dst.skyHorizonG = 0.31f
+                dst.skyHorizonB = 0.42f
+                dst.fogR = 0.18f
+                dst.fogG = 0.24f
+                dst.fogB = 0.34f
+                dst.fogDensity = 0.019f
+                dst.ambientSkyR = 0.20f
+                dst.ambientSkyG = 0.26f
+                dst.ambientSkyB = 0.36f
+                dst.ambientGroundR = 0.12f
+                dst.ambientGroundG = 0.14f
+                dst.ambientGroundB = 0.18f
+                dst.dustIntensity = 0.82f
+            }
+
+            WeatherPhase.SNOW_BLIZZARD -> {
+                dst.sunDirX = 0.30f
+                dst.sunDirY = 0.58f
+                dst.sunDirZ = 0.75f
+                dst.sunR = 0.84f
+                dst.sunG = 0.92f
+                dst.sunB = 1.0f
+                dst.sunIntensity = 2.3f
+                dst.skyZenithR = 0.26f
+                dst.skyZenithG = 0.34f
+                dst.skyZenithB = 0.46f
+                dst.skyHorizonR = 0.76f
+                dst.skyHorizonG = 0.84f
+                dst.skyHorizonB = 0.94f
+                dst.fogR = 0.66f
+                dst.fogG = 0.74f
+                dst.fogB = 0.86f
+                dst.fogDensity = 0.022f
+                dst.ambientSkyR = 0.46f
+                dst.ambientSkyG = 0.54f
+                dst.ambientSkyB = 0.66f
+                dst.ambientGroundR = 0.34f
+                dst.ambientGroundG = 0.40f
+                dst.ambientGroundB = 0.50f
+                dst.dustIntensity = 0.95f
+            }
+
+            WeatherPhase.EMBER_FOG -> {
+                dst.sunDirX = -0.52f
+                dst.sunDirY = 0.42f
+                dst.sunDirZ = -0.74f
+                dst.sunR = 1.0f
+                dst.sunG = 0.42f
+                dst.sunB = 0.16f
+                dst.sunIntensity = 2.6f
+                dst.skyZenithR = 0.18f
+                dst.skyZenithG = 0.07f
+                dst.skyZenithB = 0.06f
+                dst.skyHorizonR = 0.86f
+                dst.skyHorizonG = 0.30f
+                dst.skyHorizonB = 0.12f
+                dst.fogR = 0.56f
+                dst.fogG = 0.20f
+                dst.fogB = 0.10f
+                dst.fogDensity = 0.020f
+                dst.ambientSkyR = 0.36f
+                dst.ambientSkyG = 0.16f
+                dst.ambientSkyB = 0.10f
+                dst.ambientGroundR = 0.32f
+                dst.ambientGroundG = 0.10f
+                dst.ambientGroundB = 0.06f
+                dst.dustIntensity = 0.88f
+            }
+
             WeatherPhase.CANYON_NOON -> {
                 dst.sunDirX = 0.42f
                 dst.sunDirY = 0.76f
@@ -4615,6 +5174,24 @@ class GameSimulation(
                 onboarding = buildOnboardingUiState(projector),
                 activeMutators = activeWaveMutators,
                 nextWaveMutators = computeWaveMutators(wave + 1),
+                weatherPhase = weatherPhase,
+                weaponState = weaponController.snapshot(),
+                modularBase = modularBaseState,
+                storyChapterNumber = activeStoryChapter?.chapterNumber,
+                storyChapterCodeName = activeStoryChapter?.codeName,
+                raidIntroProgress =
+                    if (phase == GamePhase.RAID_INTRO) {
+                        (raidIntroElapsed / raidIntroDuration).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    },
+                raidIntroStageLabel =
+                    when {
+                        phase != GamePhase.RAID_INTRO -> ""
+                        raidIntroElapsed < 2.2f -> "HOSTILE VANGUARD ADVANCING"
+                        raidIntroElapsed < 4.2f -> "MODULAR DEFENSE SYSTEM ONLINE"
+                        else -> "ENGAGE HOSTILES"
+                    },
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)

@@ -55,7 +55,17 @@ data class CareerProfile(
     val completedContractsTotal: Int = 0,
     val completedDailyOpsTotal: Int = 0,
     val unlockedBadges: String = "",
+    val highestStoryChapterUnlocked: Int = 1,
+    val completedStoryChaptersCsv: String = "",
 ) {
+    fun completedStoryChapters(): Set<Int> =
+        completedStoryChaptersCsv
+            .split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
+            .toSet()
+
+    fun isStoryChapterUnlocked(chapterNumber: Int): Boolean = chapterNumber <= highestStoryChapterUnlocked.coerceAtLeast(1)
+
     fun unlockedShips(): Set<DefenseShip> {
         val parsed =
             unlockedShipNames

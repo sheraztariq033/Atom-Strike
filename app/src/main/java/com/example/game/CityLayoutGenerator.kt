@@ -88,23 +88,27 @@ object CityLayoutGenerator {
             addProp(x, z, sx, sy, sz, yaw, kind, variant)
         }
 
-        // City architectural profile parameters
+        // City architectural profile parameters — each city has unique building geometry, silhouette, and bridge style
         val minHeight: Float
         val maxHeight: Float
         val outerMinH: Float
         val outerMaxH: Float
         val innerTowerCountPerSide: Int
+        val primaryBuildingKind: PropKind
+        val outerBuildingKind: PropKind
         val bridgeVariant: Int
         val pylonVariantLeft: Int
         val pylonVariantRight: Int
 
         when (map) {
             BattleMap.NEW_YORK -> {
-                minHeight = 14.5f
-                maxHeight = 25.0f
-                outerMinH = 22.0f
-                outerMaxH = 30.0f
+                minHeight = 15.5f
+                maxHeight = 26.0f
+                outerMinH = 22.5f
+                outerMaxH = 31.0f
                 innerTowerCountPerSide = 5
+                primaryBuildingKind = PropKind.ART_DECO_TOWER
+                outerBuildingKind = PropKind.ART_DECO_TOWER
                 bridgeVariant = 0
                 pylonVariantLeft = 0
                 pylonVariantRight = 1
@@ -116,30 +120,62 @@ object CityLayoutGenerator {
                 outerMinH = 23.0f
                 outerMaxH = 31.0f
                 innerTowerCountPerSide = 5
+                primaryBuildingKind = PropKind.PAGODA_MEGATOWER
+                outerBuildingKind = PropKind.PAGODA_MEGATOWER
                 bridgeVariant = 1
                 pylonVariantLeft = 0
                 pylonVariantRight = 2
             }
 
             BattleMap.LONDON -> {
-                minHeight = 12.0f
+                minHeight = 12.5f
                 maxHeight = 21.5f
                 outerMinH = 18.0f
                 outerMaxH = 26.0f
                 innerTowerCountPerSide = 4
+                primaryBuildingKind = PropKind.GOTHIC_CITADEL
+                outerBuildingKind = PropKind.GOTHIC_CITADEL
                 bridgeVariant = 3
                 pylonVariantLeft = 0
                 pylonVariantRight = 1
             }
 
             BattleMap.PARIS -> {
-                minHeight = 11.5f
-                maxHeight = 18.5f
-                outerMinH = 16.5f
-                outerMaxH = 23.5f
+                minHeight = 11.0f
+                maxHeight = 17.5f
+                outerMinH = 15.5f
+                outerMaxH = 22.0f
                 innerTowerCountPerSide = 4
+                primaryBuildingKind = PropKind.HAUSSMANN_BLOCK
+                outerBuildingKind = PropKind.HAUSSMANN_BLOCK
                 bridgeVariant = 2
                 pylonVariantLeft = 2
+                pylonVariantRight = 2
+            }
+
+            BattleMap.CAIRO -> {
+                minHeight = 11.5f
+                maxHeight = 20.0f
+                outerMinH = 16.5f
+                outerMaxH = 24.5f
+                innerTowerCountPerSide = 4
+                primaryBuildingKind = PropKind.OBELISK_SPIRE
+                outerBuildingKind = PropKind.OBELISK_SPIRE
+                bridgeVariant = 2
+                pylonVariantLeft = 1
+                pylonVariantRight = 1
+            }
+
+            BattleMap.NEO_MOSCOW -> {
+                minHeight = 13.0f
+                maxHeight = 22.5f
+                outerMinH = 18.5f
+                outerMaxH = 27.5f
+                innerTowerCountPerSide = 4
+                primaryBuildingKind = PropKind.FORTRESS_DOME
+                outerBuildingKind = PropKind.FORTRESS_DOME
+                bridgeVariant = 3
+                pylonVariantLeft = 0
                 pylonVariantRight = 2
             }
 
@@ -149,13 +185,15 @@ object CityLayoutGenerator {
                 outerMinH = 20.0f
                 outerMaxH = 26.0f
                 innerTowerCountPerSide = 4
+                primaryBuildingKind = PropKind.SKYSCRAPER
+                outerBuildingKind = PropKind.SKYSCRAPER
                 bridgeVariant = 0
                 pylonVariantLeft = 0
                 pylonVariantRight = 1
             }
         }
 
-        // 1. Inner flank skyscrapers on left & right sides of the avenue
+        // 1. Inner flank architectural buildings on left & right sides of the avenue
         for (side in floatArrayOf(-1f, 1f)) {
             val zStart = randRange(rng, 4.5f, 7.2f)
             val zEnd = randRange(rng, -34.5f, -31.0f)
@@ -167,7 +205,7 @@ object CityLayoutGenerator {
                 val h = randRange(rng, minHeight, maxHeight)
                 val x = side * randRange(rng, 19.2f, 22.4f)
                 val variant = rng.nextInt(3)
-                addSolidBuilding(x, z, w, h, d, 0f, PropKind.SKYSCRAPER, variant)
+                addSolidBuilding(x, z, w, h, d, 0f, primaryBuildingKind, variant)
             }
 
             // 2. Outer second-row skyline monoliths for deep urban silhouette
@@ -182,7 +220,7 @@ object CityLayoutGenerator {
                 val d = randRange(rng, 4.8f, 6.0f)
                 val h = randRange(rng, outerMinH, outerMaxH)
                 val x = side * randRange(rng, 26.8f, 31.2f)
-                addSolidBuilding(x, oz, w, h, d, 0f, PropKind.SKYSCRAPER, rng.nextInt(3))
+                addSolidBuilding(x, oz, w, h, d, 0f, outerBuildingKind, rng.nextInt(3))
             }
         }
 
@@ -198,7 +236,7 @@ object CityLayoutGenerator {
             randRange(rng, minHeight + 3f, maxHeight + 2f),
             randRange(rng, 4.8f, 5.6f),
             0f,
-            PropKind.SKYSCRAPER,
+            primaryBuildingKind,
             rng.nextInt(3),
         )
         addSolidBuilding(
@@ -208,7 +246,7 @@ object CityLayoutGenerator {
             randRange(rng, minHeight + 3f, maxHeight + 2f),
             randRange(rng, 4.8f, 5.6f),
             0f,
-            PropKind.SKYSCRAPER,
+            primaryBuildingKind,
             rng.nextInt(3),
         )
 
@@ -227,8 +265,8 @@ object CityLayoutGenerator {
                     PropKind.EMPIRE_SPIRE,
                     0,
                 )
-                // Manhattan suspension bridge framing the far Midtown avenue
-                addProp(0.0f, randRange(rng, -39.2f, -36.2f), 1.38f, 1.28f, 1.22f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                // Manhattan twin-tower suspension bridge framing the far Midtown avenue
+                addProp(0.0f, randRange(rng, -39.2f, -36.2f), 1.38f, 1.28f, 1.22f, 0f, PropKind.SUSPENSION_BRIDGE, bridgeVariant)
             }
 
             BattleMap.TOKYO -> {
@@ -244,10 +282,10 @@ object CityLayoutGenerator {
                     PropKind.TOKYO_TOWER,
                     1,
                 )
-                // Minato Rainbow Bridge & flank expressway overpass
-                addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.38f, 1.26f, 1.20f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                // Minato elevated cyber-monorail viaduct & flank expressway overpass
+                addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.38f, 1.26f, 1.20f, 0f, PropKind.MONORAIL_VIADUCT, bridgeVariant)
                 val flankSide = if (rng.nextBoolean()) 1f else -1f
-                addProp(flankSide * 17.0f, randRange(rng, -25.5f, -20.5f), 0.72f, 0.86f, 0.85f, 90f, PropKind.BRIDGE_ARCH, 0)
+                addProp(flankSide * 17.0f, randRange(rng, -25.5f, -20.5f), 0.72f, 0.86f, 0.85f, 90f, PropKind.MONORAIL_VIADUCT, 0)
             }
 
             BattleMap.LONDON -> {
@@ -263,8 +301,8 @@ object CityLayoutGenerator {
                     PropKind.BIG_BEN_TOWER,
                     2,
                 )
-                // Fortified Thames bridge crossings
-                addProp(0.0f, randRange(rng, -38.8f, -35.8f), 1.42f, 1.30f, 1.28f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                // Fortified Thames twin-tower suspension & embankment bridges
+                addProp(0.0f, randRange(rng, -38.8f, -35.8f), 1.42f, 1.30f, 1.28f, 0f, PropKind.SUSPENSION_BRIDGE, bridgeVariant)
                 addProp(0.0f, randRange(rng, -24.5f, -21.0f), 1.36f, 1.12f, 1.12f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
             }
 
@@ -281,8 +319,44 @@ object CityLayoutGenerator {
                     PropKind.EIFFEL_TOWER,
                     2,
                 )
-                // Grand Seine arch bridge
-                addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.40f, 1.24f, 1.22f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                // Grand Seine triple-arch stone bridge
+                addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.40f, 1.24f, 1.22f, 0f, PropKind.STONE_ARCH_BRIDGE, bridgeVariant)
+            }
+
+            BattleMap.CAIRO -> {
+                // Great Solar Pyramid monument dominating the northern horizon
+                val pyrScale = randRange(rng, 0.98f, 1.14f)
+                addSolidBuilding(
+                    landmarkX,
+                    landmarkZ - 2.0f,
+                    16.5f * pyrScale,
+                    26.0f * pyrScale,
+                    16.5f * pyrScale,
+                    0f,
+                    PropKind.PYRAMID_MONUMENT,
+                    0,
+                )
+                // Sandstone colonnade aqueduct crossing the avenue
+                addProp(0.0f, randRange(rng, -38.5f, -35.5f), 1.38f, 1.18f, 1.25f, 0f, PropKind.STONE_ARCH_BRIDGE, bridgeVariant)
+            }
+
+            BattleMap.NEO_MOSCOW -> {
+                // Monumental Red Citadel onion-domed grand spire in the northern vista
+                val domeScale = randRange(rng, 1.0f, 1.14f)
+                addSolidBuilding(
+                    landmarkX,
+                    landmarkZ,
+                    9.2f * domeScale,
+                    30.0f * domeScale,
+                    9.2f * domeScale,
+                    0f,
+                    PropKind.FORTRESS_DOME,
+                    2,
+                )
+                // Armored industrial iron rail span + flanking foundry stacks
+                addProp(0.0f, randRange(rng, -38.5f, -35.5f), 1.40f, 1.26f, 1.26f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                addSolidBuilding(-19.5f, -31.5f, 1.0f, 1.2f, 1.0f, 0f, PropKind.INDUSTRIAL_STACK, 0)
+                addSolidBuilding(19.5f, -31.5f, 1.0f, 1.2f, 1.0f, 0f, PropKind.INDUSTRIAL_STACK, 1)
             }
 
             else -> {

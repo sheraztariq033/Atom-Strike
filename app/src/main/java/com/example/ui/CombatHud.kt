@@ -142,6 +142,9 @@ fun CombatHud(
     pauseButtonFocusRequester: FocusRequester? = null,
     onSkipOnboarding: () -> Unit = {},
     onToggleOrbitalAutoSweep: () -> Unit = {},
+    onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
+    onFireAtCurrentAim: () -> Unit = {},
+    onReloadWeapon: () -> Unit = {},
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null,
 ) {
@@ -679,7 +682,29 @@ fun CombatHud(
                 Row(
                     modifier = Modifier.testTag("hud_top_right_controls"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Compact visual Weather & Time-of-Day pill
+                    Surface(
+                        modifier = Modifier.testTag("hud_weather_badge"),
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.8f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            WeatherVisualIcon(phase = hud.weatherPhase, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = hud.weatherPhase.shortBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
                     TacticalToggleIconButton(
                         checked = sfxEnabled,
                         onCheckedChange = onToggleSfx,
@@ -800,6 +825,95 @@ fun CombatHud(
                                 color = activeAccent,
                                 fontWeight = FontWeight.Bold,
                             )
+                        }
+                    }
+
+                    val weapon = hud.weaponState
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        AimJoystickControl(
+                            accentColor = activeAccent,
+                            isOverheated = weapon.isOverheated,
+                            isReloading = weapon.isReloading,
+                            onAimChanged = onJoystickAim,
+                            onFireTap = onFireAtCurrentAim,
+                        )
+                        // Compact visual Magazine / Heat / Reload pill (tap to manual reload)
+                        Surface(
+                            modifier =
+                                Modifier
+                                    .testTag("hud_weapon_telemetry")
+                                    .clickable(onClick = onReloadWeapon),
+                            color = CarbonGlass,
+                            shape = RoundedCornerShape(10.dp),
+                            border =
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color =
+                                        when {
+                                            weapon.isOverheated -> SignalCrimson
+                                            weapon.isReloading -> OrdnanceAmber
+                                            else -> CarbonBorder
+                                        },
+                                ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text =
+                                            when {
+                                                weapon.isOverheated -> "VENTING"
+                                                weapon.isReloading -> "RELOAD ${(weapon.reloadProgress * 100).toInt()}%"
+                                                else -> "${weapon.ammo}/${weapon.maxAmmo}"
+                                            },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color =
+                                            when {
+                                                weapon.isOverheated -> SignalCrimson
+                                                weapon.isReloading -> OrdnanceAmber
+                                                else -> HudTextPrimary
+                                            },
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                    Text(
+                                        text = "MOD T${hud.modularBase.totalModuleLevel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AegisCyan,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                // Heat bar
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .width(96.dp)
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0x33FFFFFF)),
+                                ) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth(weapon.heat.coerceIn(0.04f, 1f))
+                                                .height(5.dp)
+                                                .background(
+                                                    when {
+                                                        weapon.isOverheated -> SignalCrimson
+                                                        weapon.heat > 0.65f -> OrdnanceAmber
+                                                        else -> activeAccent
+                                                    },
+                                                ),
+                                    )
+                                }
+                            }
                         }
                     }
 

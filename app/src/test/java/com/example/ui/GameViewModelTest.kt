@@ -146,6 +146,12 @@ class GameViewModelTest {
 
         override suspend fun updateSelectedShip(shipName: String) = Unit
 
+        override suspend fun updateStoryProgress(
+            highestUnlocked: Int,
+            completedCsv: String,
+            rewardAlloy: Int,
+        ) = Unit
+
         override suspend fun updateShipUnlock(
             alloyBalance: Int,
             unlockedShipNames: String,

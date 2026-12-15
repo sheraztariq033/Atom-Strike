@@ -366,6 +366,40 @@ open class GameRepository(
         careerProfileDao.updateTutorialCompleted(completed)
     }
 
+    open suspend fun recordStoryChapterCompleted(
+        chapterNumber: Int,
+        rewardAlloy: Int,
+    ): CareerProfile =
+        writeMutex.withLock {
+            val block: suspend () -> CareerProfile = {
+                val current = ensureProfileInitialized()
+                val completed = current.completedStoryChapters().toMutableSet()
+                val firstTime = completed.add(chapterNumber)
+                val nextUnlocked =
+                    maxOf(
+                        current.highestStoryChapterUnlocked,
+                        (chapterNumber + 1).coerceAtMost(StoryCampaignCatalog.chapters.size),
+                    )
+                val csv = completed.sorted().joinToString(",")
+                val alloyDelta = if (firstTime) rewardAlloy.coerceAtLeast(0) else 0
+                careerProfileDao.updateStoryProgress(
+                    highestUnlocked = nextUnlocked,
+                    completedCsv = csv,
+                    rewardAlloy = alloyDelta,
+                )
+                current.copy(
+                    highestStoryChapterUnlocked = nextUnlocked,
+                    completedStoryChaptersCsv = csv,
+                    alloyBalance = current.alloyBalance + alloyDelta,
+                )
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
+        }
+
     open suspend fun setSfxVolume(volume: Float) {
         val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
         careerProfileDao.insertProfileIfMissing(CareerProfile())

@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
+import com.example.data.StoryCampaignCatalog
+import com.example.data.StoryChapter
 import com.example.game.TerrainHeightfield
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
@@ -93,14 +95,17 @@ fun MapsOverlay(
     selectedMap: BattleMap,
     activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     autoRandomize: Boolean = true,
+    highestStoryChapterUnlocked: Int = 1,
+    completedStoryChapters: Set<Int> = emptySet(),
     onSelectMap: (BattleMap) -> Unit,
     onRerollDistrict: () -> Unit = {},
     onToggleAutoRandomize: (Boolean) -> Unit = {},
+    onLaunchStoryChapter: ((Int) -> Unit)? = null,
     onDeployNow: () -> Unit,
     onClose: () -> Unit,
 ) {
-    // 0 = ALL (8), 1 = CITIES (4), 2 = WILDS (4)
-    var filterTab by remember { mutableStateOf(0) }
+    // 0 = STORY (6), 1 = CITIES (6), 2 = WILDS (4), 3 = ALL (10)
+    var filterTab by remember { mutableStateOf(if (onLaunchStoryChapter != null) 0 else 3) }
     val expandedFontScale = isExpandedFontScale()
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }
@@ -196,13 +201,13 @@ fun MapsOverlay(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         TacticalTabPill(
-                            label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
+                            label = "STORY",
                             selected = filterTab == 0,
-                            accentColor = OrdnanceAmber,
+                            accentColor = PrototypeGold,
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .testTag("maps_filter_all"),
+                                    .testTag("maps_filter_story"),
                             onClick = { filterTab = 0 },
                         )
                         TacticalTabPill(
@@ -224,6 +229,16 @@ fun MapsOverlay(
                                     .weight(1f)
                                     .testTag("maps_filter_wilds"),
                             onClick = { filterTab = 2 },
+                        )
+                        TacticalTabPill(
+                            label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
+                            selected = filterTab == 3,
+                            accentColor = OrdnanceAmber,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("maps_filter_all"),
+                            onClick = { filterTab = 3 },
                         )
                     }
                 }
@@ -248,10 +263,10 @@ fun MapsOverlay(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 TacticalTabPill(
-                                    label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
+                                    label = "STORY",
                                     selected = filterTab == 0,
-                                    accentColor = OrdnanceAmber,
-                                    modifier = Modifier.testTag("maps_filter_all"),
+                                    accentColor = PrototypeGold,
+                                    modifier = Modifier.testTag("maps_filter_story"),
                                     onClick = { filterTab = 0 },
                                 )
                                 TacticalTabPill(
@@ -268,144 +283,235 @@ fun MapsOverlay(
                                     modifier = Modifier.testTag("maps_filter_wilds"),
                                     onClick = { filterTab = 2 },
                                 )
+                                TacticalTabPill(
+                                    label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
+                                    selected = filterTab == 3,
+                                    accentColor = OrdnanceAmber,
+                                    modifier = Modifier.testTag("maps_filter_all"),
+                                    onClick = { filterTab = 3 },
+                                )
                             }
                         }
                     }
-                    items(visibleMaps, key = { it.name }) { map ->
-                        val active = map == selectedMap
-                        val accent = Color(map.accentHex.toInt())
-                        TacticalSelectableItem(
-                            selected = active,
-                            onClick = { onSelectMap(map) },
-                            role = Role.RadioButton,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("map_card_${map.name.lowercase()}"),
-                            containerColor = if (active) CarbonElevated else CarbonGlass,
-                            shape = RoundedCornerShape(12.dp),
-                            border =
-                                BorderStroke(
-                                    width = if (active) 2.dp else 1.dp,
-                                    color = if (active) accent else CarbonBorder,
-                                ),
-                        ) {
-                            Column {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(IntrinsicSize.Min)
-                                            .heightIn(min = 58.dp),
+                    if (filterTab == 0) {
+                        items(StoryCampaignCatalog.chapters, key = { "story_${it.chapterNumber}" }) { chapter ->
+                            val unlocked = chapter.chapterNumber <= highestStoryChapterUnlocked
+                            val completed = chapter.chapterNumber in completedStoryChapters
+                            val accent = Color(chapter.map.accentHex)
+                            Surface(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("story_chapter_card_${chapter.chapterNumber}")
+                                        .clickable {
+                                            onSelectMap(chapter.map)
+                                            if (unlocked) {
+                                                onLaunchStoryChapter?.invoke(chapter.chapterNumber) ?: onDeployNow()
+                                            }
+                                        },
+                                color = if (chapter.map == selectedMap) accent.copy(alpha = 0.16f) else CarbonElevated.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(10.dp),
+                                border =
+                                    BorderStroke(
+                                        width = if (chapter.map == selectedMap) 1.6.dp else 1.dp,
+                                        color = if (unlocked) accent.copy(alpha = 0.72f) else CarbonBorder.copy(alpha = 0.5f),
+                                    ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    AsyncHeroArtImage(
-                                        resId = map.bannerRes,
-                                        contentDescription = stringResource(R.string.map_preview_cd, map.displayName),
-                                        modifier = Modifier.matchParentSize(),
-                                        maxDimensionPx = 640,
-                                    )
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .matchParentSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        0.0f to ObsidianBackdrop.copy(alpha = 0.20f),
-                                                        0.55f to ObsidianBackdrop.copy(alpha = 0.56f),
-                                                        1.0f to CarbonSurface.copy(alpha = 0.96f),
-                                                    ),
-                                                ),
-                                    )
-                                    Column(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 58.dp)
-                                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    CityLandmarkIcon(map = chapter.map, accent = accent, modifier = Modifier.size(34.dp))
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            ScalableHudBadge(
-                                                text =
-                                                    stringResource(
-                                                        if (map.isCity) R.string.zone_badge_city else R.string.zone_badge_wild,
-                                                    ),
-                                                textColor = if (map.isCity) ObsidianBackdrop else accent,
-                                                backgroundColor =
-                                                    if (map.isCity) {
-                                                        accent.copy(
-                                                            alpha = 0.9f,
-                                                        )
-                                                    } else {
-                                                        ObsidianBackdrop.copy(alpha = 0.82f)
-                                                    },
-                                                borderColor = accent.copy(alpha = 0.8f),
-                                                shape = RoundedCornerShape(5.dp),
-                                                horizontalPadding = 6.dp,
-                                                verticalPadding = 2.dp,
-                                                fontWeight = FontWeight.ExtraBold,
+                                            Text(
+                                                text = "CH ${chapter.chapterNumber} · ${chapter.map.displayName}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = HudTextPrimary,
+                                                fontWeight = FontWeight.Black,
                                             )
-                                            ScalableHudBadge(
-                                                text = map.landmarkLabel,
-                                                textColor = if (map.isCity) HudTextPrimary else accent,
-                                                backgroundColor = ObsidianBackdrop.copy(alpha = 0.80f),
-                                                borderColor = CarbonBorder.copy(alpha = 0.85f),
-                                                modifier = Modifier.testTag("map_landmark_${map.name.lowercase()}"),
-                                                shape = RoundedCornerShape(5.dp),
-                                                horizontalPadding = 6.dp,
-                                                verticalPadding = 2.dp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                            if (active) {
-                                                ScalableHudBadge(
-                                                    text = stringResource(R.string.selected_badge),
-                                                    textColor = ObsidianBackdrop,
-                                                    backgroundColor = accent,
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    horizontalPadding = 7.dp,
-                                                    verticalPadding = 3.dp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    leadingIcon = Icons.Filled.CheckCircle,
+                                            if (completed) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CheckCircle,
+                                                    contentDescription = "Completed",
+                                                    tint = SupplyEmerald,
+                                                    modifier = Modifier.size(14.dp),
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = chapter.architectureBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = accent,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            chapter.weatherSequence.take(3).forEach { w ->
+                                                WeatherVisualIcon(phase = w, modifier = Modifier.size(14.dp))
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (unlocked) accent else CarbonSurface)
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    ) {
                                         Text(
-                                            text = map.displayName.uppercase(Locale.getDefault()),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = HudTextPrimary,
-                                            fontWeight = FontWeight.Bold,
+                                            text = if (unlocked) "DEPLOY" else "LOCKED",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (unlocked) ObsidianBackdrop else HudTextMuted,
+                                            fontWeight = FontWeight.Black,
                                         )
                                     }
                                 }
+                            }
+                        }
+                    } else {
+                        items(visibleMaps, key = { it.name }) { map ->
+                            val active = map == selectedMap
+                            val accent = Color(map.accentHex.toInt())
+                            TacticalSelectableItem(
+                                selected = active,
+                                onClick = { onSelectMap(map) },
+                                role = Role.RadioButton,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("map_card_${map.name.lowercase()}"),
+                                containerColor = if (active) CarbonElevated else CarbonGlass,
+                                shape = RoundedCornerShape(12.dp),
+                                border =
+                                    BorderStroke(
+                                        width = if (active) 2.dp else 1.dp,
+                                        color = if (active) accent else CarbonBorder,
+                                    ),
+                            ) {
+                                Column {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(IntrinsicSize.Min)
+                                                .heightIn(min = 58.dp),
+                                    ) {
+                                        AsyncHeroArtImage(
+                                            resId = map.bannerRes,
+                                            contentDescription = stringResource(R.string.map_preview_cd, map.displayName),
+                                            modifier = Modifier.matchParentSize(),
+                                            maxDimensionPx = 640,
+                                        )
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .matchParentSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            0.0f to ObsidianBackdrop.copy(alpha = 0.20f),
+                                                            0.55f to ObsidianBackdrop.copy(alpha = 0.56f),
+                                                            1.0f to CarbonSurface.copy(alpha = 0.96f),
+                                                        ),
+                                                    ),
+                                        )
+                                        Column(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 58.dp)
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                ScalableHudBadge(
+                                                    text =
+                                                        stringResource(
+                                                            if (map.isCity) R.string.zone_badge_city else R.string.zone_badge_wild,
+                                                        ),
+                                                    textColor = if (map.isCity) ObsidianBackdrop else accent,
+                                                    backgroundColor =
+                                                        if (map.isCity) {
+                                                            accent.copy(
+                                                                alpha = 0.9f,
+                                                            )
+                                                        } else {
+                                                            ObsidianBackdrop.copy(alpha = 0.82f)
+                                                        },
+                                                    borderColor = accent.copy(alpha = 0.8f),
+                                                    shape = RoundedCornerShape(5.dp),
+                                                    horizontalPadding = 6.dp,
+                                                    verticalPadding = 2.dp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                )
+                                                ScalableHudBadge(
+                                                    text = map.landmarkLabel,
+                                                    textColor = if (map.isCity) HudTextPrimary else accent,
+                                                    backgroundColor = ObsidianBackdrop.copy(alpha = 0.80f),
+                                                    borderColor = CarbonBorder.copy(alpha = 0.85f),
+                                                    modifier = Modifier.testTag("map_landmark_${map.name.lowercase()}"),
+                                                    shape = RoundedCornerShape(5.dp),
+                                                    horizontalPadding = 6.dp,
+                                                    verticalPadding = 2.dp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                if (active) {
+                                                    ScalableHudBadge(
+                                                        text = stringResource(R.string.selected_badge),
+                                                        textColor = ObsidianBackdrop,
+                                                        backgroundColor = accent,
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        horizontalPadding = 7.dp,
+                                                        verticalPadding = 3.dp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        leadingIcon = Icons.Filled.CheckCircle,
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = map.displayName.uppercase(Locale.getDefault()),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = HudTextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
 
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = map.description,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = HudTextSecondary,
-                                        maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    TacticalBadge(
-                                        text = map.tacticalBonusLabel,
-                                        accent = accent,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        fillAlpha = 0.14f,
-                                        borderAlpha = 0.45f,
-                                        cornerRadius = 6.dp,
-                                        horizontalPadding = 8.dp,
-                                        verticalPadding = 4.dp,
-                                        maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = map.description,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = HudTextSecondary,
+                                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        TacticalBadge(
+                                            text = map.tacticalBonusLabel,
+                                            accent = accent,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            fillAlpha = 0.14f,
+                                            borderAlpha = 0.45f,
+                                            cornerRadius = 6.dp,
+                                            horizontalPadding = 8.dp,
+                                            verticalPadding = 4.dp,
+                                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -704,49 +810,7 @@ fun CodexOverlay(
             Spacer(modifier = Modifier.height(10.dp))
 
             if (activeTab == 0) {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(EnemyArchetype.entries, key = { it.name }) { unit ->
-                        val accent =
-                            when {
-                                unit.isBoss -> SignalCrimson
-                                unit.isAerial -> AegisCyan
-                                else -> OrdnanceAmber
-                            }
-                        val badge =
-                            stringResource(
-                                when {
-                                    unit.isBoss -> R.string.unit_role_boss
-                                    unit.isAerial -> R.string.unit_role_aerial
-                                    else -> R.string.unit_role_ground
-                                },
-                            )
-                        CodexDossierCard(
-                            title = unit.label,
-                            badge = badge,
-                            accent = accent,
-                            imageRes = unit.portraitRes,
-                            imageContentDescription = stringResource(R.string.codex_unit_portrait_cd, unit.label),
-                            body = unit.tacticalTip,
-                            borderAlpha = 0.55f,
-                            badgeAlpha = 0.2f,
-                            isPortrait = isPortrait,
-                        ) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                IntelStatChip(stringResource(R.string.stat_hp), "${unit.baseHp.toInt()}", SignalCrimson)
-                                IntelStatChip(stringResource(R.string.stat_spd), "${unit.speed}", AegisCyan)
-                                IntelStatChip(stringResource(R.string.stat_dmg), "${unit.damagePerHit.toInt()}", WarheadOrange)
-                                IntelStatChip(stringResource(R.string.stat_bounty), "+${unit.scoreValue}", PrototypeGold)
-                            }
-                        }
-                    }
-                }
+                EnemyGalleryContent(modifier = Modifier.weight(1f))
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),

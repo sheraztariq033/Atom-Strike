@@ -188,17 +188,17 @@ fun TitleOverlay(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Subtle top & bottom edge vignettes that preserve an open, unobstructed 3D center viewport
+        // Minimal edge vignettes (PUBG-style lobby) keeping the central 3D modular base unobstructed
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(if (isPortrait) 144.dp else 104.dp)
+                    .height(74.dp)
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
-                            0.0f to ObsidianBackdrop.copy(alpha = 0.88f),
-                            0.65f to ObsidianBackdrop.copy(alpha = 0.46f),
+                            0.0f to ObsidianBackdrop.copy(alpha = 0.78f),
+                            0.65f to ObsidianBackdrop.copy(alpha = 0.34f),
                             1.0f to Color.Transparent,
                         ),
                     ),
@@ -207,13 +207,13 @@ fun TitleOverlay(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(if (isPortrait) 360.dp else 168.dp)
+                    .height(126.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.32f to ObsidianBackdrop.copy(alpha = 0.68f),
-                            1.0f to ObsidianBackdrop.copy(alpha = 0.95f),
+                            0.35f to ObsidianBackdrop.copy(alpha = 0.56f),
+                            1.0f to ObsidianBackdrop.copy(alpha = 0.90f),
                         ),
                     ),
         )
