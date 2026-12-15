@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -126,6 +127,9 @@ internal fun AdaptiveOverlayHeader(
     leadingIconTint: Color = HudTextPrimary,
     trailingContent: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val expandedFontScale = isExpandedFontScale()
+    val stackTrailing = isPortrait || expandedFontScale
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -153,7 +157,7 @@ internal fun AdaptiveOverlayHeader(
                         text = title,
                         style = MaterialTheme.typography.headlineMedium,
                         color = titleColor,
-                        maxLines = 1,
+                        maxLines = if (expandedFontScale) 2 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (subtitle != null) {
@@ -161,7 +165,7 @@ internal fun AdaptiveOverlayHeader(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = HudTextSecondary,
-                            maxLines = 2,
+                            maxLines = if (expandedFontScale) 3 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -172,13 +176,13 @@ internal fun AdaptiveOverlayHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!isPortrait && trailingContent != null) {
+                if (!stackTrailing && trailingContent != null) {
                     trailingContent()
                 }
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(MinTouchTargetDp)
                         .testTag(closeTag)
                 ) {
                     Icon(
@@ -190,7 +194,7 @@ internal fun AdaptiveOverlayHeader(
             }
         }
 
-        if (isPortrait && trailingContent != null) {
+        if (stackTrailing && trailingContent != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -223,25 +227,25 @@ internal fun AdaptiveFilterChipRow(
 }
 
 /**
- * Shared tactical filter chip with consistent styling and optional testTag.
+ * Shared tactical filter chip with consistent styling, 48dp minimum touch target, and optional testTag.
  */
 @Composable
 internal fun AdaptiveFilterChip(
     label: String,
     selected: Boolean,
     accentColor: Color = OrdnanceAmber,
-    height: Dp = 36.dp,
+    minHeight: Dp = MinTouchTargetDp,
     tag: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val chipModifier = modifier
-        .height(height)
         .clip(RoundedCornerShape(8.dp))
         .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
         .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(8.dp))
         .clickable(onClick = onClick)
-        .padding(horizontal = 12.dp)
+        .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = minHeight)
+        .padding(horizontal = 12.dp, vertical = 8.dp)
         .let { if (tag != null) it.testTag(tag) else it }
 
     Box(
@@ -253,7 +257,7 @@ internal fun AdaptiveFilterChip(
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) accentColor else HudTextSecondary,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            textAlign = TextAlign.Center
         )
     }
 }
