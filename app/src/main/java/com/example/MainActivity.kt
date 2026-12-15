@@ -285,44 +285,32 @@ internal fun AtomStrikeScreen(
                     }
                 }
 
-                GamePhase.PLAYING -> {
+                GamePhase.PLAYING, GamePhase.PAUSED -> {
                     CombatHudHost(
                         hudStateFlow = viewModel.hudState,
                         projectedOverlayStateFlow = viewModel.projectedOverlayState,
                         sfxEnabled = profile.sfxEnabled,
-                        isPaused = false,
+                        isPaused = route.phase == GamePhase.PAUSED,
                         onPause = viewModel::togglePause,
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
-                }
-
-                GamePhase.PAUSED -> {
-                    CombatHudHost(
-                        hudStateFlow = viewModel.hudState,
-                        projectedOverlayStateFlow = viewModel.projectedOverlayState,
-                        sfxEnabled = profile.sfxEnabled,
-                        isPaused = true,
-                        onPause = viewModel::togglePause,
-                        onToggleSfx = viewModel::toggleSfx,
-                        onFireSuperweapon = viewModel::fireSuperweapon,
-                        onSelectWarhead = viewModel::selectWarhead,
-                        onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
-                    )
-                    PauseOverlay(
-                        sfxEnabled = profile.sfxEnabled,
-                        hapticsEnabled = profile.hapticsEnabled,
-                        reducedMotionEnabled = isReducedMotion,
-                        systemReducedMotion = systemReducedMotion,
-                        onToggleSfx = viewModel::toggleSfx,
-                        onToggleHaptics = viewModel::toggleHaptics,
-                        onToggleReducedMotion = viewModel::toggleReducedMotion,
-                        onResume = viewModel::togglePause,
-                        onRestart = viewModel::startGame,
-                        onReturnMenu = viewModel::returnToMenu
-                    )
+                    if (route.phase == GamePhase.PAUSED) {
+                        PauseOverlay(
+                            sfxEnabled = profile.sfxEnabled,
+                            hapticsEnabled = profile.hapticsEnabled,
+                            reducedMotionEnabled = isReducedMotion,
+                            systemReducedMotion = systemReducedMotion,
+                            onToggleSfx = viewModel::toggleSfx,
+                            onToggleHaptics = viewModel::toggleHaptics,
+                            onToggleReducedMotion = viewModel::toggleReducedMotion,
+                            onResume = viewModel::togglePause,
+                            onRestart = viewModel::startGame,
+                            onReturnMenu = viewModel::returnToMenu
+                        )
+                    }
                 }
 
                 GamePhase.UPGRADE_DRAFT -> {

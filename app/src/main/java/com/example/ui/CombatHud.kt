@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,8 +108,6 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
-import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
@@ -129,7 +126,7 @@ fun CombatHud(
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null
 ) {
-    val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val fmt = rememberIntegerFormatter()
     val reducedMotion = LocalReducedMotion.current
     val freezePulses = reducedMotion || isPaused || hud.phase == GamePhase.PAUSED
 
@@ -257,24 +254,17 @@ fun CombatHud(
                         // Combo-to-Overdrive progress bar or active Overdrive drain meter
                         if (hud.overdriveActive || hud.combo >= 2) {
                             val meterFrac = if (hud.overdriveActive) {
-                                hud.overdriveFraction.coerceIn(0f, 1f)
+                                hud.overdriveFraction
                             } else {
-                                (hud.combo / 8f).coerceIn(0f, 1f)
+                                hud.combo / 8f
                             }
-                            Box(
-                                modifier = Modifier
-                                    .width(146.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(CarbonSurface)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(meterFrac)
-                                        .height(4.dp)
-                                        .background(if (hud.overdriveActive) PrototypeGold else WarheadOrange)
-                                )
-                            }
+                            TacticalProgressBar(
+                                progress = meterFrac,
+                                fillColor = if (hud.overdriveActive) PrototypeGold else WarheadOrange,
+                                modifier = Modifier.width(146.dp),
+                                height = 4.dp,
+                                cornerRadius = 2.dp
+                            )
                         }
                     }
                 }
@@ -368,20 +358,13 @@ fun CombatHud(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(7.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(CarbonSurface)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(hud.activeBossHpFraction)
-                                            .height(7.dp)
-                                            .background(SignalCrimson)
-                                    )
-                                }
+                                TacticalProgressBar(
+                                    progress = hud.activeBossHpFraction,
+                                    fillColor = SignalCrimson,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    height = 7.dp,
+                                    cornerRadius = 4.dp
+                                )
                             }
                         }
                     }
@@ -503,42 +486,20 @@ fun CombatHud(
                 modifier = Modifier.align(Alignment.TopEnd),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder)
-                ) {
-                    IconButton(
-                        onClick = onToggleSfx,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("hud_sfx_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                            contentDescription = stringResource(R.string.sfx_label),
-                            tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted
-                        )
-                    }
-                }
-                Surface(
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder)
-                ) {
-                    IconButton(
-                        onClick = onPause,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pause_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = stringResource(R.string.pause_title),
-                            tint = HudTextPrimary
-                        )
-                    }
-                }
+                GlassIconButton(
+                    icon = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                    contentDescription = stringResource(R.string.sfx_label),
+                    tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted,
+                    onClick = onToggleSfx,
+                    testTag = "hud_sfx_toggle"
+                )
+                GlassIconButton(
+                    icon = Icons.Filled.Pause,
+                    contentDescription = stringResource(R.string.pause_title),
+                    tint = HudTextPrimary,
+                    onClick = onPause,
+                    testTag = "pause_button"
+                )
             }
 
             // === BOTTOM BAR: 3-WARHEAD SELECTOR DOCK (LEFT) + 3 SUPERWEAPON PADS (RIGHT) ===
@@ -639,23 +600,15 @@ fun CombatHud(
                                 color = activeAccent,
                                 fontWeight = FontWeight.Bold
                             )
-                            Box(
+                            TacticalProgressBar(
+                                progress = hud.reloadProgress,
+                                fillColor = if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .widthIn(min = 48.dp)
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(CarbonSurface)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(hud.reloadProgress.coerceIn(0f, 1f))
-                                        .height(5.dp)
-                                        .background(
-                                            if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f)
-                                        )
-                                )
-                            }
+                                    .widthIn(min = 48.dp),
+                                height = 5.dp,
+                                cornerRadius = 3.dp
+                            )
                         }
                     }
                 }
@@ -771,20 +724,14 @@ internal fun TacticalStatusBar(
             )
         }
         Spacer(modifier = Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(trackColor)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(frac)
-                    .height(6.dp)
-                    .background(barColor)
-            )
-        }
+        TacticalProgressBar(
+            progress = frac,
+            fillColor = barColor,
+            modifier = Modifier.fillMaxWidth(),
+            height = 6.dp,
+            cornerRadius = 3.dp,
+            trackColor = trackColor
+        )
     }
 }
 

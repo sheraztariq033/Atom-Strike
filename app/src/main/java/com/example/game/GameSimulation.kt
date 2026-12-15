@@ -52,7 +52,7 @@ class GameSimulation(
         data object ReturnToTitle : SimulationCommand
         data object StartNewRun : SimulationCommand
         data object TogglePause : SimulationCommand
-        data class SetPaused(val paused: Boolean) : SimulationCommand
+        data object PauseIfPlaying : SimulationCommand
         data class SetReducedMotion(val enabled: Boolean, val clearedFlash: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
         data object RerollUpgradeDraft : SimulationCommand
@@ -616,8 +616,8 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.TogglePause)
     }
 
-    fun setPaused(paused: Boolean) {
-        commandQueue.offer(SimulationCommand.SetPaused(paused))
+    fun pauseIfPlaying() {
+        commandQueue.offer(SimulationCommand.PauseIfPlaying)
     }
 
     fun selectUpgrade(upgrade: UpgradeDefinition) {
@@ -754,7 +754,7 @@ class GameSimulation(
             SimulationCommand.ReturnToTitle -> applyReturnToTitle()
             SimulationCommand.StartNewRun -> applyStartNewRun()
             SimulationCommand.TogglePause -> applyTogglePause()
-            is SimulationCommand.SetPaused -> applySetPaused(command.paused)
+            SimulationCommand.PauseIfPlaying -> applyPauseIfPlaying()
             is SimulationCommand.SetReducedMotion -> applySetReducedMotion(command.enabled, command.clearedFlash)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
             SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
@@ -971,14 +971,11 @@ class GameSimulation(
         }
     }
 
-    private fun applySetPaused(paused: Boolean) {
-        if (paused && phase == GamePhase.PLAYING) {
+    private fun applyPauseIfPlaying() {
+        if (phase == GamePhase.PLAYING) {
             phaseBeforePause = GamePhase.PLAYING
             phase = GamePhase.PAUSED
             pointerActive = false
-            emitHudNow()
-        } else if (!paused && phase == GamePhase.PAUSED) {
-            phase = phaseBeforePause
             emitHudNow()
         }
     }
@@ -2251,22 +2248,21 @@ class GameSimulation(
         cx: Float, cy: Float, cz: Float,
         enemyRadius: Float, maxDamage: Float, kind: WarheadKind,
         podRadius: Float = enemyRadius,
-        depotRadius: Float = enemyRadius,
-        allowAir: Boolean = true
+        depotRadius: Float = enemyRadius
     ) {
-        damageEnemiesInRadius(cx, cy, cz, enemyRadius, maxDamage, kind, allowAir = allowAir)
+        damageEnemiesInRadius(cx, cy, cz, enemyRadius, maxDamage, kind)
         checkSupplyPodsInRadius(cx, cz, podRadius)
         checkFuelDepotsInRadius(cx, cz, depotRadius)
     }
 
     private fun damageEnemiesInRadius(
         cx: Float, cy: Float, cz: Float,
-        radius: Float, maxDamage: Float, kind: WarheadKind, allowAir: Boolean
+        radius: Float, maxDamage: Float, kind: WarheadKind
     ) {
         val it = enemies.iterator()
         while (it.hasNext()) {
             val e = it.next()
-            val d = if (allowAir && e.archetype.isAerial) {
+            val d = if (e.archetype.isAerial) {
                 minOf(dist3D(cx, cy, cz, e.x, e.y, e.z), distXZ(cx, cz, e.x, e.z) * 1.15f)
             } else {
                 distXZ(cx, cz, e.x, e.z)
@@ -2388,7 +2384,7 @@ class GameSimulation(
             showCallout("FUEL DEPOT DETONATED!")
             soundEngine.play(SoundEffect.EXPLOSION, 1.0f, 0.06f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
-            damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD, allowAir = true)
+            damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD)
             // Chain reaction into any nearby fuel depots or supply pods!
             checkFuelDepotsInRadius(depot.x, depot.z, 9.5f)
             checkSupplyPodsInRadius(depot.x, depot.z, 9.5f)
@@ -2406,7 +2402,7 @@ class GameSimulation(
             shockwaves.add(ShockwaveRing(bx, by + 0.5f, bz, 8.2f, 0.55f, 1.0f, 0.36f, 0.14f))
             spawnExplosionVfx(bx, by + 0.5f, bz, 4.4f, 1.0f, 0.42f, 0.14f)
             spawnFloatingText("VOLATILE BURST!", bx, by + 2.6f, bz, 0xFFFF5722, isLarge = true)
-            damageEnemiesInRadius(bx, by, bz, 7.2f, 75f * waveDamageMultiplier(wave), WarheadKind.STANDARD, allowAir = true)
+            damageEnemiesInRadius(bx, by, bz, 7.2f, 75f * waveDamageMultiplier(wave), WarheadKind.STANDARD)
         }
     }
 
@@ -2684,7 +2680,7 @@ class GameSimulation(
                 val blastDmg = 105f * bonusMult
                 shockwaves.add(ShockwaveRing(pod.x, pod.y + 0.5f, pod.z, blastR * 1.45f, 0.78f, 0.25f, 1.0f, 0.78f))
                 spawnExplosionVfx(pod.x, pod.y + 0.5f, pod.z, 5.5f, 0.35f, 1.0f, 0.82f)
-                damageEnemiesInRadius(pod.x, pod.y, pod.z, blastR, blastDmg, WarheadKind.CRYO, allowAir = true)
+                damageEnemiesInRadius(pod.x, pod.y, pod.z, blastR, blastDmg, WarheadKind.CRYO)
                 shield = (shield + 32f).coerceAtMost(maxShield)
                 gainSuperweaponCharge(30f * bonusMult)
                 addScore(180)
@@ -3075,7 +3071,6 @@ class GameSimulation(
             bossesDefeated = bossesDefeated,
             combo = combo,
             peakCombo = peakCombo,
-            comboTimerFraction = (comboTimer / 4.0f).coerceIn(0f, 1f),
             overdriveActive = overdriveTimer > 0f,
             overdriveFraction = (overdriveTimer / overdriveDuration).coerceIn(0f, 1f),
             warheadMode = warheadMode,
@@ -3088,7 +3083,6 @@ class GameSimulation(
             laserCharge = (laserCharge / SuperweaponType.ORBITAL_LASER.chargeRequired).coerceIn(0f, 1f),
             nukeCharge = (nukeCharge / SuperweaponType.ATOM_STRIKE.chargeRequired).coerceIn(0f, 1f),
             orbitalLaserActive = orbitalLaserActive,
-            orbitalLaserRemaining = orbitalLaserRemaining.coerceAtLeast(0f),
             orbitalLaserAutoSweep = orbitalLaserAutoSweep,
             reticleActive = reticleActive,
             reticleX = reticleX,
@@ -3099,7 +3093,6 @@ class GameSimulation(
             activeBossName = boss?.archetype?.label,
             activeBossHpFraction = if (boss != null) (boss.hp / boss.maxHp).coerceIn(0f, 1f) else 0f,
             meteorStormActive = meteorStormActive,
-            weatherPhase = weatherPhase,
             waveEnemiesRemaining = enemies.size + pendingSpawns.size,
             waveBannerText = waveBannerText,
             upgradeChoices = currentUpgradeChoices,

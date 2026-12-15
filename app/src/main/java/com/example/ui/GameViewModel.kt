@@ -285,7 +285,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     }
 
     fun pauseIfPlaying() {
-        simulation.setPaused(true)
+        simulation.pauseIfPlaying()
     }
 
     fun returnToMenu() {
