@@ -27,6 +27,7 @@ import kotlin.random.Random
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
     fun onRunEnded(
+        runId: Long,
         score: Int,
         wave: Int,
         kills: Int,
@@ -46,7 +47,7 @@ class GameSimulation(
         data class SelectMap(val map: BattleMap) : SimulationCommand
         data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
         data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
-        data class MarkRunSaveResult(val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
+        data class MarkRunSaveResult(val runId: Long, val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
         data object ReturnToTitle : SimulationCommand
         data object StartNewRun : SimulationCommand
         data object TogglePause : SimulationCommand
@@ -306,6 +307,7 @@ class GameSimulation(
     private var orbitalDamageTick: Float = 0f
 
     // Player stats & wave state
+    private var activeRunId: Long = 0L
     private var wave: Int = 1
     private var score: Int = 0
     private var kills: Int = 0
@@ -594,8 +596,8 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SelectWarheadMode(mode))
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
-        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList()))
+    fun markRunSaveResult(runId: Long, isNewBest: Boolean, unlocked: List<SiloSkin>) {
+        commandQueue.offer(SimulationCommand.MarkRunSaveResult(runId, isNewBest, unlocked.toList()))
     }
 
     fun returnToTitle() {
@@ -744,7 +746,7 @@ class GameSimulation(
             is SimulationCommand.SelectMap -> applySelectMap(command.map)
             is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
             is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
-            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.isNewBest, command.unlocked)
+            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.runId, command.isNewBest, command.unlocked)
             SimulationCommand.ReturnToTitle -> applyReturnToTitle()
             SimulationCommand.StartNewRun -> applyStartNewRun()
             SimulationCommand.TogglePause -> applyTogglePause()
@@ -867,13 +869,17 @@ class GameSimulation(
         emitHudNow()
     }
 
-    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
+    private fun applyMarkRunSaveResult(runId: Long, isNewBest: Boolean, unlocked: List<SiloSkin>) {
+        if (phase != GamePhase.GAME_OVER || runId != activeRunId) {
+            return
+        }
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
         emitHudNow()
     }
 
     private fun applyReturnToTitle() {
+        activeRunId += 1L
         phase = GamePhase.TITLE
         phaseBeforePause = GamePhase.PLAYING
         clearDynamicEntities()
@@ -892,6 +898,8 @@ class GameSimulation(
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        isNewHighScore = false
+        newlyUnlockedSkins = emptyList()
         peakCombo = 0
         defeatSource = null
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
@@ -899,6 +907,7 @@ class GameSimulation(
     }
 
     private fun applyStartNewRun() {
+        activeRunId += 1L
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -2776,6 +2785,11 @@ class GameSimulation(
         emitHudNow()
     }
 
+    @VisibleForTesting
+    internal fun triggerGameOverForTest() {
+        triggerGameOver()
+    }
+
     private fun triggerGameOver() {
         phase = GamePhase.GAME_OVER
         pointerActive = false
@@ -2787,7 +2801,7 @@ class GameSimulation(
         soundEngine.play(SoundEffect.NUKE, 0.95f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
         emitHudNow()
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
+        listener?.onRunEnded(activeRunId, score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
     }
 
     private fun spawnExplosionVfx(x: Float, y: Float, z: Float, radius: Float, r: Float, g: Float, b: Float) {
