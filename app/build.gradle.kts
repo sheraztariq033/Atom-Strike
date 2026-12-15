@@ -64,7 +64,14 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
-        it.forkEvery = 10
+        it.maxHeapSize = "1536m"
+        it.forkEvery = 1
+        it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        it.systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2"
+        )
+        it.systemProperty("robolectric.dependency.repo.id", "google-maven-central-mirror")
       }
     }
   }

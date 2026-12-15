@@ -207,7 +207,7 @@ class GameSimulationCommandQueueTest {
         assertTrue(simulation.pointerActive)
 
         // Matches MainActivity ON_PAUSE: viewModel.pauseIfPlaying() -> glView.queueEvent { drainPendingCommands() }
-        simulation.setPaused(true)
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
 
         assertEquals(GamePhase.PAUSED, simulation.phase)
