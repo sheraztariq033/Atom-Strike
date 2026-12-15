@@ -1914,6 +1914,88 @@ private fun PauseConfirmStatColumn(
     }
 }
 
+@Composable
+fun OverwriteCheckpointDialog(
+    checkpoint: com.example.data.RunCheckpoint,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBackdrop.copy(alpha = 0.78f))
+            .consumeModalBackdropPointers()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(20.dp)
+            .testTag("overwrite_checkpoint_dialog"),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
+            color = CarbonSurface.copy(alpha = 0.98f),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.5.dp, OrdnanceAmber.copy(alpha = 0.8f))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.overwrite_checkpoint_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = OrdnanceAmber,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = stringResource(
+                        R.string.overwrite_checkpoint_body,
+                        checkpoint.wave,
+                        checkpoint.map.displayName,
+                        fmt.format(checkpoint.score)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HudTextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ScalableOutlinedActionButton(
+                        text = stringResource(R.string.cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("cancel_new_run_button"),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        textStyle = MaterialTheme.typography.labelLarge,
+                        textColor = HudTextPrimary
+                    )
+                    ScalablePrimaryButton(
+                        text = stringResource(R.string.overwrite_checkpoint_confirm),
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .testTag("confirm_new_run_button"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SignalCrimson,
+                            contentColor = HudTextPrimary
+                        ),
+                        textStyle = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
 // =========================================================================
 // 5. MISSION DEBRIEF (GAME OVER) OVERLAY
 // =========================================================================
