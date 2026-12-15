@@ -125,7 +125,7 @@ class ReducedMotionRobolectricTest {
         helper.writableDatabase.close()
         helper.close()
 
-        // Reopen with Room v6 and explicit migrations
+        // Reopen with Room v7 and explicit migration registry
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()

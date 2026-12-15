@@ -39,6 +39,30 @@ data class CareerProfile(
     val reducedFlashAndShake: Boolean = false
 )
 
+@Entity(tableName = "monetization_cache")
+data class MonetizationCacheEntity(
+    @PrimaryKey val id: Int = 1,
+    val uid: String = "",
+    val pilotDisplayName: String = "",
+    val isSignedIn: Boolean = false,
+    val atomCores: Int = 0,
+    val removeAdsOwned: Boolean = false,
+    val ownedSkinsCsv: String = "",
+    val bonusDraftRerolls: Int = 0,
+    val lastSyncedEpochMs: Long = 0L
+) {
+    fun ownedSkinsSet(): Set<String> =
+        ownedSkinsCsv.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    companion object {
+        fun encodeSkins(skins: Collection<String>): String =
+            skins.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+    }
+}
+
 @Entity(tableName = "saved_run_checkpoint")
 data class SavedRunCheckpoint(
     @PrimaryKey val id: Int = 1,
