@@ -231,7 +231,6 @@ class AtomStrikeRenderer(
     private var mechTexUploaded = false
 
     private var skyVao = 0
-    private var skyVbo = 0
     internal var terrainMesh: GlMesh? = null
     internal var staticCliffMesh: GlMesh? = null
     internal var staticArmorMesh: GlMesh? = null
@@ -967,9 +966,7 @@ class AtomStrikeRenderer(
         if (activeMap.isCity && idx <= 6) {
             val pulse = 0.85f + 0.15f * sin(simulation.worldTime * 2.4f)
             pushLight(-13.0f, 6.5f, -10.0f, 22f, activeMap.neonR * 0.62f * pulse, activeMap.neonG * 0.62f * pulse, activeMap.neonB * 0.62f * pulse)
-            if (idx <= 7) {
-                pushLight(13.0f, 6.5f, -16.0f, 22f, activeMap.neonR * 0.58f, activeMap.neonG * 0.58f, activeMap.neonB * 0.58f)
-            }
+            pushLight(13.0f, 6.5f, -16.0f, 22f, activeMap.neonR * 0.58f, activeMap.neonG * 0.58f, activeMap.neonB * 0.58f)
         }
 
         activeLightCount = idx
@@ -2253,11 +2250,10 @@ class AtomStrikeRenderer(
         GLES30.glGenVertexArrays(1, vaos, 0)
         GLES30.glGenBuffers(1, vbos, 0)
         skyVao = vaos[0]
-        skyVbo = vbos[0]
         GLES30.glBindVertexArray(skyVao)
         val buf = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(quad)
         buf.position(0)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, skyVbo)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, buf, GLES30.GL_STATIC_DRAW)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 2 * 4, 0)
