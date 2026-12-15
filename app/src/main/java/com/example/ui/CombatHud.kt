@@ -19,9 +19,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,8 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -67,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +99,7 @@ import kotlin.math.roundToInt
 
 private val RailViolet = Color(0xFFB388FF)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CombatHud(
     hud: GameHudState,
@@ -236,13 +242,14 @@ fun CombatHud(
             ) {
                 Column(
                     modifier = Modifier
-                        .width(214.dp)
+                        .width(IntrinsicSize.Max)
+                        .widthIn(min = 214.dp, max = 340.dp)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -251,6 +258,7 @@ fun CombatHud(
                             color = OrdnanceAmber,
                             fontWeight = FontWeight.Bold
                         )
+                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
                             style = MaterialTheme.typography.labelSmall,
@@ -302,35 +310,25 @@ fun CombatHud(
                                 color = if (hud.overdriveActive) PrototypeGold else HudTextPrimary
                             )
                             if (hud.overdriveActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f))
-                                        .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "OVERDRIVE 2X",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PrototypeGold,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
+                                ScalableHudBadge(
+                                    text = "OVERDRIVE 2X",
+                                    textColor = PrototypeGold,
+                                    backgroundColor = PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f),
+                                    borderColor = PrototypeGold,
+                                    horizontalPadding = 7.dp,
+                                    verticalPadding = 2.dp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
                             } else if (hud.combo >= 2) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(WarheadOrange.copy(alpha = 0.25f))
-                                        .border(1.dp, OrdnanceAmber, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.combo_format, hud.combo),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = OrdnanceAmber,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                ScalableHudBadge(
+                                    text = stringResource(R.string.combo_format, hud.combo),
+                                    textColor = OrdnanceAmber,
+                                    backgroundColor = WarheadOrange.copy(alpha = 0.25f),
+                                    borderColor = OrdnanceAmber,
+                                    horizontalPadding = 6.dp,
+                                    verticalPadding = 2.dp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
 
@@ -372,7 +370,8 @@ fun CombatHud(
                     ) {
                         Row(
                             modifier = Modifier
-                                .width(296.dp)
+                                .width(IntrinsicSize.Max)
+                                .widthIn(min = 296.dp, max = 420.dp)
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -389,7 +388,7 @@ fun CombatHud(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
                                         text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
@@ -397,6 +396,7 @@ fun CombatHud(
                                         color = SignalCrimson,
                                         fontWeight = FontWeight.Bold
                                     )
+                                    Spacer(modifier = Modifier.weight(1f))
                                     Text(
                                         text = "${(hud.activeBossHpFraction * 100).toInt()}%",
                                         style = MaterialTheme.typography.labelSmall,
@@ -516,114 +516,158 @@ fun CombatHud(
                 }
             }
 
-            // === BOTTOM-LEFT: 3-WARHEAD TACTICAL SELECTOR DOCK + RELOAD BAR ===
-            Surface(
-                modifier = Modifier.align(Alignment.BottomStart),
-                color = CarbonGlass,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
+            // === BOTTOM BAR: 3-WARHEAD SELECTOR DOCK (LEFT) + 3 SUPERWEAPON PADS (RIGHT) ===
+            val expandedFontScale = isExpandedFontScale()
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp),
+                    color = CarbonGlass,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .then(if (expandedFontScale) Modifier else Modifier.width(IntrinsicSize.Max))
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        WarheadModeButton(
-                            mode = WarheadMode.THERMOBARIC,
-                            selected = hud.warheadMode == WarheadMode.THERMOBARIC,
-                            accent = OrdnanceAmber,
-                            icon = Icons.Filled.LocalFireDepartment,
-                            onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
-                        )
-                        WarheadModeButton(
-                            mode = WarheadMode.CRYO_SHATTER,
-                            selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
-                            accent = AegisCyan,
-                            icon = Icons.Filled.AcUnit,
-                            onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
-                        )
-                        WarheadModeButton(
-                            mode = WarheadMode.RAIL_LANCE,
-                            selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
-                            accent = RailViolet,
-                            icon = Icons.Filled.GpsFixed,
-                            onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
-                        )
-                    }
+                        if (expandedFontScale) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                WarheadModeButton(
+                                    mode = WarheadMode.THERMOBARIC,
+                                    selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                                    accent = OrdnanceAmber,
+                                    icon = Icons.Filled.LocalFireDepartment,
+                                    onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                                )
+                                WarheadModeButton(
+                                    mode = WarheadMode.CRYO_SHATTER,
+                                    selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                                    accent = AegisCyan,
+                                    icon = Icons.Filled.AcUnit,
+                                    onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                                )
+                                WarheadModeButton(
+                                    mode = WarheadMode.RAIL_LANCE,
+                                    selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                                    accent = RailViolet,
+                                    icon = Icons.Filled.GpsFixed,
+                                    onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                                )
+                            }
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                WarheadModeButton(
+                                    mode = WarheadMode.THERMOBARIC,
+                                    selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                                    accent = OrdnanceAmber,
+                                    icon = Icons.Filled.LocalFireDepartment,
+                                    onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                                )
+                                WarheadModeButton(
+                                    mode = WarheadMode.CRYO_SHATTER,
+                                    selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                                    accent = AegisCyan,
+                                    icon = Icons.Filled.AcUnit,
+                                    onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                                )
+                                WarheadModeButton(
+                                    mode = WarheadMode.RAIL_LANCE,
+                                    selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                                    accent = RailViolet,
+                                    icon = Icons.Filled.GpsFixed,
+                                    onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                                )
+                            }
+                        }
 
-                    // Integrated Silo Tube Reload Strip
-                    val activeAccent = when (hud.warheadMode) {
-                        WarheadMode.THERMOBARIC -> OrdnanceAmber
-                        WarheadMode.CRYO_SHATTER -> AegisCyan
-                        WarheadMode.RAIL_LANCE -> RailViolet
-                    }
-                    Row(
-                        modifier = Modifier.width(236.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = hud.warheadMode.tagline.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = activeAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Box(
+                        // Integrated Silo Tube Reload Strip
+                        val activeAccent = when (hud.warheadMode) {
+                            WarheadMode.THERMOBARIC -> OrdnanceAmber
+                            WarheadMode.CRYO_SHATTER -> AegisCyan
+                            WarheadMode.RAIL_LANCE -> RailViolet
+                        }
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(CarbonSurface)
+                                .fillMaxWidth()
+                                .widthIn(min = 236.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Text(
+                                text = hud.warheadMode.tagline.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeAccent,
+                                fontWeight = FontWeight.Bold
+                            )
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(hud.reloadProgress.coerceIn(0f, 1f))
+                                    .weight(1f)
+                                    .widthIn(min = 48.dp)
                                     .height(5.dp)
-                                    .background(
-                                        if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f)
-                                    )
-                            )
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(CarbonSurface)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(hud.reloadProgress.coerceIn(0f, 1f))
+                                        .height(5.dp)
+                                        .background(
+                                            if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // === BOTTOM-RIGHT: 3 Tactical Superweapon Charge Pads ===
-            Row(
-                modifier = Modifier.align(Alignment.BottomEnd),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SuperweaponPad(
-                    type = SuperweaponType.EMP_PULSE,
-                    charge = hud.empCharge,
-                    icon = Icons.Filled.Bolt,
-                    accentColor = AegisCyan,
-                    isActive = false,
-                    freezePulses = freezePulses,
-                    onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
-                )
-                SuperweaponPad(
-                    type = SuperweaponType.ORBITAL_LASER,
-                    charge = hud.laserCharge,
-                    icon = Icons.Filled.Flare,
-                    accentColor = SupplyEmerald,
-                    isActive = hud.orbitalLaserActive,
-                    freezePulses = freezePulses,
-                    onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
-                )
-                SuperweaponPad(
-                    type = SuperweaponType.ATOM_STRIKE,
-                    charge = hud.nukeCharge,
-                    icon = Icons.Filled.Whatshot,
-                    accentColor = WarheadOrange,
-                    isActive = false,
-                    freezePulses = freezePulses,
-                    onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
-                )
+                // === BOTTOM-RIGHT: 3 Tactical Superweapon Charge Pads ===
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (expandedFontScale) 6.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SuperweaponPad(
+                        type = SuperweaponType.EMP_PULSE,
+                        charge = hud.empCharge,
+                        icon = Icons.Filled.Bolt,
+                        accentColor = AegisCyan,
+                        isActive = false,
+                        freezePulses = freezePulses,
+                        onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
+                    )
+                    SuperweaponPad(
+                        type = SuperweaponType.ORBITAL_LASER,
+                        charge = hud.laserCharge,
+                        icon = Icons.Filled.Flare,
+                        accentColor = SupplyEmerald,
+                        isActive = hud.orbitalLaserActive,
+                        freezePulses = freezePulses,
+                        onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
+                    )
+                    SuperweaponPad(
+                        type = SuperweaponType.ATOM_STRIKE,
+                        charge = hud.nukeCharge,
+                        icon = Icons.Filled.Whatshot,
+                        accentColor = WarheadOrange,
+                        isActive = false,
+                        freezePulses = freezePulses,
+                        onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
+                    )
+                }
             }
         }
     }
@@ -639,8 +683,7 @@ private fun WarheadModeButton(
 ) {
     Box(
         modifier = Modifier
-            .width(74.dp)
-            .height(48.dp)
+            .testTag("warhead_${mode.name.lowercase()}")
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) accent.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f))
             .border(
@@ -649,7 +692,8 @@ private fun WarheadModeButton(
                 shape = RoundedCornerShape(8.dp)
             )
             .clickable(onClick = onClick)
-            .testTag("warhead_${mode.name.lowercase()}"),
+            .defaultMinSize(minWidth = 74.dp, minHeight = MinTouchTargetDp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -666,7 +710,8 @@ private fun WarheadModeButton(
                 text = mode.shortName,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) HudTextPrimary else HudTextMuted,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -685,13 +730,15 @@ internal fun TacticalStatusBar(
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = HudTextMuted
             )
+            Spacer(modifier = Modifier.weight(1f))
             Text(
                 text = "${value.toInt()}/${maxValue.toInt()}",
                 style = MaterialTheme.typography.labelSmall,
@@ -727,6 +774,9 @@ private fun SuperweaponPad(
     onActivate: () -> Unit
 ) {
     val isReady = charge >= 0.999f || isActive
+    val fontScale = LocalDensity.current.fontScale
+    val minDiameter = (64f + (fontScale - 1f).coerceAtLeast(0f) * 18f).dp
+    val padShape = RoundedCornerShape(percent = 50)
     val pulseAlpha = if (freezePulses || !isReady) {
         1.0f
     } else {
@@ -742,8 +792,8 @@ private fun SuperweaponPad(
 
     Box(
         modifier = Modifier
-            .size(64.dp)
-            .clip(CircleShape)
+            .defaultMinSize(minWidth = minDiameter, minHeight = minDiameter)
+            .clip(padShape)
             .background(
                 if (isReady) {
                     accentColor.copy(alpha = if (freezePulses) 0.28f else 0.24f * pulseAlpha)
@@ -753,7 +803,7 @@ private fun SuperweaponPad(
             )
             .then(
                 if (isReady && freezePulses) {
-                    Modifier.border(2.dp, accentColor, CircleShape)
+                    Modifier.border(2.dp, accentColor, padShape)
                 } else {
                     Modifier
                 }
@@ -762,7 +812,7 @@ private fun SuperweaponPad(
             .testTag("superweapon_${type.name.lowercase()}"),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+        Canvas(modifier = Modifier.matchParentSize().padding(3.dp)) {
             drawArc(
                 color = CarbonBorder.copy(alpha = 0.6f),
                 startAngle = 0f,
@@ -779,7 +829,11 @@ private fun SuperweaponPad(
             )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = type.label,
@@ -790,7 +844,8 @@ private fun SuperweaponPad(
                 text = if (isActive) "LIVE" else type.shortCode,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isReady) HudTextPrimary else HudTextMuted,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
         }
     }
