@@ -439,6 +439,7 @@ fun CodexOverlay(
         testTag = "codex_modal"
     ) {
         AdaptiveModalSheet(
+            modifier = Modifier.consumeModalBackdropPointers(),
             borderColor = AegisCyan.copy(alpha = 0.6f),
             isPortrait = isPortrait,
             scrimColor = Color.Transparent,

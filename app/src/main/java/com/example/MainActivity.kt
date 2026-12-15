@@ -73,6 +73,7 @@ import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
 import com.example.ui.OverwriteCheckpointDialog
+import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
@@ -157,6 +158,13 @@ internal fun AtomStrikeScreen(
     var glMounted by remember { mutableStateOf(false) }
     var glView by remember { mutableStateOf<AtomStrikeGlView?>(null) }
     var glMountGeneration by remember { mutableIntStateOf(0) }
+    var pauseConfirmAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
+
+    LaunchedEffect(route.phase) {
+        if (route.phase != GamePhase.PAUSED) {
+            pauseConfirmAction = null
+        }
+    }
 
     if (mountGlView) {
         LaunchedEffect(Unit) {
@@ -347,6 +355,7 @@ internal fun AtomStrikeScreen(
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                     if (route.phase == GamePhase.PAUSED) {
+                        val pausedHud by viewModel.hudState.collectAsStateWithLifecycle()
                         PauseOverlay(
                             sfxEnabled = profile.sfxEnabled,
                             sfxVolume = profile.sfxVolume,
@@ -354,6 +363,11 @@ internal fun AtomStrikeScreen(
                             reducedFlashAndShake = profile.reducedFlashAndShake,
                             reducedMotionEnabled = isReducedMotion,
                             systemReducedMotion = systemReducedMotion,
+                            wave = pausedHud.wave,
+                            score = pausedHud.score,
+                            kills = pausedHud.kills,
+                            pendingAction = pauseConfirmAction,
+                            onPendingActionChange = { pauseConfirmAction = it },
                             onToggleSfx = viewModel::toggleSfx,
                             onSfxVolumeChange = viewModel::previewSfxVolume,
                             onSfxVolumeChangeFinished = viewModel::setSfxVolume,

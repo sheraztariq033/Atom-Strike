@@ -246,7 +246,9 @@ class GameViewModel internal constructor(
                 skin = skin,
                 map = map
             )
-            simulation.markRunSaveResult(runId, result.isNewHighScore, result.newlyUnlockedSkins)
+            if (simulation.phase == GamePhase.GAME_OVER) {
+                simulation.markRunSaveResult(runId, result.isNewHighScore, result.newlyUnlockedSkins)
+            }
         }
     }
 

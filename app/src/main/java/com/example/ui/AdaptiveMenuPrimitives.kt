@@ -78,6 +78,7 @@ internal fun AdaptiveModalSheet(
     landscapeMaxWidth: Dp = 680.dp,
     heightFraction: Float = 1f,
     surfaceColor: Color = CarbonSurface.copy(alpha = 0.96f),
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheetModifier = if (isPortrait) {
@@ -92,7 +93,7 @@ internal fun AdaptiveModalSheet(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(scrimColor)
             .windowInsetsPadding(WindowInsets.safeDrawing)
