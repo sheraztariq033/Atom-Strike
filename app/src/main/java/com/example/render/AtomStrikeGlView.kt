@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
+import android.view.View
+import com.example.R
 import com.example.game.GameSimulation
 
 @SuppressLint("ViewConstructor")
@@ -19,12 +21,18 @@ class AtomStrikeGlView(
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
         preserveEGLContextOnPause = true
+        contentDescription = context.getString(R.string.battlefield_content_description)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         renderer = AtomStrikeRenderer(context, simulation)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -67,7 +75,13 @@ class AtomStrikeGlView(
                 }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+                simulation.onBattlefieldTouchUp()
+                performClick()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 simulation.onBattlefieldTouchUp()
                 return true
