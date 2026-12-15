@@ -32,6 +32,7 @@ class GameSimulationCommandQueueTest {
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private val latestHud = AtomicReference<GameHudState?>(null)
+    private var lastEndedRunId: Long = -1L
 
     @Before
     fun setUp() {
@@ -47,6 +48,7 @@ class GameSimulationCommandQueueTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -54,7 +56,9 @@ class GameSimulationCommandQueueTest {
                 difficulty: DifficultyMode,
                 skin: SiloSkin,
                 map: BattleMap
-            ) = Unit
+            ) {
+                lastEndedRunId = runId
+            }
         }
     }
 
@@ -224,7 +228,6 @@ class GameSimulationCommandQueueTest {
         simulation.setDifficulty(DifficultyMode.OVERDRIVE)
         simulation.selectMap(BattleMap.GLACIER_OUTPOST)
         simulation.selectWarheadMode(WarheadMode.CRYO_SHATTER)
-        simulation.markRunSaveResult(true, listOf(SiloSkin.OBSIDIAN_STEALTH))
 
         // First onDrawFrame() drains pending commands
         simulation.drainPendingCommands()
@@ -233,6 +236,13 @@ class GameSimulationCommandQueueTest {
         assertEquals(DifficultyMode.OVERDRIVE, simulation.difficulty)
         assertEquals(BattleMap.GLACIER_OUTPOST, simulation.selectedMap)
         assertEquals(WarheadMode.CRYO_SHATTER, simulation.warheadMode)
+
+        // Verify markRunSaveResult drains cleanly for an ended run
+        simulation.startNewRun()
+        simulation.drainPendingCommands()
+        simulation.triggerGameOverForTest()
+        simulation.markRunSaveResult(lastEndedRunId, true, listOf(SiloSkin.OBSIDIAN_STEALTH))
+        simulation.drainPendingCommands()
 
         val snapshot = latestHud.get()
         assertNotNull(snapshot)
@@ -245,6 +255,29 @@ class GameSimulationCommandQueueTest {
         simulation.returnToTitle()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.TITLE, simulation.phase)
+    }
+
+    @Test
+    fun setMap_isIdempotentAndSkipsPropRebuildWhenMapUnchanged() {
+        val initialProps = simulation.canyonProps
+        assertEquals(BattleMap.NEO_TOKYO, simulation.selectedMap)
+
+        // Setting the already-active map should not rebuild canyonProps
+        simulation.setMap(BattleMap.NEO_TOKYO)
+        simulation.drainPendingCommands()
+        assertTrue("Expected canyonProps instance to be reused when map is unchanged", initialProps === simulation.canyonProps)
+
+        // Switching to a different map updates selectedMap and rebuilds props
+        simulation.setMap(BattleMap.IRON_METROPOLIS)
+        simulation.drainPendingCommands()
+        assertEquals(BattleMap.IRON_METROPOLIS, simulation.selectedMap)
+        val ironProps = simulation.canyonProps
+        assertFalse("Expected canyonProps to rebuild when switching maps", initialProps === ironProps)
+
+        // Repeating setMap with IRON_METROPOLIS is a no-op
+        simulation.setMap(BattleMap.IRON_METROPOLIS)
+        simulation.drainPendingCommands()
+        assertTrue("Expected canyonProps instance to be reused on repeated setMap", ironProps === simulation.canyonProps)
     }
 
     @Test

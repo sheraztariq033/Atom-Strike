@@ -44,6 +44,7 @@ class GameSimulationRefactorVerificationTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -112,7 +113,9 @@ class GameSimulationRefactorVerificationTest {
             val expectedProgress = (dt / expectedCooldown).coerceIn(0f, 1f)
             assertEquals(expectedProgress, latestHud.get()!!.reloadProgress, 0.001f)
 
-            // Attempting to fire while still on cooldown must not launch a second missile
+            // Attempting to fire while still on cooldown must not launch a second missile immediately
+            val remainingCooldown = expectedCooldown - dt
+            val tapBuffered = dt < expectedCooldown - 0.01f && remainingCooldown <= GameSimulation.FIRE_INPUT_BUFFER_SEC
             if (dt < expectedCooldown - 0.01f) {
                 simulation.onBattlefieldTouchDown(2f, 0f, -12f)
                 simulation.onBattlefieldTouchUp()
@@ -120,19 +123,23 @@ class GameSimulationRefactorVerificationTest {
                 assertEquals(1, simulation.missiles.size)
             }
 
-            // Step past remaining cooldown and verify a second salvo fires
+            // Step past remaining cooldown and verify a second salvo fires (automatically if buffered, or on next tap)
             var elapsed = dt
             while (elapsed < expectedCooldown + 0.02f) {
                 simulation.step(0.05f)
                 elapsed += 0.05f
             }
             simulation.emitHudNow()
-            assertEquals(1f, latestHud.get()!!.reloadProgress, 0.0001f)
+            if (tapBuffered) {
+                assertEquals(2, simulation.missiles.size)
+            } else {
+                assertEquals(1f, latestHud.get()!!.reloadProgress, 0.0001f)
 
-            simulation.onBattlefieldTouchDown(2f, 0f, -12f)
-            simulation.onBattlefieldTouchUp()
-            simulation.drainPendingCommands()
-            assertEquals(2, simulation.missiles.size)
+                simulation.onBattlefieldTouchDown(2f, 0f, -12f)
+                simulation.onBattlefieldTouchUp()
+                simulation.drainPendingCommands()
+                assertEquals(2, simulation.missiles.size)
+            }
         }
     }
 

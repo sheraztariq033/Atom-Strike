@@ -128,6 +128,7 @@ internal fun AtomStrikeScreen(
     val route by viewModel.screenRouteState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
@@ -238,8 +239,11 @@ internal fun AtomStrikeScreen(
                 )
             }
 
-            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); isolated leaf composable
-            NukeFlashOverlay(nukeFlashAlphaFlow = viewModel.nukeFlashAlpha)
+            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion or reduced flash & shake
+            NukeFlashOverlay(
+                nukeFlashAlphaFlow = viewModel.nukeFlashAlpha,
+                reducedFlashAndShake = profile.reducedFlashAndShake
+            )
 
             // Compose Tactical UI Layer
             when (route.phase) {
@@ -279,6 +283,8 @@ internal fun AtomStrikeScreen(
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
+                            selectedDifficulty = leaderboardDifficulty,
+                            onSelectDifficulty = viewModel::selectLeaderboardDifficulty,
                             profile = profile,
                             onClose = viewModel::closeModal
                         )
@@ -300,11 +306,16 @@ internal fun AtomStrikeScreen(
                     if (route.phase == GamePhase.PAUSED) {
                         PauseOverlay(
                             sfxEnabled = profile.sfxEnabled,
+                            sfxVolume = profile.sfxVolume,
                             hapticsEnabled = profile.hapticsEnabled,
+                            reducedFlashAndShake = profile.reducedFlashAndShake,
                             reducedMotionEnabled = isReducedMotion,
                             systemReducedMotion = systemReducedMotion,
                             onToggleSfx = viewModel::toggleSfx,
+                            onSfxVolumeChange = viewModel::previewSfxVolume,
+                            onSfxVolumeChangeFinished = viewModel::setSfxVolume,
                             onToggleHaptics = viewModel::toggleHaptics,
+                            onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
                             onRestart = viewModel::startGame,
@@ -407,10 +418,11 @@ internal fun GraphicsRecoveryBanner(
 
 @Composable
 internal fun NukeFlashOverlay(
-    nukeFlashAlphaFlow: StateFlow<Float>
+    nukeFlashAlphaFlow: StateFlow<Float>,
+    reducedFlashAndShake: Boolean = false
 ) {
     val isReducedMotion = LocalReducedMotion.current
-    if (isReducedMotion) return
+    if (isReducedMotion || reducedFlashAndShake) return
     val nukeFlashAlpha by nukeFlashAlphaFlow.collectAsStateWithLifecycle()
     if (nukeFlashAlpha > 0.01f) {
         val cappedAlpha = (nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)

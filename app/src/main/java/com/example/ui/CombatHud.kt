@@ -3,9 +3,11 @@ package com.example.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -53,8 +55,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +87,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -108,6 +113,7 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
@@ -370,19 +376,20 @@ fun CombatHud(
                     }
                 }
 
-                // Meteor Storm Alert / Wave Banner / Tactical Callout
-                val alertText = when {
+                // Meteor Storm Alert / Wave 1 Aim Hint / Wave Banner
+                val showWave1AimHint = hud.phase == GamePhase.PLAYING && hud.wave == 1 && hud.salvosFiredInRun < 2
+                val primaryAlertText = when {
                     hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
                     hud.meteorStormActive -> stringResource(R.string.meteor_warning)
+                    showWave1AimHint -> stringResource(R.string.wave1_aim_hint)
                     hud.waveBannerText != null -> hud.waveBannerText
-                    hud.calloutBanner != null -> hud.calloutBanner
                     else -> null
                 }
-                val alertColor = when {
+                val primaryAlertColor = when {
                     hud.orbitalLaserActive -> AegisCyan
                     hud.meteorStormActive -> SignalCrimson
+                    showWave1AimHint -> OrdnanceAmber
                     hud.waveBannerText != null -> OrdnanceAmber
-                    hud.overdriveActive -> PrototypeGold
                     else -> SupplyEmerald
                 }
 
@@ -397,15 +404,15 @@ fun CombatHud(
                         var mode: LiveRegionMode = LiveRegionMode.Polite
                     }
                 }
-                if (alertText != null) {
-                    lastAlertState.text = alertText
+                if (primaryAlertText != null) {
+                    lastAlertState.text = primaryAlertText
                     lastAlertState.mode = alertLiveRegionMode
                 }
-                val displayedAlertText = alertText ?: lastAlertState.text
-                val displayedAlertMode = if (alertText != null) alertLiveRegionMode else lastAlertState.mode
+                val displayedAlertText = primaryAlertText ?: lastAlertState.text
+                val displayedAlertMode = if (primaryAlertText != null) alertLiveRegionMode else lastAlertState.mode
 
                 AnimatedVisibility(
-                    visible = alertText != null,
+                    visible = primaryAlertText != null,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(),
                     exit = if (reducedMotion) ExitTransition.None else fadeOut()
                 ) {
@@ -415,7 +422,7 @@ fun CombatHud(
                             .testTag("combat_alert_banner"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
+                        border = BorderStroke(1.dp, primaryAlertColor.copy(alpha = 0.85f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -433,15 +440,67 @@ fun CombatHud(
                             Text(
                                 text = displayedAlertText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = alertColor,
+                                color = primaryAlertColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
 
+                // Secondary Callout / Superweapon Charging Toast
+                val secondaryCalloutText = when {
+                    hud.chargingNotice != null -> stringResource(
+                        R.string.superweapon_charging_callout,
+                        hud.chargingNotice.type.shortCode,
+                        hud.chargingNotice.percent
+                    )
+                    hud.calloutBanner != null -> hud.calloutBanner
+                    else -> null
+                }
+                val secondaryCalloutColor = when {
+                    hud.chargingNotice != null -> SupplyEmerald
+                    hud.overdriveActive -> PrototypeGold
+                    else -> SupplyEmerald
+                }
+                val lastCalloutState = remember {
+                    object {
+                        var text: String = ""
+                    }
+                }
+                if (secondaryCalloutText != null) {
+                    lastCalloutState.text = secondaryCalloutText
+                }
+                val displayedCalloutText = secondaryCalloutText ?: lastCalloutState.text
+
+                AnimatedVisibility(
+                    visible = secondaryCalloutText != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .statusLiveRegion(LiveRegionMode.Polite)
+                            .testTag("hud_callout_toast"),
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, secondaryCalloutColor.copy(alpha = 0.7f))
+                    ) {
+                        Text(
+                            text = displayedCalloutText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryCalloutColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 // Single-tap non-drag Orbital Beam Auto-Sweep toggle chip
-                AnimatedVisibility(visible = hud.orbitalLaserActive, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(
+                    visible = hud.orbitalLaserActive,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
                     val autoSweepOn = hud.orbitalLaserAutoSweep
                     val sweepAccent = if (autoSweepOn) SupplyEmerald else AegisCyan
                     Surface(
@@ -504,6 +563,39 @@ fun CombatHud(
 
             // === BOTTOM BAR: 3-WARHEAD SELECTOR DOCK (LEFT) + 3 SUPERWEAPON PADS (RIGHT) ===
             val expandedFontScale = isExpandedFontScale()
+            val activeAccent = when (hud.warheadMode) {
+                WarheadMode.THERMOBARIC -> OrdnanceAmber
+                WarheadMode.CRYO_SHATTER -> AegisCyan
+                WarheadMode.RAIL_LANCE -> RailViolet
+            }
+            val activeRoleText = warheadRoleText(hud.warheadMode)
+
+            var lastObservedWarhead by remember { mutableStateOf(hud.warheadMode) }
+            var showWarheadSwitchPill by remember { mutableStateOf(false) }
+            LaunchedEffect(hud.warheadMode, hud.wave) {
+                if (hud.wave != 1) {
+                    lastObservedWarhead = hud.warheadMode
+                    showWarheadSwitchPill = false
+                    return@LaunchedEffect
+                }
+                if (hud.warheadMode != lastObservedWarhead) {
+                    lastObservedWarhead = hud.warheadMode
+                    showWarheadSwitchPill = true
+                    delay(2500L)
+                    showWarheadSwitchPill = false
+                }
+            }
+
+            var reloadPulseActive by remember { mutableStateOf(false) }
+            LaunchedEffect(hud.bufferedInputSeq) {
+                if (hud.bufferedInputSeq > 0) {
+                    reloadPulseActive = true
+                    delay(200L)
+                    reloadPulseActive = false
+                }
+            }
+            val highlightReloadStrip = reloadPulseActive || hud.bufferedFireActive
+
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -511,104 +603,134 @@ fun CombatHud(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                Surface(
+                Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(end = 8.dp),
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .then(if (expandedFontScale) Modifier else Modifier.width(IntrinsicSize.Max))
-                            .padding(horizontal = 8.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    AnimatedVisibility(
+                        visible = showWarheadSwitchPill,
+                        enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                        exit = if (reducedMotion) ExitTransition.None else fadeOut()
                     ) {
-                        if (expandedFontScale) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                WarheadModeButton(
-                                    mode = WarheadMode.THERMOBARIC,
-                                    selected = hud.warheadMode == WarheadMode.THERMOBARIC,
-                                    accent = OrdnanceAmber,
-                                    icon = Icons.Filled.LocalFireDepartment,
-                                    onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
-                                )
-                                WarheadModeButton(
-                                    mode = WarheadMode.CRYO_SHATTER,
-                                    selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
-                                    accent = AegisCyan,
-                                    icon = Icons.Filled.AcUnit,
-                                    onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
-                                )
-                                WarheadModeButton(
-                                    mode = WarheadMode.RAIL_LANCE,
-                                    selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
-                                    accent = RailViolet,
-                                    icon = Icons.Filled.GpsFixed,
-                                    onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
-                                )
-                            }
-                        } else {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                WarheadModeButton(
-                                    mode = WarheadMode.THERMOBARIC,
-                                    selected = hud.warheadMode == WarheadMode.THERMOBARIC,
-                                    accent = OrdnanceAmber,
-                                    icon = Icons.Filled.LocalFireDepartment,
-                                    onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
-                                )
-                                WarheadModeButton(
-                                    mode = WarheadMode.CRYO_SHATTER,
-                                    selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
-                                    accent = AegisCyan,
-                                    icon = Icons.Filled.AcUnit,
-                                    onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
-                                )
-                                WarheadModeButton(
-                                    mode = WarheadMode.RAIL_LANCE,
-                                    selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
-                                    accent = RailViolet,
-                                    icon = Icons.Filled.GpsFixed,
-                                    onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
-                                )
-                            }
-                        }
-
-                        // Integrated Silo Tube Reload Strip
-                        val activeAccent = when (hud.warheadMode) {
-                            WarheadMode.THERMOBARIC -> OrdnanceAmber
-                            WarheadMode.CRYO_SHATTER -> AegisCyan
-                            WarheadMode.RAIL_LANCE -> RailViolet
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(min = 236.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            modifier = Modifier.testTag("warhead_switch_pill"),
+                            color = CarbonGlass,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.85f))
                         ) {
                             Text(
-                                text = hud.warheadMode.tagline.uppercase(),
+                                text = activeRoleText,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = activeAccent,
                                 fontWeight = FontWeight.Bold
                             )
-                            TacticalProgressBar(
-                                progress = hud.reloadProgress,
-                                fillColor = if (hud.reloadProgress >= 0.98f) activeAccent else activeAccent.copy(alpha = 0.6f),
+                        }
+                    }
+
+                    Surface(
+                        color = CarbonGlass,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .then(if (expandedFontScale) Modifier else Modifier.width(IntrinsicSize.Max))
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (expandedFontScale) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    WarheadModeButton(
+                                        mode = WarheadMode.THERMOBARIC,
+                                        selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                                        accent = OrdnanceAmber,
+                                        icon = Icons.Filled.LocalFireDepartment,
+                                        onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                                    )
+                                    WarheadModeButton(
+                                        mode = WarheadMode.CRYO_SHATTER,
+                                        selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                                        accent = AegisCyan,
+                                        icon = Icons.Filled.AcUnit,
+                                        onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                                    )
+                                    WarheadModeButton(
+                                        mode = WarheadMode.RAIL_LANCE,
+                                        selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                                        accent = RailViolet,
+                                        icon = Icons.Filled.GpsFixed,
+                                        onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WarheadModeButton(
+                                        mode = WarheadMode.THERMOBARIC,
+                                        selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                                        accent = OrdnanceAmber,
+                                        icon = Icons.Filled.LocalFireDepartment,
+                                        onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                                    )
+                                    WarheadModeButton(
+                                        mode = WarheadMode.CRYO_SHATTER,
+                                        selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                                        accent = AegisCyan,
+                                        icon = Icons.Filled.AcUnit,
+                                        onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                                    )
+                                    WarheadModeButton(
+                                        mode = WarheadMode.RAIL_LANCE,
+                                        selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                                        accent = RailViolet,
+                                        icon = Icons.Filled.GpsFixed,
+                                        onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                                    )
+                                }
+                            }
+
+                            // Integrated Role Readout + Silo Tube Reload Strip
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .widthIn(min = 48.dp),
-                                height = 5.dp,
-                                cornerRadius = 3.dp
-                            )
+                                    .fillMaxWidth()
+                                    .widthIn(min = 236.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = activeRoleText,
+                                    modifier = Modifier.testTag("warhead_role_text"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HudTextPrimary.copy(alpha = 0.92f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = if (expandedFontScale) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                TacticalProgressBar(
+                                    progress = hud.reloadProgress,
+                                    fillColor = if (hud.reloadProgress >= 0.98f || highlightReloadStrip) {
+                                        activeAccent
+                                    } else {
+                                        activeAccent.copy(alpha = 0.6f)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .widthIn(min = 48.dp)
+                                        .testTag("silo_reload_strip"),
+                                    height = if (highlightReloadStrip && !freezePulses) 6.dp else 5.dp,
+                                    cornerRadius = 3.dp,
+                                    trackColor = if (highlightReloadStrip) activeAccent.copy(alpha = 0.28f) else CarbonSurface,
+                                    border = if (highlightReloadStrip) BorderStroke(1.dp, activeAccent) else null
+                                )
+                            }
                         }
                     }
                 }
@@ -1012,6 +1134,13 @@ internal fun OverdriveBadge(
 }
 
 @Composable
+private fun warheadRoleText(mode: WarheadMode): String = when (mode) {
+    WarheadMode.THERMOBARIC -> stringResource(R.string.warhead_role_thermobaric)
+    WarheadMode.CRYO_SHATTER -> stringResource(R.string.warhead_role_cryo)
+    WarheadMode.RAIL_LANCE -> stringResource(R.string.warhead_role_rail)
+}
+
+@Composable
 internal fun SuperweaponPad(
     type: SuperweaponType,
     charge: Float,
@@ -1022,9 +1151,38 @@ internal fun SuperweaponPad(
     onActivate: () -> Unit
 ) {
     val isReady = charge >= 0.999f || isActive
-    val fontScale = LocalDensity.current.fontScale
-    val minDiameter = (64f + (fontScale - 1f).coerceAtLeast(0f) * 18f).dp
+    val chargePercent = (charge * 100f).toInt().coerceIn(0, 99)
+    val statusLabel = when {
+        isActive -> stringResource(R.string.superweapon_live)
+        isReady -> stringResource(R.string.superweapon_ready)
+        else -> stringResource(R.string.superweapon_percent_format, chargePercent)
+    }
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
+    val minDiameter = (66f + (fontScale - 1f).coerceAtLeast(0f) * 18f).dp
     val padShape = RoundedCornerShape(percent = 50)
+    var deniedTapSeq by remember { mutableIntStateOf(0) }
+    val shakeOffsetPx = remember { Animatable(0f) }
+
+    LaunchedEffect(deniedTapSeq, freezePulses) {
+        if (deniedTapSeq > 0 && !freezePulses) {
+            val amp = with(density) { 5.dp.toPx() }
+            shakeOffsetPx.snapTo(0f)
+            shakeOffsetPx.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 240
+                    -amp at 40
+                    amp at 90
+                    -amp * 0.6f at 140
+                    amp * 0.4f at 190
+                    0f at 240
+                }
+            )
+        } else {
+            shakeOffsetPx.snapTo(0f)
+        }
+    }
     val pulseAlphaState = if (isReady && !freezePulses) {
         val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
         infinite.animateFloat(
@@ -1039,6 +1197,7 @@ internal fun SuperweaponPad(
 
     Box(
         modifier = Modifier
+            .graphicsLayer { translationX = shakeOffsetPx.value }
             .defaultMinSize(minWidth = minDiameter, minHeight = minDiameter)
             .clip(padShape)
             .drawBehind {
@@ -1061,7 +1220,14 @@ internal fun SuperweaponPad(
                     Modifier
                 }
             )
-            .clickable(enabled = isReady, onClick = onActivate)
+            .clickable(
+                onClick = {
+                    if (!isReady) {
+                        deniedTapSeq += 1
+                    }
+                    onActivate()
+                }
+            )
             .testTag("superweapon_${type.name.lowercase()}"),
         contentAlignment = Alignment.Center
     ) {
@@ -1071,14 +1237,14 @@ internal fun SuperweaponPad(
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
             )
             drawArc(
-                color = if (isReady) accentColor else accentColor.copy(alpha = 0.65f),
+                color = if (isReady) accentColor else accentColor.copy(alpha = 0.72f),
                 startAngle = -90f,
-                sweepAngle = 360f * (if (isActive) 1f else charge),
+                sweepAngle = 360f * (if (isActive) 1f else charge.coerceIn(0f, 1f)),
                 useCenter = false,
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
             )
         }
 
@@ -1090,13 +1256,20 @@ internal fun SuperweaponPad(
             Icon(
                 imageVector = icon,
                 contentDescription = type.label,
-                tint = if (isReady) accentColor else HudTextMuted,
-                modifier = Modifier.size(22.dp)
+                tint = if (isReady) accentColor else accentColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(18.dp)
             )
             Text(
-                text = if (isActive) "LIVE" else type.shortCode,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isReady) HudTextPrimary else HudTextMuted,
+                text = type.shortCode,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                color = if (isReady) HudTextPrimary else HudTextSecondary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                color = if (isReady) accentColor else accentColor.copy(alpha = 0.9f),
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )

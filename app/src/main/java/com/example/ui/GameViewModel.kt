@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ProceduralSoundEngine
@@ -24,12 +25,20 @@ import com.example.game.GameSimulation
 import com.example.game.ProjectedOverlayState
 import com.example.game.ScreenRouteState
 import com.example.game.SimulationListener
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class ActiveModal {
     NONE,
@@ -39,15 +48,25 @@ enum class ActiveModal {
     LEADERBOARD
 }
 
-class GameViewModel(application: Application) : AndroidViewModel(application), SimulationListener {
+class GameViewModel internal constructor(
+    application: Application,
+    repositoryProvider: () -> GameRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val bootstrapDelayMs: Long = 140L
+) : AndroidViewModel(application), SimulationListener {
+
+    constructor(application: Application) : this(
+        application = application,
+        repositoryProvider = {
+            GameRepository(AtomStrikeDatabase.getInstance(application))
+        }
+    )
 
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
-    private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
-    private val repository: GameRepository by lazy {
-        GameRepository(database.highScoreDao(), database.careerProfileDao())
-    }
+    private val repository: GameRepository by lazy(repositoryProvider)
+    private val writeMutex = Mutex()
 
     private val _screenRouteState = MutableStateFlow(ScreenRouteState())
     val screenRouteState: StateFlow<ScreenRouteState> = _screenRouteState.asStateFlow()
@@ -70,6 +89,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
+    val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
+
     private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
     val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
 
@@ -83,23 +105,56 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         simulation.listener = this
         simulation.setReducedMotion(_reducedMotionEnabled.value)
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
-        viewModelScope.launch(Dispatchers.IO) {
-            delay(140L)
-            val initial = repository.ensureProfileInitialized()
+        viewModelScope.launch(ioDispatcher) {
+            if (bootstrapDelayMs > 0L) {
+                delay(bootstrapDelayMs)
+            }
+            val initial = try {
+                repository.ensureProfileInitialized()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize career profile", e)
+                return@launch
+            }
             _careerProfile.value = initial
             syncProfileToEngine(initial)
             launch {
-                repository.careerProfile.collect { profile ->
-                    _careerProfile.value = profile
-                    syncProfileToEngine(profile)
-                }
+                repository.careerProfile
+                    .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
+                    .collect { profile ->
+                        _careerProfile.value = profile
+                        syncProfileToEngine(profile)
+                    }
             }
             launch {
-                repository.topScores.collect { scores ->
-                    _topScores.value = scores
-                }
+                observeLeaderboardScores()
             }
         }
+    }
+
+    private fun launchPersistence(operation: String, block: suspend () -> Unit) {
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                writeMutex.withLock {
+                    block()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Persistence operation failed: $operation", e)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun observeLeaderboardScores() {
+        _leaderboardDifficultyFilter
+            .flatMapLatest { difficulty -> repository.observeScores(difficulty) }
+            .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
+            .collect { scores ->
+                _topScores.value = scores
+            }
     }
 
     private fun syncProfileToEngine(profile: CareerProfile) {
@@ -107,7 +162,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
         soundEngine.sfxEnabled = profile.sfxEnabled
+        soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
+        simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
         simulation.setMap(map)
@@ -148,6 +205,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     }
 
     override fun onRunEnded(
+        runId: Long,
         score: Int,
         wave: Int,
         kills: Int,
@@ -156,7 +214,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         skin: SiloSkin,
         map: BattleMap
     ) {
-        viewModelScope.launch {
+        launchPersistence("recordCompletedRun") {
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -166,7 +224,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                 skin = skin,
                 map = map
             )
-            simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
+            simulation.markRunSaveResult(runId, result.isNewHighScore, result.newlyUnlockedSkins)
         }
     }
 
@@ -199,9 +257,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         _activeModal.value = ActiveModal.LEADERBOARD
     }
 
+    fun selectLeaderboardDifficulty(difficulty: DifficultyMode?) {
+        if (_leaderboardDifficultyFilter.value == difficulty) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        _leaderboardDifficultyFilter.value = difficulty
+    }
+
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedMapName = map.name) }
+        launchPersistence("selectMap") {
             repository.selectMap(map)
         }
     }
@@ -223,8 +288,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun equipSkin(skin: SiloSkin) {
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
         simulation.setSkin(skin)
-        _careerProfile.value = _careerProfile.value.copy(selectedSkinName = skin.name)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedSkinName = skin.name) }
+        launchPersistence("selectSkin") {
             repository.selectSkin(skin)
         }
     }
@@ -232,49 +297,95 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     fun selectDifficulty(mode: DifficultyMode) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.04f)
         simulation.setDifficulty(mode)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedDifficultyName = mode.name) }
+        launchPersistence("selectDifficulty") {
             repository.selectDifficulty(mode)
         }
     }
 
     fun toggleSfx() {
-        val next = !careerProfile.value.sfxEnabled
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.sfxEnabled
+            current.copy(sfxEnabled = next)
+        }
         soundEngine.sfxEnabled = next
         if (next) soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
-        viewModelScope.launch {
+        launchPersistence("setSfxEnabled") {
             repository.setSfxEnabled(next)
         }
     }
 
     fun toggleHaptics() {
-        val next = !careerProfile.value.hapticsEnabled
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.hapticsEnabled
+            current.copy(hapticsEnabled = next)
+        }
         soundEngine.hapticsEnabled = next
-        viewModelScope.launch {
+        launchPersistence("setHapticsEnabled") {
             repository.setHapticsEnabled(next)
         }
     }
 
+    fun previewSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+        _careerProfile.update { it.copy(sfxVolume = clamped) }
+        launchPersistence("setSfxVolume") {
+            repository.setSfxVolume(clamped)
+        }
+    }
+
+    fun toggleReducedFlashAndShake() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.reducedFlashAndShake
+            current.copy(reducedFlashAndShake = next)
+        }
+        simulation.reducedFlashAndShake = next
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setReducedFlashAndShake") {
+            repository.setReducedFlashAndShake(next)
+        }
+    }
+
     fun toggleReducedMotion() {
-        val next = !careerProfile.value.reducedMotionEnabled
-        val updated = _careerProfile.value.copy(reducedMotionEnabled = next)
-        _careerProfile.value = updated
+        var updated = _careerProfile.value
+        _careerProfile.update { current ->
+            updated = current.copy(reducedMotionEnabled = !current.reducedMotionEnabled)
+            updated
+        }
         syncMotionPolicy(updated)
-        viewModelScope.launch {
-            repository.setReducedMotionEnabled(next)
+        launchPersistence("setReducedMotionEnabled") {
+            repository.setReducedMotionEnabled(updated.reducedMotionEnabled)
         }
     }
 
     fun claimDailyBounty() {
         val today = currentUtcEpochDay()
-        val state = DailyBountyCatalog.resolveState(_careerProfile.value, today)
-        if (!state.isClaimable) return
+        var claimed = false
+        _careerProfile.update { current ->
+            val state = DailyBountyCatalog.resolveState(current, today)
+            if (!state.isClaimable) {
+                current
+            } else {
+                claimed = true
+                current.copy(
+                    dailyBountyEpochDay = today,
+                    dailyBountyProgress = state.progress,
+                    dailyBountyClaimed = true
+                )
+            }
+        }
+        if (!claimed) return
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
-        _careerProfile.value = _careerProfile.value.copy(
-            dailyBountyEpochDay = today,
-            dailyBountyProgress = state.progress,
-            dailyBountyClaimed = true
-        )
-        viewModelScope.launch {
+        launchPersistence("claimDailyBounty") {
             repository.claimDailyBounty()
         }
     }
@@ -354,5 +465,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         simulation.screenRaycaster = null
         simulation.screenRayUnprojector = null
         soundEngine.release()
+    }
+
+    companion object {
+        private const val TAG = "GameViewModel"
     }
 }
