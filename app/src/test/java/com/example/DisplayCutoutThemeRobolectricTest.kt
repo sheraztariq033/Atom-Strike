@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import android.graphics.Color
 import android.os.Build
+import android.os.Looper
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
@@ -14,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -58,6 +60,7 @@ class DisplayCutoutThemeRobolectricTest {
             )
         } finally {
             controller.destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -74,6 +77,7 @@ class DisplayCutoutThemeRobolectricTest {
             )
         } finally {
             controller.destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 }
