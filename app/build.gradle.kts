@@ -60,7 +60,14 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.forkEvery = 10
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
