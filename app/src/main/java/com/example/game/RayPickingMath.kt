@@ -127,6 +127,40 @@ object RayPickingMath {
     }
 
     /**
+     * Shared missile parabolic apex formula matching [GameSimulation.launchSingleMissile].
+     */
+    fun computeMissileApex(
+        sx: Float, sz: Float,
+        tx: Float, tz: Float,
+        kind: WarheadKind
+    ): Float {
+        val dx = tx - sx
+        val dz = tz - sz
+        val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(4f)
+        return if (kind == WarheadKind.RAIL) {
+            3.2f + dist * 0.08f
+        } else {
+            (7.8f + dist * 0.25f).coerceIn(9f, 21f)
+        }
+    }
+
+    /**
+     * Evaluates a point along the ballistic parabola at normalized parameter [t] in `[0, 1]`
+     * and writes `[x, y, z]` into [outPos] (length >= 3) without heap allocation.
+     */
+    fun sampleParabolaPoint(
+        sx: Float, sy: Float, sz: Float,
+        tx: Float, ty: Float, tz: Float,
+        apexHeight: Float,
+        t: Float,
+        outPos: FloatArray
+    ) {
+        outPos[0] = sx + (tx - sx) * t
+        outPos[1] = sy + (ty - sy) * t + 4f * apexHeight * t * (1f - t)
+        outPos[2] = sz + (tz - sz) * t
+    }
+
+    /**
      * Predicts the 3D lead-intercept point for a falling [MeteorStrike] using its quadratic
      * ease-in fall trajectory (`eased = (elapsed / duration)^2`) and the missile flight duration.
      *
