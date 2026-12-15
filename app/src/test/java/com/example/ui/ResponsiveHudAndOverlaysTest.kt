@@ -156,7 +156,7 @@ class ResponsiveHudAndOverlaysTest {
         waveEnemiesRemaining = 4,
         activeBossName = "Colossus Dreadnought",
         activeBossHpFraction = 0.68f,
-        selectedMap = BattleMap.NEO_TOKYO
+        selectedMap = BattleMap.TOKYO
     )
 
     @Test
@@ -333,7 +333,7 @@ class ResponsiveHudAndOverlaysTest {
         ) {
             TitleOverlay(
                 profile = CareerProfile(highestScore = 14850, highestWave = 9, totalKills = 342),
-                selectedMap = BattleMap.NEO_TOKYO,
+                selectedMap = BattleMap.TOKYO,
                 selectedDifficulty = DifficultyMode.STANDARD,
                 onSelectDifficulty = {},
                 onPlayNow = {},
@@ -348,6 +348,7 @@ class ResponsiveHudAndOverlaysTest {
 
         val mapBanner = composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().getUnclippedBoundsInRoot()
         val armory = composeRule.onNodeWithTag("armory_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val shop = composeRule.onNodeWithTag("shop_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val codex = composeRule.onNodeWithTag("codex_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val scores = composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val playNow = composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -355,6 +356,7 @@ class ResponsiveHudAndOverlaysTest {
         assertInsideViewport(mapBanner, viewportW, viewportH, "title_map_banner")
         val allButtons = listOf(
             "armory_button" to armory,
+            "shop_button" to shop,
             "codex_button" to codex,
             "leaderboard_button" to scores,
             "play_now_button" to playNow
@@ -363,11 +365,13 @@ class ResponsiveHudAndOverlaysTest {
             assertInsideViewport(bounds, viewportW, viewportH, name)
             assertTrue("$name height (${bounds.height}) should be >= 48.dp", bounds.height >= 47.5.dp)
         }
-        assertNoHorizontalOverlap(armory, codex, "armory_button", "codex_button")
+        assertNoHorizontalOverlap(armory, shop, "armory_button", "shop_button")
+        assertNoHorizontalOverlap(shop, codex, "shop_button", "codex_button")
         assertNoHorizontalOverlap(codex, scores, "codex_button", "leaderboard_button")
         assertNoHorizontalOverlap(scores, playNow, "leaderboard_button", "play_now_button")
 
         assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
+        assertNoTextTruncation(composeRule.onNodeWithText("SHOP", useUnmergedTree = true), "SHOP", "SHOP label")
         assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
         assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
         assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")
@@ -411,7 +415,7 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(widthDp = viewportW, heightDp = viewportH) {
             TitleOverlay(
                 profile = CareerProfile(highestScore = 14850, highestWave = 9, totalKills = 342),
-                selectedMap = BattleMap.NEO_TOKYO,
+                selectedMap = BattleMap.TOKYO,
                 selectedDifficulty = DifficultyMode.STANDARD,
                 onSelectDifficulty = {},
                 onPlayNow = {},

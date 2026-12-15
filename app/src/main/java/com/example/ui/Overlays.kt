@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
@@ -126,7 +127,11 @@ fun UpgradeDraftOverlay(
     hud: GameHudState,
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onRewardedReroll: (() -> Unit)? = null
 ) {
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
@@ -434,12 +439,40 @@ fun UpgradeDraftOverlay(
             )
         }
 
+        val rewardedRerollButton: (@Composable (Modifier) -> Unit)? =
+            if (hud.canUseRewardedReroll && onRewardedReroll != null) {
+                { btnModifier ->
+                    ScalablePrimaryButton(
+                        text = if (removeAdsOwned) {
+                            stringResource(R.string.draft_instant_reroll)
+                        } else {
+                            stringResource(R.string.draft_rewarded_reroll)
+                        },
+                        onClick = onRewardedReroll,
+                        modifier = btnModifier.testTag("draft_rewarded_reroll_button"),
+                        icon = Icons.Filled.PlayCircle,
+                        iconSize = 18.dp,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AegisCyan,
+                            contentColor = ObsidianBackdrop
+                        ),
+                        textStyle = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            } else {
+                null
+            }
+
         if (isPortrait) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rerollButton(Modifier.fillMaxWidth())
+                rewardedRerollButton?.invoke(Modifier.fillMaxWidth())
                 skipButton(Modifier.fillMaxWidth())
             }
         } else {
@@ -448,9 +481,26 @@ fun UpgradeDraftOverlay(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rerollButton(Modifier)
+                rewardedRerollButton?.invoke(Modifier)
                 skipButton(Modifier)
             }
         }
+            if (!rewardStatusMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    modifier = Modifier.testTag("draft_reward_status_banner"),
+                    color = (if (isRewardError) SignalCrimson else SupplyEmerald).copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, if (isRewardError) SignalCrimson else SupplyEmerald)
+                ) {
+                    Text(
+                        text = rewardStatusMessage,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HudTextPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -628,7 +678,8 @@ fun ArmoryOverlay(
     previewedSkin: SiloSkin,
     onPreviewSkin: (SiloSkin) -> Unit,
     onEquipSkin: (SiloSkin) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    cloudOwnedSkins: Set<String> = emptySet()
 ) {
     val isPortrait = isPortraitLayout()
 
@@ -659,7 +710,8 @@ fun ArmoryOverlay(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SiloSkin.entries.forEach { skin ->
-                val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
+                val unlocked = skin.name in cloudOwnedSkins ||
+                    skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
                 val equipped = profile.selectedSkinName == skin.name
                 val selected = previewedSkin == skin
                 val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
@@ -764,7 +816,7 @@ fun ArmoryOverlay(
 }
 
 internal fun resolveBattleMap(mapName: String): BattleMap? =
-    BattleMap.entries.firstOrNull { it.name == mapName }
+    BattleMap.fromSavedNameOrNull(mapName)
 
 private enum class LeaderboardTab {
     TOP_SCORES,
@@ -1938,7 +1990,13 @@ fun GameOverOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
-    onReturnMenu: () -> Unit
+    onReturnMenu: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    debriefCoresDoubled: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onSecondWindRevive: (() -> Unit)? = null,
+    onDoubleDebriefCores: (() -> Unit)? = null
 ) {
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
@@ -2480,6 +2538,27 @@ fun GameOverOverlay(
                 }
                 }
 
+                // Optional Rewarded Ad / SSV Status Feedback Strip
+                if (!rewardStatusMessage.isNullOrBlank()) {
+                    val accent = if (isRewardError) SignalCrimson else SupplyEmerald
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 16.dp, vertical = 5.dp)
+                            .testTag("gameover_reward_status_banner"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = rewardStatusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HudTextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 // Bottom Action Footer
                 Box(
                     modifier = Modifier
@@ -2487,6 +2566,56 @@ fun GameOverOverlay(
                         .height(1.dp)
                         .background(CarbonBorder.copy(alpha = 0.8f))
                 )
+                val secondWindButton: (@Composable (Modifier) -> Unit)? =
+                    if (hud.canUseSecondWindRevive && onSecondWindRevive != null) {
+                        { btnModifier ->
+                            ScalablePrimaryButton(
+                                text = if (removeAdsOwned) "REVIVE (AD-FREE)" else stringResource(R.string.gameover_second_wind),
+                                onClick = onSecondWindRevive,
+                                modifier = btnModifier.testTag("gameover_second_wind_button"),
+                                icon = Icons.Filled.PlayCircle,
+                                iconSize = 16.dp,
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SupplyEmerald,
+                                    contentColor = ObsidianBackdrop
+                                ),
+                                textStyle = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                val doubleCoresButton: (@Composable (Modifier) -> Unit)? =
+                    if (hud.debriefAtomCoresEarned > 0 && onDoubleDebriefCores != null) {
+                        { btnModifier ->
+                            ScalableOutlinedActionButton(
+                                text = if (debriefCoresDoubled) {
+                                    stringResource(R.string.gameover_cores_doubled)
+                                } else {
+                                    "${stringResource(R.string.gameover_double_cores)} (+${hud.debriefAtomCoresEarned})"
+                                },
+                                onClick = onDoubleDebriefCores,
+                                enabled = !debriefCoresDoubled,
+                                modifier = btnModifier.testTag("gameover_double_cores_button"),
+                                icon = Icons.Filled.Bolt,
+                                iconSize = 16.dp,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (debriefCoresDoubled) SupplyEmerald else PrototypeGold),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = PrototypeGold,
+                                    disabledContentColor = SupplyEmerald
+                                ),
+                                textStyle = MaterialTheme.typography.labelLarge,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    }
+
                 if (isPortrait) {
                     Column(
                         modifier = Modifier
@@ -2495,6 +2624,8 @@ fun GameOverOverlay(
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        secondWindButton?.invoke(Modifier.fillMaxWidth())
+                        doubleCoresButton?.invoke(Modifier.fillMaxWidth())
                         ScalablePrimaryButton(
                             text = stringResource(R.string.restart),
                             onClick = onRestart,
@@ -2581,6 +2712,8 @@ fun GameOverOverlay(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            secondWindButton?.invoke(Modifier)
+                            doubleCoresButton?.invoke(Modifier)
                             ScalablePrimaryButton(
                                 text = stringResource(R.string.restart),
                                 onClick = onRestart,

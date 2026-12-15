@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -66,6 +67,7 @@ import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
 import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseOverlay
+import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -117,6 +119,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
+    val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
+    val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
     val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
     var showOverwriteDialog by remember { mutableStateOf(false) }
 
@@ -132,6 +136,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
 
     SyncPhaseOrientation(phase = hud.phase)
 
@@ -146,6 +151,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         withFrameNanos { }
         delay(160L)
         glMounted = true
+        // Initialize Firebase Auth, App Check, Firestore, Play Billing v7, and AdMob mediation post-frame
+        viewModel.initializeMonetizationPostFrame()
     }
 
     // Sync Armory live 3D close-up camera mode
@@ -267,6 +274,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onResumeRun = viewModel::resumeSavedRun,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
+                            onOpenShop = viewModel::openShop,
                             onOpenCodex = viewModel::openCodex,
                             onOpenLeaderboard = viewModel::openLeaderboard,
                             onToggleSfx = viewModel::toggleSfx,
@@ -276,7 +284,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
+                            activeSeed = hud.activeSeed,
+                            autoRandomize = hud.autoRandomizeDistrict,
                             onSelectMap = viewModel::selectMap,
+                            onRerollDistrict = viewModel::rerollDistrict,
+                            onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
                             onDeployNow = requestNewRun,
                             onClose = viewModel::closeModal
                         )
@@ -285,6 +297,16 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             previewedSkin = hud.selectedSkin,
                             onPreviewSkin = viewModel::previewSkinLive,
                             onEquipSkin = viewModel::equipSkin,
+                            onClose = viewModel::closeModal,
+                            cloudOwnedSkins = monetization.ownedSkins
+                        )
+                        ActiveModal.SHOP -> ShopOverlay(
+                            state = monetization,
+                            profile = profile,
+                            onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
+                            onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
+                            onEquipSkin = viewModel::equipSkin,
+                            onDismissStatus = viewModel::dismissMonetizationStatus,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.CODEX -> CodexOverlay(
@@ -336,7 +358,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         hud = hud,
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
-                        onSkip = viewModel::skipUpgradeDraft
+                        onSkip = viewModel::skipUpgradeDraft,
+                        removeAdsOwned = monetization.removeAdsOwned,
+                        rewardStatusMessage = monetization.statusMessage,
+                        isRewardError = monetization.isErrorMessage,
+                        onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) }
                     )
                 }
 
@@ -347,7 +373,13 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::startGame,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
-                        onReturnMenu = viewModel::returnToMenu
+                        onReturnMenu = viewModel::returnToMenu,
+                        removeAdsOwned = monetization.removeAdsOwned,
+                        debriefCoresDoubled = debriefDoubledRunId == hud.runId && hud.runId.isNotEmpty(),
+                        rewardStatusMessage = monetization.statusMessage,
+                        isRewardError = monetization.isErrorMessage,
+                        onSecondWindRevive = { viewModel.requestSecondWindRevive(activity) },
+                        onDoubleDebriefCores = { viewModel.requestDoubleDebriefCores(activity) }
                     )
                 }
             }
