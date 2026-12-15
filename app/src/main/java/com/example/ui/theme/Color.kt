@@ -6,7 +6,7 @@ val ObsidianBackdrop = Color(0xFF0E1116)
 val CarbonSurface = Color(0xFF171D26)
 val CarbonElevated = Color(0xFF212A36)
 val CarbonGlass = Color(0xCC10151D)
-val CarbonBorder = Color(0xFF313D4E)
+val CarbonBorder = Color(0xFF6D7E96)
 
 val OrdnanceAmber = Color(0xFFFF9E2C)
 val WarheadOrange = Color(0xFFFF5722)
