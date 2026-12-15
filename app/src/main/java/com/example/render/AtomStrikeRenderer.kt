@@ -782,7 +782,11 @@ class AtomStrikeRenderer(
         currentLookY += (camTargetY - currentLookY) * lerpK
         currentLookZ += (camTargetZ - currentLookZ) * lerpK
 
-        val (shakeX, shakeY) = computeCameraShakeOffset(t, simulation.cameraShake, reducedMotion)
+        val (shakeX, shakeY) = computeCameraShakeOffset(
+            t,
+            simulation.cameraShake,
+            reducedMotion || simulation.reducedFlashAndShake
+        )
 
         Matrix.setLookAtM(
             viewMatrix, 0,
