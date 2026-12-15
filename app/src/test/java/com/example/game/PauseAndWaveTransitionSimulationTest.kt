@@ -25,6 +25,7 @@ class PauseAndWaveTransitionSimulationTest {
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
+    private var latestNukeFlashAlpha: Float = 0f
     private var hudEmitCount: Int = 0
 
     @Before
@@ -39,6 +40,10 @@ class PauseAndWaveTransitionSimulationTest {
             override fun onHudSnapshot(state: GameHudState) {
                 latestHud = state
                 hudEmitCount++
+            }
+
+            override fun onNukeFlashAlpha(alpha: Float) {
+                latestNukeFlashAlpha = alpha
             }
 
             override fun onRunEnded(
@@ -156,7 +161,7 @@ class PauseAndWaveTransitionSimulationTest {
 
         // Nuke flash must have faded cleanly to zero and emitted HUD updates while changing
         assertEquals(0f, simulation.nukeFlashAlpha, 0.0001f)
-        assertEquals(0f, latestHud.nukeFlashAlpha, 0.0001f)
+        assertEquals(0f, latestNukeFlashAlpha, 0.0001f)
         assertTrue("Expected HUD emissions while nukeFlashAlpha decayed", hudEmitCount > 0)
 
         // Idle paused frames after flash reaches zero should not spam emitHudNow()
@@ -187,7 +192,7 @@ class PauseAndWaveTransitionSimulationTest {
         assertEquals(draftShakeBefore, simulation.cameraShake, 0.0001f)
         assertEquals(draftRecoilBefore, simulation.siloRecoil, 0.0001f)
         assertEquals(0f, simulation.nukeFlashAlpha, 0.0001f)
-        assertEquals(0f, latestHud.nukeFlashAlpha, 0.0001f)
+        assertEquals(0f, latestNukeFlashAlpha, 0.0001f)
     }
 
     @Test

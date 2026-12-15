@@ -17,15 +17,18 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -2001,77 +2004,6 @@ fun OverwriteCheckpointDialog(
                         textStyle = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
-                }
-            }
-        }
-    }
-
-    val headerScrollState = rememberScrollState()
-
-    if (expandedFontScale) {
-        ScalableScrollableModal(
-            scrimAlpha = 0.76f,
-            maxWidth = 420.dp,
-            horizontalPadding = 16.dp,
-            verticalPadding = 6.dp
-        ) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth(0.92f),
-                color = CarbonSurface.copy(alpha = 0.96f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, CarbonBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    pauseHeaderAndSettings(Modifier.fillMaxWidth())
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pauseActions()
-                    }
-                }
-            }
-        }
-    } else {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop.copy(alpha = 0.76f))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth(0.92f),
-                color = CarbonSurface.copy(alpha = 0.96f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, CarbonBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    pauseHeaderAndSettings(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(headerScrollState)
-                    )
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pauseActions()
-                    }
                 }
             }
         }

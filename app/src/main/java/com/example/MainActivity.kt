@@ -570,14 +570,16 @@ private fun UpgradeDraftHost(
     hudStateFlow: StateFlow<GameHudState>,
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    onPause: () -> Unit
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     UpgradeDraftOverlay(
         hud = hud,
         onPickUpgrade = onPickUpgrade,
         onReroll = onReroll,
-        onSkip = onSkip
+        onSkip = onSkip,
+        onPause = onPause
     )
 }
 
@@ -587,7 +589,7 @@ private fun GameOverHost(
     profile: CareerProfile,
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
-    onOpenArmory: () -> Unit,
+    onOpenArmory: (SiloSkin?) -> Unit,
     onReturnMenu: () -> Unit
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()

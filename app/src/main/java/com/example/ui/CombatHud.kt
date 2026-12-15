@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -659,7 +660,6 @@ fun CombatHud(
                     centerColumn(Modifier.weight(1f))
                     topRightControls()
                 }
->>>>>>> origin/stitch/fluid-hud-scrollable-modals-title-dock-jm1-558cc59a-4bf8-4db3-bedc-0bf8229365d1
             }
 
             // === BOTTOM BAR: 3-WARHEAD SELECTOR DOCK (LEFT) + 3 SUPERWEAPON PADS (RIGHT) ===
