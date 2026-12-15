@@ -91,6 +91,16 @@ class ProceduralSoundEngine internal constructor(
         }
 
     @Volatile
+    private var _sfxVolume: Float = 1.0f
+
+    var sfxVolume: Float
+        get() = _sfxVolume
+        set(value) {
+            _sfxVolume = value
+            applyVolumeToActiveStreams()
+        }
+
+    @Volatile
     private var _hapticsEnabled: Boolean = true
 
     var hapticsEnabled: Boolean
@@ -199,35 +209,45 @@ class ProceduralSoundEngine internal constructor(
         }
     }
 
+    internal fun computeEffectiveVolume(effectVolume: Float): Float {
+        val safeEffect = if (effectVolume.isNaN()) 0f else effectVolume.coerceIn(0f, 1f)
+        val safeMaster = if (sfxVolume.isNaN()) 0f else sfxVolume.coerceIn(0f, 1f)
+        return (safeEffect * safeMaster).coerceIn(0f, 1f)
+    }
+
     fun play(effect: SoundEffect, volume: Float = 0.85f, pitchVariance: Float = 0.08f) {
         if (!sfxEnabled || isReleased || isLifecyclePaused || isAudioFocusPaused) return
+        val scaledVolume = computeEffectiveVolume(volume)
+        if (scaledVolume <= 0f) return
         val pool = soundPool ?: return
         val id = soundIds[effect] ?: return
         if (!loadedSoundIds.contains(id)) return
         if (!ensureAudioFocus()) return
-        val clampedVolume = volume.coerceIn(0f, 1f)
-        val effectiveVolume = if (isDucked) clampedVolume * DUCK_VOLUME_MULTIPLIER else clampedVolume
+        val clampedBaseVolume = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        val effectiveVolume = if (isDucked) scaledVolume * DUCK_VOLUME_MULTIPLIER else scaledVolume
         val rate = (1.0f + (Random.nextFloat() * 2f - 1f) * pitchVariance).coerceIn(0.6f, 1.5f)
         val streamId = pool.play(id, effectiveVolume, effectiveVolume, 1, 0, rate)
         if (streamId != 0) {
-            trackActiveStream(streamId, ActiveStream(effect, clampedVolume, isLooping = false))
+            trackActiveStream(streamId, ActiveStream(effect, clampedBaseVolume, isLooping = false))
         }
     }
 
     fun startOrbitalLaserLoop(volume: Float = 0.8f) {
         if (!sfxEnabled || isReleased || isLifecyclePaused || isAudioFocusPaused) return
+        val scaledVolume = computeEffectiveVolume(volume)
+        if (scaledVolume <= 0f) return
         val pool = soundPool ?: return
         val id = soundIds[SoundEffect.LASER] ?: return
         if (!loadedSoundIds.contains(id)) return
         if (!ensureAudioFocus()) return
         synchronized(streamLock) {
             if (laserStreamId != 0) return
-            val clampedVolume = volume.coerceIn(0f, 1f)
-            val effectiveVolume = if (isDucked) clampedVolume * DUCK_VOLUME_MULTIPLIER else clampedVolume
+            val clampedBaseVolume = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+            val effectiveVolume = if (isDucked) scaledVolume * DUCK_VOLUME_MULTIPLIER else scaledVolume
             val streamId = pool.play(id, effectiveVolume, effectiveVolume, 2, -1, 1.0f)
             if (streamId != 0) {
                 laserStreamId = streamId
-                activeStreams[streamId] = ActiveStream(SoundEffect.LASER, clampedVolume, isLooping = true)
+                activeStreams[streamId] = ActiveStream(SoundEffect.LASER, clampedBaseVolume, isLooping = true)
             }
         }
     }
@@ -427,7 +447,7 @@ class ProceduralSoundEngine internal constructor(
         }
         val multiplier = if (isDucked) DUCK_VOLUME_MULTIPLIER else 1.0f
         for ((streamId, stream) in snapshot) {
-            val vol = (stream.baseVolume * multiplier).coerceIn(0f, 1f)
+            val vol = (computeEffectiveVolume(stream.baseVolume) * multiplier).coerceIn(0f, 1f)
             try {
                 pool.setVolume(streamId, vol, vol)
             } catch (_: Throwable) {
