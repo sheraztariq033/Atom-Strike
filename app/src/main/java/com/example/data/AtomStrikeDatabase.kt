@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedRunCheckpoint::class,
         MonetizationCacheEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -128,6 +128,14 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
 
         val MIGRATION_7_8: Migration = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN tutorialCompleted INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE career_profile ADD COLUMN alloyBalance INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE career_profile ADD COLUMN selectedShipName TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
                 db.execSQL("ALTER TABLE career_profile ADD COLUMN unlockedShipNames TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
@@ -151,7 +159,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
-            MIGRATION_7_8
+            MIGRATION_7_8,
+            MIGRATION_8_9
         )
 
         @Volatile

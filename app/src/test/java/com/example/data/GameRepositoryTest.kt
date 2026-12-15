@@ -76,7 +76,7 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `schema json v1 through v8 are exported and database exposes migration registry`() {
+    fun `schema json v1 through v9 are exported and database exposes migration registry`() {
         val schemaV1 = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
         assertTrue(
             "Expected exported Room schema v1 at ${schemaV1.absolutePath}",
@@ -160,11 +160,24 @@ class GameRepositoryTest {
         assertTrue(contentV8.contains("\"tableName\": \"career_profile\""))
         assertTrue(contentV8.contains("\"tableName\": \"saved_run_checkpoint\""))
         assertTrue(contentV8.contains("\"tableName\": \"monetization_cache\""))
-        assertTrue(contentV8.contains("\"columnName\": \"alloyBalance\""))
-        assertTrue(contentV8.contains("\"columnName\": \"selectedShipName\""))
-        assertTrue(contentV8.contains("\"columnName\": \"unlockedShipNames\""))
+        assertTrue(contentV8.contains("\"columnName\": \"tutorialCompleted\""))
 
-        assertEquals(7, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV9 = File("schemas/com.example.data.AtomStrikeDatabase/9.json")
+        assertTrue(
+            "Expected exported Room schema v9 at ${schemaV9.absolutePath}",
+            schemaV9.exists()
+        )
+        val contentV9 = schemaV9.readText()
+        assertTrue(contentV9.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV9.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV9.contains("\"tableName\": \"saved_run_checkpoint\""))
+        assertTrue(contentV9.contains("\"tableName\": \"monetization_cache\""))
+        assertTrue(contentV9.contains("\"columnName\": \"tutorialCompleted\""))
+        assertTrue(contentV9.contains("\"columnName\": \"alloyBalance\""))
+        assertTrue(contentV9.contains("\"columnName\": \"selectedShipName\""))
+        assertTrue(contentV9.contains("\"columnName\": \"unlockedShipNames\""))
+
+        assertEquals(8, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
@@ -172,6 +185,7 @@ class GameRepositoryTest {
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_5_6))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_6_7))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_7_8))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_8_9))
     }
 
     @Test

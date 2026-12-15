@@ -37,6 +37,7 @@ data class CareerProfile(
     val loginStreakDays: Int = 0,
     val sfxVolume: Float = 1.0f,
     val reducedFlashAndShake: Boolean = false,
+    val tutorialCompleted: Boolean = false,
     val alloyBalance: Int = 0,
     val selectedShipName: String = DefenseShip.VANGUARD_SILO.name,
     val unlockedShipNames: String = DefenseShip.VANGUARD_SILO.name,
