@@ -206,7 +206,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithTag("title_reduced_motion_toggle").assertIsDisplayed().performClick()
 
         composeRule.onNodeWithText("HARDCORE").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("CITIES (8)").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("SCORES").assertIsDisplayed().performClick()
@@ -296,7 +296,8 @@ class PortraitOrientationTest {
     @Test
     fun leaderboardOverlay_rendersInPortrait_andFiltersScores() {
         var closed = false
-        val scores = listOf(
+        var selectedDifficulty by mutableStateOf<DifficultyMode?>(null)
+        val allScores = listOf(
             HighScoreRecord(
                 id = 1,
                 score = 148_250,
@@ -320,15 +321,25 @@ class PortraitOrientationTest {
         )
 
         composeRule.setContent {
+            val visibleScores = selectedDifficulty?.let { diff ->
+                allScores.filter { it.difficultyName == diff.name }
+            } ?: allScores
             AtomStrikeTheme {
-                LeaderboardOverlay(scores = scores, onClose = { closed = true })
+                LeaderboardOverlay(
+                    scores = visibleScores,
+                    selectedDifficulty = selectedDifficulty,
+                    onSelectDifficulty = { selectedDifficulty = it },
+                    onClose = { closed = true }
+                )
             }
         }
 
         composeRule.onNodeWithText("LOCAL LEADERBOARD").assertIsDisplayed()
-        composeRule.onNodeWithText("ALL MAPS").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_filter_all").assertIsDisplayed()
         composeRule.onNodeWithText("148,250").assertIsDisplayed()
-        composeRule.onAllNodesWithText(BattleMap.NEO_TOKYO.displayName).onFirst().performClick()
+        composeRule.onNodeWithText("NEO-TOKYO BAY").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_filter_overdrive").performClick()
+        assertEquals(DifficultyMode.OVERDRIVE, selectedDifficulty)
         composeRule.onNodeWithText("148,250").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithText("94,850").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("leaderboard_close_button").assertIsDisplayed().performClick()

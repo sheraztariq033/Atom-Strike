@@ -26,11 +26,13 @@ import com.example.game.SimulationListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -76,6 +78,9 @@ class GameViewModel internal constructor(
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
+    val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
+
     private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
     val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
 
@@ -112,11 +117,7 @@ class GameViewModel internal constructor(
                     }
             }
             launch {
-                repository.topScores
-                    .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
-                    .collect { scores ->
-                        _topScores.value = scores
-                    }
+                observeLeaderboardScores()
             }
         }
     }
@@ -135,12 +136,24 @@ class GameViewModel internal constructor(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun observeLeaderboardScores() {
+        _leaderboardDifficultyFilter
+            .flatMapLatest { difficulty -> repository.observeScores(difficulty) }
+            .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
+            .collect { scores ->
+                _topScores.value = scores
+            }
+    }
+
     private fun syncProfileToEngine(profile: CareerProfile) {
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
         soundEngine.sfxEnabled = profile.sfxEnabled
+        soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
+        simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
         simulation.setTutorialCompleted(profile.tutorialCompleted)
@@ -234,6 +247,12 @@ class GameViewModel internal constructor(
         _activeModal.value = ActiveModal.LEADERBOARD
     }
 
+    fun selectLeaderboardDifficulty(difficulty: DifficultyMode?) {
+        if (_leaderboardDifficultyFilter.value == difficulty) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        _leaderboardDifficultyFilter.value = difficulty
+    }
+
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
         _careerProfile.update { it.copy(selectedMapName = map.name) }
@@ -299,6 +318,33 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun previewSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+        _careerProfile.update { it.copy(sfxVolume = clamped) }
+        launchPersistence("setSfxVolume") {
+            repository.setSfxVolume(clamped)
+        }
+    }
+
+    fun toggleReducedFlashAndShake() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.reducedFlashAndShake
+            current.copy(reducedFlashAndShake = next)
+        }
+        simulation.reducedFlashAndShake = next
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setReducedFlashAndShake") {
+            repository.setReducedFlashAndShake(next)
+        }
+    }
+
     fun toggleReducedMotion() {
         var updated = _careerProfile.value
         _careerProfile.update { current ->
@@ -347,6 +393,15 @@ class GameViewModel internal constructor(
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()
+    }
+
+    fun openArmoryFromGameOver(previewSkin: SiloSkin? = null) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        if (previewSkin != null) {
+            simulation.setSkin(previewSkin)
+        }
+        _activeModal.value = ActiveModal.ARMORY
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {

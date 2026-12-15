@@ -38,6 +38,13 @@ open class GameRepository(
 
     open val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
 
+    open fun observeScores(difficulty: DifficultyMode?): Flow<List<HighScoreRecord>> =
+        if (difficulty == null) {
+            highScoreDao.observeTopScores()
+        } else {
+            highScoreDao.observeScoresByDifficulty(difficulty.name)
+        }
+
     open val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
         .map { it ?: CareerProfile() }
 
@@ -74,6 +81,17 @@ open class GameRepository(
     open suspend fun setTutorialCompleted(completed: Boolean) {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
         careerProfileDao.updateTutorialCompleted(completed)
+    }
+
+    open suspend fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSfxVolume(clamped)
+    }
+
+    open suspend fun setReducedFlashAndShake(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateReducedFlashAndShake(enabled)
     }
 
     open suspend fun setReducedMotionEnabled(enabled: Boolean) {

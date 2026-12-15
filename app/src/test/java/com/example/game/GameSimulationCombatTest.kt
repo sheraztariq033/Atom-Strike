@@ -182,15 +182,15 @@ class GameSimulationCombatTest {
 
         // Keep combo alive with periodic kills while Overdrive expires (7.5s duration, 4.0s combo timer).
         var elapsed = 0f
-        var timeSinceKill = 0f
+        var sinceLastKill = 0f
         while (simulation.overdriveTimer > 0f && elapsed < 12f) {
-            if (timeSinceKill >= 2.5f) {
+            if (sinceLastKill >= 2.6f) {
                 killEnemies(1)
-                timeSinceKill = 0f
+                sinceLastKill = 0f
             }
             stepKeepingOnlyAnchor(0.05f)
             elapsed += 0.05f
-            timeSinceKill += 0.05f
+            sinceLastKill += 0.05f
         }
         assertFalse("Overdrive should have expired", latestHud.overdriveActive)
         val comboAtExpiry = latestHud.combo

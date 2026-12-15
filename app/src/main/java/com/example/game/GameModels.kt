@@ -125,6 +125,11 @@ data class OnboardingUiState(
     val worldCallout: ProjectedTacticalCallout? = null
 )
 
+data class SuperweaponChargingNotice(
+    val type: SuperweaponType,
+    val percent: Int
+)
+
 data class GameHudState(
     val phase: GamePhase = GamePhase.TITLE,
     val wave: Int = 1,
@@ -168,6 +173,10 @@ data class GameHudState(
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
+    val chargingNotice: SuperweaponChargingNotice? = null,
+    val salvosFiredInRun: Int = 0,
+    val bufferedFireActive: Boolean = false,
+    val bufferedInputSeq: Int = 0,
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
     val projectedPopups: List<ProjectedFloatingText> = emptyList(),
