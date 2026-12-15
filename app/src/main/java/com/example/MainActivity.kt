@@ -185,6 +185,7 @@ internal fun AtomStrikeScreen(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshSystemMotionScale()
+                    viewModel.onAppForegrounded()
                     if (wasPaused) {
                         currentGlView?.onResume()
                         wasPaused = false
@@ -193,6 +194,7 @@ internal fun AtomStrikeScreen(
                 Lifecycle.Event.ON_PAUSE -> {
                     wasPaused = true
                     viewModel.pauseIfPlaying()
+                    viewModel.onAppBackgrounded()
                     currentGlView?.queueEvent { viewModel.simulation.drainPendingCommands() }
                     currentGlView?.onPause()
                 }
@@ -314,7 +316,8 @@ internal fun AtomStrikeScreen(
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.CODEX -> CodexOverlay(
-                            onClose = viewModel::closeModal
+                            onClose = viewModel::closeModal,
+                            onReplayTraining = viewModel::replayTraining
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
@@ -336,6 +339,7 @@ internal fun AtomStrikeScreen(
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
+                        onSkipOnboarding = viewModel::skipOnboarding,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                     if (route.phase == GamePhase.PAUSED) {
@@ -354,7 +358,8 @@ internal fun AtomStrikeScreen(
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
                             onRestart = requestNewRun,
-                            onReturnMenu = viewModel::returnToMenu
+                            onReturnMenu = viewModel::returnToMenu,
+                            onReplayTraining = viewModel::replayTraining
                         )
                     }
                 }
@@ -534,6 +539,7 @@ private fun CombatHudHost(
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit,
+    onSkipOnboarding: () -> Unit,
     onToggleOrbitalAutoSweep: () -> Unit
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -544,6 +550,7 @@ private fun CombatHudHost(
         onToggleSfx = onToggleSfx,
         onFireSuperweapon = onFireSuperweapon,
         onSelectWarhead = onSelectWarhead,
+        onSkipOnboarding = onSkipOnboarding,
         onToggleOrbitalAutoSweep = onToggleOrbitalAutoSweep,
         isPaused = isPaused,
         projectedOverlayStateFlow = projectedOverlayStateFlow
