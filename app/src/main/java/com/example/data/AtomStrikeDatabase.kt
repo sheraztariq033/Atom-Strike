@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [HighScoreRecord::class, CareerProfile::class],
     version = 4,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
@@ -18,6 +18,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun careerProfileDao(): CareerProfileDao
 
     companion object {
+        const val DATABASE_NAME = "atom_strike_local.db"
+
         val MIGRATION_1_2: Migration =
             object : Migration(1, 2) {
                 override fun migrate(db: SupportSQLiteDatabase) {
@@ -57,6 +59,12 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 }
             }
 
+        /**
+         * Explicit Room schema migration registry. Every future schema version bump must
+         * append a verified [Migration] here instead of dropping tables.
+         */
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
         @Volatile
         private var instance: AtomStrikeDatabase? = null
 
@@ -66,8 +74,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     .databaseBuilder(
                         context.applicationContext,
                         AtomStrikeDatabase::class.java,
-                        "atom_strike_local.db",
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                        DATABASE_NAME,
+                    ).addMigrations(*MIGRATIONS)
                     .build()
                     .also { instance = it }
             }

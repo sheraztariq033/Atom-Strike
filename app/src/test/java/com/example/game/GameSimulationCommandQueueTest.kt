@@ -31,6 +31,7 @@ class GameSimulationCommandQueueTest {
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private val latestHud = AtomicReference<GameHudState?>(null)
+    private var lastEndedRunId: Long = -1L
 
     @Before
     fun setUp() {
@@ -48,6 +49,7 @@ class GameSimulationCommandQueueTest {
                 }
 
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int,
                     wave: Int,
                     kills: Int,
@@ -55,7 +57,9 @@ class GameSimulationCommandQueueTest {
                     difficulty: DifficultyMode,
                     skin: SiloSkin,
                     map: BattleMap,
-                ) = Unit
+                ) {
+                    lastEndedRunId = runId
+                }
             }
     }
 
@@ -212,7 +216,7 @@ class GameSimulationCommandQueueTest {
         assertTrue(simulation.pointerActive)
 
         // Matches MainActivity ON_PAUSE: viewModel.pauseIfPlaying() -> glView.queueEvent { drainPendingCommands() }
-        simulation.setPaused(true)
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
 
         assertEquals(GamePhase.PAUSED, simulation.phase)
@@ -229,7 +233,6 @@ class GameSimulationCommandQueueTest {
         simulation.setDifficulty(DifficultyMode.OVERDRIVE)
         simulation.selectMap(BattleMap.GLACIER_OUTPOST)
         simulation.selectWarheadMode(WarheadMode.CRYO_SHATTER)
-        simulation.markRunSaveResult(true, listOf(SiloSkin.OBSIDIAN_STEALTH))
 
         // First onDrawFrame() drains pending commands
         simulation.drainPendingCommands()
@@ -238,6 +241,13 @@ class GameSimulationCommandQueueTest {
         assertEquals(DifficultyMode.OVERDRIVE, simulation.difficulty)
         assertEquals(BattleMap.GLACIER_OUTPOST, simulation.selectedMap)
         assertEquals(WarheadMode.CRYO_SHATTER, simulation.warheadMode)
+
+        // Verify markRunSaveResult drains cleanly for an ended run
+        simulation.startNewRun()
+        simulation.drainPendingCommands()
+        simulation.triggerGameOverForTest()
+        simulation.markRunSaveResult(lastEndedRunId, true, listOf(SiloSkin.OBSIDIAN_STEALTH))
+        simulation.drainPendingCommands()
 
         val snapshot = latestHud.get()
         assertNotNull(snapshot)

@@ -174,7 +174,6 @@ class ScalableUiFontScaleTest {
                 score = 92_400,
                 kills = 128,
                 combo = 6,
-                comboTimerFraction = 0.75f,
                 overdriveActive = true,
                 overdriveFraction = 0.8f,
                 hull = 82f,

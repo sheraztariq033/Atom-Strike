@@ -42,6 +42,7 @@ class UpgradeDraftSimulationTest {
                 }
 
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int,
                     wave: Int,
                     kills: Int,
