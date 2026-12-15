@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.CarbonBorder
@@ -51,18 +54,19 @@ internal fun TacticalPillTab(
     accent: Color = OrdnanceAmber,
     height: Dp = 36.dp,
     horizontalPadding: Dp = 12.dp,
+    verticalPadding: Dp = 8.dp,
     testTag: String? = null,
     maxLines: Int = Int.MAX_VALUE
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = modifier
-            .height(height)
             .clip(shape)
             .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
             .border(1.dp, if (selected) accent else CarbonBorder, shape)
             .clickable(onClick = onClick)
-            .then(if (horizontalPadding > 0.dp) Modifier.padding(horizontal = horizontalPadding) else Modifier)
+            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = height)
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -71,6 +75,7 @@ internal fun TacticalPillTab(
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) accent else HudTextSecondary,
             fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
             maxLines = maxLines
         )
     }
@@ -84,7 +89,8 @@ internal fun TacticalProgressBar(
     height: Dp = 6.dp,
     cornerRadius: Dp = 3.dp,
     trackColor: Color = CarbonSurface,
-    border: BorderStroke? = null
+    border: BorderStroke? = null,
+    overlayContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
@@ -100,6 +106,7 @@ internal fun TacticalProgressBar(
                 .height(height)
                 .background(fillColor)
         )
+        overlayContent()
     }
 }
 
