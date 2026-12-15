@@ -308,7 +308,7 @@ class GameSimulationRefactorVerificationTest {
         assertTrue(simulation.particles.isEmpty())
 
         // Verify shieldRipples still expire while PAUSED, whereas explosions freeze
-        simulation.setPaused(true)
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
