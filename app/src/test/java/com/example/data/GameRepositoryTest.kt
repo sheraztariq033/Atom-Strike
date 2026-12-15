@@ -1,18 +1,27 @@
 package com.example.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -26,8 +35,9 @@ class GameRepositoryTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, AtomStrikeDatabase::class.java)
             .allowMainThreadQueries()
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .build()
-        repository = GameRepository(database.highScoreDao(), database.careerProfileDao())
+        repository = GameRepository(database)
     }
 
     @After
@@ -63,5 +73,187 @@ class GameRepositoryTest {
 
         repository.setReducedFlashAndShake(false)
         assertFalse(repository.ensureProfileInitialized().reducedFlashAndShake)
+    }
+
+    @Test
+    fun `schema json v1 through v5 are exported and database exposes migration registry`() {
+        val schemaV1 = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
+        assertTrue(
+            "Expected exported Room schema v1 at ${schemaV1.absolutePath}",
+            schemaV1.exists()
+        )
+        val contentV1 = schemaV1.readText()
+        assertTrue(contentV1.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV1.contains("\"tableName\": \"career_profile\""))
+
+        val schemaV2 = File("schemas/com.example.data.AtomStrikeDatabase/2.json")
+        assertTrue(
+            "Expected exported Room schema v2 at ${schemaV2.absolutePath}",
+            schemaV2.exists()
+        )
+        val contentV2 = schemaV2.readText()
+        assertTrue(contentV2.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV2.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV2.contains("\"columnName\": \"selectedMapName\""))
+        assertTrue(contentV2.contains("\"columnName\": \"mapName\""))
+
+        val schemaV3 = File("schemas/com.example.data.AtomStrikeDatabase/3.json")
+        assertTrue(
+            "Expected exported Room schema v3 at ${schemaV3.absolutePath}",
+            schemaV3.exists()
+        )
+        val contentV3 = schemaV3.readText()
+        assertTrue(contentV3.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV3.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV3.contains("\"columnName\": \"reducedMotionEnabled\""))
+
+        val schemaV4 = File("schemas/com.example.data.AtomStrikeDatabase/4.json")
+        assertTrue(
+            "Expected exported Room schema v4 at ${schemaV4.absolutePath}",
+            schemaV4.exists()
+        )
+        val contentV4 = schemaV4.readText()
+        assertTrue(contentV4.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV4.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV4.contains("\"columnName\": \"dailyBountyEpochDay\""))
+        assertTrue(contentV4.contains("\"columnName\": \"dailyBountyProgress\""))
+        assertTrue(contentV4.contains("\"columnName\": \"dailyBountyClaimed\""))
+        assertTrue(contentV4.contains("\"columnName\": \"loginStreakDays\""))
+
+        val schemaV5 = File("schemas/com.example.data.AtomStrikeDatabase/5.json")
+        assertTrue(
+            "Expected exported Room schema v5 at ${schemaV5.absolutePath}",
+            schemaV5.exists()
+        )
+        val contentV5 = schemaV5.readText()
+        assertTrue(contentV5.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV5.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV5.contains("\"columnName\": \"sfxVolume\""))
+        assertTrue(contentV5.contains("\"columnName\": \"reducedFlashAndShake\""))
+
+        assertEquals(4, AtomStrikeDatabase.MIGRATIONS.size)
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_4_5))
+    }
+
+    @Test
+    fun `concurrent preference toggles and run saves preserve every updated field`() = runBlocking {
+        repository.ensureProfileInitialized()
+
+        val jobs = listOf(
+            async(Dispatchers.IO) { repository.selectSkin(SiloSkin.OBSIDIAN_STEALTH) },
+            async(Dispatchers.IO) { repository.selectDifficulty(DifficultyMode.OVERDRIVE) },
+            async(Dispatchers.IO) { repository.selectMap(BattleMap.GLACIER_OUTPOST) },
+            async(Dispatchers.IO) { repository.setSfxEnabled(false) },
+            async(Dispatchers.IO) { repository.setSfxVolume(0.65f) },
+            async(Dispatchers.IO) { repository.setHapticsEnabled(false) },
+            async(Dispatchers.IO) { repository.setReducedFlashAndShake(true) },
+            async(Dispatchers.IO) { repository.setReducedMotionEnabled(true) },
+            async(Dispatchers.IO) {
+                repository.recordCompletedRun(
+                    score = 12500,
+                    waveReached = 5,
+                    kills = 42,
+                    bossesDefeated = 1,
+                    difficulty = DifficultyMode.OVERDRIVE,
+                    skin = SiloSkin.OBSIDIAN_STEALTH
+                )
+            },
+            async(Dispatchers.IO) {
+                repository.recordCompletedRun(
+                    score = 9800,
+                    waveReached = 3,
+                    kills = 28,
+                    bossesDefeated = 0,
+                    difficulty = DifficultyMode.HARDCORE,
+                    skin = SiloSkin.DESERT_VANGUARD
+                )
+            }
+        )
+        jobs.awaitAll()
+
+        val profile = database.careerProfileDao().getProfileOnce()
+        assertNotNull(profile)
+        profile!!
+
+        assertEquals(SiloSkin.OBSIDIAN_STEALTH.name, profile.selectedSkinName)
+        assertEquals(DifficultyMode.OVERDRIVE.name, profile.selectedDifficultyName)
+        assertEquals(BattleMap.GLACIER_OUTPOST.name, profile.selectedMapName)
+        assertFalse(profile.sfxEnabled)
+        assertEquals(0.65f, profile.sfxVolume, 0.0001f)
+        assertFalse(profile.hapticsEnabled)
+        assertTrue(profile.reducedFlashAndShake)
+        assertTrue(profile.reducedMotionEnabled)
+        assertEquals(70, profile.totalKills)
+        assertEquals(1, profile.totalBossesDefeated)
+        assertEquals(5, profile.highestWave)
+        assertEquals(12500, profile.highestScore)
+        assertEquals(2, profile.totalRuns)
+
+        val scores = repository.topScores.first()
+        assertEquals(2, scores.size)
+        assertEquals(12500, scores.first().score)
+    }
+
+    @Test
+    fun `recordCompletedRun rolls back career aggregates if insertScore fails`() = runBlocking {
+        // Seed an initial valid run so we verify rollback restores prior committed aggregates
+        val initialResult = repository.recordCompletedRun(
+            score = 1000,
+            waveReached = 2,
+            kills = 10,
+            bossesDefeated = 0,
+            difficulty = DifficultyMode.STANDARD,
+            skin = SiloSkin.DESERT_VANGUARD
+        )
+        assertTrue(initialResult.isNewHighScore)
+
+        val failingHighScoreDao = object : HighScoreDao {
+            private val delegate = database.highScoreDao()
+            override fun observeTopScores(): Flow<List<HighScoreRecord>> = delegate.observeTopScores()
+            override fun observeScoresByDifficulty(difficulty: String): Flow<List<HighScoreRecord>> =
+                delegate.observeScoresByDifficulty(difficulty)
+
+            override suspend fun insertScore(record: HighScoreRecord): Long {
+                throw SQLiteException("Simulated storage full during insertScore")
+            }
+
+            override suspend fun clearAll() = delegate.clearAll()
+        }
+
+        val failingRepo = GameRepository(
+            database = database,
+            highScoreDao = failingHighScoreDao,
+            careerProfileDao = database.careerProfileDao()
+        )
+
+        var caught: SQLiteException? = null
+        try {
+            failingRepo.recordCompletedRun(
+                score = 99999,
+                waveReached = 10,
+                kills = 200,
+                bossesDefeated = 3,
+                difficulty = DifficultyMode.OVERDRIVE,
+                skin = SiloSkin.SOLAR_TITAN
+            )
+        } catch (e: SQLiteException) {
+            caught = e
+        }
+
+        assertNotNull("Expected SQLiteException to propagate from insertScore", caught)
+
+        val profileAfterRollback = database.careerProfileDao().getProfileOnce()!!
+        assertEquals(1000, profileAfterRollback.highestScore)
+        assertEquals(2, profileAfterRollback.highestWave)
+        assertEquals(10, profileAfterRollback.totalKills)
+        assertEquals(0, profileAfterRollback.totalBossesDefeated)
+        assertEquals(1, profileAfterRollback.totalRuns)
+
+        val scoresAfterRollback = database.highScoreDao().observeTopScores().first()
+        assertEquals(1, scoresAfterRollback.size)
+        assertEquals(1000, scoresAfterRollback.single().score)
     }
 }

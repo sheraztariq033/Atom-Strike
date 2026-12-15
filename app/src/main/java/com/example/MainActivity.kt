@@ -283,7 +283,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     }
                 }
 
-                GamePhase.PLAYING -> {
+                GamePhase.PLAYING, GamePhase.PAUSED -> {
                     CombatHud(
                         hud = hud,
                         sfxEnabled = profile.sfxEnabled,
@@ -293,35 +293,25 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onSelectWarhead = viewModel::selectWarhead,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
-                }
-
-                GamePhase.PAUSED -> {
-                    CombatHud(
-                        hud = hud,
-                        sfxEnabled = profile.sfxEnabled,
-                        onPause = viewModel::togglePause,
-                        onToggleSfx = viewModel::toggleSfx,
-                        onFireSuperweapon = viewModel::fireSuperweapon,
-                        onSelectWarhead = viewModel::selectWarhead,
-                        onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
-                    )
-                    PauseOverlay(
-                        sfxEnabled = profile.sfxEnabled,
-                        sfxVolume = profile.sfxVolume,
-                        hapticsEnabled = profile.hapticsEnabled,
-                        reducedFlashAndShake = profile.reducedFlashAndShake,
-                        reducedMotionEnabled = isReducedMotion,
-                        systemReducedMotion = systemReducedMotion,
-                        onToggleSfx = viewModel::toggleSfx,
-                        onSfxVolumeChange = viewModel::previewSfxVolume,
-                        onSfxVolumeChangeFinished = viewModel::setSfxVolume,
-                        onToggleHaptics = viewModel::toggleHaptics,
-                        onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
-                        onToggleReducedMotion = viewModel::toggleReducedMotion,
-                        onResume = viewModel::togglePause,
-                        onRestart = viewModel::startGame,
-                        onReturnMenu = viewModel::returnToMenu
-                    )
+                    if (hud.phase == GamePhase.PAUSED) {
+                        PauseOverlay(
+                            sfxEnabled = profile.sfxEnabled,
+                            sfxVolume = profile.sfxVolume,
+                            hapticsEnabled = profile.hapticsEnabled,
+                            reducedFlashAndShake = profile.reducedFlashAndShake,
+                            reducedMotionEnabled = isReducedMotion,
+                            systemReducedMotion = systemReducedMotion,
+                            onToggleSfx = viewModel::toggleSfx,
+                            onSfxVolumeChange = viewModel::previewSfxVolume,
+                            onSfxVolumeChangeFinished = viewModel::setSfxVolume,
+                            onToggleHaptics = viewModel::toggleHaptics,
+                            onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
+                            onToggleReducedMotion = viewModel::toggleReducedMotion,
+                            onResume = viewModel::togglePause,
+                            onRestart = viewModel::startGame,
+                            onReturnMenu = viewModel::returnToMenu
+                        )
+                    }
                 }
 
                 GamePhase.UPGRADE_DRAFT -> {
