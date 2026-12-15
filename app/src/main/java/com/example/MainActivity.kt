@@ -315,12 +315,19 @@ internal fun AtomStrikeScreen(
                             restoreFocusModal = restoreTitleFocusModal,
                             onFocusRestored = { restoreTitleFocusModal = null }
                         )
-                        ActiveModal.MAPS -> MapsOverlay(
-                            selectedMap = route.selectedMap,
-                            onSelectMap = viewModel::selectMap,
-                            onDeployNow = requestNewRun,
-                            onClose = viewModel::closeModal
-                        )
+                        ActiveModal.MAPS -> {
+                            val mapsHud by viewModel.hudState.collectAsStateWithLifecycle()
+                            MapsOverlay(
+                                selectedMap = route.selectedMap,
+                                activeSeed = mapsHud.activeSeed,
+                                autoRandomize = mapsHud.autoRandomizeDistrict,
+                                onSelectMap = viewModel::selectMap,
+                                onRerollDistrict = viewModel::rerollDistrict,
+                                onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
+                                onDeployNow = requestNewRun,
+                                onClose = viewModel::closeModal
+                            )
+                        }
                         ActiveModal.ARMORY -> ArmoryOverlay(
                             profile = profile,
                             previewedSkin = route.selectedSkin,

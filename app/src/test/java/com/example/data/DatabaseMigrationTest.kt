@@ -98,7 +98,7 @@ class DatabaseMigrationTest {
             assertEquals(9850, profile.highestScore)
             assertEquals(4, profile.totalRuns)
             assertEquals("OBSIDIAN_STEALTH", profile.selectedSkinName)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO.name, profile.selectedMapName)
             assertFalse(profile.hapticsEnabled)
             assertFalse("Migrated tutorialCompleted should default to false", profile.tutorialCompleted)
 

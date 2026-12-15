@@ -80,7 +80,7 @@ class OverlaySemanticsTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = CareerProfile(sfxEnabled = true, hapticsEnabled = false),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.HARDCORE,
                     reducedMotionEnabled = false,
                     onSelectDifficulty = { selectedDiff = it },
@@ -483,7 +483,7 @@ class OverlaySemanticsTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = { selected = it },
                     onDeployNow = {},
                     onClose = {}
@@ -514,7 +514,7 @@ class OverlaySemanticsTest {
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
             .performClick()
-        assertEquals(BattleMap.SOLAR_CITADEL, selected)
+        assertEquals(BattleMap.NEW_YORK, selected)
     }
 
     @Test

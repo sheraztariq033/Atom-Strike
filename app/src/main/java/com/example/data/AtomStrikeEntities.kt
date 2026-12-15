@@ -27,7 +27,7 @@ data class CareerProfile(
     val totalRuns: Int = 0,
     val selectedSkinName: String = SiloSkin.DESERT_VANGUARD.name,
     val selectedDifficultyName: String = DifficultyMode.STANDARD.name,
-    val selectedMapName: String = BattleMap.NEO_TOKYO.name,
+    val selectedMapName: String = BattleMap.NEW_YORK.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val reducedMotionEnabled: Boolean = false,

@@ -83,7 +83,7 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = {},
                     onClose = {}
@@ -144,7 +144,7 @@ class TacticalModalDialogTest {
                             bossesDefeated = 1,
                             difficultyName = DifficultyMode.STANDARD.name,
                             skinName = SiloSkin.DESERT_VANGUARD.name,
-                            mapName = BattleMap.NEO_TOKYO.name
+                            mapName = BattleMap.TOKYO.name
                         )
                     ),
                     onClose = {}
@@ -282,7 +282,7 @@ class TacticalModalDialogTest {
             AtomStrikeTheme {
                 when (activeOverlay) {
                     0 -> MapsOverlay(
-                        selectedMap = BattleMap.NEO_TOKYO,
+                        selectedMap = BattleMap.TOKYO,
                         onSelectMap = {},
                         onDeployNow = {},
                         onClose = { dismissedCount++ }
@@ -470,7 +470,7 @@ class TacticalModalDialogTest {
                 when (activeModal) {
                     ActiveModal.NONE -> TitleOverlay(
                         profile = CareerProfile(),
-                        selectedMap = BattleMap.NEO_TOKYO,
+                        selectedMap = BattleMap.TOKYO,
                         selectedDifficulty = DifficultyMode.STANDARD,
                         onSelectDifficulty = {},
                         onPlayNow = {},
@@ -484,7 +484,7 @@ class TacticalModalDialogTest {
                         onFocusRestored = { restoreModal = null }
                     )
                     ActiveModal.MAPS -> MapsOverlay(
-                        selectedMap = BattleMap.NEO_TOKYO,
+                        selectedMap = BattleMap.TOKYO,
                         onSelectMap = {},
                         onDeployNow = {},
                         onClose = { activeModal = ActiveModal.NONE }

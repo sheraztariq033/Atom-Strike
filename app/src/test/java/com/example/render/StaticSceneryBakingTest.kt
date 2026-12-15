@@ -144,10 +144,10 @@ class StaticSceneryBakingTest {
 
     @Test
     fun neoTokyo_benchmarkAndDrawCallRegressionGuard() {
-        simulation.setMap(BattleMap.NEO_TOKYO)
+        simulation.setMap(BattleMap.TOKYO)
         simulation.drainPendingCommands()
         val props = simulation.canyonProps.toList()
-        val baked = StaticSceneryBaker.bakeMap(props, BattleMap.NEO_TOKYO)
+        val baked = StaticSceneryBaker.bakeMap(props, BattleMap.TOKYO)
 
         val unbatchedSceneryAndShadows = StaticSceneryBaker.countUnbatchedSceneryAndShadowDrawCalls(props)
         val dynamicBeaconCalls = StaticSceneryBaker.countDynamicSceneryDrawCalls(props)

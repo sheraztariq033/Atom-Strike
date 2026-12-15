@@ -156,7 +156,7 @@ class ResponsiveHudAndOverlaysTest {
         waveEnemiesRemaining = 4,
         activeBossName = "Colossus Dreadnought",
         activeBossHpFraction = 0.68f,
-        selectedMap = BattleMap.NEO_TOKYO
+        selectedMap = BattleMap.TOKYO
     )
 
     @Test
@@ -333,7 +333,7 @@ class ResponsiveHudAndOverlaysTest {
         ) {
             TitleOverlay(
                 profile = CareerProfile(highestScore = 14850, highestWave = 9, totalKills = 342),
-                selectedMap = BattleMap.NEO_TOKYO,
+                selectedMap = BattleMap.TOKYO,
                 selectedDifficulty = DifficultyMode.STANDARD,
                 onSelectDifficulty = {},
                 onPlayNow = {},
@@ -411,7 +411,7 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(widthDp = viewportW, heightDp = viewportH) {
             TitleOverlay(
                 profile = CareerProfile(highestScore = 14850, highestWave = 9, totalKills = 342),
-                selectedMap = BattleMap.NEO_TOKYO,
+                selectedMap = BattleMap.TOKYO,
                 selectedDifficulty = DifficultyMode.STANDARD,
                 onSelectDifficulty = {},
                 onPlayNow = {},

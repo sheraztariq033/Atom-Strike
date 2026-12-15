@@ -343,23 +343,24 @@ object StaticSceneryBaker {
     private val shadowDiscRaw by lazy { MeshBuilders.shadowDiscData(20) }
 
     fun cityNeonColor(map: BattleMap, variant: Int): Triple<Float, Float, Float> = when (map) {
-        BattleMap.NEO_TOKYO -> when (variant % 3) {
-            1 -> Triple(1.0f, 0.18f, 0.56f) // Neon magenta signage
-            2 -> Triple(1.0f, 0.58f, 0.14f) // Harbor amber beacon
-            else -> Triple(0.08f, 0.94f, 1.0f) // Electric cyan
+        BattleMap.NEW_YORK -> when (variant % 3) {
+            1 -> Triple(1.0f, 0.78f, 0.34f) // Warm Midtown Art Deco gold
+            2 -> Triple(0.42f, 0.86f, 1.0f) // Sky-ice cyan
+            else -> Triple(0.08f, 0.94f, 1.0f) // Electric Aegis cyan
         }
-        BattleMap.SOLAR_CITADEL -> when (variant % 3) {
-            1 -> Triple(0.32f, 0.92f, 1.0f) // Solar cyan glass
-            else -> Triple(1.0f, 0.82f, 0.30f) // Gilded sun-gold
+        BattleMap.TOKYO -> when (variant % 3) {
+            1 -> Triple(1.0f, 0.24f, 0.42f) // Minato vermilion-magenta
+            2 -> Triple(1.0f, 0.62f, 0.16f) // Tokyo Tower warm amber
+            else -> Triple(0.10f, 0.94f, 1.0f) // Neon ward cyan
         }
-        BattleMap.IRON_METROPOLIS -> when (variant % 2) {
-            1 -> Triple(1.0f, 0.28f, 0.10f) // Blast furnace red-orange
-            else -> Triple(1.0f, 0.58f, 0.14f) // Foundry hazard amber
+        BattleMap.LONDON -> when (variant % 3) {
+            1 -> Triple(1.0f, 0.74f, 0.28f) // Clockface & Embankment warm gold
+            2 -> Triple(0.28f, 0.82f, 0.96f) // Thames perimeter cyan
+            else -> Triple(1.0f, 0.56f, 0.20f) // Fortified bridge amber
         }
-        BattleMap.NEON_MEGACITY -> when (variant % 3) {
-            1 -> Triple(0.10f, 0.94f, 1.0f) // Cyber cyan
-            2 -> Triple(1.0f, 0.24f, 0.74f) // Hot pink-magenta
-            else -> Triple(0.76f, 0.42f, 1.0f) // Ultraviolet
+        BattleMap.PARIS -> when (variant % 3) {
+            1 -> Triple(0.76f, 0.54f, 1.0f) // Twilight Parisian violet
+            else -> Triple(1.0f, 0.84f, 0.42f) // Champagne Eiffel gold
         }
         else -> Triple(map.neonR, map.neonG, map.neonB)
     }
@@ -394,6 +395,12 @@ object StaticSceneryBaker {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, 2.6f, 0.52f)
                 PropKind.RADAR_TOWER ->
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, 2.2f, 0.48f)
+                PropKind.EMPIRE_SPIRE ->
+                    shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.92f, 0.56f)
+                PropKind.TOKYO_TOWER, PropKind.EIFFEL_TOWER ->
+                    shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.85f, 0.52f)
+                PropKind.BIG_BEN_TOWER ->
+                    shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.88f, 0.54f)
                 else ->
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
             }
@@ -415,6 +422,10 @@ object StaticSceneryBaker {
                 PropKind.BRIDGE_ARCH -> bakeBridgeArchStatic(armor, m, prop, map)
                 PropKind.STREET_PYLON -> bakeStreetPylonStatic(armor, m, prop, map)
                 PropKind.INDUSTRIAL_STACK -> bakeIndustrialStackStatic(armor, m, prop)
+                PropKind.EMPIRE_SPIRE,
+                PropKind.BIG_BEN_TOWER,
+                PropKind.TOKYO_TOWER,
+                PropKind.EIFFEL_TOWER -> Unit // Hero real-world landmarks drawn dynamically
             }
         }
 
@@ -432,6 +443,10 @@ object StaticSceneryBaker {
                 PropKind.LAVA_VENT -> 2        // Pulsing basalt cone + magma core
                 PropKind.ANCIENT_RUIN -> 1     // Pulsing emerald rune band
                 PropKind.RADAR_TOWER -> 2      // Spinning radar dish + blinking beacon
+                PropKind.EMPIRE_SPIRE -> 8     // Hero Empire State spire
+                PropKind.BIG_BEN_TOWER -> 8    // Hero Elizabeth Tower clockface
+                PropKind.TOKYO_TOWER -> 8      // Hero Tokyo lattice tower
+                PropKind.EIFFEL_TOWER -> 8     // Hero Eiffel lattice tower
                 PropKind.BOULDER -> 0
                 PropKind.CRYSTAL_SPIRE -> 0
                 PropKind.STREET_PYLON -> 0
@@ -455,6 +470,10 @@ object StaticSceneryBaker {
                 PropKind.BRIDGE_ARCH -> 9
                 PropKind.STREET_PYLON -> 4
                 PropKind.INDUSTRIAL_STACK -> 4
+                PropKind.EMPIRE_SPIRE -> 8
+                PropKind.BIG_BEN_TOWER -> 8
+                PropKind.TOKYO_TOWER -> 8
+                PropKind.EIFFEL_TOWER -> 8
             }
             shadowCalls += if (prop.kind == PropKind.BRIDGE_ARCH) 2 else 1
         }
@@ -467,9 +486,10 @@ object StaticSceneryBaker {
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
 
         val (br, bg, bb) = when (map) {
-            BattleMap.SOLAR_CITADEL -> Triple(0.84f, 0.80f, 0.72f)
-            BattleMap.IRON_METROPOLIS -> Triple(0.34f, 0.32f, 0.31f)
-            BattleMap.NEO_TOKYO -> Triple(0.36f, 0.44f, 0.56f)
+            BattleMap.NEW_YORK -> Triple(0.36f, 0.43f, 0.54f)
+            BattleMap.TOKYO -> Triple(0.32f, 0.34f, 0.46f)
+            BattleMap.LONDON -> Triple(0.46f, 0.44f, 0.42f)
+            BattleMap.PARIS -> Triple(0.76f, 0.72f, 0.64f)
             else -> Triple(0.30f, 0.36f, 0.48f)
         }
 
