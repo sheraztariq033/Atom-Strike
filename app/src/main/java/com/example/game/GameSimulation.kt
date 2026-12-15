@@ -47,6 +47,9 @@ class GameSimulation(
         data class SetSkin(val skin: SiloSkin) : SimulationCommand
         data class SetMap(val map: BattleMap) : SimulationCommand
         data class SelectMap(val map: BattleMap) : SimulationCommand
+        data object RerollDistrict : SimulationCommand
+        data class SetDistrictSeed(val seed: Long) : SimulationCommand
+        data class SetAutoRandomizeDistrict(val enabled: Boolean) : SimulationCommand
         data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
         data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
         data class MarkRunSaveResult(val runId: Long, val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
@@ -117,7 +120,11 @@ class GameSimulation(
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
-    var selectedMap: BattleMap = BattleMap.NEO_TOKYO
+    var selectedMap: BattleMap = BattleMap.NEW_YORK
+        private set
+    var activeSeed: Long = TerrainHeightfield.DEFAULT_SEED
+        private set
+    var autoRandomizeDistrict: Boolean = true
         private set
     var difficulty: DifficultyMode = DifficultyMode.STANDARD
         private set
@@ -405,124 +412,22 @@ class GameSimulation(
     }
 
     private fun buildCanyonProps(): List<CanyonProp> {
+        if (selectedMap.isCity) {
+            return CityLayoutGenerator.generate(selectedMap, activeSeed) { x, z ->
+                TerrainHeightfield.getHeight(x, z, selectedMap, activeSeed)
+            }
+        }
+
         val list = mutableListOf<CanyonProp>()
         fun addProp(
             x: Float, z: Float,
             sx: Float, sy: Float, sz: Float,
             yaw: Float, kind: PropKind, variant: Int = 0
         ) {
-            list.add(CanyonProp(x, TerrainHeightfield.getHeight(x, z), z, sx, sy, sz, yaw, kind, variant))
+            list.add(CanyonProp(x, TerrainHeightfield.getHeight(x, z, selectedMap, activeSeed), z, sx, sy, sz, yaw, kind, variant))
         }
 
         when (selectedMap) {
-            BattleMap.NEO_TOKYO -> {
-                // Iconic coastal skyscraper avenue + glowing red/cyan harbor suspension bridge portals
-                val towers = arrayOf(
-                    // Right-side harbor skyline
-                    floatArrayOf(18.5f, 4.0f, 4.2f, 13.5f, 4.4f, 0f, 0f),
-                    floatArrayOf(19.2f, -6.5f, 4.8f, 18.5f, 4.6f, 0f, 1f),
-                    floatArrayOf(20.5f, -17.5f, 5.2f, 22.0f, 5.0f, 0f, 2f),
-                    floatArrayOf(19.8f, -29.0f, 4.6f, 16.5f, 4.8f, 0f, 0f),
-                    floatArrayOf(27.5f, -12.0f, 5.6f, 25.0f, 5.4f, 0f, 1f),
-                    // Left-side metropolitan skyline
-                    floatArrayOf(-19.0f, 5.0f, 4.5f, 14.0f, 4.4f, 0f, 1f),
-                    floatArrayOf(-20.2f, -6.0f, 5.0f, 19.5f, 4.8f, 0f, 0f),
-                    floatArrayOf(-21.0f, -18.5f, 5.4f, 23.0f, 5.2f, 0f, 2f),
-                    floatArrayOf(-19.5f, -31.0f, 4.8f, 17.5f, 4.6f, 0f, 1f),
-                    floatArrayOf(-28.0f, -13.0f, 5.8f, 26.0f, 5.5f, 0f, 0f),
-                    // Far northern bay skyline silhouette
-                    floatArrayOf(-13.5f, -45.5f, 5.6f, 21.0f, 5.0f, 0f, 2f),
-                    floatArrayOf(0.0f, -47.5f, 6.4f, 27.5f, 5.4f, 0f, 1f),
-                    floatArrayOf(13.5f, -45.0f, 5.4f, 22.5f, 5.0f, 0f, 0f)
-                )
-                for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
-                // Monumental Bay Suspension Bridge Gate across the far avenue & flank overpass
-                addProp(0.0f, -37.5f, 1.35f, 1.25f, 1.2f, 0f, PropKind.BRIDGE_ARCH, 1)
-                addProp(16.2f, -23.0f, 0.72f, 0.85f, 0.85f, 90f, PropKind.BRIDGE_ARCH, 0)
-                // Illuminated urban street lamp pylons lining both curbs
-                for (z in floatArrayOf(6.0f, -7.0f, -21.0f)) {
-                    addProp(-13.8f, z, 1.0f, 1.0f, 1.0f, 90f, PropKind.STREET_PYLON, 0)
-                    addProp(13.8f, z, 1.0f, 1.0f, 1.0f, -90f, PropKind.STREET_PYLON, 1)
-                }
-            }
-
-            BattleMap.SOLAR_CITADEL -> {
-                // Symmetrical white-and-gold sunlit arcology skyscrapers + sweeping skybridges
-                val towers = arrayOf(
-                    floatArrayOf(18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
-                    floatArrayOf(19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
-                    floatArrayOf(19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
-                    floatArrayOf(-18.5f, 5.5f, 4.6f, 15.0f, 4.6f, 0f, 0f),
-                    floatArrayOf(-19.5f, -7.5f, 5.2f, 21.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(-20.0f, -21.0f, 5.6f, 24.5f, 5.2f, 0f, 2f),
-                    floatArrayOf(-19.0f, -33.5f, 4.8f, 18.0f, 4.8f, 0f, 0f),
-                    floatArrayOf(-11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(0.0f, -48.0f, 7.0f, 30.0f, 6.0f, 0f, 2f),
-                    floatArrayOf(11.5f, -46.0f, 5.4f, 23.0f, 5.0f, 0f, 1f)
-                )
-                for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
-                // Twin monumental golden skybridges spanning the central arcology canyon
-                addProp(0.0f, -38.5f, 1.45f, 1.35f, 1.25f, 0f, PropKind.BRIDGE_ARCH, 2)
-                addProp(0.0f, -23.5f, 1.38f, 1.15f, 1.10f, 0f, PropKind.BRIDGE_ARCH, 2)
-                for (z in floatArrayOf(7.5f, -6.5f, -19.5f)) {
-                    addProp(-13.6f, z, 1.0f, 1.05f, 1.0f, 90f, PropKind.STREET_PYLON, 2)
-                    addProp(13.6f, z, 1.0f, 1.05f, 1.0f, -90f, PropKind.STREET_PYLON, 2)
-                }
-            }
-
-            BattleMap.IRON_METROPOLIS -> {
-                // Heavy steel foundry skyscrapers + glowing industrial blast-furnace smokestacks + highway overpass
-                val blocks = arrayOf(
-                    floatArrayOf(19.0f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 0f),
-                    floatArrayOf(20.5f, -11.0f, 5.8f, 16.5f, 5.6f, 0f, 1f),
-                    floatArrayOf(19.5f, -27.5f, 5.4f, 15.0f, 5.2f, 0f, 0f),
-                    floatArrayOf(-19.5f, 4.5f, 5.2f, 12.5f, 5.2f, 0f, 1f),
-                    floatArrayOf(-20.5f, -11.5f, 5.8f, 17.5f, 5.6f, 0f, 0f),
-                    floatArrayOf(-19.5f, -28.0f, 5.4f, 15.5f, 5.2f, 0f, 1f),
-                    floatArrayOf(-12.0f, -45.5f, 6.2f, 19.5f, 5.6f, 0f, 0f),
-                    floatArrayOf(2.0f, -47.0f, 6.8f, 22.0f, 5.8f, 0f, 1f),
-                    floatArrayOf(14.5f, -45.0f, 5.8f, 18.0f, 5.4f, 0f, 0f)
-                )
-                for (b in blocks) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.SKYSCRAPER, b[6].toInt())
-                // 4 towering glowing foundry smokestacks
-                addProp(17.2f, -2.5f, 1.2f, 1.35f, 1.2f, 15f, PropKind.INDUSTRIAL_STACK, 0)
-                addProp(-17.8f, -3.0f, 1.25f, 1.45f, 1.25f, -20f, PropKind.INDUSTRIAL_STACK, 1)
-                addProp(18.0f, -19.5f, 1.3f, 1.55f, 1.3f, 35f, PropKind.INDUSTRIAL_STACK, 0)
-                addProp(-18.2f, -20.5f, 1.3f, 1.50f, 1.3f, -12f, PropKind.INDUSTRIAL_STACK, 1)
-                // Armored highway overpass gate
-                addProp(0.0f, -37.0f, 1.40f, 1.15f, 1.30f, 0f, PropKind.BRIDGE_ARCH, 3)
-                for (z in floatArrayOf(6.5f, -8.5f, -22.0f)) {
-                    addProp(-13.8f, z, 1.05f, 0.95f, 1.05f, 90f, PropKind.STREET_PYLON, 3)
-                    addProp(13.8f, z, 1.05f, 0.95f, 1.05f, -90f, PropKind.STREET_PYLON, 3)
-                }
-            }
-
-            BattleMap.NEON_MEGACITY -> {
-                // Ultra-dense cyberpunk downtown monoliths + neon sky-gates + violet/cyan avenue lamps
-                val towers = arrayOf(
-                    floatArrayOf(18.0f, 5.0f, 4.4f, 16.0f, 4.4f, 0f, 2f),
-                    floatArrayOf(19.0f, -5.5f, 4.8f, 22.5f, 4.6f, 0f, 0f),
-                    floatArrayOf(19.5f, -16.5f, 5.2f, 26.0f, 5.0f, 0f, 1f),
-                    floatArrayOf(18.8f, -28.5f, 4.8f, 20.5f, 4.6f, 0f, 2f),
-                    floatArrayOf(27.0f, -10.5f, 5.8f, 28.0f, 5.4f, 0f, 0f),
-                    floatArrayOf(-18.5f, 5.0f, 4.4f, 15.5f, 4.4f, 0f, 1f),
-                    floatArrayOf(-19.5f, -5.5f, 5.0f, 23.0f, 4.8f, 0f, 2f),
-                    floatArrayOf(-20.0f, -17.0f, 5.4f, 26.5f, 5.0f, 0f, 0f),
-                    floatArrayOf(-19.0f, -29.5f, 4.8f, 20.0f, 4.8f, 0f, 1f),
-                    floatArrayOf(-27.5f, -12.0f, 5.8f, 28.5f, 5.4f, 0f, 2f),
-                    floatArrayOf(-13.0f, -45.5f, 5.4f, 25.0f, 5.0f, 0f, 0f),
-                    floatArrayOf(0.0f, -47.0f, 6.6f, 31.0f, 5.6f, 0f, 2f),
-                    floatArrayOf(13.0f, -45.5f, 5.4f, 24.5f, 5.0f, 0f, 1f)
-                )
-                for (t in towers) addProp(t[0], t[1], t[2], t[3], t[4], t[5], PropKind.SKYSCRAPER, t[6].toInt())
-                addProp(0.0f, -38.0f, 1.40f, 1.30f, 1.15f, 0f, PropKind.BRIDGE_ARCH, 0)
-                for (z in floatArrayOf(6.0f, -7.5f, -21.5f)) {
-                    addProp(-13.6f, z, 1.0f, 1.1f, 1.0f, 90f, PropKind.STREET_PYLON, 0)
-                    addProp(13.6f, z, 1.0f, 1.1f, 1.0f, -90f, PropKind.STREET_PYLON, 1)
-                }
-            }
-
             BattleMap.GLACIER_OUTPOST -> {
                 addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
                 addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
@@ -602,8 +507,18 @@ class GameSimulation(
                 )
                 for (b in boulderCoords) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.BOULDER)
             }
+
+            else -> Unit
         }
         return list
+    }
+
+    private fun nextDistinctSeed(current: Long): Long {
+        var candidate = Random.nextLong(1L, 0x1000000L)
+        if (candidate == (current and 0xFFFFFFL)) {
+            candidate = ((candidate + 0x5A3C7L) and 0xFFFFFFL).coerceAtLeast(1L)
+        }
+        return candidate
     }
 
     fun setSkin(skin: SiloSkin) {
@@ -616,6 +531,18 @@ class GameSimulation(
 
     fun selectMap(map: BattleMap) {
         commandQueue.offer(SimulationCommand.SelectMap(map))
+    }
+
+    fun rerollDistrict() {
+        commandQueue.offer(SimulationCommand.RerollDistrict)
+    }
+
+    fun setDistrictSeed(seed: Long) {
+        commandQueue.offer(SimulationCommand.SetDistrictSeed(seed))
+    }
+
+    fun setAutoRandomizeDistrict(enabled: Boolean) {
+        commandQueue.offer(SimulationCommand.SetAutoRandomizeDistrict(enabled))
     }
 
     fun setDifficulty(mode: DifficultyMode) {
@@ -790,6 +717,9 @@ class GameSimulation(
             is SimulationCommand.SetSkin -> applySetSkin(command.skin)
             is SimulationCommand.SetMap -> applySetMap(command.map)
             is SimulationCommand.SelectMap -> applySelectMap(command.map)
+            SimulationCommand.RerollDistrict -> applyRerollDistrict()
+            is SimulationCommand.SetDistrictSeed -> applySetDistrictSeed(command.seed)
+            is SimulationCommand.SetAutoRandomizeDistrict -> applySetAutoRandomizeDistrict(command.enabled)
             is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
             is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
             is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.runId, command.isNewBest, command.unlocked)
@@ -888,9 +818,34 @@ class GameSimulation(
     private fun applyMapSelection(map: BattleMap) {
         selectedMap = map
         TerrainHeightfield.activeMap = map
+        TerrainHeightfield.activeSeed = activeSeed
         canyonProps = buildCanyonProps()
         craters.clear()
         applyWeatherTarget(weatherPhase, instant = false)
+    }
+
+    private fun applyRerollDistrict() {
+        activeSeed = nextDistinctSeed(activeSeed)
+        TerrainHeightfield.activeMap = selectedMap
+        TerrainHeightfield.activeSeed = activeSeed
+        canyonProps = buildCanyonProps()
+        craters.clear()
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.05f)
+        emitHudNow()
+    }
+
+    private fun applySetDistrictSeed(seed: Long) {
+        activeSeed = seed and 0xFFFFFFL
+        TerrainHeightfield.activeMap = selectedMap
+        TerrainHeightfield.activeSeed = activeSeed
+        canyonProps = buildCanyonProps()
+        craters.clear()
+        emitHudNow()
+    }
+
+    private fun applySetAutoRandomizeDistrict(enabled: Boolean) {
+        autoRandomizeDistrict = enabled
+        emitHudNow()
     }
 
     private fun applySetDifficulty(mode: DifficultyMode) {
@@ -966,6 +921,14 @@ class GameSimulation(
     private fun applyStartNewRun() {
         activeRunId += 1L
         clearDynamicEntities()
+        if (autoRandomizeDistrict && selectedMap.isCity) {
+            activeSeed = nextDistinctSeed(activeSeed)
+        }
+        TerrainHeightfield.activeMap = selectedMap
+        TerrainHeightfield.activeSeed = activeSeed
+        if (selectedMap.isCity) {
+            canyonProps = buildCanyonProps()
+        }
         wave = 1
         score = 0
         kills = 0
@@ -3427,6 +3390,8 @@ class GameSimulation(
             runId = currentRunId,
             selectedSkin = selectedSkin,
             selectedMap = selectedMap,
+            activeSeed = activeSeed,
+            autoRandomizeDistrict = autoRandomizeDistrict,
             difficulty = difficulty,
             isNewHighScore = isNewHighScore,
             newlyUnlockedSkins = newlyUnlockedSkins,

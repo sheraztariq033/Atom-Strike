@@ -94,7 +94,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertNotNull(profile)
             assertEquals(250, profile!!.totalKills)
             assertEquals(95_000, profile.highestScore)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
@@ -102,6 +103,10 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", scores[0].mapName)
 
             val repository = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val migratedProfile = repository.ensureProfileInitialized()
+            assertEquals(BattleMap.TOKYO.name, migratedProfile.selectedMapName)
+            assertEquals(250, migratedProfile.totalKills)
+            assertEquals(95_000, migratedProfile.highestScore)
             repository.selectMap(BattleMap.GLACIER_OUTPOST)
             repository.recordCompletedRun(
                 score = 120_000,
@@ -155,7 +160,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 2,
                     difficulty = DifficultyMode.OVERDRIVE,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.IRON_METROPOLIS
+                    map = BattleMap.LONDON
                 )
             }
 
@@ -168,7 +173,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 1,
                     difficulty = DifficultyMode.STANDARD,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.NEO_TOKYO
+                    map = BattleMap.TOKYO
                 )
             }
 
@@ -182,7 +187,7 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(5, standardScores.size)
             assertEquals(12_500, standardScores.first().score)
             assertEquals(10_500, standardScores.last().score)
-            assertEquals(true, standardScores.all { it.mapName == BattleMap.NEO_TOKYO.name })
+            assertEquals(true, standardScores.all { it.mapName == BattleMap.TOKYO.name })
 
             // Querying OVERDRIVE returns up to 50 OVERDRIVE runs
             val overdriveScores = repository.observeScores(DifficultyMode.OVERDRIVE).first()

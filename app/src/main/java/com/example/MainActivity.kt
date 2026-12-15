@@ -284,7 +284,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
+                            activeSeed = hud.activeSeed,
+                            autoRandomize = hud.autoRandomizeDistrict,
                             onSelectMap = viewModel::selectMap,
+                            onRerollDistrict = viewModel::rerollDistrict,
+                            onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
                             onDeployNow = requestNewRun,
                             onClose = viewModel::closeModal
                         )

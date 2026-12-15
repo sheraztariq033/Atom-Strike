@@ -792,7 +792,7 @@ fun ArmoryOverlay(
 }
 
 internal fun resolveBattleMap(mapName: String): BattleMap? =
-    BattleMap.entries.firstOrNull { it.name == mapName }
+    BattleMap.fromSavedNameOrNull(mapName)
 
 private enum class LeaderboardTab {
     TOP_SCORES,
