@@ -19,7 +19,9 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
@@ -342,7 +345,7 @@ class OverlaySemanticsTest {
             }
         }
 
-        composeRule.onNodeWithText("SILO ARMORY").assert(isHeading())
+        composeRule.onNodeWithText("HANGAR").assert(isHeading())
 
         // Selectable skin items inside selectableGroup
         composeRule
@@ -544,13 +547,19 @@ class OverlaySemanticsTest {
         composeRule.onNodeWithTag("maps_filter_cities").assertIsSelected()
 
         composeRule
-            .onNodeWithTag("map_card_neo_tokyo")
+            .onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("map_card_tokyo"))
+        composeRule
+            .onNodeWithTag("map_card_tokyo")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
         composeRule
-            .onNodeWithTag("map_card_solar_citadel")
+            .onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("map_card_new_york"))
+        composeRule
+            .onNodeWithTag("map_card_new_york")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()

@@ -100,7 +100,7 @@ fun MapsOverlay(
     onClose: () -> Unit,
 ) {
     // 0 = ALL (8), 1 = CITIES (4), 2 = WILDS (4)
-    var filterTab by remember { mutableStateOf(if (selectedMap.isCity) 1 else 2) }
+    var filterTab by remember { mutableStateOf(0) }
     val expandedFontScale = isExpandedFontScale()
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }

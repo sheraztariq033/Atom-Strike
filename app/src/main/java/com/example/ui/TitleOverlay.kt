@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -223,9 +224,14 @@ fun TitleOverlay(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            val verticalPad = if (isPortrait) 12.dp else 10.dp
-            val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
             val compactDock = !isPortrait && !expandedFontScale && maxWidth < 700.dp
+            val verticalPad =
+                when {
+                    isPortrait -> 12.dp
+                    compactDock -> 4.dp
+                    else -> 10.dp
+                }
+            val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
             Column(
                 modifier =
                     Modifier
@@ -727,27 +733,52 @@ fun TitleOverlay(
                             }
 
                             // Compact inline Daily Bounty & Daily Ops status pills (upper row, keeping center 3D skyline clear)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                DailyBountyStrip(
-                                    bountyState = dailyBounty,
-                                    reducedMotionEnabled = reducedMotionEnabled,
-                                    onClaim = onClaimDailyBounty,
-                                )
-                                DailyOpsStatusPill(
-                                    displayStreakDay = displayStreakDay,
-                                    completedContracts = completedContracts,
-                                    contractTotal = contractTotal,
-                                    claimableContracts = claimableContracts,
-                                    hasClaimableDailyReward = hasClaimableDailyReward,
-                                    onOpenDailyOps = onOpenDailyOps,
-                                )
+                            if (compactDock) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DailyBountyStrip(
+                                        bountyState = dailyBounty,
+                                        reducedMotionEnabled = reducedMotionEnabled,
+                                        onClaim = onClaimDailyBounty,
+                                    )
+                                    DailyOpsStatusPill(
+                                        displayStreakDay = displayStreakDay,
+                                        completedContracts = completedContracts,
+                                        contractTotal = contractTotal,
+                                        claimableContracts = claimableContracts,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                    )
+                                }
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    DailyBountyStrip(
+                                        bountyState = dailyBounty,
+                                        reducedMotionEnabled = reducedMotionEnabled,
+                                        onClaim = onClaimDailyBounty,
+                                    )
+                                    DailyOpsStatusPill(
+                                        displayStreakDay = displayStreakDay,
+                                        completedContracts = completedContracts,
+                                        contractTotal = contractTotal,
+                                        claimableContracts = claimableContracts,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                    )
+                                }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(if (compactDock) 4.dp else 12.dp))
+                        Spacer(modifier = Modifier.height(if (compactDock) 0.dp else 12.dp))
 
                         // ==================== BOTTOM COMMAND DECK (LANDSCAPE) ====================
                         Column(
@@ -985,6 +1016,7 @@ fun TitleOverlay(
                                             icon = Icons.Filled.Storefront,
                                             accent = OrdnanceAmber,
                                             highlighted = true,
+                                            compact = compactDock,
                                             tag = "shop_button",
                                             modifier = Modifier.weight(0.92f),
                                             onClick = onOpenShop,

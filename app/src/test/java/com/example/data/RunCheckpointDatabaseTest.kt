@@ -114,7 +114,7 @@ class RunCheckpointDatabaseTest {
             assertEquals(12, profile.highestWave)
             assertEquals(48920, profile.highestScore)
             assertEquals("OBSIDIAN_STEALTH", profile.selectedSkinName)
-            assertEquals(BattleMap.TOKYO.name, profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
             assertEquals(false, profile.reducedMotionEnabled)
             assertEquals(false, profile.hapticsEnabled)
 

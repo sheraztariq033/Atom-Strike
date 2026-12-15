@@ -342,7 +342,9 @@ class DailyOpsOverlayTest {
             }
         }
 
-        composeRule.onNodeWithText("OPERATION IRON SKY · Neo-Tokyo Bay · HARDCORE · 1.8x Score").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("OPERATION IRON SKY · ${BattleMap.TOKYO.displayName} · HARDCORE · 1.8x Score")
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("debrief_daily_ops_section").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LOGIN STREAK ADVANCED • DAY 4 ACTIVE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("DAILY OP COMPLETE • +250 CR AWARDED").performScrollTo().assertIsDisplayed()

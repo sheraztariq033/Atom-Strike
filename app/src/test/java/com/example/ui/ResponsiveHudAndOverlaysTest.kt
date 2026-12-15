@@ -388,7 +388,7 @@ class ResponsiveHudAndOverlaysTest {
         assertNoHorizontalOverlap(codex, scores, "codex_button", "leaderboard_button")
         assertNoHorizontalOverlap(scores, playNow, "leaderboard_button", "play_now_button")
 
-        assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
+        assertNoTextTruncation(composeRule.onNodeWithText("HANGAR", useUnmergedTree = true), "HANGAR", "HANGAR label")
         assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
         assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
         assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")
@@ -449,7 +449,7 @@ class ResponsiveHudAndOverlaysTest {
         assertInsideViewport(playNow, viewportW, viewportH, "play_now_button")
         assertTrue("play_now_button width (${playNow.width}) should be in [148.dp, 220.dp]", playNow.width in 147.5.dp..220.5.dp)
         composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed()
-        assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
+        assertNoTextTruncation(composeRule.onNodeWithText("HANGAR", useUnmergedTree = true), "HANGAR", "HANGAR label")
         assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
         assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
         assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")

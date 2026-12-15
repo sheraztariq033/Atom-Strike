@@ -88,6 +88,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -888,6 +889,7 @@ fun HangarOverlay(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = AegisCyan,
                                 fontWeight = FontWeight.Bold,
+                                modifier = Modifier.semantics { heading() },
                             )
                             Text(
                                 text = stringResource(R.string.armory_subtitle),
@@ -931,6 +933,34 @@ fun HangarOverlay(
                                 )
                             }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val unlockedBadgesCount =
+                        remember(profile.unlockedBadges) {
+                            MilestoneBadge.parseSet(profile.unlockedBadges).size
+                        }
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("armory_credits_bar"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SupplyEmerald,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrototypeGold,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1130,7 +1160,36 @@ fun ArmoryOverlay(
                 isPortrait = isPortrait,
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+            val unlockedBadgesCount =
+                remember(profile.unlockedBadges) {
+                    MilestoneBadge.parseSet(profile.unlockedBadges).size
+                }
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("armory_credits_bar"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SupplyEmerald,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PrototypeGold,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Column(
                 modifier =
@@ -2967,6 +3026,28 @@ fun PauseOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                        OutlinedButton(
+                            onClick = onReplayTraining,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("pause_replay_training_button"),
+                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = null,
+                                tint = AegisCyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.replay_training),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AegisCyan,
+                            )
+                        }
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -3000,41 +3081,45 @@ fun PauseOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        pauseHeaderAndSettings(
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(headerScrollState),
-                        )
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(headerScrollState),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                            OutlinedButton(
+                                onClick = onReplayTraining,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pause_replay_training_button"),
+                                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    tint = AegisCyan,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.replay_training),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AegisCyan,
+                                )
+                            }
+                        }
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             pauseActions()
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onReplayTraining,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("pause_replay_training_button"),
-                        border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = null,
-                            tint = AegisCyan,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.replay_training),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AegisCyan,
-                        )
                     }
                 }
             }

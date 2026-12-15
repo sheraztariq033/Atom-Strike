@@ -450,6 +450,7 @@ class GameSimulationPartialCreditTest {
 
     @Test
     fun returningToTitleAfterGameOver_doesNotDoubleRecordRun() {
+        simulation.setTutorialCompleted(true)
         simulation.startNewRun()
         simulation.drainPendingCommands()
         scoreKillsWithBoss(regularCount = 1, includeBoss = false)

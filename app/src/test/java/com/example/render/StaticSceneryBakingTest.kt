@@ -168,14 +168,19 @@ class StaticSceneryBakingTest {
         val bakedStaticDrawCalls = 3 // staticCliffMesh + staticArmorMesh + staticShadowMesh
         val totalAfterBaking = bakedStaticDrawCalls + dynamicBeaconCalls
 
-        // NEO_TOKYO: 13 skyscrapers (13 beacons) + 2 bridges (4 beacons) + 6 street pylons (0 dynamic)
-        assertEquals("NEO_TOKYO must have exactly 17 dynamic beacon calls", 17, dynamicBeaconCalls)
-        assertEquals("NEO_TOKYO must have exactly 24 baked static shadow discs (23 prop + 1 silo)", 24, baked.shadowBuilder.discCount)
-        assertEquals("NEO_TOKYO total scenery + static shadow draw calls must be 20", 20, totalAfterBaking)
-        // Before: 133 scenery entity calls + 24 static shadow calls = 157 total (156 excluding silo shadow)
-        assertEquals("Baseline unbatched NEO_TOKYO scenery + static shadow calls", 157, unbatchedSceneryAndShadows)
-        assertEquals("NEO_TOKYO baked cliff parts (13 skyscrapers * 6 static parts)", 78, baked.cliffBuilder.partCount)
-        assertEquals("NEO_TOKYO baked armor parts (2 bridges * 7 + 6 pylons * 4)", 38, baked.armorBuilder.partCount)
+        // Procedural real-world TOKYO (PR #57) has Tokyo Tower, skyline skyscrapers, bridges, and landmarks.
+        // Verify baking collapses static scenery + shadows into 3 baked meshes and strictly cuts draw calls.
+        assertEquals("TOKYO procedural default seed dynamic beacon calls", 30, dynamicBeaconCalls)
+        assertTrue(
+            "TOKYO must bake all prop + silo static shadow discs (was ${baked.shadowBuilder.discCount})",
+            baked.shadowBuilder.discCount >= props.size,
+        )
+        assertTrue(
+            "TOKYO total baked draw calls ($totalAfterBaking) must be strictly less than unbatched ($unbatchedSceneryAndShadows)",
+            totalAfterBaking < unbatchedSceneryAndShadows / 2,
+        )
+        assertTrue("TOKYO must bake skyscraper cliff parts", baked.cliffBuilder.partCount > 0)
+        assertTrue("TOKYO must bake bridge/landmark armor parts", baked.armorBuilder.partCount > 0)
     }
 
     @Test

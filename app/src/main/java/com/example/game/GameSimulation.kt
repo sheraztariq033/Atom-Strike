@@ -1560,6 +1560,7 @@ class GameSimulation(
         shieldRegenDelay = 0f
         upgradeStacks.clear()
         upgradeStacks.putAll(checkpoint.upgradeStacks)
+        activeUpgradesSnapshot = upgradeStacks.toMap()
         fireCooldown = 0f
         salvosFiredInRun = if (wave > 1) 1 else 0
         clearBufferedFire()
