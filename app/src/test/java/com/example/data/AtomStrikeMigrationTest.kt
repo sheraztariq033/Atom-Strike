@@ -92,7 +92,7 @@ class AtomStrikeMigrationTest {
             v4Db.close()
         }
 
-        // Open with Room v6 and explicit migrations (no destructive fallback so schema mismatches fail)
+        // Open with Room v7 and explicit migrations (no destructive fallback so schema mismatches fail)
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
@@ -205,7 +205,7 @@ class AtomStrikeMigrationTest {
             assertNotNull(profile)
             requireNotNull(profile)
             assertEquals(420, profile.totalKills)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
             assertFalse(profile.reducedMotionEnabled)
             assertEquals(0L, profile.dailyBountyEpochDay)
             assertEquals(0, profile.dailyBountyProgress)

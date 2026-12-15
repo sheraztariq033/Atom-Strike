@@ -73,6 +73,15 @@
     <string name="pause_confirm_score_label">SCORE</string>
     <string name="pause_confirm_kills_label">KILLS</string>
     <string name="pause_confirm_save_notice">Earned kills, wave record, and score will be saved to your career profile.</string>
+    <string name="shop">SHOP</string>
+    <string name="shop_title">LIVE SUPPLY SHOP</string>
+    <string name="shop_sign_in_sync">SIGN IN / SYNC</string>
+    <string name="shop_server_verified">SERVER VERIFIED</string>
+    <string name="draft_rewarded_reroll">WATCH AD · +1 REROLL</string>
+    <string name="draft_instant_reroll">INSTANT REROLL (AD-FREE)</string>
+    <string name="gameover_second_wind">SECOND WIND REVIVE</string>
+    <string name="gameover_double_cores">2X ATOM CORES</string>
+    <string name="gameover_cores_doubled">2X CORES CLAIMED</string>
     <string name="daily_bounty_prefix">DAILY BOUNTY:</string>
     <string name="daily_bounty_claim">CLAIM</string>
     <string name="daily_bounty_claimed">CLAIMED</string>

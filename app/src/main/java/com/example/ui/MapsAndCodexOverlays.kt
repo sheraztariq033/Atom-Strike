@@ -15,27 +15,35 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,14 +53,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
+import com.example.game.TerrainHeightfield
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -69,18 +81,22 @@ import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 
 // =========================================================================
-// 1. CITIES & COMBAT ZONES (4 3D CITIES + 4 WILDS — LIVE 3D RIGHT PREVIEW)
+// 1. CITIES & COMBAT ZONES (4 REAL-WORLD 3D CITIES + 4 WILDS — LIVE PREVIEW)
 // =========================================================================
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MapsOverlay(
     selectedMap: BattleMap,
+    activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
+    autoRandomize: Boolean = true,
     onSelectMap: (BattleMap) -> Unit,
+    onRerollDistrict: () -> Unit = {},
+    onToggleAutoRandomize: (Boolean) -> Unit = {},
     onDeployNow: () -> Unit,
     onClose: () -> Unit
 ) {
     // 0 = ALL (8), 1 = CITIES (4), 2 = WILDS (4)
-    var filterTab by remember { mutableStateOf(0) }
+    var filterTab by remember { mutableStateOf(if (selectedMap.isCity) 1 else 2) }
     val expandedFontScale = isExpandedFontScale()
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }
@@ -91,37 +107,70 @@ fun MapsOverlay(
             else -> BattleMap.entries
         }
     }
+    val selectedAccent = Color(selectedMap.accentHex.toInt())
+    val formattedSeed = remember(selectedMap, activeSeed) {
+        TerrainHeightfield.formatDistrictSeed(selectedMap, activeSeed)
+    }
 
     val isPortrait = isPortraitLayout()
-    val mapAccent = Color(selectedMap.accentHex.toInt())
 
-    AdaptiveModalSheet(
-        borderColor = mapAccent.copy(alpha = 0.65f),
-        isPortrait = isPortrait,
-        outerPadding = 12.dp,
-        contentPadding = 12.dp,
-        landscapeWidthFraction = 0.56f,
-        landscapeMaxWidth = 465.dp,
-        surfaceColor = CarbonSurface.copy(alpha = 0.94f)
-    ) {
-        AdaptiveOverlayHeader(
-            title = "CITIES & ZONES",
-            subtitle = if (isPortrait) {
-                "$cityCount 3D Cities • $wildCount Wilds"
-            } else {
-                "$cityCount 3D Cities • $wildCount Wilds — live 3D preview on right"
-            },
-            leadingIcon = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
-            leadingIconTint = mapAccent,
-            closeTag = "maps_close_button",
-            onClose = onClose,
-            isPortrait = isPortrait
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!isPortrait) {
+            // Subtle live 3D preview badge anchored in top-right corner of the unobstructed 3D viewport
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(14.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(CarbonSurface.copy(alpha = 0.78f))
+                    .border(1.dp, CarbonBorder.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(selectedAccent)
+                )
+                Text(
+                    text = "LIVE 3D PREVIEW · ${selectedMap.sectorCode}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextPrimary,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        AdaptiveModalSheet(
+            borderColor = selectedAccent.copy(alpha = 0.65f),
+            isPortrait = isPortrait,
+            outerPadding = if (isPortrait) 12.dp else 8.dp,
+            contentPadding = if (isPortrait) 12.dp else 10.dp,
+            landscapeWidthFraction = 0.56f,
+            landscapeMaxWidth = 465.dp,
+            surfaceColor = CarbonSurface.copy(alpha = 0.94f)
+        ) {
+            AdaptiveOverlayHeader(
+                title = "CITIES & ZONES",
+                subtitle = if (isPortrait) {
+                    "$cityCount Real-World Cities · $wildCount Wilds"
+                } else {
+                    "$cityCount Real-World Cities · $wildCount Wilds · 3D preview"
+                },
+                leadingIcon = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
+                leadingIconTint = selectedAccent,
+                closeTag = "maps_close_button",
+                onClose = onClose,
+                isPortrait = isPortrait
+            )
 
         // Category filter tabs: keep pinned at 1.0x, scroll inside LazyColumn at expanded font scale
         // so the bottom Deploy CTA is never compressed on landscape viewports.
         if (!expandedFontScale) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -165,11 +214,11 @@ fun MapsOverlay(
             }
         }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     if (expandedFontScale) {
                         item(key = "maps_filter_tabs_expanded") {
@@ -231,7 +280,7 @@ fun MapsOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(IntrinsicSize.Min)
-                                        .heightIn(min = 82.dp)
+                                        .heightIn(min = 58.dp)
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = map.bannerRes,
@@ -244,8 +293,8 @@ fun MapsOverlay(
                                             .matchParentSize()
                                             .background(
                                                 Brush.verticalGradient(
-                                                    0.0f to ObsidianBackdrop.copy(alpha = 0.18f),
-                                                    0.55f to ObsidianBackdrop.copy(alpha = 0.50f),
+                                                    0.0f to ObsidianBackdrop.copy(alpha = 0.20f),
+                                                    0.55f to ObsidianBackdrop.copy(alpha = 0.56f),
                                                     1.0f to CarbonSurface.copy(alpha = 0.96f)
                                                 )
                                             )
@@ -253,8 +302,8 @@ fun MapsOverlay(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 82.dp)
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .heightIn(min = 58.dp)
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         FlowRow(
@@ -264,19 +313,20 @@ fun MapsOverlay(
                                         ) {
                                             ScalableHudBadge(
                                                 text = if (map.isCity) "3D CITY" else "WILD",
-                                                textColor = if (map.isCity) ObsidianBackdrop else accent,
-                                                backgroundColor = if (map.isCity) accent.copy(alpha = 0.9f) else ObsidianBackdrop.copy(alpha = 0.82f),
-                                                borderColor = accent.copy(alpha = 0.8f),
+                                                textColor = accent,
+                                                backgroundColor = if (map.isCity) accent.copy(alpha = 0.24f) else ObsidianBackdrop.copy(alpha = 0.82f),
+                                                borderColor = accent.copy(alpha = 0.75f),
                                                 shape = RoundedCornerShape(5.dp),
                                                 horizontalPadding = 6.dp,
                                                 verticalPadding = 2.dp,
                                                 fontWeight = FontWeight.ExtraBold
                                             )
                                             ScalableHudBadge(
-                                                text = "${map.sectorCode} • ${map.biomeLabel}",
-                                                textColor = accent,
-                                                backgroundColor = ObsidianBackdrop.copy(alpha = 0.78f),
-                                                borderColor = accent.copy(alpha = 0.65f),
+                                                text = map.landmarkLabel,
+                                                textColor = if (map.isCity) HudTextPrimary else accent,
+                                                backgroundColor = ObsidianBackdrop.copy(alpha = 0.80f),
+                                                borderColor = CarbonBorder.copy(alpha = 0.85f),
+                                                modifier = Modifier.testTag("map_landmark_${map.name.lowercase()}"),
                                                 shape = RoundedCornerShape(5.dp),
                                                 horizontalPadding = 6.dp,
                                                 verticalPadding = 2.dp,
@@ -295,7 +345,7 @@ fun MapsOverlay(
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = map.displayName.uppercase(),
                                             style = MaterialTheme.typography.titleMedium,
@@ -306,13 +356,15 @@ fun MapsOverlay(
                                 }
 
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
                                         text = map.description,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = HudTextSecondary
+                                        color = HudTextSecondary,
+                                        maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     TacticalBadge(
                                         text = map.tacticalBonusLabel,
@@ -322,18 +374,45 @@ fun MapsOverlay(
                                         borderAlpha = 0.45f,
                                         cornerRadius = 6.dp,
                                         horizontalPadding = 8.dp,
-                                        verticalPadding = 4.dp
+                                        verticalPadding = 4.dp,
+                                        maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
                     }
+                    if (selectedMap.isCity && expandedFontScale) {
+                        item(key = "maps_district_seed_expanded") {
+                            DistrictSeedControlStrip(
+                                formattedSeed = formattedSeed,
+                                selectedAccent = selectedAccent,
+                                autoRandomize = autoRandomize,
+                                onRerollDistrict = onRerollDistrict,
+                                onToggleAutoRandomize = onToggleAutoRandomize
+                            )
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Pinned District Seed & Auto-Randomize Control Strip for real-world cities at standard font scale;
+                // at expanded font scale, it scrolls inside the LazyColumn above so filter chips and Deploy CTA stay unobstructed.
+                if (selectedMap.isCity && !expandedFontScale) {
+                    DistrictSeedControlStrip(
+                        formattedSeed = formattedSeed,
+                        selectedAccent = selectedAccent,
+                        autoRandomize = autoRandomize,
+                        onRerollDistrict = onRerollDistrict,
+                        onToggleAutoRandomize = onToggleAutoRandomize
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
 
                 ScalablePrimaryButton(
-                    text = "DEPLOY TO ${selectedMap.displayName.uppercase()}",
+                    text = "DEPLOY TO ${selectedMap.shortName.uppercase()}",
                     onClick = onDeployNow,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -342,13 +421,128 @@ fun MapsOverlay(
                     iconSize = 20.dp,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = mapAccent,
+                        containerColor = selectedAccent,
                         contentColor = ObsidianBackdrop
                     ),
                     textStyle = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                 )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DistrictSeedControlStrip(
+    formattedSeed: String,
+    selectedAccent: Color,
+    autoRandomize: Boolean,
+    onRerollDistrict: () -> Unit,
+    onToggleAutoRandomize: (Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(CarbonElevated.copy(alpha = 0.90f))
+            .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "DISTRICT SEED",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(ObsidianBackdrop.copy(alpha = 0.90f))
+                        .border(1.dp, CarbonBorder, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .testTag("maps_seed_code")
+                ) {
+                    Text(
+                        text = formattedSeed,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = selectedAccent,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(selectedAccent.copy(alpha = 0.16f))
+                    .border(1.dp, selectedAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                    .clickable(onClick = onRerollDistrict)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .testTag("maps_reroll_district_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    tint = selectedAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Reroll District",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = selectedAccent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Auto-Randomize Each Run",
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = autoRandomize,
+                onCheckedChange = onToggleAutoRandomize,
+                modifier = Modifier
+                    .scale(0.75f)
+                    .height(24.dp)
+                    .testTag("maps_auto_randomize_toggle"),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = selectedAccent,
+                    checkedTrackColor = selectedAccent.copy(alpha = 0.30f),
+                    checkedBorderColor = selectedAccent,
+                    uncheckedThumbColor = HudTextMuted,
+                    uncheckedTrackColor = ObsidianBackdrop,
+                    uncheckedBorderColor = CarbonBorder
+                )
+            )
+        }
     }
 }
 

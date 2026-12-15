@@ -94,7 +94,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertNotNull(profile)
             assertEquals(250, profile!!.totalKills)
             assertEquals(95_000, profile.highestScore)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
@@ -102,6 +103,10 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", scores[0].mapName)
 
             val repository = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val migratedProfile = repository.ensureProfileInitialized()
+            assertEquals(BattleMap.TOKYO.name, migratedProfile.selectedMapName)
+            assertEquals(250, migratedProfile.totalKills)
+            assertEquals(95_000, migratedProfile.highestScore)
             repository.selectMap(BattleMap.GLACIER_OUTPOST)
             repository.recordCompletedRun(
                 score = 120_000,
@@ -155,7 +160,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 2,
                     difficulty = DifficultyMode.OVERDRIVE,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.IRON_METROPOLIS
+                    map = BattleMap.LONDON
                 )
             }
 
@@ -168,7 +173,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 1,
                     difficulty = DifficultyMode.STANDARD,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.NEO_TOKYO
+                    map = BattleMap.TOKYO
                 )
             }
 
@@ -182,7 +187,7 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(5, standardScores.size)
             assertEquals(12_500, standardScores.first().score)
             assertEquals(10_500, standardScores.last().score)
-            assertEquals(true, standardScores.all { it.mapName == BattleMap.NEO_TOKYO.name })
+            assertEquals(true, standardScores.all { it.mapName == BattleMap.TOKYO.name })
 
             // Querying OVERDRIVE returns up to 50 OVERDRIVE runs
             val overdriveScores = repository.observeScores(DifficultyMode.OVERDRIVE).first()
@@ -254,7 +259,8 @@ class AtomStrikeDatabaseMigrationTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_3_4,
                 AtomStrikeDatabase.MIGRATION_4_5,
-                AtomStrikeDatabase.MIGRATION_5_6
+                AtomStrikeDatabase.MIGRATION_5_6,
+                AtomStrikeDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -272,6 +278,109 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(0, profile.dailyBountyProgress)
             assertFalse(profile.dailyBountyClaimed)
             assertEquals(0, profile.loginStreakDays)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration5To6_createsMonetizationCacheTableAndPreservesProfile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_5_6_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 5 database matching the pre-monetization Room schema
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    `dailyBountyEpochDay` INTEGER NOT NULL,
+                    `dailyBountyProgress` INTEGER NOT NULL,
+                    `dailyBountyClaimed` INTEGER NOT NULL,
+                    `loginStreakDays` INTEGER NOT NULL,
+                    `sfxVolume` REAL NOT NULL,
+                    `reducedFlashAndShake` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                    `sfxVolume`, `reducedFlashAndShake`
+                ) VALUES (1, 100, 1, 6, 42000, 3, 'DESERT_VANGUARD', 'STANDARD', 'NEO_TOKYO', 1, 1, 0, 20400, 5, 1, 2, 0.75, 1)
+                """.trimIndent()
+            )
+            sqlite.version = 5
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_5_6,
+                AtomStrikeDatabase.MIGRATION_6_7
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(42_000, profile!!.highestScore)
+            assertEquals(20400L, profile.dailyBountyEpochDay)
+            assertEquals(2, profile.loginStreakDays)
+            assertEquals(0.75f, profile.sfxVolume, 0.0001f)
+            assertEquals(true, profile.reducedFlashAndShake)
+
+            migratedDb.monetizationCacheDao().upsertCache(
+                com.example.data.MonetizationCacheEntity(
+                    uid = "pilot-v6",
+                    pilotDisplayName = "Commander",
+                    isSignedIn = true,
+                    atomCores = 3400,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = "ARCTIC_AEGIS,OBSIDIAN_STEALTH"
+                )
+            )
+            val cache = migratedDb.monetizationCacheDao().getCacheOnce()
+            assertNotNull(cache)
+            assertEquals(3400, cache!!.atomCores)
+            assertEquals(true, cache.removeAdsOwned)
+            assertEquals(setOf("ARCTIC_AEGIS", "OBSIDIAN_STEALTH"), cache.ownedSkinsSet())
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)
