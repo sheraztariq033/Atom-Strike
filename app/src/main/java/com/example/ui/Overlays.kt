@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -68,14 +70,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
+import com.example.data.CareerMilestoneCategory
+import com.example.data.CareerMilestoneLadder
+import com.example.data.CareerMilestoneSummary
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
@@ -747,19 +754,29 @@ internal fun filterLeaderboardScores(
 internal fun resolveMapBadgeLabel(mapName: String): String =
     BattleMap.entries.firstOrNull { it.name == mapName }?.displayName ?: "Legacy"
 
+private enum class LeaderboardTab {
+    TOP_SCORES,
+    MILESTONES
+}
+
 // =========================================================================
-// 3. LOCAL LEADERBOARD MODAL
+// 3. LOCAL LEADERBOARD & CAREER MILESTONES MODAL
 // =========================================================================
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LeaderboardOverlay(
     scores: List<HighScoreRecord>,
+    profile: CareerProfile = CareerProfile(),
     onClose: () -> Unit
 ) {
+    var activeTab by remember { mutableStateOf(LeaderboardTab.TOP_SCORES) }
     var difficultyFilter by remember { mutableStateOf<DifficultyMode?>(null) }
     var mapFilter by remember { mutableStateOf<BattleMap?>(null) }
     val filtered = remember(scores, difficultyFilter, mapFilter) {
         filterLeaderboardScores(scores, difficultyFilter, mapFilter)
+    }
+    val milestoneSummary = remember(profile) {
+        CareerMilestoneLadder.evaluate(profile)
     }
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
     val isPortrait = isPortraitLayout()
@@ -769,11 +786,11 @@ fun LeaderboardOverlay(
         isPortrait = isPortrait,
         scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
         contentAlignment = Alignment.Center,
-        outerPadding = if (isPortrait) 12.dp else 12.dp,
-        contentPadding = if (isPortrait) 14.dp else 12.dp,
+        outerPadding = if (isPortrait) 8.dp else 12.dp,
+        contentPadding = if (isPortrait) 10.dp else 12.dp,
         landscapeWidthFraction = 1f,
         landscapeMaxWidth = 680.dp,
-        heightFraction = 0.96f,
+        heightFraction = 0.98f,
         surfaceColor = CarbonSurface.copy(alpha = 0.96f)
     ) {
         AdaptiveOverlayHeader(
@@ -785,182 +802,214 @@ fun LeaderboardOverlay(
             isPortrait = isPortrait
         )
 
-        // Difficulty filter chips
-        AdaptiveFilterChipRow(
-            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
-        ) {
-            AdaptiveFilterChip("ALL", difficultyFilter == null) { difficultyFilter = null }
-            DifficultyMode.entries.forEach { mode ->
-                AdaptiveFilterChip(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
-            }
-        }
-
-        // Theater filter chips
-        AdaptiveFilterChipRow(
+        // Primary mode tabs: Top Scores vs Career Milestones (48dp touch targets)
+        Row(
             modifier = Modifier
-                .padding(bottom = 8.dp)
-                .testTag("leaderboard_map_filters")
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AdaptiveFilterChip(
-                label = "ALL MAPS",
-                selected = mapFilter == null,
-                accentColor = AegisCyan
-            ) { mapFilter = null }
-            BattleMap.entries.forEach { map ->
-                AdaptiveFilterChip(
-                    label = map.displayName,
-                    selected = mapFilter == map,
-                    accentColor = AegisCyan
-                ) { mapFilter = map }
-            }
+            LeaderboardTabButton(
+                label = stringResource(R.string.leaderboard_tab_scores),
+                selected = activeTab == LeaderboardTab.TOP_SCORES,
+                accentColor = OrdnanceAmber,
+                tag = "leaderboard_tab_scores",
+                modifier = Modifier.weight(1f),
+                onClick = { activeTab = LeaderboardTab.TOP_SCORES }
+            )
+            LeaderboardTabButton(
+                label = "${stringResource(R.string.leaderboard_tab_milestones)} (${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount})",
+                selected = activeTab == LeaderboardTab.MILESTONES,
+                accentColor = AegisCyan,
+                tag = "leaderboard_tab_milestones",
+                modifier = Modifier.weight(1f),
+                onClick = { activeTab = LeaderboardTab.MILESTONES }
+            )
         }
 
-        if (filtered.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
+        if (activeTab == LeaderboardTab.MILESTONES) {
+            CareerMilestonesPanel(
+                summary = milestoneSummary,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            // Difficulty filter chips
+            AdaptiveFilterChipRow(
+                modifier = Modifier.padding(bottom = 4.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.EmojiEvents,
-                        contentDescription = null,
-                        tint = HudTextMuted,
-                        modifier = Modifier.size(40.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.no_scores_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = HudTextPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.no_scores_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HudTextSecondary,
-                        textAlign = TextAlign.Center
-                    )
+                AdaptiveFilterChip("ALL", difficultyFilter == null) { difficultyFilter = null }
+                DifficultyMode.entries.forEach { mode ->
+                    AdaptiveFilterChip(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+
+            // Theater filter chips
+            AdaptiveFilterChipRow(
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .testTag("leaderboard_map_filters")
             ) {
-                itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
-                    val rankColor = when (index) {
-                        0 -> PrototypeGold
-                        1 -> AegisCyan
-                        2 -> OrdnanceAmber
-                        else -> HudTextMuted
-                    }
-                    val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
-                    val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
+                AdaptiveFilterChip(
+                    label = "ALL MAPS",
+                    selected = mapFilter == null,
+                    accentColor = AegisCyan
+                ) { mapFilter = null }
+                BattleMap.entries.forEach { map ->
+                    AdaptiveFilterChip(
+                        label = map.displayName,
+                        selected = mapFilter == map,
+                        accentColor = AegisCyan
+                    ) { mapFilter = map }
+                }
+            }
 
-                    val badgesRow: @Composable () -> Unit = {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            ScalableHudBadge(
-                                text = mapBadgeLabel,
-                                textColor = if (isLegacyMap) HudTextSecondary else AegisCyan,
-                                backgroundColor = if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f),
-                                borderColor = if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
-                                horizontalPadding = 8.dp,
-                                verticalPadding = 4.dp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            ScalableHudBadge(
-                                text = record.difficultyName,
-                                textColor = OrdnanceAmber,
-                                backgroundColor = OrdnanceAmber.copy(alpha = 0.14f),
-                                borderColor = OrdnanceAmber.copy(alpha = 0.5f),
-                                horizontalPadding = 8.dp,
-                                verticalPadding = 4.dp,
-                                fontWeight = FontWeight.Medium
-                            )
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = HudTextMuted,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.no_scores_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HudTextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.no_scores_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HudTextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
+                        val rankColor = when (index) {
+                            0 -> PrototypeGold
+                            1 -> AegisCyan
+                            2 -> OrdnanceAmber
+                            else -> HudTextMuted
                         }
-                    }
+                        val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
+                        val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
 
-                    if (isPortrait) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(CarbonElevated.copy(alpha = 0.85f))
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        val badgesRow: @Composable () -> Unit = {
                             FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                ScalableHudBadge(
+                                    text = mapBadgeLabel,
+                                    textColor = if (isLegacyMap) HudTextSecondary else AegisCyan,
+                                    backgroundColor = if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f),
+                                    borderColor = if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
+                                    horizontalPadding = 6.dp,
+                                    verticalPadding = 2.dp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                ScalableHudBadge(
+                                    text = record.difficultyName,
+                                    textColor = OrdnanceAmber,
+                                    backgroundColor = OrdnanceAmber.copy(alpha = 0.14f),
+                                    borderColor = OrdnanceAmber.copy(alpha = 0.5f),
+                                    horizontalPadding = 6.dp,
+                                    verticalPadding = 2.dp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        if (isPortrait) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CarbonElevated.copy(alpha = 0.85f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${index + 1}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = rankColor,
+                                            modifier = Modifier.widthIn(min = 26.dp)
+                                        )
+                                        Text(
+                                            text = fmt.format(record.score),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = HudTextPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    badgesRow()
+                                }
+                                Text(
+                                    text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HudTextSecondary
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CarbonElevated.copy(alpha = 0.85f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
                                         text = "#${index + 1}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = rankColor,
-                                        modifier = Modifier.widthIn(min = 26.dp)
-                                    )
-                                    Text(
-                                        text = fmt.format(record.score),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = HudTextPrimary,
-                                        fontWeight = FontWeight.Bold
+                                        color = rankColor,
+                                        modifier = Modifier.widthIn(min = 34.dp)
                                     )
+                                    Column {
+                                        Text(
+                                            text = fmt.format(record.score),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = HudTextPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = HudTextSecondary
+                                        )
+                                    }
                                 }
                                 badgesRow()
                             }
-                            Text(
-                                text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HudTextSecondary
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(CarbonElevated.copy(alpha = 0.85f))
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    text = "#${index + 1}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = rankColor,
-                                    modifier = Modifier.widthIn(min = 34.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = fmt.format(record.score),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = HudTextPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = HudTextSecondary
-                                    )
-                                }
-                            }
-                            badgesRow()
                         }
                     }
                 }
@@ -969,9 +1018,221 @@ fun LeaderboardOverlay(
     }
 }
 
+@Composable
+private fun LeaderboardTabButton(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .heightIn(min = MinTouchTargetDp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        color = if (selected) accentColor.copy(alpha = 0.20f) else CarbonElevated.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accentColor else CarbonBorder
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) accentColor else HudTextSecondary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun CareerMilestonesPanel(
+    summary: CareerMilestoneSummary,
+    modifier: Modifier = Modifier
+) {
+    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("leaderboard_milestones_panel"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            color = CarbonElevated.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.4f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CAREER MILESTONE LADDER",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(
+                        R.string.milestones_unlocked_format,
+                        summary.unlockedCount,
+                        summary.totalCount
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AegisCyan,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.testTag("milestones_summary_count")
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(summary.categories, key = { it.id }) { category ->
+                CareerMilestoneCategoryCard(category = category, fmt = fmt)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CareerMilestoneCategoryCard(
+    category: CareerMilestoneCategory,
+    fmt: NumberFormat
+) {
+    val highestTier = category.highestUnlockedTier
+    val accent = highestTier?.let { Color(it.accentHex.toInt()) } ?: AegisCyan
+    val nextTier = category.nextTier
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("milestone_category_${category.id}"),
+        color = CarbonElevated.copy(alpha = 0.88f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (highestTier != null) accent.copy(alpha = 0.55f) else CarbonBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = category.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (nextTier != null) {
+                        "${fmt.format(category.currentValue)} / ${fmt.format(nextTier.target)} ${category.unitLabel}"
+                    } else {
+                        "${fmt.format(category.currentValue)} ${category.unitLabel} • ${stringResource(R.string.milestones_max_tier)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (nextTier == null) SupplyEmerald else accent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(ObsidianBackdrop)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(category.progressToNextFraction)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (nextTier == null) SupplyEmerald else accent)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                category.tiers.forEach { tierStatus ->
+                    val tierColor = Color(tierStatus.tier.accentHex.toInt())
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                if (tierStatus.unlocked) tierColor.copy(alpha = 0.16f)
+                                else CarbonSurface.copy(alpha = 0.85f)
+                            )
+                            .border(
+                                1.dp,
+                                if (tierStatus.unlocked) tierColor.copy(alpha = 0.7f) else CarbonBorder,
+                                RoundedCornerShape(7.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 5.dp)
+                            .testTag("milestone_${category.id}_${tierStatus.tier.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (tierStatus.unlocked) Icons.Filled.CheckCircle else Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = if (tierStatus.unlocked) tierColor else HudTextMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = tierStatus.tier.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (tierStatus.unlocked) tierColor else HudTextMuted,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = fmt.format(tierStatus.target),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (tierStatus.unlocked) HudTextPrimary else HudTextMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 // =========================================================================
 // 4. PAUSE OVERLAY
 // =========================================================================
+private enum class PauseConfirmAction {
+    RESTART,
+    RETURN_MENU
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PauseOverlay(
@@ -987,6 +1248,12 @@ fun PauseOverlay(
     onReturnMenu: () -> Unit,
     onReplayTraining: () -> Unit = {}
 ) {
+    var pendingAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
+
+    BackHandler(enabled = pendingAction != null) {
+        pendingAction = null
+    }
+
     val expandedFontScale = isExpandedFontScale()
     val switchColors = SwitchDefaults.colors(
         checkedThumbColor = HudTextPrimary,
@@ -1142,104 +1409,212 @@ fun PauseOverlay(
                     }
                 }
 
-                ScalablePrimaryButton(
-                    text = stringResource(R.string.resume),
-                    onClick = onResume,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("resume_button"),
-                    icon = Icons.Filled.PlayArrow,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = OrdnanceAmber,
-                        contentColor = ObsidianBackdrop
-                    ),
-                    textStyle = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                val activeConfirmation = pendingAction
+                if (activeConfirmation == null) {
+                    ScalablePrimaryButton(
+                        text = stringResource(R.string.resume),
+                        onClick = onResume,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("resume_button"),
+                        icon = Icons.Filled.PlayArrow,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = OrdnanceAmber,
+                            contentColor = ObsidianBackdrop
+                        ),
+                        textStyle = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
 
-                if (expandedFontScale) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    if (expandedFontScale) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.restart),
+                                onClick = { pendingAction = PauseConfirmAction.RESTART },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pause_restart_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.return_command),
+                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pause_menu_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.restart),
+                                onClick = { pendingAction = PauseConfirmAction.RESTART },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pause_restart_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            )
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.return_command),
+                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pause_menu_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onReplayTraining,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("pause_replay_training_button"),
+                        border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f))
                     ) {
-                        ScalableOutlinedActionButton(
-                            text = stringResource(R.string.restart),
-                            onClick = onRestart,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pause_restart_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, CarbonBorder),
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            textColor = HudTextPrimary,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = AegisCyan,
+                            modifier = Modifier.size(18.dp)
                         )
-                        ScalableOutlinedActionButton(
-                            text = stringResource(R.string.return_command),
-                            onClick = onReturnMenu,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pause_menu_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, CarbonBorder),
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            textColor = HudTextPrimary,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.replay_training),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AegisCyan
                         )
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ScalableOutlinedActionButton(
-                            text = stringResource(R.string.restart),
-                            onClick = onRestart,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pause_restart_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, CarbonBorder),
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            textColor = HudTextPrimary,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                        )
-                        ScalableOutlinedActionButton(
-                            text = stringResource(R.string.return_command),
-                            onClick = onReturnMenu,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pause_menu_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, CarbonBorder),
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            textColor = HudTextPrimary,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                        )
-                    }
-                }
+                    HorizontalDivider(color = CarbonBorder)
 
-                OutlinedButton(
-                    onClick = onReplayTraining,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("pause_replay_training_button"),
-                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = AegisCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.replay_training),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AegisCyan
-                    )
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_confirm_panel"),
+                        color = CarbonElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SignalCrimson)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val titleRes = when (activeConfirmation) {
+                                PauseConfirmAction.RESTART -> R.string.pause_confirm_redeploy_title
+                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_abandon_title
+                            }
+                            val confirmLabelRes = when (activeConfirmation) {
+                                PauseConfirmAction.RESTART -> R.string.restart
+                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_leave
+                            }
+
+                            Text(
+                                text = stringResource(titleRes),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SignalCrimson
+                            )
+                            Text(
+                                text = stringResource(R.string.pause_confirm_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HudTextSecondary
+                            )
+
+                            val onConfirmAction = {
+                                pendingAction = null
+                                when (activeConfirmation) {
+                                    PauseConfirmAction.RESTART -> onRestart()
+                                    PauseConfirmAction.RETURN_MENU -> onReturnMenu()
+                                }
+                            }
+
+                            if (expandedFontScale) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.pause_confirm_cancel),
+                                        onClick = { pendingAction = null },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("pause_confirm_cancel_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                    ScalablePrimaryButton(
+                                        text = stringResource(confirmLabelRes),
+                                        onClick = onConfirmAction,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("pause_confirm_action_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SignalCrimson,
+                                            contentColor = HudTextPrimary
+                                        ),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.pause_confirm_cancel),
+                                        onClick = { pendingAction = null },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pause_confirm_cancel_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                    ScalablePrimaryButton(
+                                        text = stringResource(confirmLabelRes),
+                                        onClick = onConfirmAction,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pause_confirm_action_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SignalCrimson,
+                                            contentColor = HudTextPrimary
+                                        ),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1582,6 +1957,7 @@ fun GameOverOverlay(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .statusLiveRegion(LiveRegionMode.Polite)
                                         .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
                                     color = SupplyEmerald.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(8.dp),

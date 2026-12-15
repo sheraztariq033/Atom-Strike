@@ -73,7 +73,7 @@ class DatabaseMigrationTest {
         rawDb.version = 1
         rawDb.close()
 
-        // Re-open using Room with explicit MIGRATION_1_2, MIGRATION_2_3, and MIGRATION_3_4
+        // Re-open using Room with explicit MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, and MIGRATION_4_5
         val migratedDb = Room.databaseBuilder(
             context,
             AtomStrikeDatabase::class.java,
@@ -81,7 +81,8 @@ class DatabaseMigrationTest {
         ).addMigrations(
             AtomStrikeDatabase.MIGRATION_1_2,
             AtomStrikeDatabase.MIGRATION_2_3,
-            AtomStrikeDatabase.MIGRATION_3_4
+            AtomStrikeDatabase.MIGRATION_3_4,
+            AtomStrikeDatabase.MIGRATION_4_5
         )
             .allowMainThreadQueries()
             .build()
@@ -182,7 +183,8 @@ class DatabaseMigrationTest {
         ).addMigrations(
             AtomStrikeDatabase.MIGRATION_1_2,
             AtomStrikeDatabase.MIGRATION_2_3,
-            AtomStrikeDatabase.MIGRATION_3_4
+            AtomStrikeDatabase.MIGRATION_3_4,
+            AtomStrikeDatabase.MIGRATION_4_5
         )
             .allowMainThreadQueries()
             .build()
@@ -274,7 +276,8 @@ class DatabaseMigrationTest {
         ).addMigrations(
             AtomStrikeDatabase.MIGRATION_1_2,
             AtomStrikeDatabase.MIGRATION_2_3,
-            AtomStrikeDatabase.MIGRATION_3_4
+            AtomStrikeDatabase.MIGRATION_3_4,
+            AtomStrikeDatabase.MIGRATION_4_5
         )
             .allowMainThreadQueries()
             .build()
@@ -295,6 +298,100 @@ class DatabaseMigrationTest {
             val updated = migratedDb.careerProfileDao().getProfileOnce()!!
             assertTrue(updated.tutorialCompleted)
             assertTrue(updated.reducedMotionEnabled)
+        } finally {
+            migratedDb.close()
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun migration4To5PreservesDailyBountyAndCareerProfile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_4_5_test_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 4 database matching the schema after MIGRATION_3_4
+        val rawDb = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `high_scores` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `score` INTEGER NOT NULL,
+                `waveReached` INTEGER NOT NULL,
+                `kills` INTEGER NOT NULL,
+                `bossesDefeated` INTEGER NOT NULL,
+                `difficultyName` TEXT NOT NULL,
+                `skinName` TEXT NOT NULL,
+                `mapName` TEXT NOT NULL,
+                `timestampMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `career_profile` (
+                `id` INTEGER NOT NULL,
+                `totalKills` INTEGER NOT NULL,
+                `totalBossesDefeated` INTEGER NOT NULL,
+                `highestWave` INTEGER NOT NULL,
+                `highestScore` INTEGER NOT NULL,
+                `totalRuns` INTEGER NOT NULL,
+                `selectedSkinName` TEXT NOT NULL,
+                `selectedDifficultyName` TEXT NOT NULL,
+                `selectedMapName` TEXT NOT NULL,
+                `sfxEnabled` INTEGER NOT NULL,
+                `hapticsEnabled` INTEGER NOT NULL,
+                `reducedMotionEnabled` INTEGER NOT NULL,
+                `dailyBountyEpochDay` INTEGER NOT NULL,
+                `dailyBountyProgress` INTEGER NOT NULL,
+                `dailyBountyClaimed` INTEGER NOT NULL,
+                `loginStreakDays` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        rawDb.execSQL(
+            """
+            INSERT INTO `career_profile` (
+                `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`, `totalRuns`,
+                `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`, `sfxEnabled`,
+                `hapticsEnabled`, `reducedMotionEnabled`, `dailyBountyEpochDay`, `dailyBountyProgress`,
+                `dailyBountyClaimed`, `loginStreakDays`
+            ) VALUES (1, 320, 4, 13, 24500, 9, 'OBSIDIAN_STEALTH', 'OVERDRIVE', 'GLACIER_OUTPOST', 1, 0, 1, 20450, 35, 1, 5)
+            """.trimIndent()
+        )
+        rawDb.version = 4
+        rawDb.close()
+
+        val migratedDb = Room.databaseBuilder(
+            context,
+            AtomStrikeDatabase::class.java,
+            dbName
+        ).addMigrations(
+            AtomStrikeDatabase.MIGRATION_1_2,
+            AtomStrikeDatabase.MIGRATION_2_3,
+            AtomStrikeDatabase.MIGRATION_3_4,
+            AtomStrikeDatabase.MIGRATION_4_5
+        )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val repo = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val profile = migratedDb.careerProfileDao().getProfileOnce()!!
+            assertEquals(320, profile.totalKills)
+            assertEquals(20450L, profile.dailyBountyEpochDay)
+            assertEquals(35, profile.dailyBountyProgress)
+            assertTrue(profile.dailyBountyClaimed)
+            assertEquals(5, profile.loginStreakDays)
+            assertFalse("Migrated tutorialCompleted should default to false", profile.tutorialCompleted)
+
+            repo.setTutorialCompleted(true)
+            val updated = migratedDb.careerProfileDao().getProfileOnce()!!
+            assertTrue(updated.tutorialCompleted)
+            assertEquals(5, updated.loginStreakDays)
+            assertTrue(updated.dailyBountyClaimed)
         } finally {
             migratedDb.close()
             dbFile.delete()
