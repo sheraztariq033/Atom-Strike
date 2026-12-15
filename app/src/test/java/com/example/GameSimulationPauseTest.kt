@@ -22,7 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationPauseTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState? = null
@@ -30,27 +29,30 @@ class GameSimulationPauseTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.setTutorialCompleted(true)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
     }
 
     @After

@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
 class CombatHudWave1Test {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -36,8 +35,8 @@ class CombatHudWave1Test {
                 phase = GamePhase.PLAYING,
                 wave = 1,
                 salvosFiredInRun = 0,
-                waveBannerText = "WAVE 1 • HIGH NOON"
-            )
+                waveBannerText = "WAVE 1 • HIGH NOON",
+            ),
         )
 
         composeRule.setContent {
@@ -49,7 +48,7 @@ class CombatHudWave1Test {
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},
-                        onSelectWarhead = {}
+                        onSelectWarhead = {},
                     )
                 }
             }
@@ -72,12 +71,13 @@ class CombatHudWave1Test {
 
         // After clearing warnings and firing 2 salvos, Wave 1 hint dismisses
         composeRule.runOnIdle {
-            hudState = hudState.copy(
-                orbitalLaserActive = false,
-                meteorStormActive = false,
-                salvosFiredInRun = 2,
-                waveBannerText = null
-            )
+            hudState =
+                hudState.copy(
+                    orbitalLaserActive = false,
+                    meteorStormActive = false,
+                    salvosFiredInRun = 2,
+                    waveBannerText = null,
+                )
         }
         composeRule.onNodeWithText("TAP OR DRAG BATTLEFIELD TO LAUNCH").assertDoesNotExist()
     }
@@ -88,8 +88,8 @@ class CombatHudWave1Test {
             GameHudState(
                 phase = GamePhase.PLAYING,
                 wave = 1,
-                warheadMode = WarheadMode.THERMOBARIC
-            )
+                warheadMode = WarheadMode.THERMOBARIC,
+            ),
         )
 
         composeRule.setContent {
@@ -101,7 +101,7 @@ class CombatHudWave1Test {
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},
-                        onSelectWarhead = { next -> hudState = hudState.copy(warheadMode = next) }
+                        onSelectWarhead = { next -> hudState = hudState.copy(warheadMode = next) },
                     )
                 }
             }
@@ -131,8 +131,8 @@ class CombatHudWave1Test {
                 empCharge = 0.62f,
                 laserCharge = 1.0f,
                 nukeCharge = 0.25f,
-                orbitalLaserActive = false
-            )
+                orbitalLaserActive = false,
+            ),
         )
 
         composeRule.setContent {
@@ -146,12 +146,13 @@ class CombatHudWave1Test {
                         onFireSuperweapon = { type ->
                             tappedTypes.add(type)
                             if (type == SuperweaponType.EMP_PULSE) {
-                                hudState = hudState.copy(
-                                    chargingNotice = SuperweaponChargingNotice(SuperweaponType.EMP_PULSE, 62)
-                                )
+                                hudState =
+                                    hudState.copy(
+                                        chargingNotice = SuperweaponChargingNotice(SuperweaponType.EMP_PULSE, 62),
+                                    )
                             }
                         },
-                        onSelectWarhead = {}
+                        onSelectWarhead = {},
                     )
                 }
             }

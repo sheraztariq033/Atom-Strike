@@ -25,8 +25,6 @@ import com.example.data.SiloSkin
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.ui.theme.AtomStrikeTheme
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,12 +33,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class DailyOpsOverlayTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -65,72 +64,75 @@ class DailyOpsOverlayTest {
     @Test
     fun dailyOpsOverlay_rendersStreakContractsAndDailyOpWith48dpTargets() {
         val epochDay = 20_555L
-        val profile = CareerProfile(
-            commandCredits = 1_250,
-            currentStreak = 3,
-            bestStreak = 5,
-            lastStreakEpochDay = epochDay - 1L,
-            lastStreakRewardClaimedEpochDay = epochDay - 1L,
-            unlockedBadges = MilestoneBadge.CONTRACT_HUNTER.name
-        )
-        val contracts = listOf(
-            DailyContractRecord(
-                id = "${epochDay}_0",
-                epochDay = epochDay,
-                slotIndex = 0,
-                templateId = "INTERCEPT_HOSTILES",
-                title = "INTERCEPT 120 HOSTILES",
-                metricType = ContractMetricType.KILLS.name,
-                targetMapName = null,
-                targetValue = 120,
-                progress = 120,
-                rewardCredits = 100,
-                isClaimed = false
-            ),
-            DailyContractRecord(
-                id = "${epochDay}_1",
-                epochDay = epochDay,
-                slotIndex = 1,
-                templateId = "SURVIVE_WAVE_MAP",
-                title = "SURVIVE TO WAVE 6 IN NEO-TOKYO BAY",
-                metricType = ContractMetricType.MAP_WAVE_REACHED.name,
-                targetMapName = BattleMap.TOKYO.name,
-                targetValue = 6,
-                progress = 4,
-                rewardCredits = 150,
-                isClaimed = false
-            ),
-            DailyContractRecord(
-                id = "${epochDay}_2",
-                epochDay = epochDay,
-                slotIndex = 2,
-                templateId = "DEFEAT_BOSSES",
-                title = "DEFEAT 2 BOSS UNITS",
-                metricType = ContractMetricType.BOSSES_DEFEATED.name,
-                targetMapName = null,
-                targetValue = 2,
-                progress = 0,
-                rewardCredits = 200,
-                isClaimed = false
+        val profile =
+            CareerProfile(
+                commandCredits = 1_250,
+                currentStreak = 3,
+                bestStreak = 5,
+                lastStreakEpochDay = epochDay - 1L,
+                lastStreakRewardClaimedEpochDay = epochDay - 1L,
+                unlockedBadges = MilestoneBadge.CONTRACT_HUNTER.name,
             )
-        )
-        val operation = DailyOperationRecord(
-            epochDay = epochDay,
-            codeName = "OPERATION IRON SKY",
-            seed = 2026121401L,
-            seedDisplayCode = "20261214",
-            mapName = BattleMap.TOKYO.name,
-            difficultyName = DifficultyMode.HARDCORE.name,
-            modifierId = DailyOpModifier.HEAVY_ARMOR_SURGE.name,
-            modifierLabel = DailyOpModifier.HEAVY_ARMOR_SURGE.displayName,
-            scoreBonusPercent = DailyOpModifier.HEAVY_ARMOR_SURGE.scoreBonusPercent,
-            rewardCredits = 250,
-            bestScore = 42_800,
-            bestWave = 5,
-            attempts = 2,
-            isCompleted = false,
-            completionRewardClaimed = false
-        )
+        val contracts =
+            listOf(
+                DailyContractRecord(
+                    id = "${epochDay}_0",
+                    epochDay = epochDay,
+                    slotIndex = 0,
+                    templateId = "INTERCEPT_HOSTILES",
+                    title = "INTERCEPT 120 HOSTILES",
+                    metricType = ContractMetricType.KILLS.name,
+                    targetMapName = null,
+                    targetValue = 120,
+                    progress = 120,
+                    rewardCredits = 100,
+                    isClaimed = false,
+                ),
+                DailyContractRecord(
+                    id = "${epochDay}_1",
+                    epochDay = epochDay,
+                    slotIndex = 1,
+                    templateId = "SURVIVE_WAVE_MAP",
+                    title = "SURVIVE TO WAVE 6 IN NEO-TOKYO BAY",
+                    metricType = ContractMetricType.MAP_WAVE_REACHED.name,
+                    targetMapName = BattleMap.TOKYO.name,
+                    targetValue = 6,
+                    progress = 4,
+                    rewardCredits = 150,
+                    isClaimed = false,
+                ),
+                DailyContractRecord(
+                    id = "${epochDay}_2",
+                    epochDay = epochDay,
+                    slotIndex = 2,
+                    templateId = "DEFEAT_BOSSES",
+                    title = "DEFEAT 2 BOSS UNITS",
+                    metricType = ContractMetricType.BOSSES_DEFEATED.name,
+                    targetMapName = null,
+                    targetValue = 2,
+                    progress = 0,
+                    rewardCredits = 200,
+                    isClaimed = false,
+                ),
+            )
+        val operation =
+            DailyOperationRecord(
+                epochDay = epochDay,
+                codeName = "OPERATION IRON SKY",
+                seed = 2026121401L,
+                seedDisplayCode = "20261214",
+                mapName = BattleMap.TOKYO.name,
+                difficultyName = DifficultyMode.HARDCORE.name,
+                modifierId = DailyOpModifier.HEAVY_ARMOR_SURGE.name,
+                modifierLabel = DailyOpModifier.HEAVY_ARMOR_SURGE.displayName,
+                scoreBonusPercent = DailyOpModifier.HEAVY_ARMOR_SURGE.scoreBonusPercent,
+                rewardCredits = 250,
+                bestScore = 42_800,
+                bestWave = 5,
+                attempts = 2,
+                isCompleted = false,
+                completionRewardClaimed = false,
+            )
 
         var streakClaimed = false
         var claimedContractId: String? = null
@@ -149,7 +151,7 @@ class DailyOpsOverlayTest {
                     onClaimStreak = { streakClaimed = true },
                     onClaimContract = { claimedContractId = it },
                     onLaunchDailyOp = { launchedDailyOp = true },
-                    onClose = { closed = true }
+                    onClose = { closed = true },
                 )
             }
         }
@@ -165,24 +167,28 @@ class DailyOpsOverlayTest {
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
-        composeRule.onNodeWithTag("daily_ops_close_button")
+        composeRule
+            .onNodeWithTag("daily_ops_close_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
 
-        composeRule.onNodeWithTag("daily_ops_claim_streak_button")
+        composeRule
+            .onNodeWithTag("daily_ops_claim_streak_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(streakClaimed)
 
-        composeRule.onNodeWithTag("daily_ops_claim_contract_0")
+        composeRule
+            .onNodeWithTag("daily_ops_claim_contract_0")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals("${epochDay}_0", claimedContractId)
 
-        composeRule.onNodeWithTag("daily_ops_launch_button")
+        composeRule
+            .onNodeWithTag("daily_ops_launch_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -195,29 +201,31 @@ class DailyOpsOverlayTest {
     @Test
     fun titleOverlay_showsCompactDailyOpsPillAndDockButtonWith48dpTargets() {
         val epochDay = 20_555L
-        val profile = CareerProfile(
-            highestScore = 148_500,
-            highestWave = 14,
-            commandCredits = 1_250,
-            currentStreak = 3,
-            lastStreakEpochDay = epochDay - 1L,
-            lastStreakRewardClaimedEpochDay = epochDay - 1L
-        )
-        val contracts = listOf(
-            DailyContractRecord(
-                id = "${epochDay}_0",
-                epochDay = epochDay,
-                slotIndex = 0,
-                templateId = "INTERCEPT_HOSTILES",
-                title = "INTERCEPT 120 HOSTILES",
-                metricType = ContractMetricType.KILLS.name,
-                targetMapName = null,
-                targetValue = 120,
-                progress = 120,
-                rewardCredits = 100,
-                isClaimed = false
+        val profile =
+            CareerProfile(
+                highestScore = 148_500,
+                highestWave = 14,
+                commandCredits = 1_250,
+                currentStreak = 3,
+                lastStreakEpochDay = epochDay - 1L,
+                lastStreakRewardClaimedEpochDay = epochDay - 1L,
             )
-        )
+        val contracts =
+            listOf(
+                DailyContractRecord(
+                    id = "${epochDay}_0",
+                    epochDay = epochDay,
+                    slotIndex = 0,
+                    templateId = "INTERCEPT_HOSTILES",
+                    title = "INTERCEPT 120 HOSTILES",
+                    metricType = ContractMetricType.KILLS.name,
+                    targetMapName = null,
+                    targetValue = 120,
+                    progress = 120,
+                    rewardCredits = 100,
+                    isClaimed = false,
+                ),
+            )
         var openedDailyOpsCount = 0
 
         composeRule.setContent {
@@ -238,7 +246,7 @@ class DailyOpsOverlayTest {
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
                     onToggleHaptics = {},
-                    onToggleReducedMotion = {}
+                    onToggleReducedMotion = {},
                 )
             }
         }
@@ -248,12 +256,14 @@ class DailyOpsOverlayTest {
             captureWindowToFile(screenshotPath)
         }
 
-        composeRule.onNodeWithTag("title_daily_ops_pill")
+        composeRule
+            .onNodeWithTag("title_daily_ops_pill")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
-        composeRule.onNodeWithTag("daily_ops_button")
+        composeRule
+            .onNodeWithTag("daily_ops_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -263,12 +273,13 @@ class DailyOpsOverlayTest {
 
     @Test
     fun armoryOverlay_displaysCreditsAndMilestoneBadges() {
-        val profile = CareerProfile(
-            commandCredits = 1_250,
-            currentStreak = 7,
-            bestStreak = 7,
-            unlockedBadges = "${MilestoneBadge.STREAK_7_SILO.name},${MilestoneBadge.DAILY_OP_VICTOR.name}"
-        )
+        val profile =
+            CareerProfile(
+                commandCredits = 1_250,
+                currentStreak = 7,
+                bestStreak = 7,
+                unlockedBadges = "${MilestoneBadge.STREAK_7_SILO.name},${MilestoneBadge.DAILY_OP_VICTOR.name}",
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -277,7 +288,7 @@ class DailyOpsOverlayTest {
                     previewedSkin = SiloSkin.DESERT_VANGUARD,
                     onPreviewSkin = {},
                     onEquipSkin = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -290,31 +301,33 @@ class DailyOpsOverlayTest {
     @Test
     fun gameOverOverlay_displaysDailyOpsDebriefSection() {
         val profile = CareerProfile(commandCredits = 950)
-        val opConfig = DailyOperationConfig(
-            epochDay = 20_555L,
-            codeName = "OPERATION IRON SKY",
-            seed = 2026121401L,
-            seedDisplayCode = "20261214",
-            map = BattleMap.TOKYO,
-            difficulty = DifficultyMode.HARDCORE,
-            modifier = DailyOpModifier.HEAVY_ARMOR_SURGE,
-            scoreBonusPercent = 30
-        )
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 6,
-            score = 64_200,
-            kills = 82,
-            bossesDefeated = 1,
-            peakCombo = 12,
-            selectedMap = BattleMap.TOKYO,
-            difficulty = DifficultyMode.HARDCORE,
-            activeDailyOperation = opConfig,
-            newlyCompletedContractTitles = listOf("INTERCEPT 120 HOSTILES"),
-            streakAdvancedToDay = 4,
-            dailyOpBonusCredits = 250,
-            newlyUnlockedBadges = listOf(MilestoneBadge.DAILY_OP_VICTOR)
-        )
+        val opConfig =
+            DailyOperationConfig(
+                epochDay = 20_555L,
+                codeName = "OPERATION IRON SKY",
+                seed = 2026121401L,
+                seedDisplayCode = "20261214",
+                map = BattleMap.TOKYO,
+                difficulty = DifficultyMode.HARDCORE,
+                modifier = DailyOpModifier.HEAVY_ARMOR_SURGE,
+                scoreBonusPercent = 30,
+            )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 6,
+                score = 64_200,
+                kills = 82,
+                bossesDefeated = 1,
+                peakCombo = 12,
+                selectedMap = BattleMap.TOKYO,
+                difficulty = DifficultyMode.HARDCORE,
+                activeDailyOperation = opConfig,
+                newlyCompletedContractTitles = listOf("INTERCEPT 120 HOSTILES"),
+                streakAdvancedToDay = 4,
+                dailyOpBonusCredits = 250,
+                newlyUnlockedBadges = listOf(MilestoneBadge.DAILY_OP_VICTOR),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -324,12 +337,14 @@ class DailyOpsOverlayTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("OPERATION IRON SKY · ${BattleMap.TOKYO.displayName} · HARDCORE · 1.8x Score").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("OPERATION IRON SKY · ${BattleMap.TOKYO.displayName} · HARDCORE · 1.8x Score")
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("debrief_daily_ops_section").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LOGIN STREAK ADVANCED • DAY 4 ACTIVE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("DAILY OP COMPLETE • +250 CR AWARDED").performScrollTo().assertIsDisplayed()

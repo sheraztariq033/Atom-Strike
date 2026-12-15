@@ -15,11 +15,12 @@ fun interface NetworkConnectivityChecker {
 }
 
 class AndroidNetworkConnectivityChecker(
-    private val context: Context
+    private val context: Context,
 ) : NetworkConnectivityChecker {
     override fun isOnline(): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return false
+        val cm =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
         val active = cm.activeNetwork ?: return false
         val capabilities = cm.getNetworkCapabilities(active) ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
@@ -55,7 +56,10 @@ interface MonetizationGateway {
      * Launches a Play Billing v7 purchase flow for an IAP bundle/pack or spends Atom Cores
      * server-side for a Silo Skin. Fails closed when offline.
      */
-    suspend fun purchaseProduct(activity: Activity?, productId: String): PurchaseOutcome
+    suspend fun purchaseProduct(
+        activity: Activity?,
+        productId: String,
+    ): PurchaseOutcome
 
     /**
      * Sends a Play Billing purchase token to the Firebase Cloud Function (`verifyPlayPurchase`)
@@ -64,7 +68,7 @@ interface MonetizationGateway {
     suspend fun verifyPlayPurchaseToken(
         productId: String,
         purchaseToken: String,
-        orderId: String? = null
+        orderId: String? = null,
     ): PurchaseOutcome
 
     /**
@@ -75,7 +79,7 @@ interface MonetizationGateway {
         activity: Activity?,
         placement: RewardedPlacement,
         runId: String,
-        baseDebriefCores: Int = 0
+        baseDebriefCores: Int = 0,
     ): RewardOutcome
 
     fun clearStatusMessage()

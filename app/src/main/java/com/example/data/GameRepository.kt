@@ -15,18 +15,31 @@ import kotlinx.coroutines.sync.withLock
 data class RunSaveResult(
     val isNewHighScore: Boolean,
     val newlyUnlockedSkins: List<SiloSkin>,
+    val alloyEarned: Int = 0,
     val newlyCompletedContracts: List<DailyContractRecord> = emptyList(),
     val streakAdvancedToDay: Int? = null,
     val dailyOpCompleted: Boolean = false,
     val dailyOpBonusCredits: Int = 0,
-    val newlyUnlockedBadges: List<MilestoneBadge> = emptyList()
+    val newlyUnlockedBadges: List<MilestoneBadge> = emptyList(),
 )
+
+sealed interface PurchaseResult {
+    data class Success(
+        val profile: CareerProfile,
+    ) : PurchaseResult
+
+    data object InsufficientAlloy : PurchaseResult
+
+    data object AlreadyUnlocked : PurchaseResult
+
+    data object MaxRankReached : PurchaseResult
+}
 
 data class DailySyncSnapshot(
     val epochDay: Long,
     val profile: CareerProfile,
     val contracts: List<DailyContractRecord>,
-    val operation: DailyOperationRecord
+    val operation: DailyOperationRecord,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,59 +47,60 @@ open class GameRepository(
     private val database: AtomStrikeDatabase?,
     private val highScoreDao: HighScoreDao,
     private val careerProfileDao: CareerProfileDao,
-    private val dailyOpsDao: DailyOpsDao = InMemoryDailyOpsDao(),
     private val runCheckpointDao: RunCheckpointDao? = null,
+    private val dailyOpsDao: DailyOpsDao = InMemoryDailyOpsDao(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
-    private val epochDayProvider: (() -> Long)? = null
+    private val epochDayProvider: (() -> Long)? = null,
 ) {
     private val checkpointMutex = Mutex()
+    private val writeMutex = Mutex()
 
     constructor(
         database: AtomStrikeDatabase,
-        epochDayProvider: (() -> Long)? = null
+        epochDayProvider: (() -> Long)? = null,
     ) : this(
         database = database,
         highScoreDao = database.highScoreDao(),
         careerProfileDao = database.careerProfileDao(),
-        dailyOpsDao = database.dailyOpsDao(),
         runCheckpointDao = database.runCheckpointDao(),
-        clockMillis = if (epochDayProvider != null) {
-            { epochDayProvider() * DailyOpsGenerator.MILLIS_PER_DAY }
-        } else {
-            { System.currentTimeMillis() }
-        },
-        epochDayProvider = epochDayProvider
+        dailyOpsDao = database.dailyOpsDao(),
+        clockMillis =
+            if (epochDayProvider != null) {
+                { epochDayProvider() * DailyOpsGenerator.MILLIS_PER_DAY }
+            } else {
+                { System.currentTimeMillis() }
+            },
+        epochDayProvider = epochDayProvider,
     )
 
     constructor(
         highScoreDao: HighScoreDao,
         careerProfileDao: CareerProfileDao,
         dailyOpsDao: DailyOpsDao = InMemoryDailyOpsDao(),
-        clockMillis: () -> Long = { System.currentTimeMillis() }
+        clockMillis: () -> Long = { System.currentTimeMillis() },
     ) : this(
         database = null,
         highScoreDao = highScoreDao,
         careerProfileDao = careerProfileDao,
         dailyOpsDao = dailyOpsDao,
         clockMillis = clockMillis,
-        epochDayProvider = null
+        epochDayProvider = null,
     )
 
     constructor(
         highScoreDao: HighScoreDao,
         careerProfileDao: CareerProfileDao,
-        epochDayProvider: () -> Long
+        epochDayProvider: () -> Long,
     ) : this(
         database = null,
         highScoreDao = highScoreDao,
         careerProfileDao = careerProfileDao,
         dailyOpsDao = InMemoryDailyOpsDao(),
         clockMillis = { epochDayProvider() * DailyOpsGenerator.MILLIS_PER_DAY },
-        epochDayProvider = epochDayProvider
+        epochDayProvider = epochDayProvider,
     )
 
-    private fun currentEpochDay(): Long =
-        epochDayProvider?.invoke() ?: DailyOpsGenerator.currentUtcEpochDay(clockMillis())
+    private fun currentEpochDay(): Long = epochDayProvider?.invoke() ?: DailyOpsGenerator.currentUtcEpochDay(clockMillis())
 
     private val _activeEpochDay = MutableStateFlow(currentEpochDay())
     open val activeEpochDay: StateFlow<Long> = _activeEpochDay.asStateFlow()
@@ -100,31 +114,37 @@ open class GameRepository(
             highScoreDao.observeScoresByDifficulty(difficulty.name)
         }
 
-    open val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
-        .map { it ?: CareerProfile() }
+    open val careerProfile: Flow<CareerProfile> =
+        careerProfileDao
+            .observeProfile()
+            .map { it ?: CareerProfile() }
 
-    open val dailyContracts: Flow<List<DailyContractRecord>> = _activeEpochDay.flatMapLatest { day ->
-        dailyOpsDao.observeContractsForDay(day)
-    }
-
-    open val dailyOperation: Flow<DailyOperationRecord?> = _activeEpochDay.flatMapLatest { day ->
-        dailyOpsDao.observeOperationForDay(day)
-    }
-
-    open val savedCheckpoint: Flow<RunCheckpoint?> = runCheckpointDao?.observeCheckpoint()
-        ?.map { entity ->
-            if (entity == null) {
-                null
-            } else {
-                val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
-                if (decoded == null) {
-                    checkpointMutex.withLock {
-                        runCheckpointDao.clearCheckpoint()
+    open val savedCheckpoint: Flow<RunCheckpoint?> =
+        runCheckpointDao
+            ?.observeCheckpoint()
+            ?.map { entity ->
+                if (entity == null) {
+                    null
+                } else {
+                    val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
+                    if (decoded == null) {
+                        checkpointMutex.withLock {
+                            runCheckpointDao.clearCheckpoint()
+                        }
                     }
+                    decoded
                 }
-                decoded
-            }
-        } ?: flowOf(null)
+            } ?: flowOf(null)
+
+    open val dailyContracts: Flow<List<DailyContractRecord>> =
+        _activeEpochDay.flatMapLatest { day ->
+            dailyOpsDao.observeContractsForDay(day)
+        }
+
+    open val dailyOperation: Flow<DailyOperationRecord?> =
+        _activeEpochDay.flatMapLatest { day ->
+            dailyOpsDao.observeOperationForDay(day)
+        }
 
     open suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
         val dao = runCheckpointDao ?: return
@@ -149,6 +169,22 @@ open class GameRepository(
                 dao.clearCheckpoint()
             }
             decoded
+        }
+    }
+
+    companion object {
+        fun calculateAlloyEarned(
+            waveReached: Int,
+            kills: Int,
+            bossesDefeated: Int,
+            difficulty: DifficultyMode,
+        ): Int {
+            val safeWave = waveReached.coerceAtLeast(0)
+            val safeKills = kills.coerceAtLeast(0)
+            val safeBosses = bossesDefeated.coerceAtLeast(0)
+            if (safeWave == 0 && safeKills == 0 && safeBosses == 0) return 0
+            val base = safeWave * 35 + safeKills * 2 + safeBosses * 120
+            return (base * difficulty.scoreMultiplier).toInt().coerceAtLeast(25)
         }
     }
 
@@ -199,7 +235,7 @@ open class GameRepository(
             epochDay = today,
             profile = profile,
             contracts = contracts,
-            operation = operation
+            operation = operation,
         )
     }
 
@@ -217,30 +253,32 @@ open class GameRepository(
                 val rewardCredits = DailyOpsGenerator.streakRewardCredits(dayInCycle)
 
                 val existingBadges = MilestoneBadge.parseSet(current.unlockedBadges)
-                val newlyUnlockedBadge = if (dayInCycle == 7 && MilestoneBadge.STREAK_7_SILO !in existingBadges) {
-                    MilestoneBadge.STREAK_7_SILO
-                } else {
-                    null
-                }
-                val updatedBadges = if (newlyUnlockedBadge != null) {
-                    MilestoneBadge.serializeSet(existingBadges + newlyUnlockedBadge)
-                } else {
-                    current.unlockedBadges
-                }
+                val newlyUnlockedBadge =
+                    if (dayInCycle == 7 && MilestoneBadge.STREAK_7_SILO !in existingBadges) {
+                        MilestoneBadge.STREAK_7_SILO
+                    } else {
+                        null
+                    }
+                val updatedBadges =
+                    if (newlyUnlockedBadge != null) {
+                        MilestoneBadge.serializeSet(existingBadges + newlyUnlockedBadge)
+                    } else {
+                        current.unlockedBadges
+                    }
 
                 careerProfileDao.applyStreakRewardClaim(
                     creditsDelta = rewardCredits,
                     currentStreak = nextStreak,
                     bestStreak = nextBestStreak,
                     epochDay = today,
-                    unlockedBadges = updatedBadges
+                    unlockedBadges = updatedBadges,
                 )
 
                 StreakClaimResult(
                     dayNumber = dayInCycle,
                     creditsAwarded = rewardCredits,
                     newStreak = nextStreak,
-                    unlockedBadge = newlyUnlockedBadge
+                    unlockedBadge = newlyUnlockedBadge,
                 )
             }
         }
@@ -253,7 +291,7 @@ open class GameRepository(
 
     open suspend fun claimContractReward(
         contractId: String,
-        nowMillis: Long = clockMillis()
+        nowMillis: Long = clockMillis(),
     ): ContractClaimResult? {
         val claimBlock: suspend () -> ContractClaimResult? = {
             val sync = ensureDailyStateSynced(nowMillis)
@@ -266,26 +304,28 @@ open class GameRepository(
                 val current = sync.profile
                 val nextClaimedTotal = current.completedContractsTotal + 1
                 val existingBadges = MilestoneBadge.parseSet(current.unlockedBadges)
-                val newlyUnlockedBadge = if (nextClaimedTotal >= 3 && MilestoneBadge.CONTRACT_HUNTER !in existingBadges) {
-                    MilestoneBadge.CONTRACT_HUNTER
-                } else {
-                    null
-                }
-                val updatedBadges = if (newlyUnlockedBadge != null) {
-                    MilestoneBadge.serializeSet(existingBadges + newlyUnlockedBadge)
-                } else {
-                    current.unlockedBadges
-                }
+                val newlyUnlockedBadge =
+                    if (nextClaimedTotal >= 3 && MilestoneBadge.CONTRACT_HUNTER !in existingBadges) {
+                        MilestoneBadge.CONTRACT_HUNTER
+                    } else {
+                        null
+                    }
+                val updatedBadges =
+                    if (newlyUnlockedBadge != null) {
+                        MilestoneBadge.serializeSet(existingBadges + newlyUnlockedBadge)
+                    } else {
+                        current.unlockedBadges
+                    }
 
                 careerProfileDao.applyContractRewardClaim(
                     creditsDelta = contract.rewardCredits,
-                    unlockedBadges = updatedBadges
+                    unlockedBadges = updatedBadges,
                 )
 
                 ContractClaimResult(
                     contractId = contract.id,
                     creditsAwarded = contract.rewardCredits,
-                    unlockedBadge = newlyUnlockedBadge
+                    unlockedBadge = newlyUnlockedBadge,
                 )
             }
         }
@@ -321,6 +361,11 @@ open class GameRepository(
         careerProfileDao.updateHapticsEnabled(enabled)
     }
 
+    open suspend fun setTutorialCompleted(completed: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateTutorialCompleted(completed)
+    }
+
     open suspend fun setSfxVolume(volume: Float) {
         val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
         careerProfileDao.insertProfileIfMissing(CareerProfile())
@@ -337,6 +382,86 @@ open class GameRepository(
         careerProfileDao.updateReducedMotionEnabled(enabled)
     }
 
+    open suspend fun selectShip(ship: DefenseShip): CareerProfile =
+        writeMutex.withLock {
+            val block: suspend () -> CareerProfile = {
+                val current = ensureProfileInitialized()
+                if (ship !in current.unlockedShips()) {
+                    current
+                } else {
+                    careerProfileDao.updateSelectedShip(ship.name)
+                    current.copy(selectedShipName = ship.name)
+                }
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
+        }
+
+    open suspend fun unlockShip(ship: DefenseShip): PurchaseResult =
+        writeMutex.withLock {
+            val block: suspend () -> PurchaseResult = {
+                val current = ensureProfileInitialized()
+                val unlocked = current.unlockedShips()
+                if (ship in unlocked) {
+                    PurchaseResult.AlreadyUnlocked
+                } else if (current.alloyBalance < ship.alloyCost) {
+                    PurchaseResult.InsufficientAlloy
+                } else {
+                    val nextAlloy = (current.alloyBalance - ship.alloyCost).coerceAtLeast(0)
+                    val nextUnlocked = (unlocked + ship).joinToString(",") { it.name }
+                    careerProfileDao.updateShipUnlock(nextAlloy, nextUnlocked)
+                    PurchaseResult.Success(
+                        current.copy(
+                            alloyBalance = nextAlloy,
+                            unlockedShipNames = nextUnlocked,
+                        ),
+                    )
+                }
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
+        }
+
+    open suspend fun purchaseHangarUpgrade(upgrade: HangarUpgrade): PurchaseResult =
+        writeMutex.withLock {
+            val block: suspend () -> PurchaseResult = {
+                val current = ensureProfileInitialized()
+                val currentRank = current.upgradeRank(upgrade)
+                val cost = upgrade.costForNextRank(currentRank)
+                if (cost == null) {
+                    PurchaseResult.MaxRankReached
+                } else if (current.alloyBalance < cost) {
+                    PurchaseResult.InsufficientAlloy
+                } else {
+                    val updated =
+                        current
+                            .withUpgradeRank(upgrade, currentRank + 1)
+                            .copy(alloyBalance = (current.alloyBalance - cost).coerceAtLeast(0))
+                    careerProfileDao.updateHangarUpgrades(
+                        alloyBalance = updated.alloyBalance,
+                        hullUpgradeRank = updated.hullUpgradeRank,
+                        shieldUpgradeRank = updated.shieldUpgradeRank,
+                        fireRateUpgradeRank = updated.fireRateUpgradeRank,
+                        turretUpgradeRank = updated.turretUpgradeRank,
+                        warheadUpgradeRank = updated.warheadUpgradeRank,
+                        reactorUpgradeRank = updated.reactorUpgradeRank,
+                    )
+                    PurchaseResult.Success(updated)
+                }
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
+        }
+
     open suspend fun claimDailyBounty(): Boolean {
         val claimBlock: suspend () -> Boolean = {
             val current = ensureProfileInitialized()
@@ -347,7 +472,7 @@ open class GameRepository(
             } else {
                 careerProfileDao.updateDailyBountyClaimed(
                     epochDay = today,
-                    progress = state.progress
+                    progress = state.progress,
                 )
                 true
             }
@@ -367,45 +492,52 @@ open class GameRepository(
         difficulty: DifficultyMode,
         skin: SiloSkin,
         map: BattleMap = BattleMap.NEW_YORK,
-        dailyOperationEpochDay: Long? = null
+        dailyOperationEpochDay: Long? = null,
     ): RunSaveResult {
         val runBlock: suspend () -> RunSaveResult = {
             val sync = ensureDailyStateSynced()
             val today = sync.epochDay
             val before = sync.profile
-            val previouslyUnlocked = SiloSkin.entries.filter {
-                it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
-            }.toSet()
+            val previouslyUnlocked =
+                SiloSkin.entries
+                    .filter {
+                        it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
+                    }.toSet()
+
+            val alloyEarned = calculateAlloyEarned(waveReached, kills, bossesDefeated, difficulty)
 
             // Advance login streak once per UTC day on first completed run
             val streakWasAlreadyActiveToday = before.lastStreakEpochDay == today
             val (nextStreak, nextBestStreak) = advanceStreakForDay(before, today)
-            val streakAdvancedToDay = if (!streakWasAlreadyActiveToday) {
-                ((nextStreak - 1) % 7) + 1
-            } else {
-                null
-            }
+            val streakAdvancedToDay =
+                if (!streakWasAlreadyActiveToday) {
+                    ((nextStreak - 1) % 7) + 1
+                } else {
+                    null
+                }
 
             // Evaluate daily contracts
             val newlyCompletedContracts = mutableListOf<DailyContractRecord>()
-            val updatedContracts = sync.contracts.map { contract ->
-                val nextProgress = evaluateContractProgress(
-                    contract = contract,
-                    kills = kills,
-                    waveReached = waveReached,
-                    bossesDefeated = bossesDefeated,
-                    map = map
-                )
-                if (nextProgress != contract.progress) {
-                    val updatedContract = contract.copy(progress = nextProgress)
-                    if (!contract.isCompleted && updatedContract.isCompleted) {
-                        newlyCompletedContracts.add(updatedContract)
+            val updatedContracts =
+                sync.contracts.map { contract ->
+                    val nextProgress =
+                        evaluateContractProgress(
+                            contract = contract,
+                            kills = kills,
+                            waveReached = waveReached,
+                            bossesDefeated = bossesDefeated,
+                            map = map,
+                        )
+                    if (nextProgress != contract.progress) {
+                        val updatedContract = contract.copy(progress = nextProgress)
+                        if (!contract.isCompleted && updatedContract.isCompleted) {
+                            newlyCompletedContracts.add(updatedContract)
+                        }
+                        updatedContract
+                    } else {
+                        contract
                     }
-                    updatedContract
-                } else {
-                    contract
                 }
-            }
             if (updatedContracts != sync.contracts) {
                 dailyOpsDao.upsertContracts(updatedContracts)
             }
@@ -418,16 +550,18 @@ open class GameRepository(
             var badgeSet = MilestoneBadge.parseSet(before.unlockedBadges)
 
             if (dailyOperationEpochDay != null) {
-                val opRecord = dailyOpsDao.getOperationForDay(dailyOperationEpochDay)
-                    ?: DailyOpsGenerator.generateOperation(dailyOperationEpochDay)
+                val opRecord =
+                    dailyOpsDao.getOperationForDay(dailyOperationEpochDay)
+                        ?: DailyOpsGenerator.generateOperation(dailyOperationEpochDay)
                 val firstCompletion = !opRecord.isCompleted && (score > 0 || waveReached >= 1)
-                val updatedOp = opRecord.copy(
-                    attempts = opRecord.attempts + 1,
-                    bestScore = maxOf(opRecord.bestScore, score),
-                    bestWave = maxOf(opRecord.bestWave, waveReached),
-                    isCompleted = opRecord.isCompleted || firstCompletion,
-                    completionRewardClaimed = opRecord.completionRewardClaimed || firstCompletion
-                )
+                val updatedOp =
+                    opRecord.copy(
+                        attempts = opRecord.attempts + 1,
+                        bestScore = maxOf(opRecord.bestScore, score),
+                        bestWave = maxOf(opRecord.bestWave, waveReached),
+                        isCompleted = opRecord.isCompleted || firstCompletion,
+                        completionRewardClaimed = opRecord.completionRewardClaimed || firstCompletion,
+                    )
                 dailyOpsDao.upsertOperation(updatedOp)
                 if (firstCompletion) {
                     dailyOpCompletedNow = true
@@ -443,31 +577,34 @@ open class GameRepository(
             // Evaluate inline Daily Bounty & login streak counter
             val sameDay = before.dailyBountyEpochDay == today
             val consecutiveDay = before.dailyBountyEpochDay == today - 1L
-            val nextStreakDays = when {
-                sameDay -> before.loginStreakDays.coerceAtLeast(1)
-                consecutiveDay -> before.loginStreakDays + 1
-                else -> 1
-            }
+            val nextStreakDays =
+                when {
+                    sameDay -> before.loginStreakDays.coerceAtLeast(1)
+                    consecutiveDay -> before.loginStreakDays + 1
+                    else -> 1
+                }
             val baseProgress = if (sameDay) before.dailyBountyProgress else 0
             val alreadyClaimed = sameDay && before.dailyBountyClaimed
             val todayBounty = DailyBountyCatalog.forEpochDay(today)
-            val nextBountyProgress = todayBounty.advanceProgress(
-                currentProgress = baseProgress,
-                kills = kills,
-                waveReached = waveReached,
-                bossesDefeated = bossesDefeated,
-                score = score
-            )
+            val nextBountyProgress =
+                todayBounty.advanceProgress(
+                    currentProgress = baseProgress,
+                    kills = kills,
+                    waveReached = waveReached,
+                    bossesDefeated = bossesDefeated,
+                    score = score,
+                )
 
             careerProfileDao.recordRunAggregates(
                 score = score,
                 waveReached = waveReached,
                 kills = kills,
                 bossesDefeated = bossesDefeated,
+                alloyEarned = alloyEarned,
                 dailyBountyEpochDay = today,
                 dailyBountyProgress = nextBountyProgress,
                 dailyBountyClaimed = alreadyClaimed,
-                loginStreakDays = nextStreakDays
+                loginStreakDays = nextStreakDays,
             )
 
             careerProfileDao.applyDailyOpsRunUpdates(
@@ -476,7 +613,7 @@ open class GameRepository(
                 bestStreak = nextBestStreak,
                 lastStreakEpochDay = today,
                 completedDailyOpsDelta = completedDailyOpsDelta,
-                unlockedBadges = MilestoneBadge.serializeSet(badgeSet)
+                unlockedBadges = MilestoneBadge.serializeSet(badgeSet),
             )
 
             if (score > 0) {
@@ -488,32 +625,36 @@ open class GameRepository(
                         bossesDefeated = bossesDefeated,
                         difficultyName = difficulty.name,
                         skinName = skin.name,
-                        mapName = map.name
-                    )
+                        mapName = map.name,
+                    ),
                 )
             }
 
-            val updated = careerProfileDao.getProfileOnce() ?: before.copy(
-                totalKills = before.totalKills + kills,
-                totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
-                highestWave = maxOf(before.highestWave, waveReached),
-                highestScore = maxOf(before.highestScore, score),
-                totalRuns = before.totalRuns + 1
-            )
+            val updated =
+                careerProfileDao.getProfileOnce() ?: before.copy(
+                    totalKills = before.totalKills + kills,
+                    totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
+                    highestWave = maxOf(before.highestWave, waveReached),
+                    highestScore = maxOf(before.highestScore, score),
+                    totalRuns = before.totalRuns + 1,
+                    alloyBalance = before.alloyBalance + alloyEarned,
+                )
 
-            val nowUnlocked = SiloSkin.entries.filter {
-                it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
-                    it !in previouslyUnlocked
-            }
+            val nowUnlocked =
+                SiloSkin.entries.filter {
+                    it.isUnlocked(updated.highestWave, updated.totalBossesDefeated, updated.totalKills) &&
+                        it !in previouslyUnlocked
+                }
 
             RunSaveResult(
                 isNewHighScore = score > before.highestScore && score > 0,
                 newlyUnlockedSkins = nowUnlocked,
+                alloyEarned = alloyEarned,
                 newlyCompletedContracts = newlyCompletedContracts,
                 streakAdvancedToDay = streakAdvancedToDay,
                 dailyOpCompleted = dailyOpCompletedNow,
                 dailyOpBonusCredits = dailyOpBonusCredits,
-                newlyUnlockedBadges = newlyUnlockedBadges
+                newlyUnlockedBadges = newlyUnlockedBadges,
             )
         }
 
@@ -524,12 +665,16 @@ open class GameRepository(
         }
     }
 
-    private fun advanceStreakForDay(profile: CareerProfile, today: Long): Pair<Int, Int> {
-        val nextStreak = when {
-            profile.lastStreakEpochDay == today -> profile.currentStreak.coerceAtLeast(1)
-            profile.lastStreakEpochDay == today - 1L -> profile.currentStreak + 1
-            else -> 1
-        }
+    private fun advanceStreakForDay(
+        profile: CareerProfile,
+        today: Long,
+    ): Pair<Int, Int> {
+        val nextStreak =
+            when {
+                profile.lastStreakEpochDay == today -> profile.currentStreak.coerceAtLeast(1)
+                profile.lastStreakEpochDay == today - 1L -> profile.currentStreak + 1
+                else -> 1
+            }
         return nextStreak to maxOf(profile.bestStreak, nextStreak)
     }
 
@@ -538,23 +683,41 @@ open class GameRepository(
         kills: Int,
         waveReached: Int,
         bossesDefeated: Int,
-        map: BattleMap
+        map: BattleMap,
     ): Int {
-        val metric = ContractMetricType.entries.firstOrNull { it.name == contract.metricType }
-            ?: return contract.progress
-        val updated = when (metric) {
-            ContractMetricType.KILLS -> contract.progress + kills
-            ContractMetricType.WAVE_REACHED -> maxOf(contract.progress, waveReached)
-            ContractMetricType.BOSSES_DEFEATED -> contract.progress + bossesDefeated
-            ContractMetricType.MAP_WAVE_REACHED -> {
-                if (contract.targetMapName == map.name) maxOf(contract.progress, waveReached)
-                else contract.progress
+        val metric =
+            ContractMetricType.entries.firstOrNull { it.name == contract.metricType }
+                ?: return contract.progress
+        val updated =
+            when (metric) {
+                ContractMetricType.KILLS -> {
+                    contract.progress + kills
+                }
+
+                ContractMetricType.WAVE_REACHED -> {
+                    maxOf(contract.progress, waveReached)
+                }
+
+                ContractMetricType.BOSSES_DEFEATED -> {
+                    contract.progress + bossesDefeated
+                }
+
+                ContractMetricType.MAP_WAVE_REACHED -> {
+                    if (contract.targetMapName == map.name) {
+                        maxOf(contract.progress, waveReached)
+                    } else {
+                        contract.progress
+                    }
+                }
+
+                ContractMetricType.MAP_KILLS -> {
+                    if (contract.targetMapName == map.name) {
+                        contract.progress + kills
+                    } else {
+                        contract.progress
+                    }
+                }
             }
-            ContractMetricType.MAP_KILLS -> {
-                if (contract.targetMapName == map.name) contract.progress + kills
-                else contract.progress
-            }
-        }
         return updated.coerceAtMost(contract.targetValue)
     }
 }
@@ -569,10 +732,11 @@ private class InMemoryDailyOpsDao : DailyOpsDao {
         }
 
     override suspend fun getContractsForDay(epochDay: Long): List<DailyContractRecord> =
-        contracts.value.values.filter { it.epochDay == epochDay }.sortedBy { it.slotIndex }
+        contracts.value.values
+            .filter { it.epochDay == epochDay }
+            .sortedBy { it.slotIndex }
 
-    override suspend fun getContractById(id: String): DailyContractRecord? =
-        contracts.value[id]
+    override suspend fun getContractById(id: String): DailyContractRecord? = contracts.value[id]
 
     override suspend fun upsertContracts(contracts: List<DailyContractRecord>) {
         val next = this.contracts.value.toMutableMap()
@@ -590,11 +754,9 @@ private class InMemoryDailyOpsDao : DailyOpsDao {
         this.contracts.value = this.contracts.value.filterValues { it.epochDay >= minEpochDay }
     }
 
-    override fun observeOperationForDay(epochDay: Long): Flow<DailyOperationRecord?> =
-        operations.map { it[epochDay] }
+    override fun observeOperationForDay(epochDay: Long): Flow<DailyOperationRecord?> = operations.map { it[epochDay] }
 
-    override suspend fun getOperationForDay(epochDay: Long): DailyOperationRecord? =
-        operations.value[epochDay]
+    override suspend fun getOperationForDay(epochDay: Long): DailyOperationRecord? = operations.value[epochDay]
 
     override suspend fun upsertOperation(operation: DailyOperationRecord) {
         val next = this.operations.value.toMutableMap()

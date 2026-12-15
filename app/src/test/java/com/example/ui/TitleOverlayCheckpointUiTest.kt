@@ -23,7 +23,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w891dp-h411dp-land")
 class TitleOverlayCheckpointUiTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -45,7 +44,7 @@ class TitleOverlayCheckpointUiTest {
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
-                    onToggleHaptics = {}
+                    onToggleHaptics = {},
                 )
             }
         }
@@ -61,26 +60,27 @@ class TitleOverlayCheckpointUiTest {
     fun `TitleOverlay shows saved-run pill, RESUME WAVE 7, and NEW RUN when checkpoint exists`() {
         var resumeClicks = 0
         var newRunClicks = 0
-        val checkpoint = RunCheckpoint(
-            map = BattleMap.TOKYO,
-            skin = SiloSkin.DESERT_VANGUARD,
-            difficulty = DifficultyMode.HARDCORE,
-            warheadMode = WarheadMode.THERMOBARIC,
-            wave = 7,
-            score = 14250,
-            kills = 120,
-            bossesDefeated = 1,
-            hull = 90f,
-            maxHull = 100f,
-            shield = 80f,
-            maxShield = 100f,
-            empCharge = 50f,
-            laserCharge = 70f,
-            nukeCharge = 100f,
-            upgradeStacks = emptyMap(),
-            activePhase = GamePhase.PLAYING,
-            pendingUpgradeChoices = emptyList()
-        )
+        val checkpoint =
+            RunCheckpoint(
+                map = BattleMap.TOKYO,
+                skin = SiloSkin.DESERT_VANGUARD,
+                difficulty = DifficultyMode.HARDCORE,
+                warheadMode = WarheadMode.THERMOBARIC,
+                wave = 7,
+                score = 14250,
+                kills = 120,
+                bossesDefeated = 1,
+                hull = 90f,
+                maxHull = 100f,
+                shield = 80f,
+                maxShield = 100f,
+                empCharge = 50f,
+                laserCharge = 70f,
+                nukeCharge = 100f,
+                upgradeStacks = emptyMap(),
+                activePhase = GamePhase.PLAYING,
+                pendingUpgradeChoices = emptyList(),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -97,21 +97,24 @@ class TitleOverlayCheckpointUiTest {
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
-                    onToggleHaptics = {}
+                    onToggleHaptics = {},
                 )
             }
         }
 
         composeRule.onNodeWithTag("play_now_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("saved_run_pill")
+        composeRule
+            .onNodeWithTag("saved_run_pill")
             .assertIsDisplayed()
             .assertTextContains("WAVE 7", substring = true)
             .assertTextContains("14,250", substring = true)
-        composeRule.onNodeWithTag("resume_run_button")
+        composeRule
+            .onNodeWithTag("resume_run_button")
             .assertIsDisplayed()
             .assertTextContains("RESUME WAVE 7", substring = true)
             .performClick()
-        composeRule.onNodeWithTag("new_run_button")
+        composeRule
+            .onNodeWithTag("new_run_button")
             .assertIsDisplayed()
             .performClick()
 
@@ -123,33 +126,34 @@ class TitleOverlayCheckpointUiTest {
     fun `OverwriteCheckpointDialog invokes confirm and dismiss callbacks`() {
         var confirmed = 0
         var dismissed = 0
-        val checkpoint = RunCheckpoint(
-            map = BattleMap.TOKYO,
-            skin = SiloSkin.DESERT_VANGUARD,
-            difficulty = DifficultyMode.HARDCORE,
-            warheadMode = WarheadMode.THERMOBARIC,
-            wave = 7,
-            score = 14250,
-            kills = 120,
-            bossesDefeated = 1,
-            hull = 90f,
-            maxHull = 100f,
-            shield = 80f,
-            maxShield = 100f,
-            empCharge = 50f,
-            laserCharge = 70f,
-            nukeCharge = 100f,
-            upgradeStacks = emptyMap(),
-            activePhase = GamePhase.PLAYING,
-            pendingUpgradeChoices = emptyList()
-        )
+        val checkpoint =
+            RunCheckpoint(
+                map = BattleMap.TOKYO,
+                skin = SiloSkin.DESERT_VANGUARD,
+                difficulty = DifficultyMode.HARDCORE,
+                warheadMode = WarheadMode.THERMOBARIC,
+                wave = 7,
+                score = 14250,
+                kills = 120,
+                bossesDefeated = 1,
+                hull = 90f,
+                maxHull = 100f,
+                shield = 80f,
+                maxShield = 100f,
+                empCharge = 50f,
+                laserCharge = 70f,
+                nukeCharge = 100f,
+                upgradeStacks = emptyMap(),
+                activePhase = GamePhase.PLAYING,
+                pendingUpgradeChoices = emptyList(),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
                 OverwriteCheckpointDialog(
                     checkpoint = checkpoint,
                     onConfirm = { confirmed++ },
-                    onDismiss = { dismissed++ }
+                    onDismiss = { dismissed++ },
                 )
             }
         }

@@ -32,7 +32,6 @@ import kotlin.math.pow
  * [BattleMap] accent badges.
  */
 class ColorContrastTest {
-
     private companion object {
         const val MIN_NORMAL_TEXT_CONTRAST = 4.5
         const val MIN_NON_TEXT_CONTRAST = 3.0
@@ -41,17 +40,18 @@ class ColorContrastTest {
     @Test
     fun materialColorSchemePairs_meetWcagAaNormalTextContrast() {
         val scheme = AtomStrikeColorScheme
-        val pairs = listOf(
-            "onPrimary on primary" to (scheme.onPrimary to scheme.primary),
-            "onPrimaryContainer on primaryContainer" to (scheme.onPrimaryContainer to scheme.primaryContainer),
-            "onSecondary on secondary" to (scheme.onSecondary to scheme.secondary),
-            "onSecondaryContainer on secondaryContainer" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
-            "onTertiary on tertiary" to (scheme.onTertiary to scheme.tertiary),
-            "onError on error" to (scheme.onError to scheme.error),
-            "onBackground on background" to (scheme.onBackground to scheme.background),
-            "onSurface on surface" to (scheme.onSurface to scheme.surface),
-            "onSurfaceVariant on surfaceVariant" to (scheme.onSurfaceVariant to scheme.surfaceVariant)
-        )
+        val pairs =
+            listOf(
+                "onPrimary on primary" to (scheme.onPrimary to scheme.primary),
+                "onPrimaryContainer on primaryContainer" to (scheme.onPrimaryContainer to scheme.primaryContainer),
+                "onSecondary on secondary" to (scheme.onSecondary to scheme.secondary),
+                "onSecondaryContainer on secondaryContainer" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
+                "onTertiary on tertiary" to (scheme.onTertiary to scheme.tertiary),
+                "onError on error" to (scheme.onError to scheme.error),
+                "onBackground on background" to (scheme.onBackground to scheme.background),
+                "onSurface on surface" to (scheme.onSurface to scheme.surface),
+                "onSurfaceVariant on surfaceVariant" to (scheme.onSurfaceVariant to scheme.surfaceVariant),
+            )
 
         for ((label, pair) in pairs) {
             assertContrastAtLeast(label, pair.first, pair.second, MIN_NORMAL_TEXT_CONTRAST)
@@ -63,18 +63,20 @@ class ColorContrastTest {
         val carbonGlassOpaque = compositeOver(CarbonGlass, ObsidianBackdrop)
         val carbonElevated85 = compositeOver(CarbonElevated.copy(alpha = 0.85f), ObsidianBackdrop)
 
-        val surfaces = listOf(
-            "ObsidianBackdrop" to ObsidianBackdrop,
-            "CarbonSurface" to CarbonSurface,
-            "CarbonElevated" to CarbonElevated,
-            "CarbonElevated@85%" to carbonElevated85,
-            "CarbonGlass" to carbonGlassOpaque
-        )
-        val textTokens = listOf(
-            "HudTextPrimary" to HudTextPrimary,
-            "HudTextSecondary" to HudTextSecondary,
-            "HudTextMuted" to HudTextMuted
-        )
+        val surfaces =
+            listOf(
+                "ObsidianBackdrop" to ObsidianBackdrop,
+                "CarbonSurface" to CarbonSurface,
+                "CarbonElevated" to CarbonElevated,
+                "CarbonElevated@85%" to carbonElevated85,
+                "CarbonGlass" to carbonGlassOpaque,
+            )
+        val textTokens =
+            listOf(
+                "HudTextPrimary" to HudTextPrimary,
+                "HudTextSecondary" to HudTextSecondary,
+                "HudTextMuted" to HudTextMuted,
+            )
 
         for ((textName, textColor) in textTokens) {
             for ((surfaceName, surfaceColor) in surfaces) {
@@ -82,7 +84,7 @@ class ColorContrastTest {
                     "$textName on $surfaceName",
                     textColor,
                     surfaceColor,
-                    MIN_NORMAL_TEXT_CONTRAST
+                    MIN_NORMAL_TEXT_CONTRAST,
                 )
             }
         }
@@ -93,14 +95,15 @@ class ColorContrastTest {
         val carbonGlassOpaque = compositeOver(CarbonGlass, ObsidianBackdrop)
         val carbonBorder75OnGlass = compositeOver(CarbonBorder.copy(alpha = 0.75f), carbonGlassOpaque)
 
-        val borderPairs = listOf(
-            "CarbonBorder on CarbonElevated" to (CarbonBorder to CarbonElevated),
-            "CarbonBorder on CarbonSurface" to (CarbonBorder to CarbonSurface),
-            "CarbonBorder on CarbonGlass" to (CarbonBorder to carbonGlassOpaque),
-            "CarbonBorder@75% on CarbonGlass" to (carbonBorder75OnGlass to carbonGlassOpaque),
-            "scheme.outline on scheme.surface" to (AtomStrikeColorScheme.outline to AtomStrikeColorScheme.surface),
-            "scheme.outline on scheme.surfaceVariant" to (AtomStrikeColorScheme.outline to AtomStrikeColorScheme.surfaceVariant)
-        )
+        val borderPairs =
+            listOf(
+                "CarbonBorder on CarbonElevated" to (CarbonBorder to CarbonElevated),
+                "CarbonBorder on CarbonSurface" to (CarbonBorder to CarbonSurface),
+                "CarbonBorder on CarbonGlass" to (CarbonBorder to carbonGlassOpaque),
+                "CarbonBorder@75% on CarbonGlass" to (carbonBorder75OnGlass to carbonGlassOpaque),
+                "scheme.outline on scheme.surface" to (AtomStrikeColorScheme.outline to AtomStrikeColorScheme.surface),
+                "scheme.outline on scheme.surfaceVariant" to (AtomStrikeColorScheme.outline to AtomStrikeColorScheme.surfaceVariant),
+            )
 
         for ((label, pair) in borderPairs) {
             assertContrastAtLeast(label, pair.first, pair.second, MIN_NON_TEXT_CONTRAST)
@@ -110,14 +113,15 @@ class ColorContrastTest {
     @Test
     fun tacticalBadgesAndSelectedCodexTabs_meetWcagAaContrast() {
         val codexCardSurface = compositeOver(CarbonElevated.copy(alpha = 0.92f), CarbonSurface)
-        val accents = listOf(
-            "SignalCrimson" to SignalCrimson,
-            "WarheadOrange" to WarheadOrange,
-            "OrdnanceAmber" to OrdnanceAmber,
-            "AegisCyan" to AegisCyan,
-            "SupplyEmerald" to SupplyEmerald,
-            "PrototypeGold" to PrototypeGold
-        )
+        val accents =
+            listOf(
+                "SignalCrimson" to SignalCrimson,
+                "WarheadOrange" to WarheadOrange,
+                "OrdnanceAmber" to OrdnanceAmber,
+                "AegisCyan" to AegisCyan,
+                "SupplyEmerald" to SupplyEmerald,
+                "PrototypeGold" to PrototypeGold,
+            )
         val fillAlphas = listOf(TACTICAL_BADGE_MIN_FILL_ALPHA, 0.18f, 0.20f, TACTICAL_BADGE_MAX_FILL_ALPHA)
 
         for ((accentName, accentColor) in accents) {
@@ -127,7 +131,7 @@ class ColorContrastTest {
                     "TacticalBadgeTextColor on $accentName@${(alpha * 100).toInt()}% (Codex card)",
                     TacticalBadgeTextColor,
                     badgeBgOnCard,
-                    MIN_NORMAL_TEXT_CONTRAST
+                    MIN_NORMAL_TEXT_CONTRAST,
                 )
 
                 val tabBgOnSurface = compositeOver(accentColor.copy(alpha = alpha), CarbonSurface)
@@ -135,7 +139,7 @@ class ColorContrastTest {
                     "HudTextPrimary on $accentName@${(alpha * 100).toInt()}% (Codex tab)",
                     HudTextPrimary,
                     tabBgOnSurface,
-                    MIN_NORMAL_TEXT_CONTRAST
+                    MIN_NORMAL_TEXT_CONTRAST,
                 )
             }
         }
@@ -155,7 +159,7 @@ class ColorContrastTest {
                 "${map.name} TacticalBadge (selected card)",
                 TacticalBadgeTextColor,
                 selectedBadgeBg,
-                MIN_NORMAL_TEXT_CONTRAST
+                MIN_NORMAL_TEXT_CONTRAST,
             )
 
             val unselectedBadgeBg = compositeOver(accent.copy(alpha = TACTICAL_BADGE_MIN_FILL_ALPHA), carbonGlassOpaque)
@@ -163,7 +167,7 @@ class ColorContrastTest {
                 "${map.name} TacticalBadge (unselected card)",
                 TacticalBadgeTextColor,
                 unselectedBadgeBg,
-                MIN_NORMAL_TEXT_CONTRAST
+                MIN_NORMAL_TEXT_CONTRAST,
             )
 
             // Deploy button preserves ObsidianBackdrop text on solid map accent
@@ -171,7 +175,7 @@ class ColorContrastTest {
                 "${map.name} deploy button (ObsidianBackdrop on accent)",
                 ObsidianBackdrop,
                 accent,
-                MIN_NORMAL_TEXT_CONTRAST
+                MIN_NORMAL_TEXT_CONTRAST,
             )
         }
     }
@@ -180,18 +184,21 @@ class ColorContrastTest {
         label: String,
         foreground: Color,
         background: Color,
-        minimumRatio: Double
+        minimumRatio: Double,
     ) {
         val opaqueBg = if (background.alpha < 1f) compositeOver(background, ObsidianBackdrop) else background
         val opaqueFg = if (foreground.alpha < 1f) compositeOver(foreground, opaqueBg) else foreground
         val ratio = contrastRatio(opaqueFg, opaqueBg)
         assertTrue(
             "$label contrast ${"%.2f".format(ratio)}:1 is below WCAG minimum ${"%.1f".format(minimumRatio)}:1",
-            ratio >= minimumRatio
+            ratio >= minimumRatio,
         )
     }
 
-    private fun compositeOver(foreground: Color, background: Color): Color {
+    private fun compositeOver(
+        foreground: Color,
+        background: Color,
+    ): Color {
         val fgAlpha = foreground.alpha
         val bgAlpha = background.alpha
         val outAlpha = fgAlpha + bgAlpha * (1f - fgAlpha)
@@ -202,7 +209,10 @@ class ColorContrastTest {
         return Color(red = r, green = g, blue = b, alpha = outAlpha)
     }
 
-    private fun contrastRatio(color1: Color, color2: Color): Double {
+    private fun contrastRatio(
+        color1: Color,
+        color2: Color,
+    ): Double {
         val l1 = relativeLuminance(color1)
         val l2 = relativeLuminance(color2)
         val lighter = max(l1, l2)
@@ -217,11 +227,10 @@ class ColorContrastTest {
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
-    private fun linearizeChannel(channel: Double): Double {
-        return if (channel <= 0.04045) {
+    private fun linearizeChannel(channel: Double): Double =
+        if (channel <= 0.04045) {
             channel / 12.92
         } else {
             ((channel + 0.055) / 1.055).pow(2.4)
         }
-    }
 }

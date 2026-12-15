@@ -20,7 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PauseOverlayTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -46,7 +45,7 @@ class PauseOverlayTest {
                     onToggleReducedFlashAndShake = { reducedFlashToggled++ },
                     onResume = {},
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }

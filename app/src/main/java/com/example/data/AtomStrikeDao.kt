@@ -56,6 +56,9 @@ interface CareerProfileDao {
     @Query("UPDATE career_profile SET reducedMotionEnabled = :enabled WHERE id = 1")
     suspend fun updateReducedMotionEnabled(enabled: Boolean)
 
+    @Query("UPDATE career_profile SET tutorialCompleted = :completed WHERE id = 1")
+    suspend fun updateTutorialCompleted(completed: Boolean)
+
     @Query(
         """
         UPDATE career_profile
@@ -63,9 +66,44 @@ interface CareerProfileDao {
             dailyBountyProgress = :progress,
             dailyBountyClaimed = 1
         WHERE id = 1
-        """
+        """,
     )
-    suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int)
+    suspend fun updateDailyBountyClaimed(
+        epochDay: Long,
+        progress: Int,
+    )
+
+    @Query("UPDATE career_profile SET selectedShipName = :shipName WHERE id = 1")
+    suspend fun updateSelectedShip(shipName: String)
+
+    @Query("UPDATE career_profile SET alloyBalance = :alloyBalance, unlockedShipNames = :unlockedShipNames WHERE id = 1")
+    suspend fun updateShipUnlock(
+        alloyBalance: Int,
+        unlockedShipNames: String,
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET alloyBalance = :alloyBalance,
+            hullUpgradeRank = :hullUpgradeRank,
+            shieldUpgradeRank = :shieldUpgradeRank,
+            fireRateUpgradeRank = :fireRateUpgradeRank,
+            turretUpgradeRank = :turretUpgradeRank,
+            warheadUpgradeRank = :warheadUpgradeRank,
+            reactorUpgradeRank = :reactorUpgradeRank
+        WHERE id = 1
+        """,
+    )
+    suspend fun updateHangarUpgrades(
+        alloyBalance: Int,
+        hullUpgradeRank: Int,
+        shieldUpgradeRank: Int,
+        fireRateUpgradeRank: Int,
+        turretUpgradeRank: Int,
+        warheadUpgradeRank: Int,
+        reactorUpgradeRank: Int,
+    )
 
     @Query(
         """
@@ -75,22 +113,24 @@ interface CareerProfileDao {
             highestWave = MAX(highestWave, :waveReached),
             highestScore = MAX(highestScore, :score),
             totalRuns = totalRuns + 1,
+            alloyBalance = alloyBalance + :alloyEarned,
             dailyBountyEpochDay = :dailyBountyEpochDay,
             dailyBountyProgress = :dailyBountyProgress,
             dailyBountyClaimed = :dailyBountyClaimed,
             loginStreakDays = :loginStreakDays
         WHERE id = 1
-        """
+        """,
     )
     suspend fun recordRunAggregates(
         score: Int,
         waveReached: Int,
         kills: Int,
         bossesDefeated: Int,
+        alloyEarned: Int,
         dailyBountyEpochDay: Long,
         dailyBountyProgress: Int,
         dailyBountyClaimed: Boolean,
-        loginStreakDays: Int
+        loginStreakDays: Int,
     )
 
     @Query("UPDATE career_profile SET currentStreak = 0 WHERE id = 1")
@@ -106,14 +146,14 @@ interface CareerProfileDao {
             lastStreakRewardClaimedEpochDay = :epochDay,
             unlockedBadges = :unlockedBadges
         WHERE id = 1
-        """
+        """,
     )
     suspend fun applyStreakRewardClaim(
         creditsDelta: Int,
         currentStreak: Int,
         bestStreak: Int,
         epochDay: Long,
-        unlockedBadges: String
+        unlockedBadges: String,
     )
 
     @Query(
@@ -123,11 +163,11 @@ interface CareerProfileDao {
             completedContractsTotal = completedContractsTotal + 1,
             unlockedBadges = :unlockedBadges
         WHERE id = 1
-        """
+        """,
     )
     suspend fun applyContractRewardClaim(
         creditsDelta: Int,
-        unlockedBadges: String
+        unlockedBadges: String,
     )
 
     @Query(
@@ -140,7 +180,7 @@ interface CareerProfileDao {
             completedDailyOpsTotal = completedDailyOpsTotal + :completedDailyOpsDelta,
             unlockedBadges = :unlockedBadges
         WHERE id = 1
-        """
+        """,
     )
     suspend fun applyDailyOpsRunUpdates(
         creditsDelta: Int,
@@ -148,7 +188,7 @@ interface CareerProfileDao {
         bestStreak: Int,
         lastStreakEpochDay: Long,
         completedDailyOpsDelta: Int,
-        unlockedBadges: String
+        unlockedBadges: String,
     )
 }
 
