@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -55,11 +55,27 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN sfxVolume REAL NOT NULL DEFAULT 1.0"
+                )
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN reducedFlashAndShake INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         /**
          * Explicit Room schema migration registry. Every future schema version bump must
          * append a verified [Migration] here instead of dropping tables.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5
+        )
 
         @Volatile
         private var INSTANCE: AtomStrikeDatabase? = null

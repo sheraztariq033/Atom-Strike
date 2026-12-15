@@ -53,12 +53,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -112,6 +115,7 @@ import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // =========================================================================
 // 1. 3-CARD ROGUELITE UPGRADE DRAFT MODAL
@@ -759,17 +763,8 @@ fun ArmoryOverlay(
     }
 }
 
-internal fun filterLeaderboardScores(
-    scores: List<HighScoreRecord>,
-    difficulty: DifficultyMode?,
-    map: BattleMap?
-): List<HighScoreRecord> = scores.filter { record ->
-    (difficulty == null || record.difficultyName == difficulty.name) &&
-        (map == null || record.mapName == map.name)
-}
-
-internal fun resolveMapBadgeLabel(mapName: String): String =
-    BattleMap.entries.firstOrNull { it.name == mapName }?.displayName ?: "Legacy"
+internal fun resolveBattleMap(mapName: String): BattleMap? =
+    BattleMap.entries.firstOrNull { it.name == mapName }
 
 private enum class LeaderboardTab {
     TOP_SCORES,
@@ -783,15 +778,12 @@ private enum class LeaderboardTab {
 @Composable
 fun LeaderboardOverlay(
     scores: List<HighScoreRecord>,
+    selectedDifficulty: DifficultyMode? = null,
+    onSelectDifficulty: (DifficultyMode?) -> Unit = {},
     profile: CareerProfile = CareerProfile(),
     onClose: () -> Unit
 ) {
     var activeTab by remember { mutableStateOf(LeaderboardTab.TOP_SCORES) }
-    var difficultyFilter by remember { mutableStateOf<DifficultyMode?>(null) }
-    var mapFilter by remember { mutableStateOf<BattleMap?>(null) }
-    val filtered = remember(scores, difficultyFilter, mapFilter) {
-        filterLeaderboardScores(scores, difficultyFilter, mapFilter)
-    }
     val milestoneSummary = remember(profile) {
         CareerMilestoneLadder.evaluate(profile)
     }
@@ -799,31 +791,85 @@ fun LeaderboardOverlay(
     val isPortrait = isPortraitLayout()
 
     AdaptiveModalSheet(
-        borderColor = OrdnanceAmber.copy(alpha = 0.6f),
+        borderColor = OrdnanceAmber.copy(alpha = 0.70f),
         isPortrait = isPortrait,
         scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
         contentAlignment = Alignment.Center,
         outerPadding = if (isPortrait) 8.dp else 12.dp,
-        contentPadding = if (isPortrait) 10.dp else 12.dp,
+        contentPadding = if (isPortrait) 12.dp else 16.dp,
         landscapeWidthFraction = 1f,
-        landscapeMaxWidth = 680.dp,
+        landscapeMaxWidth = 720.dp,
         heightFraction = 0.98f,
         surfaceColor = CarbonSurface.copy(alpha = 0.96f)
     ) {
-        AdaptiveOverlayHeader(
-            title = "LOCAL LEADERBOARD",
-            leadingIcon = Icons.Filled.EmojiEvents,
-            leadingIconTint = OrdnanceAmber,
-            closeTag = "leaderboard_close_button",
-            onClose = onClose,
-            isPortrait = isPortrait
+        val expandedFontScale = isExpandedFontScale()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(OrdnanceAmber.copy(alpha = 0.15f))
+                        .border(1.dp, OrdnanceAmber.copy(alpha = 0.40f), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.EmojiEvents,
+                        contentDescription = null,
+                        tint = OrdnanceAmber,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = "LOCAL LEADERBOARD",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = HudTextPrimary,
+                    maxLines = if (expandedFontScale) 2 else 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .size(MinTouchTargetDp)
+                    .testTag("leaderboard_close_button")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(CarbonElevated)
+                        .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = HudTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(
+            color = CarbonBorder.copy(alpha = 0.7f),
+            modifier = Modifier.padding(top = 10.dp)
         )
 
         // Primary mode tabs: Top Scores vs Career Milestones (48dp touch targets)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 4.dp),
+                .padding(top = 8.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LeaderboardTabButton(
@@ -850,59 +896,29 @@ fun LeaderboardOverlay(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            // Difficulty filter chips
-            AdaptiveFilterChipRow(
-                modifier = Modifier.padding(bottom = 4.dp)
-            ) {
-                TacticalPillTab(
-                    label = "ALL",
-                    selected = difficultyFilter == null,
-                    onClick = { difficultyFilter = null },
-                    height = MinTouchTargetDp,
-                    horizontalPadding = 12.dp,
-                    verticalPadding = 8.dp
-                )
-                DifficultyMode.entries.forEach { mode ->
-                    TacticalPillTab(
-                        label = mode.displayName,
-                        selected = difficultyFilter == mode,
-                        onClick = { difficultyFilter = mode },
-                        height = MinTouchTargetDp,
-                        horizontalPadding = 12.dp,
-                        verticalPadding = 8.dp
-                    )
-                }
-            }
-
-            // Theater filter chips
+            // Single-row difficulty filter bar
             AdaptiveFilterChipRow(
                 modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .testTag("leaderboard_map_filters")
+                    .padding(vertical = 8.dp)
+                    .testTag("leaderboard_difficulty_filters")
             ) {
-                TacticalPillTab(
-                    label = "ALL MAPS",
-                    selected = mapFilter == null,
-                    onClick = { mapFilter = null },
-                    accent = AegisCyan,
-                    height = MinTouchTargetDp,
-                    horizontalPadding = 12.dp,
-                    verticalPadding = 8.dp
-                )
-                BattleMap.entries.forEach { map ->
-                    TacticalPillTab(
-                        label = map.displayName,
-                        selected = mapFilter == map,
-                        onClick = { mapFilter = map },
-                        accent = AegisCyan,
-                        height = MinTouchTargetDp,
-                        horizontalPadding = 12.dp,
-                        verticalPadding = 8.dp
-                    )
+                FilterChipBox(
+                    label = "ALL",
+                    selected = selectedDifficulty == null,
+                    modifier = Modifier.testTag("leaderboard_filter_all")
+                ) { onSelectDifficulty(null) }
+                DifficultyMode.entries.forEach { mode ->
+                    FilterChipBox(
+                        label = mode.displayName.uppercase(Locale.US),
+                        selected = selectedDifficulty == mode,
+                        modifier = Modifier.testTag("leaderboard_filter_${mode.name.lowercase(Locale.US)}")
+                    ) {
+                        onSelectDifficulty(mode)
+                    }
                 }
             }
 
-            if (filtered.isEmpty()) {
+            if (scores.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -911,7 +927,7 @@ fun LeaderboardOverlay(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             Icons.Filled.EmojiEvents,
@@ -920,55 +936,87 @@ fun LeaderboardOverlay(
                             modifier = Modifier.size(40.dp)
                         )
                         Text(
-                            text = stringResource(R.string.no_scores_title),
+                            text = if (selectedDifficulty != null) {
+                                stringResource(
+                                    R.string.no_scores_filtered_title,
+                                    selectedDifficulty.displayName.uppercase(Locale.US)
+                                )
+                            } else {
+                                stringResource(R.string.no_scores_title)
+                            },
                             style = MaterialTheme.typography.titleMedium,
-                            color = HudTextPrimary
+                            color = HudTextPrimary,
+                            textAlign = TextAlign.Center
                         )
                         Text(
-                            text = stringResource(R.string.no_scores_subtitle),
+                            text = if (selectedDifficulty != null) {
+                                stringResource(
+                                    R.string.no_scores_filtered_subtitle,
+                                    selectedDifficulty.displayName
+                                )
+                            } else {
+                                stringResource(R.string.no_scores_subtitle)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = HudTextSecondary,
                             textAlign = TextAlign.Center
                         )
+                        if (selectedDifficulty != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.clear_filter),
+                                onClick = { onSelectDifficulty(null) },
+                                modifier = Modifier.testTag("leaderboard_clear_filter_button"),
+                                border = BorderStroke(1.dp, OrdnanceAmber),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = OrdnanceAmber.copy(alpha = 0.14f),
+                                    contentColor = OrdnanceAmber
+                                ),
+                                textStyle = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
+                    itemsIndexed(scores, key = { _, item -> item.id }) { index, record ->
                         val rankColor = when (index) {
                             0 -> PrototypeGold
                             1 -> AegisCyan
                             2 -> OrdnanceAmber
                             else -> HudTextMuted
                         }
-                        val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
-                        val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
-
+                        val battleMap = resolveBattleMap(record.mapName)
+                        val bossLabel = if (record.bossesDefeated == 1) "1 Boss" else "${record.bossesDefeated} Bosses"
                         val badgesRow: @Composable () -> Unit = {
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                if (battleMap != null) {
+                                    val mapAccent = Color(battleMap.accentHex)
+                                    ScalableHudBadge(
+                                        text = battleMap.displayName.uppercase(Locale.US),
+                                        textColor = mapAccent,
+                                        backgroundColor = mapAccent.copy(alpha = 0.12f),
+                                        borderColor = mapAccent.copy(alpha = 0.50f),
+                                        horizontalPadding = 8.dp,
+                                        verticalPadding = 4.dp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 ScalableHudBadge(
-                                    text = mapBadgeLabel,
-                                    textColor = if (isLegacyMap) HudTextSecondary else AegisCyan,
-                                    backgroundColor = if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f),
-                                    borderColor = if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
-                                    horizontalPadding = 6.dp,
-                                    verticalPadding = 2.dp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                ScalableHudBadge(
-                                    text = record.difficultyName,
+                                    text = record.difficultyName.uppercase(Locale.US),
                                     textColor = OrdnanceAmber,
-                                    backgroundColor = OrdnanceAmber.copy(alpha = 0.14f),
-                                    borderColor = OrdnanceAmber.copy(alpha = 0.5f),
-                                    horizontalPadding = 6.dp,
-                                    verticalPadding = 2.dp,
-                                    fontWeight = FontWeight.Medium
+                                    backgroundColor = OrdnanceAmber.copy(alpha = 0.12f),
+                                    borderColor = OrdnanceAmber.copy(alpha = 0.45f),
+                                    horizontalPadding = 8.dp,
+                                    verticalPadding = 4.dp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -977,15 +1025,16 @@ fun LeaderboardOverlay(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarbonElevated.copy(alpha = 0.85f))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(CarbonElevated.copy(alpha = 0.90f))
+                                    .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -995,6 +1044,7 @@ fun LeaderboardOverlay(
                                             text = "#${index + 1}",
                                             style = MaterialTheme.typography.titleSmall,
                                             color = rankColor,
+                                            fontWeight = FontWeight.Bold,
                                             modifier = Modifier.widthIn(min = 26.dp)
                                         )
                                         Text(
@@ -1007,7 +1057,7 @@ fun LeaderboardOverlay(
                                     badgesRow()
                                 }
                                 Text(
-                                    text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                    text = "Wave ${record.waveReached} • ${record.kills} Kills • $bossLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = HudTextSecondary
                                 )
@@ -1016,22 +1066,24 @@ fun LeaderboardOverlay(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarbonElevated.copy(alpha = 0.85f))
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(CarbonElevated.copy(alpha = 0.90f))
+                                    .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 16.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Text(
                                         text = "#${index + 1}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = rankColor,
-                                        modifier = Modifier.widthIn(min = 34.dp)
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.widthIn(min = 36.dp)
                                     )
                                     Column {
                                         Text(
@@ -1041,7 +1093,7 @@ fun LeaderboardOverlay(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • $bossLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = HudTextSecondary
                                         )
@@ -1055,6 +1107,26 @@ fun LeaderboardOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun FilterChipBox(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    accentColor: Color = OrdnanceAmber,
+    onClick: () -> Unit
+) {
+    ScalableFilterChip(
+        label = label,
+        selected = selected,
+        accentColor = accentColor,
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        horizontalPadding = 14.dp,
+        verticalPadding = 8.dp
+    )
 }
 
 @Composable
@@ -1276,16 +1348,22 @@ private enum class PauseConfirmAction {
 @Composable
 fun PauseOverlay(
     sfxEnabled: Boolean,
+    sfxVolume: Float = 1.0f,
     hapticsEnabled: Boolean,
+    reducedFlashAndShake: Boolean = false,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     systemReducedMotion: Boolean = false,
     onToggleSfx: () -> Unit,
+    onSfxVolumeChange: (Float) -> Unit = {},
+    onSfxVolumeChangeFinished: (Float) -> Unit = {},
     onToggleHaptics: () -> Unit,
+    onToggleReducedFlashAndShake: () -> Unit = {},
     onToggleReducedMotion: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    var sliderVolume by remember(sfxVolume) { mutableFloatStateOf(sfxVolume.coerceIn(0f, 1f)) }
     var pendingAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
 
     BackHandler(enabled = pendingAction != null) {
@@ -1308,12 +1386,13 @@ fun PauseOverlay(
     val stateOff = stringResource(R.string.state_off)
     val sfxLabel = stringResource(R.string.sfx_label)
     val hapticsLabel = stringResource(R.string.haptics_label)
+    val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
 
     val pauseHeaderAndSettings: @Composable (Modifier) -> Unit = { sectionModifier ->
         Column(
             modifier = sectionModifier,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -1328,8 +1407,7 @@ fun PauseOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = MinTouchTargetDp)
-                        .padding(vertical = 4.dp),
+                        .heightIn(min = MinTouchTargetDp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1356,11 +1434,54 @@ fun PauseOverlay(
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
 
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sfx_volume_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary
+                        )
+                        Text(
+                            text = "${(sliderVolume * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OrdnanceAmber,
+                            modifier = Modifier.testTag("pause_sfx_volume_percent")
+                        )
+                    }
+                    Slider(
+                        value = sliderVolume,
+                        onValueChange = { next ->
+                            val clamped = next.coerceIn(0f, 1f)
+                            sliderVolume = clamped
+                            onSfxVolumeChange(clamped)
+                        },
+                        onValueChangeFinished = {
+                            onSfxVolumeChangeFinished(sliderVolume)
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_sfx_volume_slider"),
+                        colors = SliderDefaults.colors(
+                            thumbColor = OrdnanceAmber,
+                            activeTrackColor = OrdnanceAmber,
+                            inactiveTrackColor = CarbonBorder
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = MinTouchTargetDp)
-                        .padding(vertical = 4.dp),
+                        .heightIn(min = MinTouchTargetDp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1390,8 +1511,37 @@ fun PauseOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = MinTouchTargetDp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = reducedFlashShakeLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HudTextPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    )
+                    Switch(
+                        checked = reducedFlashAndShake,
+                        onCheckedChange = { onToggleReducedFlashAndShake() },
+                        colors = switchColors,
+                        modifier = Modifier
+                            .testTag("pause_reduced_flash_switch")
+                            .semantics {
+                                contentDescription = reducedFlashShakeLabel
+                                stateDescription = if (reducedFlashAndShake) stateOn else stateOff
+                            }
+                    )
+                }
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(min = MinTouchTargetDp)
-                        .padding(top = 6.dp, bottom = 2.dp)
                         .testTag("pause_reduced_motion_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1631,7 +1781,7 @@ fun PauseOverlay(
             scrimAlpha = 0.76f,
             maxWidth = 420.dp,
             horizontalPadding = 16.dp,
-            verticalPadding = 12.dp
+            verticalPadding = 6.dp
         ) {
             Surface(
                 modifier = Modifier
@@ -1642,14 +1792,14 @@ fun PauseOverlay(
                 border = BorderStroke(1.dp, CarbonBorder)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     pauseHeaderAndSettings(Modifier.fillMaxWidth())
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pauseActions()
                     }
@@ -1657,15 +1807,14 @@ fun PauseOverlay(
             }
         }
     } else {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(ObsidianBackdrop.copy(alpha = 0.76f))
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            val maxHeaderHeight = (maxHeight - 168.dp).coerceAtLeast(72.dp)
             Surface(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
@@ -1675,19 +1824,19 @@ fun PauseOverlay(
                 border = BorderStroke(1.dp, CarbonBorder)
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     pauseHeaderAndSettings(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = maxHeaderHeight)
+                            .weight(1f, fill = false)
                             .verticalScroll(headerScrollState)
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         pauseActions()
                     }
