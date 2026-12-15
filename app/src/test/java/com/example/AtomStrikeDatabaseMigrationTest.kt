@@ -98,7 +98,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertNotNull(profile)
             assertEquals(250, profile!!.totalKills)
             assertEquals(95_000, profile.highestScore)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
@@ -106,6 +107,10 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", scores[0].mapName)
 
             val repository = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val migratedProfile = repository.ensureProfileInitialized()
+            assertEquals(BattleMap.TOKYO.name, migratedProfile.selectedMapName)
+            assertEquals(250, migratedProfile.totalKills)
+            assertEquals(95_000, migratedProfile.highestScore)
             repository.selectMap(BattleMap.GLACIER_OUTPOST)
             repository.recordCompletedRun(
                 score = 120_000,
@@ -159,7 +164,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 2,
                     difficulty = DifficultyMode.OVERDRIVE,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.IRON_METROPOLIS
+                    map = BattleMap.LONDON
                 )
             }
 
@@ -172,7 +177,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 1,
                     difficulty = DifficultyMode.STANDARD,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.NEO_TOKYO
+                    map = BattleMap.TOKYO
                 )
             }
 
@@ -186,7 +191,7 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(5, standardScores.size)
             assertEquals(12_500, standardScores.first().score)
             assertEquals(10_500, standardScores.last().score)
-            assertEquals(true, standardScores.all { it.mapName == BattleMap.NEO_TOKYO.name })
+            assertEquals(true, standardScores.all { it.mapName == BattleMap.TOKYO.name })
 
             // Querying OVERDRIVE returns up to 50 OVERDRIVE runs
             val overdriveScores = repository.observeScores(DifficultyMode.OVERDRIVE).first()
@@ -259,7 +264,8 @@ class AtomStrikeDatabaseMigrationTest {
                 AtomStrikeDatabase.MIGRATION_3_4,
                 AtomStrikeDatabase.MIGRATION_4_5,
                 AtomStrikeDatabase.MIGRATION_5_6,
-                AtomStrikeDatabase.MIGRATION_6_7
+                AtomStrikeDatabase.MIGRATION_6_7,
+                AtomStrikeDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -286,15 +292,15 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration5To6_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
+    fun migration5To8_createsMonetizationCachePreservesProfileAndUnlocksStarterShip() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_5_6_test.db"
+        val dbName = "migration_5_8_test.db"
         context.deleteDatabase(dbName)
 
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 5 database matching the pre-hangar Room schema
+        // Create a version 5 database matching the pre-monetization / pre-hangar Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -344,7 +350,7 @@ class AtomStrikeDatabaseMigrationTest {
                     `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
                     `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
                     `sfxVolume`, `reducedFlashAndShake`
-                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEO_TOKYO', 1, 1, 1, 20000, 35, 0, 2, 0.75, 1)
+                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEW_YORK', 1, 1, 1, 20000, 35, 0, 2, 0.75, 1)
                 """.trimIndent()
             )
             sqlite.execSQL(
@@ -352,7 +358,7 @@ class AtomStrikeDatabaseMigrationTest {
                 INSERT INTO `high_scores` (
                     `id`, `score`, `waveReached`, `kills`, `bossesDefeated`,
                     `difficultyName`, `skinName`, `mapName`, `timestampMs`
-                ) VALUES (1, 62000, 7, 110, 1, 'HARDCORE', 'ARCTIC_AEGIS', 'NEO_TOKYO', 1700000000000)
+                ) VALUES (1, 62000, 7, 110, 1, 'HARDCORE', 'ARCTIC_AEGIS', 'NEW_YORK', 1700000000000)
                 """.trimIndent()
             )
             sqlite.version = 5
@@ -375,6 +381,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(20_000L, profile.dailyBountyEpochDay)
             assertEquals(35, profile.dailyBountyProgress)
             assertEquals(2, profile.loginStreakDays)
+            assertEquals(0.75f, profile.sfxVolume, 0.0001f)
+            assertEquals(true, profile.reducedFlashAndShake)
             assertTrue(SiloSkin.OBSIDIAN_STEALTH.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
             assertTrue(SiloSkin.ARCTIC_AEGIS.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
             assertTrue(SiloSkin.SOLAR_TITAN.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
@@ -388,6 +396,23 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(1, scores.size)
             assertEquals(62_000, scores[0].score)
 
+            // Verify monetization_cache table created by MIGRATION_6_7
+            migratedDb.monetizationCacheDao().upsertCache(
+                com.example.data.MonetizationCacheEntity(
+                    uid = "pilot-v6",
+                    pilotDisplayName = "Commander",
+                    isSignedIn = true,
+                    atomCores = 3400,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = "ARCTIC_AEGIS,OBSIDIAN_STEALTH"
+                )
+            )
+            val cache = migratedDb.monetizationCacheDao().getCacheOnce()
+            assertNotNull(cache)
+            assertEquals(3400, cache!!.atomCores)
+            assertEquals(true, cache.removeAdsOwned)
+            assertEquals(setOf("ARCTIC_AEGIS", "OBSIDIAN_STEALTH"), cache.ownedSkinsSet())
+
             // Verify Alloy earned from a run and upgrade purchase persist across reopen
             val repo = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
             val runResult = repo.recordCompletedRun(
@@ -397,7 +422,7 @@ class AtomStrikeDatabaseMigrationTest {
                 bossesDefeated = 1,
                 difficulty = DifficultyMode.HARDCORE,
                 skin = SiloSkin.ARCTIC_AEGIS,
-                map = BattleMap.NEO_TOKYO
+                map = BattleMap.NEW_YORK
             )
             assertTrue(runResult.alloyEarned > 0)
             val buyResult = repo.purchaseHangarUpgrade(HangarUpgrade.AEGIS_CAPACITOR)
@@ -415,6 +440,8 @@ class AtomStrikeDatabaseMigrationTest {
             val restored = reopenedDb.careerProfileDao().getProfileOnce()!!
             assertEquals(1, restored.shieldUpgradeRank)
             assertTrue(restored.alloyBalance > 0)
+            val restoredCache = reopenedDb.monetizationCacheDao().getCacheOnce()!!
+            assertEquals(3400, restoredCache.atomCores)
         } finally {
             reopenedDb.close()
             context.deleteDatabase(dbName)

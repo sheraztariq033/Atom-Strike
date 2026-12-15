@@ -205,7 +205,7 @@ class AtomStrikeMigrationTest {
             assertNotNull(profile)
             requireNotNull(profile)
             assertEquals(420, profile.totalKills)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
             assertFalse(profile.reducedMotionEnabled)
             assertEquals(0L, profile.dailyBountyEpochDay)
             assertEquals(0, profile.dailyBountyProgress)

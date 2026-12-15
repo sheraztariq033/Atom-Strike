@@ -123,7 +123,13 @@ open class GameRepository(
 
     open suspend fun ensureProfileInitialized(): CareerProfile {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
-        return careerProfileDao.getProfileOnce() ?: CareerProfile()
+        val existing = careerProfileDao.getProfileOnce() ?: CareerProfile()
+        val migratedMap = BattleMap.fromSavedName(existing.selectedMapName)
+        if (existing.selectedMapName != migratedMap.name) {
+            careerProfileDao.updateSelectedMap(migratedMap.name)
+            return existing.copy(selectedMapName = migratedMap.name)
+        }
+        return existing
     }
 
     open suspend fun selectSkin(skin: SiloSkin) {
@@ -272,7 +278,7 @@ open class GameRepository(
         bossesDefeated: Int,
         difficulty: DifficultyMode,
         skin: SiloSkin,
-        map: BattleMap = BattleMap.NEO_TOKYO
+        map: BattleMap = BattleMap.NEW_YORK
     ): RunSaveResult {
         val runBlock: suspend () -> RunSaveResult = {
             careerProfileDao.insertProfileIfMissing(CareerProfile())
