@@ -200,7 +200,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onOpenLeaderboard = viewModel::openLeaderboard,
                             onToggleSfx = viewModel::toggleSfx,
                             onToggleHaptics = viewModel::toggleHaptics,
-                            onToggleReducedMotion = viewModel::toggleReducedMotion
+                            onToggleReducedMotion = viewModel::toggleReducedMotion,
+                            onClaimDailyBounty = viewModel::claimDailyBounty
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
@@ -220,6 +221,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
+                            profile = profile,
                             onClose = viewModel::closeModal
                         )
                     }

@@ -1,5 +1,10 @@
 package com.example.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -24,7 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MotionPhotosAuto
@@ -42,6 +50,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,8 +67,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
+import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerProfile
+import com.example.data.DailyBountyCatalog
+import com.example.data.DailyBountyState
 import com.example.data.DifficultyMode
+import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonGlass
@@ -68,6 +82,7 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.SupplyEmerald
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -90,10 +105,18 @@ fun TitleOverlay(
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
-    onToggleReducedMotion: () -> Unit = {}
+    onToggleReducedMotion: () -> Unit = {},
+    onClaimDailyBounty: () -> Unit = {},
+    currentEpochDay: Long = currentUtcEpochDay()
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val dailyBounty = remember(profile, currentEpochDay) {
+        DailyBountyCatalog.resolveState(profile, currentEpochDay)
+    }
+    val milestoneSummary = remember(profile) {
+        CareerMilestoneLadder.evaluate(profile)
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Subtle top & bottom edge vignettes that preserve an open, unobstructed 3D center viewport
@@ -130,14 +153,18 @@ fun TitleOverlay(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            // ==================== TOP BAR: BRAND + CAREER STATS + AUDIO ====================
-            Row(
+            // ==================== TOP BAR: BRAND + CAREER STATS + AUDIO + INLINE DAILY BOUNTY ====================
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 // Brand title lockup + active city badge
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -278,6 +305,14 @@ fun TitleOverlay(
                         }
                     }
                 }
+                }
+
+                // Compact inline Daily Bounty & Streak pill (upper-left, keeping center 3D skyline clear)
+                DailyBountyStrip(
+                    bountyState = dailyBounty,
+                    reducedMotionEnabled = reducedMotionEnabled,
+                    onClaim = onClaimDailyBounty
+                )
             }
 
             // ==================== BOTTOM COMMAND DECK ====================
@@ -470,7 +505,9 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "leaderboard_button",
-                            modifier = Modifier.weight(1f),
+                            badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
+                            badgeTag = "scores_milestone_badge",
+                            modifier = Modifier.weight(1.22f),
                             onClick = onOpenLeaderboard
                         )
                     }
@@ -508,12 +545,198 @@ fun TitleOverlay(
 }
 
 @Composable
+private fun DailyBountyStrip(
+    bountyState: DailyBountyState,
+    reducedMotionEnabled: Boolean,
+    onClaim: () -> Unit
+) {
+    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val borderAlpha = if (!reducedMotionEnabled && bountyState.isClaimable) {
+        val transition = rememberInfiniteTransition(label = "daily_bounty_pulse")
+        val animatedAlpha by transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "daily_bounty_border_alpha"
+        )
+        animatedAlpha
+    } else if (bountyState.isClaimable) {
+        0.85f
+    } else if (bountyState.isClaimed) {
+        0.55f
+    } else {
+        0.75f
+    }
+
+    val borderColor = when {
+        bountyState.isClaimable || bountyState.isClaimed -> SupplyEmerald.copy(alpha = borderAlpha)
+        else -> CarbonBorder.copy(alpha = borderAlpha)
+    }
+    val progressColor = if (bountyState.isCompleted) SupplyEmerald else AegisCyan
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 468.dp)
+            .testTag("daily_bounty_strip"),
+        color = CarbonGlass.copy(alpha = 0.84f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(if (bountyState.isClaimable) 1.5.dp else 1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Flame streak pill
+            val streakActive = bountyState.displayedStreakDays > 0
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(
+                        if (streakActive) SupplyEmerald.copy(alpha = 0.14f)
+                        else CarbonSurface.copy(alpha = 0.85f)
+                    )
+                    .border(
+                        1.dp,
+                        if (streakActive) SupplyEmerald.copy(alpha = 0.45f) else CarbonBorder,
+                        RoundedCornerShape(7.dp)
+                    )
+                    .padding(horizontal = 7.dp, vertical = 4.dp)
+                    .testTag("daily_bounty_streak"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = if (streakActive) SupplyEmerald else HudTextMuted,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = stringResource(
+                        R.string.daily_bounty_streak_format,
+                        bountyState.displayedStreakDays
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (streakActive) SupplyEmerald else HudTextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+
+            // Objective + progress bar
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .widthIn(max = 236.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${stringResource(R.string.daily_bounty_prefix)} ${bountyState.definition.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HudTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Text(
+                        text = "${fmt.format(bountyState.progress)} / ${fmt.format(bountyState.definition.target)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = progressColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("daily_bounty_progress_text")
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(ObsidianBackdrop)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(bountyState.progressFraction)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(progressColor)
+                    )
+                }
+            }
+
+            // One-tap claim button (48dp minimum touch target) or claimed badge
+            if (bountyState.isClaimable) {
+                Button(
+                    onClick = onClaim,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 68.dp)
+                        .testTag("daily_bounty_claim_button"),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SupplyEmerald,
+                        contentColor = ObsidianBackdrop
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.daily_bounty_claim),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+            } else if (bountyState.isClaimed) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(SupplyEmerald.copy(alpha = 0.16f))
+                        .border(1.dp, SupplyEmerald.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .testTag("daily_bounty_claimed_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = SupplyEmerald,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.daily_bounty_claimed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SupplyEmerald,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DockActionButton(
     label: String,
     icon: ImageVector,
     accent: Color,
     highlighted: Boolean,
     tag: String,
+    badgeText: String? = null,
+    badgeTag: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -542,6 +765,25 @@ private fun DockActionButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (badgeText != null) {
+            Spacer(modifier = Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(AegisCyan.copy(alpha = 0.16f))
+                    .border(1.dp, AegisCyan.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .let { base -> if (badgeTag != null) base.testTag(badgeTag) else base }
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AegisCyan,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 

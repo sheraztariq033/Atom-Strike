@@ -40,4 +40,12 @@
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <string name="daily_bounty_prefix">DAILY BOUNTY:</string>
+    <string name="daily_bounty_claim">CLAIM</string>
+    <string name="daily_bounty_claimed">CLAIMED</string>
+    <string name="daily_bounty_streak_format">DAY %1$d STREAK</string>
+    <string name="leaderboard_tab_scores">TOP SCORES</string>
+    <string name="leaderboard_tab_milestones">MILESTONES</string>
+    <string name="milestones_unlocked_format">%1$d / %2$d UNLOCKED</string>
+    <string name="milestones_max_tier">MAX TIER REACHED</string>
 </resources>

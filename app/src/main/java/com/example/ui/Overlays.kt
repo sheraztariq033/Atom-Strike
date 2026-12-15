@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +77,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
+import com.example.data.CareerMilestoneCategory
+import com.example.data.CareerMilestoneLadder
+import com.example.data.CareerMilestoneSummary
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
@@ -645,18 +649,28 @@ internal fun filterLeaderboardScores(
 internal fun resolveMapBadgeLabel(mapName: String): String =
     BattleMap.entries.firstOrNull { it.name == mapName }?.displayName ?: "Legacy"
 
+private enum class LeaderboardTab {
+    TOP_SCORES,
+    MILESTONES
+}
+
 // =========================================================================
-// 3. LOCAL LEADERBOARD MODAL
+// 3. LOCAL LEADERBOARD & CAREER MILESTONES MODAL
 // =========================================================================
 @Composable
 fun LeaderboardOverlay(
     scores: List<HighScoreRecord>,
+    profile: CareerProfile = CareerProfile(),
     onClose: () -> Unit
 ) {
+    var activeTab by remember { mutableStateOf(LeaderboardTab.TOP_SCORES) }
     var difficultyFilter by remember { mutableStateOf<DifficultyMode?>(null) }
     var mapFilter by remember { mutableStateOf<BattleMap?>(null) }
     val filtered = remember(scores, difficultyFilter, mapFilter) {
         filterLeaderboardScores(scores, difficultyFilter, mapFilter)
+    }
+    val milestoneSummary = remember(profile) {
+        CareerMilestoneLadder.evaluate(profile)
     }
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
 
@@ -665,19 +679,19 @@ fun LeaderboardOverlay(
             .fillMaxSize()
             .background(ObsidianBackdrop.copy(alpha = 0.78f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
+            .padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxHeight(0.92f)
+                .fillMaxHeight(0.95f)
                 .widthIn(max = 680.dp)
                 .fillMaxWidth(),
             color = CarbonSurface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.6f))
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -704,163 +718,404 @@ fun LeaderboardOverlay(
                     }
                 }
 
-                // Difficulty filter chips
+                // Primary mode tabs: Top Scores vs Career Milestones (48dp touch targets)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = 6.dp),
+                        .padding(top = 4.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChipBox("ALL", difficultyFilter == null) { difficultyFilter = null }
-                    DifficultyMode.entries.forEach { mode ->
-                        FilterChipBox(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
-                    }
+                    LeaderboardTabButton(
+                        label = stringResource(R.string.leaderboard_tab_scores),
+                        selected = activeTab == LeaderboardTab.TOP_SCORES,
+                        accentColor = OrdnanceAmber,
+                        tag = "leaderboard_tab_scores",
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeTab = LeaderboardTab.TOP_SCORES }
+                    )
+                    LeaderboardTabButton(
+                        label = "${stringResource(R.string.leaderboard_tab_milestones)} (${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount})",
+                        selected = activeTab == LeaderboardTab.MILESTONES,
+                        accentColor = AegisCyan,
+                        tag = "leaderboard_tab_milestones",
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeTab = LeaderboardTab.MILESTONES }
+                    )
                 }
 
-                // Theater filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 10.dp)
-                        .testTag("leaderboard_map_filters"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChipBox(
-                        label = "ALL MAPS",
-                        selected = mapFilter == null,
-                        accentColor = AegisCyan
-                    ) { mapFilter = null }
-                    BattleMap.entries.forEach { map ->
-                        FilterChipBox(
-                            label = map.displayName,
-                            selected = mapFilter == map,
-                            accentColor = AegisCyan
-                        ) { mapFilter = map }
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    Box(
+                if (activeTab == LeaderboardTab.MILESTONES) {
+                    CareerMilestonesPanel(
+                        summary = milestoneSummary,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    // Difficulty filter chips
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.EmojiEvents,
-                                contentDescription = null,
-                                tint = HudTextMuted,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.no_scores_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = HudTextPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.no_scores_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = HudTextSecondary,
-                                textAlign = TextAlign.Center
-                            )
+                        FilterChipBox("ALL", difficultyFilter == null) { difficultyFilter = null }
+                        DifficultyMode.entries.forEach { mode ->
+                            FilterChipBox(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+
+                    // Theater filter chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 6.dp)
+                            .testTag("leaderboard_map_filters"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
-                            val rankColor = when (index) {
-                                0 -> PrototypeGold
-                                1 -> AegisCyan
-                                2 -> OrdnanceAmber
-                                else -> HudTextMuted
-                            }
-                            val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
-                            val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CarbonElevated.copy(alpha = 0.85f))
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        FilterChipBox(
+                            label = "ALL MAPS",
+                            selected = mapFilter == null,
+                            accentColor = AegisCyan
+                        ) { mapFilter = null }
+                        BattleMap.entries.forEach { map ->
+                            FilterChipBox(
+                                label = map.displayName,
+                                selected = mapFilter == map,
+                                accentColor = AegisCyan
+                            ) { mapFilter = map }
+                        }
+                    }
+
+                    if (filtered.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Text(
-                                        text = "#${index + 1}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = rankColor,
-                                        modifier = Modifier.width(34.dp)
-                                    )
-                                    Column {
-                                        Text(
-                                            text = fmt.format(record.score),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = HudTextPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = HudTextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                Icon(
+                                    Icons.Filled.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = HudTextMuted,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.no_scores_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HudTextPrimary
+                                )
+                                Text(
+                                    text = stringResource(R.string.no_scores_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = HudTextSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            itemsIndexed(filtered, key = { _, item -> item.id }) { index, record ->
+                                val rankColor = when (index) {
+                                    0 -> PrototypeGold
+                                    1 -> AegisCyan
+                                    2 -> OrdnanceAmber
+                                    else -> HudTextMuted
                                 }
+                                val mapBadgeLabel = resolveMapBadgeLabel(record.mapName)
+                                val isLegacyMap = BattleMap.entries.none { it.name == record.mapName }
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(CarbonElevated.copy(alpha = 0.85f))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(
-                                                if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f)
-                                            )
-                                            .border(
-                                                1.dp,
-                                                if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
-                                                RoundedCornerShape(6.dp)
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Text(
-                                            text = mapBadgeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isLegacyMap) HudTextSecondary else AegisCyan,
-                                            maxLines = 1
+                                            text = "#${index + 1}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = rankColor,
+                                            modifier = Modifier.width(34.dp)
                                         )
+                                        Column {
+                                            Text(
+                                                text = fmt.format(record.score),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = HudTextPrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "Wave ${record.waveReached} • ${record.kills} Kills • ${record.bossesDefeated} Bosses",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(OrdnanceAmber.copy(alpha = 0.14f))
-                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = record.difficultyName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = OrdnanceAmber,
-                                            maxLines = 1
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(
+                                                    if (isLegacyMap) CarbonSurface else AegisCyan.copy(alpha = 0.14f)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (isLegacyMap) CarbonBorder else AegisCyan.copy(alpha = 0.55f),
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = mapBadgeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isLegacyMap) HudTextSecondary else AegisCyan,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(OrdnanceAmber.copy(alpha = 0.14f))
+                                                .border(1.dp, OrdnanceAmber.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = record.difficultyName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OrdnanceAmber,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardTabButton(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        color = if (selected) accentColor.copy(alpha = 0.20f) else CarbonElevated.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accentColor else CarbonBorder
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) accentColor else HudTextSecondary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CareerMilestonesPanel(
+    summary: CareerMilestoneSummary,
+    modifier: Modifier = Modifier
+) {
+    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("leaderboard_milestones_panel"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            color = CarbonElevated.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.4f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CAREER MILESTONE LADDER",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(
+                        R.string.milestones_unlocked_format,
+                        summary.unlockedCount,
+                        summary.totalCount
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AegisCyan,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.testTag("milestones_summary_count")
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(summary.categories, key = { it.id }) { category ->
+                CareerMilestoneCategoryCard(category = category, fmt = fmt)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CareerMilestoneCategoryCard(
+    category: CareerMilestoneCategory,
+    fmt: NumberFormat
+) {
+    val highestTier = category.highestUnlockedTier
+    val accent = highestTier?.let { Color(it.accentHex.toInt()) } ?: AegisCyan
+    val nextTier = category.nextTier
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("milestone_category_${category.id}"),
+        color = CarbonElevated.copy(alpha = 0.88f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (highestTier != null) accent.copy(alpha = 0.55f) else CarbonBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = category.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (nextTier != null) {
+                        "${fmt.format(category.currentValue)} / ${fmt.format(nextTier.target)} ${category.unitLabel}"
+                    } else {
+                        "${fmt.format(category.currentValue)} ${category.unitLabel} • ${stringResource(R.string.milestones_max_tier)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (nextTier == null) SupplyEmerald else accent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(ObsidianBackdrop)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(category.progressToNextFraction)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (nextTier == null) SupplyEmerald else accent)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                category.tiers.forEach { tierStatus ->
+                    val tierColor = Color(tierStatus.tier.accentHex.toInt())
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                if (tierStatus.unlocked) tierColor.copy(alpha = 0.16f)
+                                else CarbonSurface.copy(alpha = 0.85f)
+                            )
+                            .border(
+                                1.dp,
+                                if (tierStatus.unlocked) tierColor.copy(alpha = 0.7f) else CarbonBorder,
+                                RoundedCornerShape(7.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 5.dp)
+                            .testTag("milestone_${category.id}_${tierStatus.tier.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (tierStatus.unlocked) Icons.Filled.CheckCircle else Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = if (tierStatus.unlocked) tierColor else HudTextMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = tierStatus.tier.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (tierStatus.unlocked) tierColor else HudTextMuted,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = fmt.format(tierStatus.target),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (tierStatus.unlocked) HudTextPrimary else HudTextMuted,
+                                maxLines = 1
+                            )
                         }
                     }
                 }

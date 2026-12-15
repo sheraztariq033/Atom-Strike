@@ -9,6 +9,7 @@ import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DailyBountyCatalog
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreRecord
@@ -16,6 +17,7 @@ import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
+import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
@@ -228,6 +230,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
         syncMotionPolicy(updated)
         viewModelScope.launch {
             repository.setReducedMotionEnabled(next)
+        }
+    }
+
+    fun claimDailyBounty() {
+        val today = currentUtcEpochDay()
+        val state = DailyBountyCatalog.resolveState(_careerProfile.value, today)
+        if (!state.isClaimable) return
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
+        _careerProfile.value = _careerProfile.value.copy(
+            dailyBountyEpochDay = today,
+            dailyBountyProgress = state.progress,
+            dailyBountyClaimed = true
+        )
+        viewModelScope.launch {
+            repository.claimDailyBounty()
         }
     }
 
