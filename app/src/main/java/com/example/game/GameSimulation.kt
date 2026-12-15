@@ -116,9 +116,11 @@ class GameSimulation(
 
     // World time, cinematic slow-mo & camera trauma
     @Volatile
+    var reducedFlashAndShake: Boolean = false
+
+    @Volatile
     var reducedMotionEnabled: Boolean = false
         private set
-
     var worldTime: Float = 0f
         private set
     @Volatile
@@ -138,6 +140,12 @@ class GameSimulation(
         internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
         internal const val MAX_FLASHES_PER_SECOND = 2
         internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+        internal const val FIRE_INPUT_BUFFER_SEC = 0.18f
+        internal const val CHARGING_NOTICE_DURATION_SEC = 2.0f
+        internal const val OVERDRIVE_COMBO_STEP = 8
+        internal const val OVERDRIVE_FIRE_RATE_MULT = 2.0f
+        internal const val RAIL_CRIT_MULT = 1.25f
+        private const val OVERDRIVE_CALLOUT = "OVERDRIVE FEVER! 2x FIRE RATE & SCORE"
         internal const val MAX_WAVE_SPAWN_CAP = 48
         internal const val MAX_CONCURRENT_ENEMIES = 32
         internal const val MAX_WAVE_SPEED_BONUS = 0.35f
@@ -313,6 +321,7 @@ class GameSimulation(
     private var kills: Int = 0
     private var bossesDefeated: Int = 0
     private var combo: Int = 0
+    private var nextOverdriveCombo: Int = OVERDRIVE_COMBO_STEP
     private var peakCombo: Int = 0
     private var comboTimer: Float = 0f
     var overdriveTimer: Float = 0f
@@ -332,6 +341,15 @@ class GameSimulation(
     private var fireCooldown: Float = 0f
     private var turretCooldownLeft: Float = 0.25f
     private var turretCooldownRight: Float = 0.5f
+    private var salvosFiredInRun: Int = 0
+    private var hasBufferedFire: Boolean = false
+    private var bufferedFireTimer: Float = 0f
+    private var bufferedFireX: Float = 0f
+    private var bufferedFireY: Float = 0f
+    private var bufferedFireZ: Float = 0f
+    private var bufferedFireSkipLegacyAssist: Boolean = false
+    private var bufferedFireIsAerialLock: Boolean = false
+    private var bufferedInputSeq: Int = 0
 
     // Superweapon charges
     private var empCharge: Float = 45f
@@ -358,6 +376,8 @@ class GameSimulation(
     private var waveBannerTimer: Float = 0f
     private var calloutBanner: String? = null
     private var calloutTimer: Float = 0f
+    private var chargingNotice: SuperweaponChargingNotice? = null
+    private var chargingNoticeTimer: Float = 0f
     private var attractDemoTimer: Float = 1.6f
 
     // Debrief extras
@@ -895,9 +915,16 @@ class GameSimulation(
         availableTargetCount = 0
         meteorStormActive = false
         overdriveTimer = 0f
+        combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+        comboTimer = 0f
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        chargingNotice = null
+        chargingNoticeTimer = 0f
+        salvosFiredInRun = 0
+        clearBufferedFire()
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
         peakCombo = 0
@@ -914,6 +941,7 @@ class GameSimulation(
         kills = 0
         bossesDefeated = 0
         combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
         peakCombo = 0
         comboTimer = 0f
         overdriveTimer = 0f
@@ -930,6 +958,11 @@ class GameSimulation(
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         fireCooldown = 0f
+        salvosFiredInRun = 0
+        clearBufferedFire()
+        bufferedInputSeq = 0
+        chargingNotice = null
+        chargingNoticeTimer = 0f
         empCharge = 50f
         laserCharge = 35f
         nukeCharge = 25f
@@ -963,6 +996,7 @@ class GameSimulation(
                 phaseBeforePause = phase
                 phase = GamePhase.PAUSED
                 pointerActive = false
+                clearBufferedFire()
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
@@ -978,6 +1012,7 @@ class GameSimulation(
             phaseBeforePause = GamePhase.PLAYING
             phase = GamePhase.PAUSED
             pointerActive = false
+            clearBufferedFire()
             emitHudNow()
         }
     }
@@ -1127,13 +1162,25 @@ class GameSimulation(
         if (phase != GamePhase.PLAYING) return
         when (type) {
             SuperweaponType.EMP_PULSE -> {
-                if (empCharge < type.chargeRequired) return
+                if (empCharge < type.chargeRequired) {
+                    emitSuperweaponChargingFeedback(type, empCharge)
+                    return
+                }
                 empCharge = 0f
+                chargingNotice = null
+                chargingNoticeTimer = 0f
                 triggerEmpPulse()
             }
             SuperweaponType.ORBITAL_LASER -> {
-                if (laserCharge < type.chargeRequired || orbitalLaserActive) return
+                if (orbitalLaserActive) return
+                if (laserCharge < type.chargeRequired) {
+                    emitSuperweaponChargingFeedback(type, laserCharge)
+                    return
+                }
                 laserCharge = 0f
+                chargingNotice = null
+                chargingNoticeTimer = 0f
+                clearBufferedFire()
                 orbitalLaserActive = true
                 orbitalLaserAutoSweep = false
                 orbitalLaserRemaining = 4.8f
@@ -1148,12 +1195,31 @@ class GameSimulation(
                 soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
             }
             SuperweaponType.ATOM_STRIKE -> {
-                if (nukeCharge < type.chargeRequired) return
+                if (nukeCharge < type.chargeRequired) {
+                    emitSuperweaponChargingFeedback(type, nukeCharge)
+                    return
+                }
                 nukeCharge = 0f
+                chargingNotice = null
+                chargingNoticeTimer = 0f
                 launchAtomNuke()
             }
         }
         emitHudNow()
+    }
+
+    private fun emitSuperweaponChargingFeedback(type: SuperweaponType, currentCharge: Float) {
+        val percent = ((currentCharge / type.chargeRequired) * 100f).toInt().coerceIn(0, 99)
+        chargingNotice = SuperweaponChargingNotice(type = type, percent = percent)
+        chargingNoticeTimer = CHARGING_NOTICE_DURATION_SEC
+        soundEngine.play(SoundEffect.UI_CLICK, 0.35f, 0.02f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun clearBufferedFire() {
+        hasBufferedFire = false
+        bufferedFireTimer = 0f
     }
 
     private fun applySetReticleFocusActive(active: Boolean) {
@@ -1342,7 +1408,8 @@ class GameSimulation(
                 ty = scratchRayTarget[1],
                 tz = scratchRayTarget[2],
                 skipLegacyAssist = true,
-                isAerialLock = isAerial
+                isAerialLock = isAerial,
+                allowBuffer = true
             )
         }
     }
@@ -1389,7 +1456,8 @@ class GameSimulation(
             ty = scratchRayTarget[1],
             tz = scratchRayTarget[2],
             skipLegacyAssist = true,
-            isAerialLock = isAerial
+            isAerialLock = isAerial,
+            allowBuffer = true
         )
     }
     private fun applyBattlefieldTouchDown(worldX: Float, worldY: Float, worldZ: Float) {
@@ -1407,7 +1475,7 @@ class GameSimulation(
             orbitalLaserTargetZ = clampPlayableZ(worldZ)
             emitHudNow()
         } else {
-            tryFirePlayerSalvo(worldX, worldY, worldZ)
+            tryFirePlayerSalvo(worldX, worldY, worldZ, allowBuffer = true)
         }
     }
 
@@ -1484,12 +1552,22 @@ class GameSimulation(
             calloutTimer -= clamped
             if (calloutTimer <= 0f) calloutBanner = null
         }
+        if (chargingNoticeTimer > 0f) {
+            chargingNoticeTimer -= clamped
+            if (chargingNoticeTimer <= 0f) chargingNotice = null
+        }
         if (comboTimer > 0f) {
             comboTimer -= clamped
-            if (comboTimer <= 0f) combo = 0
+            if (comboTimer <= 0f) {
+                combo = 0
+                nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+            }
         }
         if (overdriveTimer > 0f) {
             overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            if (overdriveTimer == 0f) {
+                nextOverdriveCombo = combo + OVERDRIVE_COMBO_STEP
+            }
         }
 
         // Shield regeneration (boosted on Emerald Wasteland & Aegis Surge, suppressed by Ion Squall)
@@ -1500,8 +1578,31 @@ class GameSimulation(
             shield = (shield + regenRate * dt).coerceAtMost(maxShield)
         }
 
-        // Fire cooldown & continuous drag salvo
-        if (fireCooldown > 0f) fireCooldown -= dt
+        // Fire cooldown, buffered tap firing & continuous drag salvo
+        if (fireCooldown > 0f) {
+            fireCooldown = (fireCooldown - dt).coerceAtLeast(0f)
+        }
+        if (hasBufferedFire && !orbitalLaserActive && fireCooldown <= 0f) {
+            val btx = bufferedFireX
+            val bty = bufferedFireY
+            val btz = bufferedFireZ
+            val bSkip = bufferedFireSkipLegacyAssist
+            val bAerial = bufferedFireIsAerialLock
+            clearBufferedFire()
+            tryFirePlayerSalvo(
+                tx = btx,
+                ty = bty,
+                tz = btz,
+                skipLegacyAssist = bSkip,
+                isAerialLock = bAerial,
+                allowBuffer = false
+            )
+        } else if (hasBufferedFire) {
+            bufferedFireTimer -= dt
+            if (bufferedFireTimer <= 0f) {
+                clearBufferedFire()
+            }
+        }
         if (pointerActive && !orbitalLaserActive && fireCooldown <= 0f) {
             if (hasPointerRay) {
                 val isAerial = resolveRayTarget(
@@ -1652,7 +1753,7 @@ class GameSimulation(
         }
         waveBannerTimer = 2.8f
         spawnTimer = 0.45f
-        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier
+        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier.coerceAtLeast(0.1f)
 
         if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2)) {
             val lateFactor = ((waveNum - 5).coerceAtLeast(0) * 0.04f).coerceAtMost(0.45f)
@@ -1872,7 +1973,7 @@ class GameSimulation(
     }
 
     private fun computeFireCooldown(): Float {
-        val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
+        val overdriveMult = if (overdriveTimer > 0f) OVERDRIVE_FIRE_RATE_MULT else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         return (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
     }
@@ -1880,9 +1981,25 @@ class GameSimulation(
     private fun tryFirePlayerSalvo(
         tx: Float, ty: Float, tz: Float,
         skipLegacyAssist: Boolean = false,
-        isAerialLock: Boolean = false
+        isAerialLock: Boolean = false,
+        allowBuffer: Boolean = false
     ) {
-        if (fireCooldown > 0f) return
+        if (fireCooldown > 0f) {
+            if (allowBuffer && fireCooldown <= FIRE_INPUT_BUFFER_SEC) {
+                hasBufferedFire = true
+                bufferedFireTimer = FIRE_INPUT_BUFFER_SEC
+                bufferedFireX = tx
+                bufferedFireY = ty
+                bufferedFireZ = tz
+                bufferedFireSkipLegacyAssist = skipLegacyAssist
+                bufferedFireIsAerialLock = isAerialLock
+                bufferedInputSeq += 1
+                emitHudNow()
+            }
+            return
+        }
+        clearBufferedFire()
+        salvosFiredInRun += 1
         fireCooldown = computeFireCooldown()
 
         var aimX = tx; var aimY = ty; var aimZ = tz
@@ -1955,9 +2072,8 @@ class GameSimulation(
         val sx = TerrainHeightfield.SILO_X + launchOffsetX
         val sy = 3.4f
         val sz = TerrainHeightfield.SILO_Z - 0.4f
-        val dist = distXZ(sx, sz, tx, tz).coerceAtLeast(4f)
         val duration = RayPickingMath.computeMissileDuration(sx, sz, tx, tz, kind)
-        val apex = if (kind == WarheadKind.RAIL) (3.2f + dist * 0.08f) else (7.8f + dist * 0.25f).coerceIn(9f, 21f)
+        val apex = RayPickingMath.computeMissileApex(sx, sz, tx, tz, kind)
 
         missiles.add(
             MissileProjectile(
@@ -2284,6 +2400,9 @@ class GameSimulation(
                 }
 
                 val isRailCrit = kind == WarheadKind.RAIL && d < radius * 0.7f
+                if (isRailCrit) {
+                    finalDmg *= RAIL_CRIT_MULT
+                }
                 if (hasMutator(WaveMutator.ARMORED_PLATING) && kind != WarheadKind.RAIL && !isShatterCrit && kind != WarheadKind.NUKE) {
                     finalDmg *= 0.80f
                 }
@@ -2309,22 +2428,27 @@ class GameSimulation(
         }
     }
 
-    private fun handleEnemyKilled(e: EnemyUnit) {
-        kills += 1
-        combo += 1
+    private fun addCombo(amount: Int, extendOverdriveSeconds: Float = 0f): Boolean {
+        combo += amount
         if (combo > peakCombo) peakCombo = combo
         comboTimer = 4.0f
 
-        // Ignite OVERDRIVE FEVER at 8x combo!
-        if (combo == 8 && overdriveTimer <= 0f) {
+        if (overdriveTimer <= 0f && combo >= nextOverdriveCombo) {
             overdriveTimer = overdriveDuration
-            showCallout("OVERDRIVE FEVER! 2x FIRE RATE & SCORE")
+            showCallout(OVERDRIVE_CALLOUT)
             spawnFloatingText("OVERDRIVE!", TerrainHeightfield.SILO_X, 5.2f, TerrainHeightfield.SILO_Z - 4f, 0xFFFFD166, isLarge = true)
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 1.0f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
-        } else if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer + 0.35f).coerceAtMost(overdriveDuration)
+            return true
+        } else if (overdriveTimer > 0f && extendOverdriveSeconds > 0f) {
+            overdriveTimer = (overdriveTimer + extendOverdriveSeconds).coerceAtMost(overdriveDuration)
         }
+        return false
+    }
+
+    private fun handleEnemyKilled(e: EnemyUnit) {
+        kills += 1
+        addCombo(1, extendOverdriveSeconds = 0.35f)
 
         val overdriveScoreMult = if (overdriveTimer > 0f) 2.0f else 1.0f
         val comboMult = 1f + (combo.coerceAtMost(20) - 1) * 0.1f
@@ -2376,13 +2500,13 @@ class GameSimulation(
             shockwaves.add(ShockwaveRing(depot.x, depot.y + 0.3f, depot.z, 13.5f, 0.72f, 1.0f, 0.55f, 0.14f))
             addCrater(depot.x, depot.z, 6.0f)
             triggerCameraShake(0.85f)
-            combo += 3
-            if (combo > peakCombo) peakCombo = combo
-            comboTimer = 4.0f
+            val triggeredOverdrive = addCombo(3)
             addScore(250)
             gainSuperweaponCharge(18f)
             spawnFloatingText("CHAIN INFERNO! +250", depot.x, depot.y + 2.8f, depot.z, 0xFFFF5722, isLarge = true)
-            showCallout("FUEL DEPOT DETONATED!")
+            if (!triggeredOverdrive && calloutBanner != OVERDRIVE_CALLOUT) {
+                showCallout("FUEL DEPOT DETONATED!")
+            }
             soundEngine.play(SoundEffect.EXPLOSION, 1.0f, 0.06f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
             damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD)
@@ -2651,7 +2775,7 @@ class GameSimulation(
     private fun stepSupplyPods(dt: Float) {
         supplyPodTimer -= dt
         if (supplyPodTimer <= 0f && supplyPods.size < 2) {
-            supplyPodTimer = Random.nextFloat() * 7f + 10f
+            supplyPodTimer = (Random.nextFloat() * 7f + 10f) / selectedMap.supplyPodRateMultiplier.coerceAtLeast(0.1f)
             val x = Random.nextFloat() * 24f - 12f
             val z = Random.nextFloat() * -24f - 3f
             val gy = TerrainHeightfield.getHeight(x, z)
@@ -2786,6 +2910,7 @@ class GameSimulation(
         draftRerollsRemaining = 1
         phase = GamePhase.UPGRADE_DRAFT
         pointerActive = false
+        clearBufferedFire()
         orbitalLaserActive = false
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
         emitHudNow()
@@ -3117,6 +3242,10 @@ class GameSimulation(
             newlyUnlockedSkins = newlyUnlockedSkins,
             defeatSource = defeatSource,
             calloutBanner = calloutBanner,
+            chargingNotice = chargingNotice,
+            salvosFiredInRun = salvosFiredInRun,
+            bufferedFireActive = hasBufferedFire,
+            bufferedInputSeq = bufferedInputSeq,
             nukeFlashAlpha = nukeFlashAlpha,
             projectedBars = bars,
             projectedPopups = popups,

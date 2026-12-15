@@ -940,6 +940,100 @@ $GLSL_TONEMAP_GAMMA
     """
 
     // =========================================================================
+    // 5b. INSTANCED VOLUMETRIC VFX PARTICLE & AMBIENT DUST SHADER (ES 3.0)
+    // =========================================================================
+    const val VFX_INSTANCED_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec3 aInstPos;
+        layout(location = 4) in vec3 aInstScale;
+        layout(location = 5) in vec3 aInstColor;
+        layout(location = 6) in vec2 aInstAlphaGlow; // x = alpha, y = coreGlow
+
+        uniform mat4 uViewProj;
+
+        out vec3 vNormal;
+        out vec3 vWorldPos;
+        out vec3 vColor;
+        out float vAlpha;
+        out float vCoreGlow;
+
+        void main() {
+            vec3 safeScale = max(abs(aInstScale), vec3(0.0001));
+            vec3 wp = aPos * aInstScale + aInstPos;
+            vWorldPos = wp;
+            vNormal = normalize(aNormal / safeScale);
+            vColor = aInstColor;
+            vAlpha = aInstAlphaGlow.x;
+            vCoreGlow = aInstAlphaGlow.y;
+            gl_Position = uViewProj * vec4(wp, 1.0);
+        }
+    """
+
+    const val VFX_INSTANCED_FRAGMENT = """#version 300 es
+        precision highp float;
+
+        in vec3 vNormal;
+        in vec3 vWorldPos;
+        in vec3 vColor;
+        in float vAlpha;
+        in float vCoreGlow;
+
+        uniform vec3 uCameraPos;
+
+        out vec4 fragColor;
+
+        void main() {
+            vec3 V = normalize(uCameraPos - vWorldPos);
+            float ndv = abs(dot(normalize(vNormal), V));
+            vec3 col = mix(vColor, vec3(1.0, 0.98, 0.88), pow(ndv, 2.5) * vCoreGlow);
+            float a = vAlpha * (0.45 + 0.55 * ndv);
+            fragColor = vec4(col, clamp(a, 0.0, 1.0));
+        }
+    """
+
+    // =========================================================================
+    // 5c. BATCHED CAMERA-FACING MISSILE PARABOLIC RIBBON SHADER (ES 3.0)
+    // =========================================================================
+    const val VFX_RIBBON_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aColor;
+        layout(location = 2) in float aAlpha;
+        layout(location = 3) in float aAcross;
+
+        uniform mat4 uViewProj;
+
+        out vec3 vColor;
+        out float vAlpha;
+        out float vAcross;
+
+        void main() {
+            vColor = aColor;
+            vAlpha = aAlpha;
+            vAcross = aAcross;
+            gl_Position = uViewProj * vec4(aPos, 1.0);
+        }
+    """
+
+    const val VFX_RIBBON_FRAGMENT = """#version 300 es
+        precision highp float;
+
+        in vec3 vColor;
+        in float vAlpha;
+        in float vAcross;
+
+        out vec4 fragColor;
+
+        void main() {
+            float ndv = sqrt(max(0.0, 1.0 - vAcross * vAcross));
+            vec3 col = mix(vColor, vec3(1.0, 0.98, 0.88), pow(ndv, 2.5) * 0.9);
+            float a = vAlpha * (0.45 + 0.55 * ndv);
+            fragColor = vec4(col, clamp(a, 0.0, 1.0));
+        }
+    """
+
+    // =========================================================================
     // 6. SOFT GROUND CONTACT SHADOW SHADER
     // =========================================================================
     const val SHADOW_VERTEX = """#version 300 es
