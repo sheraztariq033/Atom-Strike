@@ -3,6 +3,10 @@ package com.example.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -251,34 +255,35 @@ class AccessibleOverlaysAndLocalizationTest {
             )
 
             composeRule.setContent {
+                var selectedDifficulty by androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf<DifficultyMode?>(null)
+                }
                 AtomStrikeTheme {
-                    LeaderboardOverlay(scores = scores, onClose = {})
+                    LeaderboardOverlay(
+                        scores = scores,
+                        selectedDifficulty = selectedDifficulty,
+                        onSelectDifficulty = { selectedDifficulty = it },
+                        onClose = {}
+                    )
                 }
             }
 
             captureScreenshotIfRequested("captureLeaderboardScreenshot")
 
             // 48dp touch targets and Role.Tab + Selected semantics
-            composeRule.onNodeWithTag("leaderboard_difficulty_all")
+            composeRule.onNodeWithTag("leaderboard_filter_all")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertWidthIsAtLeast(48.dp)
                 .assert(hasRole(Role.Tab))
                 .assertIsSelected()
 
-            composeRule.onNodeWithTag("leaderboard_difficulty_hardcore")
+            composeRule.onNodeWithTag("leaderboard_filter_hardcore")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertWidthIsAtLeast(48.dp)
                 .assert(hasRole(Role.Tab))
                 .assertIsNotSelected()
-
-            composeRule.onNodeWithTag("leaderboard_map_all")
-                .assertIsDisplayed()
-                .assertHeightIsAtLeast(48.dp)
-                .assertWidthIsAtLeast(48.dp)
-                .assert(hasRole(Role.Tab))
-                .assertIsSelected()
 
             // Pluralization: 2 -> Kills/Bosses, 1 -> Kill/Boss, 0 -> Kills/Bosses
             composeRule.onNodeWithText("Wave 14 · 2 Kills · 2 Bosses").assertIsDisplayed()
@@ -286,9 +291,9 @@ class AccessibleOverlaysAndLocalizationTest {
             composeRule.onNodeWithText("Wave 3 · 0 Kills · 0 Bosses").assertIsDisplayed()
 
             // Selecting a difficulty tab updates selection semantics
-            composeRule.onNodeWithTag("leaderboard_difficulty_hardcore").performClick()
-            composeRule.onNodeWithTag("leaderboard_difficulty_hardcore").assertIsSelected()
-            composeRule.onNodeWithTag("leaderboard_difficulty_all").assertIsNotSelected()
+            composeRule.onNodeWithTag("leaderboard_filter_hardcore").performClick()
+            composeRule.onNodeWithTag("leaderboard_filter_hardcore").assertIsSelected()
+            composeRule.onNodeWithTag("leaderboard_filter_all").assertIsNotSelected()
         } finally {
             Locale.setDefault(originalLocale)
         }

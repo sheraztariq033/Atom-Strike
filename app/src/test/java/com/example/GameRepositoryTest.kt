@@ -10,6 +10,7 @@ import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -36,7 +37,7 @@ class GameRepositoryTest {
             scores.map { list ->
                 list.filter { it.difficultyName == difficulty }
                     .sortedWith(compareByDescending<HighScoreRecord> { it.score }.thenByDescending { it.waveReached })
-                    .take(30)
+                    .take(50)
             }
 
         override suspend fun insertScore(record: HighScoreRecord): Long {
@@ -57,8 +58,68 @@ class GameRepositoryTest {
 
         override suspend fun getProfileOnce(): CareerProfile? = profile.value
 
-        override suspend fun upsertProfile(profile: CareerProfile) {
-            this.profile.value = profile
+        override suspend fun insertProfileIfMissing(profile: CareerProfile): Long {
+            if (this.profile.value == null) {
+                this.profile.value = profile
+                return 1L
+            }
+            return -1L
+        }
+
+        override suspend fun updateSelectedSkin(skinName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedSkinName = skinName)
+        }
+
+        override suspend fun updateSelectedDifficulty(difficultyName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedDifficultyName = difficultyName)
+        }
+
+        override suspend fun updateSelectedMap(mapName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedMapName = mapName)
+        }
+
+        override suspend fun updateSfxEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(sfxEnabled = enabled)
+        }
+
+        override suspend fun updateHapticsEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
+        }
+
+        override suspend fun updateReducedMotionEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
+        }
+
+        override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) {
+            profile.value = (profile.value ?: CareerProfile()).copy(
+                dailyBountyEpochDay = epochDay,
+                dailyBountyProgress = progress,
+                dailyBountyClaimed = true
+            )
+        }
+
+        override suspend fun recordRunAggregates(
+            score: Int,
+            waveReached: Int,
+            kills: Int,
+            bossesDefeated: Int,
+            dailyBountyEpochDay: Long,
+            dailyBountyProgress: Int,
+            dailyBountyClaimed: Boolean,
+            loginStreakDays: Int
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                totalKills = current.totalKills + kills,
+                totalBossesDefeated = current.totalBossesDefeated + bossesDefeated,
+                highestWave = maxOf(current.highestWave, waveReached),
+                highestScore = maxOf(current.highestScore, score),
+                totalRuns = current.totalRuns + 1,
+                dailyBountyEpochDay = dailyBountyEpochDay,
+                dailyBountyProgress = dailyBountyProgress,
+                dailyBountyClaimed = dailyBountyClaimed,
+                loginStreakDays = loginStreakDays
+            )
         }
     }
 
@@ -98,6 +159,43 @@ class GameRepositoryTest {
         assertEquals(84_500, record.score)
         assertEquals(DifficultyMode.OVERDRIVE.name, record.difficultyName)
         assertEquals(BattleMap.OBSIDIAN_CALDERA.name, record.mapName)
+    }
+
+    @Test
+    fun observeScores_queriesPerDifficultyUpTo50Records() = runTest {
+        val highScoreDao = FakeHighScoreDao()
+        val profileDao = FakeCareerProfileDao()
+        val repository = GameRepository(highScoreDao, profileDao)
+
+        for (i in 1..55) {
+            repository.recordCompletedRun(
+                score = 200_000 + i * 100,
+                waveReached = 14,
+                kills = 180,
+                bossesDefeated = 2,
+                difficulty = DifficultyMode.OVERDRIVE,
+                skin = SiloSkin.DESERT_VANGUARD,
+                map = BattleMap.SOLAR_CITADEL
+            )
+        }
+        for (i in 1..5) {
+            repository.recordCompletedRun(
+                score = 20_000 + i * 100,
+                waveReached = 5,
+                kills = 70,
+                bossesDefeated = 1,
+                difficulty = DifficultyMode.STANDARD,
+                skin = SiloSkin.DESERT_VANGUARD,
+                map = BattleMap.EMERALD_WASTELAND
+            )
+        }
+
+        assertEquals(50, repository.observeScores(null).first().size)
+        assertEquals(50, repository.observeScores(DifficultyMode.OVERDRIVE).first().size)
+        val standard = repository.observeScores(DifficultyMode.STANDARD).first()
+        assertEquals(5, standard.size)
+        assertTrue(standard.all { it.difficultyName == DifficultyMode.STANDARD.name })
+        assertTrue(standard.all { it.mapName == BattleMap.EMERALD_WASTELAND.name })
     }
 
     @Test
