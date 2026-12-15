@@ -27,6 +27,7 @@ import kotlin.random.Random
 interface SimulationListener {
     fun onHudSnapshot(state: GameHudState)
     fun onRunEnded(
+        runId: Long,
         score: Int,
         wave: Int,
         kills: Int,
@@ -46,7 +47,7 @@ class GameSimulation(
         data class SelectMap(val map: BattleMap) : SimulationCommand
         data class SetDifficulty(val mode: DifficultyMode) : SimulationCommand
         data class SelectWarheadMode(val mode: WarheadMode) : SimulationCommand
-        data class MarkRunSaveResult(val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
+        data class MarkRunSaveResult(val runId: Long, val isNewBest: Boolean, val unlocked: List<SiloSkin>) : SimulationCommand
         data object ReturnToTitle : SimulationCommand
         data object StartNewRun : SimulationCommand
         data object TogglePause : SimulationCommand
@@ -137,6 +138,10 @@ class GameSimulation(
         internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
         internal const val MAX_FLASHES_PER_SECOND = 2
         internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+        internal const val OVERDRIVE_COMBO_STEP = 8
+        internal const val OVERDRIVE_FIRE_RATE_MULT = 2.0f
+        internal const val RAIL_CRIT_MULT = 1.25f
+        private const val OVERDRIVE_CALLOUT = "OVERDRIVE FEVER! 2x FIRE RATE & SCORE"
         internal const val MAX_WAVE_SPAWN_CAP = 48
         internal const val MAX_CONCURRENT_ENEMIES = 32
         internal const val MAX_WAVE_SPEED_BONUS = 0.35f
@@ -306,12 +311,14 @@ class GameSimulation(
     private var orbitalDamageTick: Float = 0f
 
     // Player stats & wave state
+    private var activeRunId: Long = 0L
     private var wave: Int = 1
     private var score: Int = 0
     private var kills: Int = 0
     private var bossesDefeated: Int = 0
     private var runRecorded: Boolean = false
     private var combo: Int = 0
+    private var nextOverdriveCombo: Int = OVERDRIVE_COMBO_STEP
     private var peakCombo: Int = 0
     private var comboTimer: Float = 0f
     var overdriveTimer: Float = 0f
@@ -595,8 +602,8 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SelectWarheadMode(mode))
     }
 
-    fun markRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
-        commandQueue.offer(SimulationCommand.MarkRunSaveResult(isNewBest, unlocked.toList()))
+    fun markRunSaveResult(runId: Long, isNewBest: Boolean, unlocked: List<SiloSkin>) {
+        commandQueue.offer(SimulationCommand.MarkRunSaveResult(runId, isNewBest, unlocked.toList()))
     }
 
     fun returnToTitle() {
@@ -745,7 +752,7 @@ class GameSimulation(
             is SimulationCommand.SelectMap -> applySelectMap(command.map)
             is SimulationCommand.SetDifficulty -> applySetDifficulty(command.mode)
             is SimulationCommand.SelectWarheadMode -> applySelectWarheadMode(command.mode)
-            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.isNewBest, command.unlocked)
+            is SimulationCommand.MarkRunSaveResult -> applyMarkRunSaveResult(command.runId, command.isNewBest, command.unlocked)
             SimulationCommand.ReturnToTitle -> applyReturnToTitle()
             SimulationCommand.StartNewRun -> applyStartNewRun()
             SimulationCommand.TogglePause -> applyTogglePause()
@@ -868,7 +875,10 @@ class GameSimulation(
         emitHudNow()
     }
 
-    private fun applyMarkRunSaveResult(isNewBest: Boolean, unlocked: List<SiloSkin>) {
+    private fun applyMarkRunSaveResult(runId: Long, isNewBest: Boolean, unlocked: List<SiloSkin>) {
+        if (phase != GamePhase.GAME_OVER || runId != activeRunId) {
+            return
+        }
         isNewHighScore = isNewBest
         newlyUnlockedSkins = unlocked
         emitHudNow()
@@ -883,11 +893,12 @@ class GameSimulation(
     private fun finalizeActiveRunIfProgressed() {
         if (!isActiveRunPhase() || runRecorded || !hasRecordedRunProgress()) return
         runRecorded = true
-        listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
+        listener?.onRunEnded(activeRunId, score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
     }
 
     private fun applyReturnToTitle() {
         finalizeActiveRunIfProgressed()
+        activeRunId += 1L
         phase = GamePhase.TITLE
         phaseBeforePause = GamePhase.PLAYING
         clearDynamicEntities()
@@ -903,9 +914,14 @@ class GameSimulation(
         availableTargetCount = 0
         meteorStormActive = false
         overdriveTimer = 0f
+        combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+        comboTimer = 0f
         slowMoTimer = 0f
         waveBannerText = null
         calloutBanner = null
+        isNewHighScore = false
+        newlyUnlockedSkins = emptyList()
         peakCombo = 0
         defeatSource = null
         applyWeatherTarget(WeatherPhase.CANYON_NOON, instant = false)
@@ -914,6 +930,7 @@ class GameSimulation(
 
     private fun applyStartNewRun() {
         finalizeActiveRunIfProgressed()
+        activeRunId += 1L
         clearDynamicEntities()
         wave = 1
         score = 0
@@ -921,6 +938,7 @@ class GameSimulation(
         bossesDefeated = 0
         runRecorded = false
         combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
         peakCombo = 0
         comboTimer = 0f
         overdriveTimer = 0f
@@ -1493,10 +1511,16 @@ class GameSimulation(
         }
         if (comboTimer > 0f) {
             comboTimer -= clamped
-            if (comboTimer <= 0f) combo = 0
+            if (comboTimer <= 0f) {
+                combo = 0
+                nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+            }
         }
         if (overdriveTimer > 0f) {
             overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            if (overdriveTimer == 0f) {
+                nextOverdriveCombo = combo + OVERDRIVE_COMBO_STEP
+            }
         }
 
         // Shield regeneration (boosted on Emerald Wasteland & Aegis Surge, suppressed by Ion Squall)
@@ -1659,7 +1683,7 @@ class GameSimulation(
         }
         waveBannerTimer = 2.8f
         spawnTimer = 0.45f
-        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier
+        supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier.coerceAtLeast(0.1f)
 
         if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2)) {
             val lateFactor = ((waveNum - 5).coerceAtLeast(0) * 0.04f).coerceAtMost(0.45f)
@@ -1878,7 +1902,7 @@ class GameSimulation(
     }
 
     private fun computeFireCooldown(): Float {
-        val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
+        val overdriveMult = if (overdriveTimer > 0f) OVERDRIVE_FIRE_RATE_MULT else 1.0f
         val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
         return (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
     }
@@ -2290,6 +2314,9 @@ class GameSimulation(
                 }
 
                 val isRailCrit = kind == WarheadKind.RAIL && d < radius * 0.7f
+                if (isRailCrit) {
+                    finalDmg *= RAIL_CRIT_MULT
+                }
                 if (hasMutator(WaveMutator.ARMORED_PLATING) && kind != WarheadKind.RAIL && !isShatterCrit && kind != WarheadKind.NUKE) {
                     finalDmg *= 0.80f
                 }
@@ -2315,22 +2342,27 @@ class GameSimulation(
         }
     }
 
-    private fun handleEnemyKilled(e: EnemyUnit) {
-        kills += 1
-        combo += 1
+    private fun addCombo(amount: Int, extendOverdriveSeconds: Float = 0f): Boolean {
+        combo += amount
         if (combo > peakCombo) peakCombo = combo
         comboTimer = 4.0f
 
-        // Ignite OVERDRIVE FEVER at 8x combo!
-        if (combo == 8 && overdriveTimer <= 0f) {
+        if (overdriveTimer <= 0f && combo >= nextOverdriveCombo) {
             overdriveTimer = overdriveDuration
-            showCallout("OVERDRIVE FEVER! 2x FIRE RATE & SCORE")
+            showCallout(OVERDRIVE_CALLOUT)
             spawnFloatingText("OVERDRIVE!", TerrainHeightfield.SILO_X, 5.2f, TerrainHeightfield.SILO_Z - 4f, 0xFFFFD166, isLarge = true)
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 1.0f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
-        } else if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer + 0.35f).coerceAtMost(overdriveDuration)
+            return true
+        } else if (overdriveTimer > 0f && extendOverdriveSeconds > 0f) {
+            overdriveTimer = (overdriveTimer + extendOverdriveSeconds).coerceAtMost(overdriveDuration)
         }
+        return false
+    }
+
+    private fun handleEnemyKilled(e: EnemyUnit) {
+        kills += 1
+        addCombo(1, extendOverdriveSeconds = 0.35f)
 
         val overdriveScoreMult = if (overdriveTimer > 0f) 2.0f else 1.0f
         val comboMult = 1f + (combo.coerceAtMost(20) - 1) * 0.1f
@@ -2382,13 +2414,13 @@ class GameSimulation(
             shockwaves.add(ShockwaveRing(depot.x, depot.y + 0.3f, depot.z, 13.5f, 0.72f, 1.0f, 0.55f, 0.14f))
             addCrater(depot.x, depot.z, 6.0f)
             triggerCameraShake(0.85f)
-            combo += 3
-            if (combo > peakCombo) peakCombo = combo
-            comboTimer = 4.0f
+            val triggeredOverdrive = addCombo(3)
             addScore(250)
             gainSuperweaponCharge(18f)
             spawnFloatingText("CHAIN INFERNO! +250", depot.x, depot.y + 2.8f, depot.z, 0xFFFF5722, isLarge = true)
-            showCallout("FUEL DEPOT DETONATED!")
+            if (!triggeredOverdrive && calloutBanner != OVERDRIVE_CALLOUT) {
+                showCallout("FUEL DEPOT DETONATED!")
+            }
             soundEngine.play(SoundEffect.EXPLOSION, 1.0f, 0.06f)
             soundEngine.triggerHaptic(HapticEvent.EMP_PULSE)
             damageEnemiesInRadius(depot.x, depot.y, depot.z, 10.5f, 135f, WarheadKind.STANDARD)
@@ -2652,7 +2684,7 @@ class GameSimulation(
     private fun stepSupplyPods(dt: Float) {
         supplyPodTimer -= dt
         if (supplyPodTimer <= 0f && supplyPods.size < 2) {
-            supplyPodTimer = Random.nextFloat() * 7f + 10f
+            supplyPodTimer = (Random.nextFloat() * 7f + 10f) / selectedMap.supplyPodRateMultiplier.coerceAtLeast(0.1f)
             val x = Random.nextFloat() * 24f - 12f
             val z = Random.nextFloat() * -24f - 3f
             val gy = TerrainHeightfield.getHeight(x, z)
@@ -2792,6 +2824,11 @@ class GameSimulation(
         emitHudNow()
     }
 
+    @VisibleForTesting
+    internal fun triggerGameOverForTest() {
+        triggerGameOver()
+    }
+
     private fun triggerGameOver() {
         phase = GamePhase.GAME_OVER
         pointerActive = false
@@ -2805,7 +2842,7 @@ class GameSimulation(
         emitHudNow()
         if (!runRecorded) {
             runRecorded = true
-            listener?.onRunEnded(score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
+            listener?.onRunEnded(activeRunId, score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
         }
     }
 
