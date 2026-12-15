@@ -12,21 +12,28 @@ data class RunSaveResult(
 open class GameRepository(
     private val database: AtomStrikeDatabase?,
     private val highScoreDao: HighScoreDao,
-    private val careerProfileDao: CareerProfileDao
+    private val careerProfileDao: CareerProfileDao,
+    private val epochDayProvider: () -> Long = { currentUtcEpochDay() }
 ) {
-    constructor(database: AtomStrikeDatabase) : this(
+    constructor(
+        database: AtomStrikeDatabase,
+        epochDayProvider: () -> Long = { currentUtcEpochDay() }
+    ) : this(
         database = database,
         highScoreDao = database.highScoreDao(),
-        careerProfileDao = database.careerProfileDao()
+        careerProfileDao = database.careerProfileDao(),
+        epochDayProvider = epochDayProvider
     )
 
     constructor(
         highScoreDao: HighScoreDao,
-        careerProfileDao: CareerProfileDao
+        careerProfileDao: CareerProfileDao,
+        epochDayProvider: () -> Long = { currentUtcEpochDay() }
     ) : this(
         database = null,
         highScoreDao = highScoreDao,
-        careerProfileDao = careerProfileDao
+        careerProfileDao = careerProfileDao,
+        epochDayProvider = epochDayProvider
     )
 
     open val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
@@ -69,6 +76,28 @@ open class GameRepository(
         careerProfileDao.updateReducedMotionEnabled(enabled)
     }
 
+    open suspend fun claimDailyBounty(): Boolean {
+        val claimBlock: suspend () -> Boolean = {
+            val current = ensureProfileInitialized()
+            val today = epochDayProvider()
+            val state = DailyBountyCatalog.resolveState(current, today)
+            if (!state.isClaimable) {
+                false
+            } else {
+                careerProfileDao.updateDailyBountyClaimed(
+                    epochDay = today,
+                    progress = state.progress
+                )
+                true
+            }
+        }
+        return if (database != null) {
+            database.withTransaction { claimBlock() }
+        } else {
+            claimBlock()
+        }
+    }
+
     open suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
@@ -85,11 +114,34 @@ open class GameRepository(
                 it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
             }.toSet()
 
+            val today = epochDayProvider()
+            val sameDay = before.dailyBountyEpochDay == today
+            val consecutiveDay = before.dailyBountyEpochDay == today - 1L
+            val nextStreakDays = when {
+                sameDay -> before.loginStreakDays.coerceAtLeast(1)
+                consecutiveDay -> before.loginStreakDays + 1
+                else -> 1
+            }
+            val baseProgress = if (sameDay) before.dailyBountyProgress else 0
+            val alreadyClaimed = sameDay && before.dailyBountyClaimed
+            val todayBounty = DailyBountyCatalog.forEpochDay(today)
+            val nextProgress = todayBounty.advanceProgress(
+                currentProgress = baseProgress,
+                kills = kills,
+                waveReached = waveReached,
+                bossesDefeated = bossesDefeated,
+                score = score
+            )
+
             careerProfileDao.recordRunAggregates(
                 score = score,
                 waveReached = waveReached,
                 kills = kills,
-                bossesDefeated = bossesDefeated
+                bossesDefeated = bossesDefeated,
+                dailyBountyEpochDay = today,
+                dailyBountyProgress = nextProgress,
+                dailyBountyClaimed = alreadyClaimed,
+                loginStreakDays = nextStreakDays
             )
 
             if (score > 0) {

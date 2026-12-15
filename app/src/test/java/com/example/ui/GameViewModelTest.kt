@@ -84,6 +84,12 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(reducedMotionEnabled = enabled)
         }
 
+        override suspend fun claimDailyBounty(): Boolean {
+            if (failOnWrites) throw SQLiteException("Simulated claimDailyBounty failure")
+            profileFlow.value = profileFlow.value.copy(dailyBountyClaimed = true)
+            return true
+        }
+
         override suspend fun recordCompletedRun(
             score: Int,
             waveReached: Int,
@@ -115,7 +121,17 @@ class GameViewModelTest {
         override suspend fun updateSfxEnabled(enabled: Boolean) = Unit
         override suspend fun updateHapticsEnabled(enabled: Boolean) = Unit
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
-        override suspend fun recordRunAggregates(score: Int, waveReached: Int, kills: Int, bossesDefeated: Int) = Unit
+        override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) = Unit
+        override suspend fun recordRunAggregates(
+            score: Int,
+            waveReached: Int,
+            kills: Int,
+            bossesDefeated: Int,
+            dailyBountyEpochDay: Long,
+            dailyBountyProgress: Int,
+            dailyBountyClaimed: Boolean,
+            loginStreakDays: Int
+        ) = Unit
     }
 
     @Test

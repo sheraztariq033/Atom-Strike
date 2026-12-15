@@ -53,11 +53,26 @@ interface CareerProfileDao {
     @Query(
         """
         UPDATE career_profile
+        SET dailyBountyEpochDay = :epochDay,
+            dailyBountyProgress = :progress,
+            dailyBountyClaimed = 1
+        WHERE id = 1
+        """
+    )
+    suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int)
+
+    @Query(
+        """
+        UPDATE career_profile
         SET totalKills = totalKills + :kills,
             totalBossesDefeated = totalBossesDefeated + :bossesDefeated,
             highestWave = MAX(highestWave, :waveReached),
             highestScore = MAX(highestScore, :score),
-            totalRuns = totalRuns + 1
+            totalRuns = totalRuns + 1,
+            dailyBountyEpochDay = :dailyBountyEpochDay,
+            dailyBountyProgress = :dailyBountyProgress,
+            dailyBountyClaimed = :dailyBountyClaimed,
+            loginStreakDays = :loginStreakDays
         WHERE id = 1
         """
     )
@@ -65,6 +80,10 @@ interface CareerProfileDao {
         score: Int,
         waveReached: Int,
         kills: Int,
-        bossesDefeated: Int
+        bossesDefeated: Int,
+        dailyBountyEpochDay: Long,
+        dailyBountyProgress: Int,
+        dailyBountyClaimed: Boolean,
+        loginStreakDays: Int
     )
 }

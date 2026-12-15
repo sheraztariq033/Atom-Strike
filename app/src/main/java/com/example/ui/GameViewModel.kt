@@ -10,6 +10,7 @@ import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DailyBountyCatalog
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreRecord
@@ -17,6 +18,7 @@ import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
+import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
@@ -79,6 +81,9 @@ class GameViewModel internal constructor(
 
     private val _reducedMotionEnabled = MutableStateFlow(_systemReducedMotion.value)
     val reducedMotionEnabled: StateFlow<Boolean> = _reducedMotionEnabled.asStateFlow()
+
+    private val _graphicsErrorVisible = MutableStateFlow(false)
+    val graphicsErrorVisible: StateFlow<Boolean> = _graphicsErrorVisible.asStateFlow()
 
     init {
         simulation.listener = this
@@ -288,6 +293,29 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun claimDailyBounty() {
+        val today = currentUtcEpochDay()
+        var claimed = false
+        _careerProfile.update { current ->
+            val state = DailyBountyCatalog.resolveState(current, today)
+            if (!state.isClaimable) {
+                current
+            } else {
+                claimed = true
+                current.copy(
+                    dailyBountyEpochDay = today,
+                    dailyBountyProgress = state.progress,
+                    dailyBountyClaimed = true
+                )
+            }
+        }
+        if (!claimed) return
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
+        launchPersistence("claimDailyBounty") {
+            repository.claimDailyBounty()
+        }
+    }
+
     fun togglePause() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
         simulation.togglePause()
@@ -323,6 +351,14 @@ class GameViewModel internal constructor(
         simulation.selectWarheadMode(mode)
     }
 
+    fun onCoreShaderFailure() {
+        _graphicsErrorVisible.value = true
+    }
+
+    fun clearGraphicsError() {
+        _graphicsErrorVisible.value = false
+    }
+
     fun setReticleFocusActive(active: Boolean) {
         simulation.setReticleFocusActive(active)
     }
@@ -351,6 +387,9 @@ class GameViewModel internal constructor(
     override fun onCleared() {
         super.onCleared()
         simulation.listener = null
+        simulation.screenProjector = null
+        simulation.screenRaycaster = null
+        simulation.screenRayUnprojector = null
         soundEngine.release()
     }
 
