@@ -14,9 +14,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.example.data.OverclockCatalog
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
+import com.example.data.WaveMutator
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.ui.theme.AtomStrikeTheme
@@ -187,5 +189,54 @@ class UpgradeDraftOverlayTest {
             .assertIsDisplayed()
 
         assertEquals(1, pauseClicks)
+    }
+
+    @Test
+    fun displaysOverclockDraftCards_tierLabels_andNextWaveMutatorPreview() {
+        var picked: UpgradeDefinition? = null
+        val overclockChoices = OverclockCatalog.all.take(3)
+        val hud = GameHudState(
+            phase = GamePhase.UPGRADE_DRAFT,
+            wave = 38,
+            hull = 150f,
+            maxHull = 150f,
+            shield = 180f,
+            maxShield = 180f,
+            upgradeChoices = overclockChoices,
+            activeUpgrades = mapOf(
+                UpgradeId.TWIN_SALVO to 3,
+                UpgradeId.THERMOBARIC_BLAST to 4,
+                UpgradeId.AEGIS_CAPACITOR to 4,
+                UpgradeId.SUPERWEAPON_REACTOR to 3,
+                UpgradeId.OVERCLOCK_AEGIS_SURGE to 1
+            ),
+            draftRerollsRemaining = 1,
+            canRerollDraft = true,
+            nextWaveMutators = listOf(WaveMutator.ARMORED_PLATING, WaveMutator.ION_SQUALL)
+        )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
+                    UpgradeDraftOverlay(
+                        hud = hud,
+                        onPickUpgrade = { picked = it },
+                        onReroll = {},
+                        onSkip = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("WAVE 38 CLEARED • OVERCLOCK DRAFT").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_next_mutators_section").assertIsDisplayed()
+        composeRule.onNodeWithText("NEXT WAVE MUTATORS").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_next_mutator_armored_plating").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_next_mutator_ion_squall").assertIsDisplayed()
+        composeRule.onNodeWithText("OC +2").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_reroll_button").assertIsDisplayed().assertIsEnabled()
+
+        composeRule.onNodeWithTag("upgrade_card_1").performClick()
+        assertEquals(UpgradeId.OVERCLOCK_AEGIS_SURGE, picked?.id)
     }
 }
