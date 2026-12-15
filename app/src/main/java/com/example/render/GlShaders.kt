@@ -90,6 +90,7 @@ object GlShaders {
         normalizeNormal: Boolean,
         includeLightSpacePos: Boolean = false
     ): String {
+        val uvIn = if (includeUv) "\n        layout(location = 2) in vec2 aUv;" else ""
         val lightViewProjUniform = if (includeLightSpacePos) "\n        uniform mat4 uLightViewProj;" else ""
         val localDirOut = if (includeLocalDir) "\n        out vec3 vLocalDir;" else ""
         val uvOut = if (includeUv) "\n        out vec2 vUv;" else ""
@@ -104,8 +105,7 @@ object GlShaders {
         val lightSpacePosAssign = if (includeLightSpacePos) "\n            vLightSpacePos = uLightViewProj * wp;" else ""
         return """#version 300 es
         layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec3 aNormal;
-        layout(location = 2) in vec2 aUv;
+        layout(location = 1) in vec3 aNormal;$uvIn
 
         uniform mat4 uModel;
         uniform mat4 uViewProj;$lightViewProjUniform
@@ -171,20 +171,17 @@ $localDirOut
     const val TERRAIN_VERTEX = """#version 300 es
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
-        layout(location = 2) in vec2 aUv;
 
         uniform mat4 uViewProj;
         uniform mat4 uLightViewProj;
 
         out vec3 vWorldPos;
         out vec3 vNormal;
-        out vec2 vUv;
         out vec4 vLightSpacePos;
 
         void main() {
             vWorldPos = aPos;
             vNormal = aNormal;
-            vUv = aUv;
             vLightSpacePos = uLightViewProj * vec4(aPos, 1.0);
             gl_Position = uViewProj * vec4(aPos, 1.0);
         }
@@ -195,7 +192,6 @@ $localDirOut
 
         in vec3 vWorldPos;
         in vec3 vNormal;
-        in vec2 vUv;
         in vec4 vLightSpacePos;
 
         uniform sampler2D uGroundTex;
@@ -912,7 +908,7 @@ $GLSL_TONEMAP_GAMMA
     // =========================================================================
     val VFX_VERTEX = buildModelVertexShader(
         includeLocalDir = false,
-        includeUv = true,
+        includeUv = false,
         normalizeNormal = true
     )
 
@@ -921,7 +917,6 @@ $GLSL_TONEMAP_GAMMA
 
         in vec3 vNormal;
         in vec3 vWorldPos;
-        in vec2 vUv;
 
         uniform vec3 uCameraPos;
         uniform vec3 uColor;
@@ -1038,7 +1033,6 @@ $GLSL_TONEMAP_GAMMA
     // =========================================================================
     const val SHADOW_VERTEX = """#version 300 es
         layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec2 aUv;
 
         uniform mat4 uModel;
