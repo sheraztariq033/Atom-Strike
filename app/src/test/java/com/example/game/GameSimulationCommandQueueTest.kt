@@ -258,6 +258,29 @@ class GameSimulationCommandQueueTest {
     }
 
     @Test
+    fun setMap_isIdempotentAndSkipsPropRebuildWhenMapUnchanged() {
+        val initialProps = simulation.canyonProps
+        assertEquals(BattleMap.NEW_YORK, simulation.selectedMap)
+
+        // Setting the already-active map should not rebuild canyonProps
+        simulation.setMap(BattleMap.NEW_YORK)
+        simulation.drainPendingCommands()
+        assertTrue("Expected canyonProps instance to be reused when map is unchanged", initialProps === simulation.canyonProps)
+
+        // Switching to a different map updates selectedMap and rebuilds props
+        simulation.setMap(BattleMap.LONDON)
+        simulation.drainPendingCommands()
+        assertEquals(BattleMap.LONDON, simulation.selectedMap)
+        val londonProps = simulation.canyonProps
+        assertFalse("Expected canyonProps to rebuild when switching maps", initialProps === londonProps)
+
+        // Repeating setMap with LONDON is a no-op
+        simulation.setMap(BattleMap.LONDON)
+        simulation.drainPendingCommands()
+        assertTrue("Expected canyonProps instance to be reused on repeated setMap", londonProps === simulation.canyonProps)
+    }
+
+    @Test
     fun microbenchmarkLockFreeCommandQueueEliminatesRenderStalls() {
         simulation.startNewRun()
         simulation.drainPendingCommands()

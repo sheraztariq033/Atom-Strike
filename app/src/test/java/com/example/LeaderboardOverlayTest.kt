@@ -3,7 +3,6 @@ package com.example
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,6 +14,7 @@ import com.example.data.SiloSkin
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,33 +62,74 @@ class LeaderboardOverlayTest {
     )
 
     @Test
-    fun leaderboardOverlay_showsMapChipsAndFiltersScoresByMapAndDifficulty() {
+    fun leaderboardOverlay_showsTheaterBadgesOmitsLegacyBadgeAndEmitsDifficultySelection() {
+        var selectedFilter: DifficultyMode? = null
         composeRule.setContent {
             AtomStrikeTheme {
-                LeaderboardOverlay(scores = testScores, onClose = {})
+                LeaderboardOverlay(
+                    scores = testScores,
+                    selectedDifficulty = null,
+                    onSelectDifficulty = { selectedFilter = it },
+                    onClose = {}
+                )
             }
         }
 
-        // All scores including legacy are visible initially under ALL + ALL MAPS
-        composeRule.onNodeWithText("ALL MAPS").assertIsDisplayed()
+        // Single-row difficulty filter bar only (no ALL MAPS second row)
+        composeRule.onNodeWithTag("leaderboard_filter_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_filter_standard").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_filter_hardcore").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_filter_overdrive").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("ALL MAPS").fetchSemanticsNodes().size)
+
+        // Scores and theater badges for known maps are shown; legacy row omits theater badge
         composeRule.onNodeWithText("148,250").assertIsDisplayed()
+        composeRule.onNodeWithText("NEW YORK · MANHATTAN").assertIsDisplayed()
         composeRule.onNodeWithText("94,850").assertIsDisplayed()
+        composeRule.onNodeWithText("LONDON · THAMES").assertIsDisplayed()
         composeRule.onNodeWithText("58,900").assertIsDisplayed()
-        composeRule.onNodeWithText("Legacy").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("Legacy").fetchSemanticsNodes().size)
 
-        // Filter by New York theater chip
-        composeRule.onAllNodesWithText(BattleMap.NEW_YORK.displayName).onFirst().performClick()
-        composeRule.onNodeWithText("148,250").assertIsDisplayed()
-        assertEquals(0, composeRule.onAllNodesWithText("94,850").fetchSemanticsNodes().size)
-        assertEquals(0, composeRule.onAllNodesWithText("58,900").fetchSemanticsNodes().size)
+        // Tapping a difficulty filter chip invokes callback
+        composeRule.onNodeWithTag("leaderboard_filter_standard").performClick()
+        assertEquals(DifficultyMode.STANDARD, selectedFilter)
+    }
 
-        // Combine with HARDCORE difficulty -> empty state
-        composeRule.onAllNodesWithText(DifficultyMode.HARDCORE.displayName).onFirst().performClick()
-        assertEquals(0, composeRule.onAllNodesWithText("148,250").fetchSemanticsNodes().size)
+    @Test
+    fun leaderboardOverlay_filteredEmptyStateShowsClearFilterAction() {
+        var selectedFilter: DifficultyMode? = DifficultyMode.HARDCORE
+        composeRule.setContent {
+            AtomStrikeTheme {
+                LeaderboardOverlay(
+                    scores = emptyList(),
+                    selectedDifficulty = DifficultyMode.HARDCORE,
+                    onSelectDifficulty = { selectedFilter = it },
+                    onClose = {}
+                )
+            }
+        }
 
-        // Reset to ALL MAPS -> HARDCORE Iron Bastion score appears
-        composeRule.onNodeWithText("ALL MAPS").performClick()
-        composeRule.onNodeWithText("94,850").assertIsDisplayed()
+        composeRule.onNodeWithText("NO HARDCORE RECORDS YET").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_clear_filter_button").assertIsDisplayed()
+        composeRule.onNodeWithText("CLEAR FILTER").performClick()
+        assertNull(selectedFilter)
+    }
+
+    @Test
+    fun leaderboardOverlay_unfilteredEmptyStateHidesClearFilterButton() {
+        composeRule.setContent {
+            AtomStrikeTheme {
+                LeaderboardOverlay(
+                    scores = emptyList(),
+                    selectedDifficulty = null,
+                    onSelectDifficulty = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("NO MISSION RECORDS YET").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("CLEAR FILTER").fetchSemanticsNodes().size)
     }
 
     @Test

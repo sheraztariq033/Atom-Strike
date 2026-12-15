@@ -439,14 +439,23 @@ class ScalableUiFontScaleTest {
             )
         )
 
+        var selectedDifficulty: DifficultyMode? = null
         composeRule.setContent {
             LandscapeScaledHost(fontScale = 2.0f) {
-                LeaderboardOverlay(scores = sampleScores, onClose = {})
+                LeaderboardOverlay(
+                    scores = sampleScores,
+                    selectedDifficulty = selectedDifficulty,
+                    onSelectDifficulty = { selectedDifficulty = it },
+                    onClose = {}
+                )
             }
         }
 
-        assertMinTouchHeightByText("ALL")
-        assertMinTouchHeightByText("ALL MAPS")
-        composeRule.onNodeWithText("ALL MAPS").performClick()
+        assertMinTouchHeightByTag("leaderboard_filter_all")
+        assertMinTouchHeightByTag("leaderboard_filter_standard")
+        assertMinTouchHeightByTag("leaderboard_filter_hardcore")
+        assertMinTouchHeightByTag("leaderboard_filter_overdrive")
+        composeRule.onNodeWithTag("leaderboard_filter_hardcore").performClick()
+        assertEquals(DifficultyMode.HARDCORE, selectedDifficulty)
     }
 }
