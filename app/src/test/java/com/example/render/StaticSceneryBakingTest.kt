@@ -115,6 +115,10 @@ class StaticSceneryBakingTest {
                     PropKind.BRIDGE_ARCH -> expectedArmorIdx += 2 * hull.indices.size + 5 * box.indices.size
                     PropKind.STREET_PYLON -> expectedArmorIdx += hull.indices.size + cyl.indices.size + 2 * box.indices.size
                     PropKind.INDUSTRIAL_STACK -> expectedArmorIdx += hull.indices.size + cyl.indices.size
+                    PropKind.EMPIRE_SPIRE,
+                    PropKind.BIG_BEN_TOWER,
+                    PropKind.TOKYO_TOWER,
+                    PropKind.EIFFEL_TOWER -> Unit
                 }
             }
 

@@ -115,11 +115,47 @@ class GameSimulationPartialCreditTest {
             )
         }
 
+        override suspend fun updateTutorialCompleted(completed: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
+        }
+
+        override suspend fun updateSelectedShip(shipName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
+        }
+
+        override suspend fun updateShipUnlock(alloyBalance: Int, unlockedShipNames: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(
+                alloyBalance = alloyBalance,
+                unlockedShipNames = unlockedShipNames
+            )
+        }
+
+        override suspend fun updateHangarUpgrades(
+            alloyBalance: Int,
+            hullUpgradeRank: Int,
+            shieldUpgradeRank: Int,
+            fireRateUpgradeRank: Int,
+            turretUpgradeRank: Int,
+            warheadUpgradeRank: Int,
+            reactorUpgradeRank: Int
+        ) {
+            profile.value = (profile.value ?: CareerProfile()).copy(
+                alloyBalance = alloyBalance,
+                hullUpgradeRank = hullUpgradeRank,
+                shieldUpgradeRank = shieldUpgradeRank,
+                fireRateUpgradeRank = fireRateUpgradeRank,
+                turretUpgradeRank = turretUpgradeRank,
+                warheadUpgradeRank = warheadUpgradeRank,
+                reactorUpgradeRank = reactorUpgradeRank
+            )
+        }
+
         override suspend fun recordRunAggregates(
             score: Int,
             waveReached: Int,
             kills: Int,
             bossesDefeated: Int,
+            alloyEarned: Int,
             dailyBountyEpochDay: Long,
             dailyBountyProgress: Int,
             dailyBountyClaimed: Boolean,
@@ -132,10 +168,61 @@ class GameSimulationPartialCreditTest {
                 highestWave = maxOf(current.highestWave, waveReached),
                 highestScore = maxOf(current.highestScore, score),
                 totalRuns = current.totalRuns + 1,
+                alloyBalance = current.alloyBalance + alloyEarned,
                 dailyBountyEpochDay = dailyBountyEpochDay,
                 dailyBountyProgress = dailyBountyProgress,
                 dailyBountyClaimed = dailyBountyClaimed,
                 loginStreakDays = loginStreakDays
+            )
+        }
+
+        override suspend fun resetCurrentStreak() {
+            profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
+        }
+
+        override suspend fun applyStreakRewardClaim(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            epochDay: Long,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                currentStreak = currentStreak,
+                bestStreak = bestStreak,
+                lastStreakEpochDay = epochDay,
+                lastStreakRewardClaimedEpochDay = epochDay,
+                unlockedBadges = unlockedBadges
+            )
+        }
+
+        override suspend fun applyContractRewardClaim(creditsDelta: Int, unlockedBadges: String) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                completedContractsTotal = current.completedContractsTotal + 1,
+                unlockedBadges = unlockedBadges
+            )
+        }
+
+        override suspend fun applyDailyOpsRunUpdates(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+            completedDailyOpsDelta: Int,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                currentStreak = currentStreak,
+                bestStreak = bestStreak,
+                lastStreakEpochDay = lastStreakEpochDay,
+                completedDailyOpsTotal = current.completedDailyOpsTotal + completedDailyOpsDelta,
+                unlockedBadges = unlockedBadges
             )
         }
     }

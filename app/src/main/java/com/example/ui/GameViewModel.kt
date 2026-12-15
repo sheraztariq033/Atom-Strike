@@ -11,6 +11,9 @@ import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DailyBountyCatalog
+import com.example.data.DailyContractRecord
+import com.example.data.DailyOperationRecord
+import com.example.data.DailyOpsGenerator
 import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
@@ -49,7 +52,8 @@ enum class ActiveModal {
     MAPS,
     ARMORY,
     CODEX,
-    LEADERBOARD
+    LEADERBOARD,
+    DAILY_OPS
 }
 
 class GameViewModel internal constructor(
@@ -96,6 +100,19 @@ class GameViewModel internal constructor(
     private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
     val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
 
+    private val _todayEpochDay = MutableStateFlow(DailyOpsGenerator.currentUtcEpochDay())
+    val todayEpochDay: StateFlow<Long> = _todayEpochDay.asStateFlow()
+
+    private val _dailyContracts = MutableStateFlow<List<DailyContractRecord>>(
+        DailyOpsGenerator.generateContracts(_todayEpochDay.value)
+    )
+    val dailyContracts: StateFlow<List<DailyContractRecord>> = _dailyContracts.asStateFlow()
+
+    private val _dailyOperation = MutableStateFlow<DailyOperationRecord?>(
+        DailyOpsGenerator.generateOperation(_todayEpochDay.value)
+    )
+    val dailyOperation: StateFlow<DailyOperationRecord?> = _dailyOperation.asStateFlow()
+
     private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
     val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
 
@@ -116,16 +133,19 @@ class GameViewModel internal constructor(
             if (bootstrapDelayMs > 0L) {
                 delay(bootstrapDelayMs)
             }
-            val initial = try {
-                repository.ensureProfileInitialized()
+            val sync = try {
+                repository.ensureDailyStateSynced()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to initialize career profile", e)
+                Log.e(TAG, "Failed to initialize daily state and career profile", e)
                 return@launch
             }
-            _careerProfile.value = initial
-            syncProfileToEngine(initial)
+            _todayEpochDay.value = sync.epochDay
+            _careerProfile.value = sync.profile
+            _dailyContracts.value = sync.contracts
+            _dailyOperation.value = sync.operation
+            syncProfileToEngine(sync.profile)
             launch {
                 repository.careerProfile
                     .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
@@ -142,6 +162,30 @@ class GameViewModel internal constructor(
                     .catch { e -> Log.e(TAG, "Failed to observe saved checkpoint", e) }
                     .collect { checkpoint ->
                         _savedCheckpoint.value = checkpoint
+                    }
+            }
+            launch {
+                repository.activeEpochDay
+                    .collect { day ->
+                        _todayEpochDay.value = day
+                    }
+            }
+            launch {
+                repository.dailyContracts
+                    .catch { e -> Log.e(TAG, "Failed to observe daily contracts", e) }
+                    .collect { contracts ->
+                        if (contracts.isNotEmpty()) {
+                            _dailyContracts.value = contracts
+                        }
+                    }
+            }
+            launch {
+                repository.dailyOperation
+                    .catch { e -> Log.e(TAG, "Failed to observe daily operation", e) }
+                    .collect { op ->
+                        if (op != null) {
+                            _dailyOperation.value = op
+                        }
                     }
             }
         }
@@ -182,7 +226,7 @@ class GameViewModel internal constructor(
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
-        if (simulation.phase == GamePhase.TITLE) {
+        if (simulation.phase == GamePhase.TITLE && simulation.activeDailyOperation == null) {
             simulation.setSkin(skin)
             simulation.setShip(ship)
             simulation.setDifficulty(diff)
@@ -242,6 +286,7 @@ class GameViewModel internal constructor(
         map: BattleMap
     ) {
         _savedCheckpoint.value = null
+        val dailyOpEpochDay = simulation.activeDailyOperation?.epochDay
         launchPersistence("recordCompletedRun") {
             repository.clearCheckpoint()
             val result = repository.recordCompletedRun(
@@ -251,14 +296,28 @@ class GameViewModel internal constructor(
                 bossesDefeated = bossesDefeated,
                 difficulty = difficulty,
                 skin = skin,
-                map = map
+                map = map,
+                dailyOperationEpochDay = dailyOpEpochDay
+            )
+            simulation.markRunSaveResult(
+                runId = runId,
+                isNewBest = result.isNewHighScore,
+                unlocked = result.newlyUnlockedSkins,
+                completedContractTitles = result.newlyCompletedContracts.map { it.title },
+                streakAdvancedToDay = result.streakAdvancedToDay,
+                dailyOpBonusCredits = result.dailyOpBonusCredits,
+                unlockedBadges = result.newlyUnlockedBadges
             )
             if (simulation.phase == GamePhase.GAME_OVER) {
                 simulation.markRunSaveResult(
                     runId = runId,
                     isNewBest = result.isNewHighScore,
                     unlocked = result.newlyUnlockedSkins,
-                    alloyEarned = result.alloyEarned
+                    alloyEarned = result.alloyEarned,
+                    completedContractTitles = result.newlyCompletedContracts.map { it.title },
+                    streakAdvancedToDay = result.streakAdvancedToDay,
+                    dailyOpBonusCredits = result.dailyOpBonusCredits,
+                    unlockedBadges = result.newlyUnlockedBadges
                 )
             }
         }
@@ -277,6 +336,11 @@ class GameViewModel internal constructor(
         launchPersistence("clearCheckpoint") {
             repository.clearCheckpoint()
         }
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val map = BattleMap.fromSavedName(profile.selectedMapName)
+        simulation.setDifficulty(diff)
+        simulation.setMap(map)
         simulation.startNewRun()
     }
 
@@ -296,6 +360,55 @@ class GameViewModel internal constructor(
     fun skipOnboarding() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
         simulation.skipOnboarding()
+    }
+
+    fun restartCurrentRun() {
+        val activeOp = simulation.activeDailyOperation
+        if (activeOp != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+            _activeModal.value = ActiveModal.NONE
+            simulation.startDailyOperation(activeOp)
+        } else {
+            startGame()
+        }
+    }
+
+    fun openDailyOps() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _activeModal.value = ActiveModal.DAILY_OPS
+        launchPersistence("ensureDailyStateSynced") {
+            repository.ensureDailyStateSynced()
+        }
+    }
+
+    fun claimStreakReward() {
+        launchPersistence("claimDailyStreakReward") {
+            val claimed = repository.claimDailyStreakReward()
+            if (claimed != null) {
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+            }
+        }
+    }
+
+    fun claimContractReward(contractId: String) {
+        launchPersistence("claimContractReward") {
+            val claimed = repository.claimContractReward(contractId)
+            if (claimed != null) {
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+            }
+        }
+    }
+
+    fun launchDailyOperation() {
+        val op = _dailyOperation.value ?: DailyOpsGenerator.generateOperation(_todayEpochDay.value)
+        val config = DailyOpsGenerator.toOperationConfig(op)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
+        simulation.startDailyOperation(config)
     }
 
     fun openMaps() {
@@ -547,6 +660,11 @@ class GameViewModel internal constructor(
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val map = BattleMap.fromSavedName(profile.selectedMapName)
+        simulation.setDifficulty(diff)
+        simulation.setMap(map)
     }
 
     fun openArmoryFromGameOver(previewSkin: SiloSkin? = null) {

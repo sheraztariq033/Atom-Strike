@@ -46,7 +46,16 @@ data class CareerProfile(
     val fireRateUpgradeRank: Int = 0,
     val turretUpgradeRank: Int = 0,
     val warheadUpgradeRank: Int = 0,
-    val reactorUpgradeRank: Int = 0
+    val reactorUpgradeRank: Int = 0,
+    val commandCredits: Int = 0,
+    val currentStreak: Int = 0,
+    val bestStreak: Int = 0,
+    val lastStreakEpochDay: Long = -1L,
+    val lastStreakRewardClaimedEpochDay: Long = -1L,
+    val completedContractsTotal: Int = 0,
+    val completedDailyOpsTotal: Int = 0,
+    val unlockedBadges: String = ""
+
 ) {
     fun unlockedShips(): Set<DefenseShip> {
         val parsed = unlockedShipNames
@@ -118,6 +127,46 @@ data class SavedRunCheckpoint(
     val activePhaseName: String,
     val pendingUpgradeChoicesEncoded: String,
     val savedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "daily_contracts")
+data class DailyContractRecord(
+    @PrimaryKey val id: String,
+    val epochDay: Long,
+    val slotIndex: Int,
+    val templateId: String,
+    val title: String,
+    val metricType: String,
+    val targetMapName: String? = null,
+    val targetValue: Int,
+    val progress: Int = 0,
+    val rewardCredits: Int,
+    val isClaimed: Boolean = false
+) {
+    val isCompleted: Boolean
+        get() = progress >= targetValue
+
+    val isClaimable: Boolean
+        get() = isCompleted && !isClaimed
+}
+
+@Entity(tableName = "daily_operations")
+data class DailyOperationRecord(
+    @PrimaryKey val epochDay: Long,
+    val codeName: String,
+    val seed: Long,
+    val seedDisplayCode: String,
+    val mapName: String,
+    val difficultyName: String,
+    val modifierId: String,
+    val modifierLabel: String,
+    val scoreBonusPercent: Int,
+    val rewardCredits: Int = 250,
+    val bestScore: Int = 0,
+    val bestWave: Int = 0,
+    val attempts: Int = 0,
+    val isCompleted: Boolean = false,
+    val completionRewardClaimed: Boolean = false
 )
 
 data class RunCheckpoint(

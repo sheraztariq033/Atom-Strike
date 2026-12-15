@@ -66,6 +66,7 @@ import com.example.ui.ActiveModal
 import com.example.ui.BattlefieldAssistiveLayer
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
+import com.example.ui.DailyOpsOverlay
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
 import com.example.ui.HangarOverlay
@@ -133,6 +134,9 @@ internal fun AtomStrikeScreen(
     val route by viewModel.screenRouteState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val dailyContracts by viewModel.dailyContracts.collectAsStateWithLifecycle()
+    val dailyOperation by viewModel.dailyOperation.collectAsStateWithLifecycle()
+    val todayEpochDay by viewModel.todayEpochDay.collectAsStateWithLifecycle()
     val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
@@ -301,9 +305,12 @@ internal fun AtomStrikeScreen(
                             selectedDifficulty = route.difficulty,
                             savedCheckpoint = savedCheckpoint,
                             reducedMotionEnabled = isReducedMotion,
+                            dailyContracts = dailyContracts,
+                            todayEpochDay = todayEpochDay,
                             onSelectDifficulty = viewModel::selectDifficulty,
                             onPlayNow = requestNewRun,
                             onResumeRun = viewModel::resumeSavedRun,
+                            onOpenDailyOps = viewModel::openDailyOps,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
                             onOpenCodex = viewModel::openCodex,
@@ -314,6 +321,17 @@ internal fun AtomStrikeScreen(
                             onClaimDailyBounty = viewModel::claimDailyBounty,
                             restoreFocusModal = restoreTitleFocusModal,
                             onFocusRestored = { restoreTitleFocusModal = null }
+                        )
+                        ActiveModal.DAILY_OPS -> DailyOpsOverlay(
+                            profile = profile,
+                            todayEpochDay = todayEpochDay,
+                            contracts = dailyContracts,
+                            operation = dailyOperation,
+                            reducedMotionEnabled = isReducedMotion,
+                            onClaimStreak = viewModel::claimStreakReward,
+                            onClaimContract = viewModel::claimContractReward,
+                            onLaunchDailyOp = viewModel::launchDailyOperation,
+                            onClose = viewModel::closeModal
                         )
                         ActiveModal.MAPS -> {
                             val mapsHud by viewModel.hudState.collectAsStateWithLifecycle()
@@ -393,7 +411,7 @@ internal fun AtomStrikeScreen(
                             onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
-                            onRestart = requestNewRun,
+                            onRestart = viewModel::restartCurrentRun,
                             onReturnMenu = viewModel::returnToMenu,
                             onReplayTraining = viewModel::replayTraining
                         )
@@ -415,7 +433,7 @@ internal fun AtomStrikeScreen(
                         hudStateFlow = viewModel.hudState,
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
-                        onRestart = viewModel::startGame,
+                        onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
                         onReturnMenu = viewModel::returnToMenu
                     )

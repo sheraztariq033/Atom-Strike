@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.DefenseShip
+import com.example.data.DailyOpsGenerator
+import com.example.data.DailyOperationRecord
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HangarUpgrade
@@ -100,13 +102,19 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(95_000, profile.highestScore)
             assertEquals("NEO_TOKYO", profile.selectedMapName)
             assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
+            assertEquals(0, profile.commandCredits)
+            assertEquals(0, profile.currentStreak)
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
             assertEquals(95_000, scores[0].score)
             assertEquals("", scores[0].mapName)
 
-            val repository = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val repository = GameRepository(
+                migratedDb.highScoreDao(),
+                migratedDb.careerProfileDao(),
+                migratedDb.dailyOpsDao()
+            )
             val migratedProfile = repository.ensureProfileInitialized()
             assertEquals(BattleMap.TOKYO.name, migratedProfile.selectedMapName)
             assertEquals(250, migratedProfile.totalKills)
@@ -286,15 +294,15 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration5To6_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
+    fun migration5ToCurrent_preservesScoresCountersSkinsHangarAndDailyOpsTables() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_5_6_test.db"
+        val dbName = "migration_5_current_test.db"
         context.deleteDatabase(dbName)
 
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 5 database matching the pre-hangar Room schema
+        // Create a version 5 database matching the pre-hangar / pre-daily-ops Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -375,6 +383,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(20_000L, profile.dailyBountyEpochDay)
             assertEquals(35, profile.dailyBountyProgress)
             assertEquals(2, profile.loginStreakDays)
+            assertEquals(0.75f, profile.sfxVolume, 0.0001f)
+            assertTrue(profile.reducedFlashAndShake)
             assertTrue(SiloSkin.OBSIDIAN_STEALTH.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
             assertTrue(SiloSkin.ARCTIC_AEGIS.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
             assertTrue(SiloSkin.SOLAR_TITAN.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
@@ -383,13 +393,38 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(setOf(DefenseShip.VANGUARD_SILO), profile.unlockedShips())
             assertEquals(0, profile.shieldUpgradeRank)
             assertEquals(0, profile.turretUpgradeRank)
+            assertEquals(0, profile.commandCredits)
+            assertEquals(0, profile.currentStreak)
+            assertEquals(0, profile.bestStreak)
+            assertEquals(-1L, profile.lastStreakEpochDay)
+            assertEquals(-1L, profile.lastStreakRewardClaimedEpochDay)
+            assertEquals(0, profile.completedContractsTotal)
+            assertEquals(0, profile.completedDailyOpsTotal)
+            assertEquals("", profile.unlockedBadges)
 
             val scores = migratedDb.highScoreDao().observeTopScores().first()
             assertEquals(1, scores.size)
             assertEquals(62_000, scores[0].score)
 
+            // Verify new daily_contracts and daily_operations tables are readable & writable
+            val epochDay = 20_500L
+            val contracts = DailyOpsGenerator.generateContracts(epochDay)
+            migratedDb.dailyOpsDao().upsertContracts(contracts)
+            val storedContracts = migratedDb.dailyOpsDao().getContractsForDay(epochDay)
+            assertEquals(3, storedContracts.size)
+
+            val opRecord = DailyOpsGenerator.generateOperation(epochDay)
+            migratedDb.dailyOpsDao().upsertOperation(opRecord)
+            val storedOp = migratedDb.dailyOpsDao().getOperationForDay(epochDay)
+            assertNotNull(storedOp)
+            assertEquals(opRecord.seedDisplayCode, storedOp!!.seedDisplayCode)
+
             // Verify Alloy earned from a run and upgrade purchase persist across reopen
-            val repo = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val repo = GameRepository(
+                migratedDb.highScoreDao(),
+                migratedDb.careerProfileDao(),
+                migratedDb.dailyOpsDao()
+            )
             val runResult = repo.recordCompletedRun(
                 score = 70_000,
                 waveReached = 8,

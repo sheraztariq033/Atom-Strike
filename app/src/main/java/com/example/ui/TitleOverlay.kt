@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -85,8 +87,11 @@ import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerProfile
 import com.example.data.DailyBountyCatalog
 import com.example.data.DailyBountyState
+import com.example.data.DailyContractRecord
+import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
+import com.example.data.StreakDayStatus
 import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
@@ -114,9 +119,12 @@ fun TitleOverlay(
     selectedDifficulty: DifficultyMode,
     savedCheckpoint: RunCheckpoint? = null,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
+    dailyContracts: List<DailyContractRecord> = emptyList(),
+    todayEpochDay: Long = DailyOpsGenerator.currentUtcEpochDay(),
     onSelectDifficulty: (DifficultyMode) -> Unit,
     onPlayNow: () -> Unit,
     onResumeRun: () -> Unit = {},
+    onOpenDailyOps: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
     onOpenCodex: () -> Unit,
@@ -131,6 +139,14 @@ fun TitleOverlay(
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = rememberIntegerFormatter()
+    val streakStates = DailyOpsGenerator.computeStreakDayStates(profile, todayEpochDay)
+    val hasClaimableStreak = streakStates.any { it.status == StreakDayStatus.READY_TO_CLAIM }
+    val claimableContracts = dailyContracts.count { it.isClaimable }
+    val completedContracts = dailyContracts.count { it.isCompleted }
+    val contractTotal = dailyContracts.size.coerceAtLeast(3)
+    val hasClaimableDailyReward = hasClaimableStreak || claimableContracts > 0
+    val displayStreakDay = streakStates.firstOrNull { it.status == StreakDayStatus.READY_TO_CLAIM }?.dayNumber
+        ?: streakStates.count { it.status == StreakDayStatus.COMPLETED }.coerceAtLeast(1)
     val dailyBounty = remember(profile, currentEpochDay) {
         DailyBountyCatalog.resolveState(profile, currentEpochDay)
     }
@@ -152,6 +168,7 @@ fun TitleOverlay(
             ActiveModal.ARMORY -> armoryButtonFocus
             ActiveModal.CODEX -> codexButtonFocus
             ActiveModal.LEADERBOARD -> leaderboardButtonFocus
+            ActiveModal.DAILY_OPS -> playNowButtonFocus
             ActiveModal.NONE -> playNowButtonFocus
             null -> null
         }
@@ -234,6 +251,16 @@ fun TitleOverlay(
                                     onToggleReducedMotion = onToggleReducedMotion
                                 )
                             }
+
+                            DailyOpsStatusPill(
+                                displayStreakDay = displayStreakDay,
+                                completedContracts = completedContracts,
+                                contractTotal = contractTotal,
+                                claimableContracts = claimableContracts,
+                                hasClaimableDailyReward = hasClaimableDailyReward,
+                                onOpenDailyOps = onOpenDailyOps,
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
                             // Full-width dark glass telemetry bar
                             Surface(
@@ -375,6 +402,14 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     DockActionButton(
+                                        label = "OPS",
+                                        icon = Icons.Filled.CalendarMonth,
+                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                        highlighted = hasClaimableDailyReward,
+                                        tag = "daily_ops_button",
+                                        onClick = onOpenDailyOps
+                                    )
+                                    DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
                                         accent = AegisCyan,
@@ -410,6 +445,15 @@ fun TitleOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     DockActionButton(
+                                        label = "OPS",
+                                        icon = Icons.Filled.CalendarMonth,
+                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                        highlighted = hasClaimableDailyReward,
+                                        tag = "daily_ops_button",
+                                        modifier = Modifier.weight(0.95f),
+                                        onClick = onOpenDailyOps
+                                    )
+                                    DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
                                         accent = AegisCyan,
@@ -427,7 +471,7 @@ fun TitleOverlay(
                                         highlighted = false,
                                         tag = "codex_button",
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .weight(0.95f)
                                             .focusRequester(codexButtonFocus),
                                         onClick = onOpenCodex
                                     )
@@ -575,7 +619,7 @@ fun TitleOverlay(
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         TelemetryChip(stringResource(R.string.telemetry_best), fmt.format(profile.highestScore), OrdnanceAmber)
@@ -605,12 +649,25 @@ fun TitleOverlay(
                                 )
                             }
 
-                            // Compact inline Daily Bounty & Streak pill (upper-left, keeping center 3D skyline clear)
-                            DailyBountyStrip(
-                                bountyState = dailyBounty,
-                                reducedMotionEnabled = reducedMotionEnabled,
-                                onClaim = onClaimDailyBounty
-                            )
+                            // Compact inline Daily Bounty & Daily Ops status pills (upper row, keeping center 3D skyline clear)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                DailyBountyStrip(
+                                    bountyState = dailyBounty,
+                                    reducedMotionEnabled = reducedMotionEnabled,
+                                    onClaim = onClaimDailyBounty
+                                )
+                                DailyOpsStatusPill(
+                                    displayStreakDay = displayStreakDay,
+                                    completedContracts = completedContracts,
+                                    contractTotal = contractTotal,
+                                    claimableContracts = claimableContracts,
+                                    hasClaimableDailyReward = hasClaimableDailyReward,
+                                    onOpenDailyOps = onOpenDailyOps
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(if (compactDock) 4.dp else 12.dp))
@@ -702,6 +759,14 @@ fun TitleOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    DockActionButton(
+                                        label = "OPS",
+                                        icon = Icons.Filled.CalendarMonth,
+                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                        highlighted = hasClaimableDailyReward,
+                                        tag = "daily_ops_button",
+                                        onClick = onOpenDailyOps
+                                    )
                                     DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
@@ -797,6 +862,16 @@ fun TitleOverlay(
                                         modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
                                         horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp)
                                     ) {
+                                        DockActionButton(
+                                            label = "OPS",
+                                            icon = Icons.Filled.CalendarMonth,
+                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                            highlighted = hasClaimableDailyReward,
+                                            compact = compactDock,
+                                            tag = "daily_ops_button",
+                                            modifier = Modifier.weight(0.95f),
+                                            onClick = onOpenDailyOps
+                                        )
                                         DockActionButton(
                                             label = stringResource(R.string.armory),
                                             icon = Icons.Filled.Shield,
@@ -1493,5 +1568,63 @@ private fun TelemetryChip(
             color = color,
             fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DailyOpsStatusPill(
+    displayStreakDay: Int,
+    completedContracts: Int,
+    contractTotal: Int,
+    claimableContracts: Int,
+    hasClaimableDailyReward: Boolean,
+    onOpenDailyOps: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .heightIn(min = MinTouchTargetDp)
+            .clickable(onClick = onOpenDailyOps)
+            .testTag("title_daily_ops_pill"),
+        color = if (hasClaimableDailyReward) {
+            OrdnanceAmber.copy(alpha = 0.18f)
+        } else {
+            CarbonGlass.copy(alpha = 0.86f)
+        },
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            width = if (hasClaimableDailyReward) 1.5.dp else 1.dp,
+            color = if (hasClaimableDailyReward) OrdnanceAmber else CarbonBorder
+        )
+    ) {
+        FlowRow(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.LocalFireDepartment,
+                contentDescription = null,
+                tint = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                modifier = Modifier.size(16.dp)
+            )
+            TelemetryChip(
+                label = "STREAK",
+                value = "D$displayStreakDay",
+                color = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(CarbonBorder.copy(alpha = 0.6f))
+            )
+            TelemetryChip(
+                label = "OPS",
+                value = "$completedContracts/$contractTotal",
+                color = if (claimableContracts > 0) SupplyEmerald else AegisCyan
+            )
+        }
     }
 }

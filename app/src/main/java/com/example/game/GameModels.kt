@@ -1,10 +1,12 @@
 package com.example.game
 
 import com.example.data.BattleMap
+import com.example.data.DailyOperationConfig
 import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -185,9 +187,14 @@ data class GameHudState(
     val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     val autoRandomizeDistrict: Boolean = true,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
+    val activeDailyOperation: DailyOperationConfig? = null,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
     val lastRunAlloyEarned: Int = 0,
+    val newlyCompletedContractTitles: List<String> = emptyList(),
+    val streakAdvancedToDay: Int? = null,
+    val dailyOpBonusCredits: Int = 0,
+    val newlyUnlockedBadges: List<MilestoneBadge> = emptyList(),
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
     val chargingNotice: SuperweaponChargingNotice? = null,

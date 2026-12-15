@@ -173,6 +173,59 @@ class GameRepositoryTest {
                 loginStreakDays = loginStreakDays
             )
         }
+
+        override suspend fun resetCurrentStreak() {
+            profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
+        }
+
+        override suspend fun applyStreakRewardClaim(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            epochDay: Long,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                currentStreak = currentStreak,
+                bestStreak = bestStreak,
+                lastStreakEpochDay = epochDay,
+                lastStreakRewardClaimedEpochDay = epochDay,
+                unlockedBadges = unlockedBadges
+            )
+        }
+
+        override suspend fun applyContractRewardClaim(
+            creditsDelta: Int,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                completedContractsTotal = current.completedContractsTotal + 1,
+                unlockedBadges = unlockedBadges
+            )
+        }
+
+        override suspend fun applyDailyOpsRunUpdates(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+            completedDailyOpsDelta: Int,
+            unlockedBadges: String
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(
+                commandCredits = current.commandCredits + creditsDelta,
+                currentStreak = currentStreak,
+                bestStreak = bestStreak,
+                lastStreakEpochDay = lastStreakEpochDay,
+                completedDailyOpsTotal = current.completedDailyOpsTotal + completedDailyOpsDelta,
+                unlockedBadges = unlockedBadges
+            )
+        }
     }
 
     @Test

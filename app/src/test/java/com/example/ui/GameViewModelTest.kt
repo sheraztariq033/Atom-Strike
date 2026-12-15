@@ -97,7 +97,8 @@ class GameViewModelTest {
             bossesDefeated: Int,
             difficulty: DifficultyMode,
             skin: SiloSkin,
-            map: BattleMap
+            map: BattleMap,
+            dailyOperationEpochDay: Long?
         ): RunSaveResult {
             if (failOnWrites) throw SQLiteException("Simulated recordCompletedRun failure")
             return RunSaveResult(isNewHighScore = true, newlyUnlockedSkins = emptyList())
@@ -146,6 +147,26 @@ class GameViewModelTest {
             dailyBountyProgress: Int,
             dailyBountyClaimed: Boolean,
             loginStreakDays: Int
+        ) = Unit
+        override suspend fun resetCurrentStreak() = Unit
+        override suspend fun applyStreakRewardClaim(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            epochDay: Long,
+            unlockedBadges: String
+        ) = Unit
+        override suspend fun applyContractRewardClaim(
+            creditsDelta: Int,
+            unlockedBadges: String
+        ) = Unit
+        override suspend fun applyDailyOpsRunUpdates(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+            completedDailyOpsDelta: Int,
+            unlockedBadges: String
         ) = Unit
     }
 
