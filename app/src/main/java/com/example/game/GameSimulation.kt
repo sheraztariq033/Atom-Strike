@@ -1941,6 +1941,7 @@ class GameSimulation(
                 id = nextEntityId++,
                 archetype = archetype,
                 x = x, y = y, z = z,
+                groundY = groundY,
                 hp = hp, maxHp = hp,
                 animPhase = Random.nextFloat() * 6.28f,
                 attackCooldown = (Random.nextFloat() * 1.1f + 0.9f) / waveAttackCadenceMultiplier(wave),
@@ -2762,6 +2763,7 @@ class GameSimulation(
                 e.x = (e.x + (dirX * moveZ + strafe * 0.4f) * dt).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
                 e.z += dirZ * moveZ * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
                 e.y = gY + 5.8f + sin(worldTime * 3.1f + e.id) * 0.8f
 
                 if (particles.size < 220 && Random.nextFloat() < 0.6f) {
@@ -2777,9 +2779,13 @@ class GameSimulation(
             } else if (dist > e.archetype.attackRange) {
                 e.x = (e.x + (dx / dist) * speed * dt).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
                 e.z += (dz / dist) * speed * dt
-                e.y = TerrainHeightfield.getHeight(e.x, e.z)
+                val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
+                e.y = gY
             } else {
-                e.y = TerrainHeightfield.getHeight(e.x, e.z)
+                val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
+                e.y = gY
             }
 
             if (dist <= e.archetype.attackRange + 1.2f) {
