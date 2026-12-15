@@ -16,7 +16,7 @@ class MainActivityWindowFocusTest {
 
     @Test
     fun onWindowFocusChangedFalse_pausesActiveGameplay() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         try {
             val activity = controller.get()
             val viewModel = ViewModelProvider(activity)[GameViewModel::class.java]
@@ -32,7 +32,7 @@ class MainActivityWindowFocusTest {
             assertEquals(GamePhase.PAUSED, viewModel.simulation.phase)
             assertEquals(GamePhase.PAUSED, viewModel.hudState.value.phase)
         } finally {
-            controller.pause().stop().destroy()
+            controller.destroy()
         }
     }
 }
