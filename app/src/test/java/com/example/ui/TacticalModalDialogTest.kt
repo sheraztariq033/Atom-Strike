@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -47,7 +48,7 @@ import org.robolectric.shadows.ShadowDialog
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
+@Config(sdk = [34], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class TacticalModalDialogTest {
 
     @get:Rule
@@ -451,6 +452,7 @@ class TacticalModalDialogTest {
 
             LaunchedEffect(phase) {
                 if (phase == GamePhase.PLAYING && previousPhase == GamePhase.PAUSED) {
+                    withFrameNanos { }
                     runCatching { pauseFocusRequester.requestFocus() }
                 }
                 previousPhase = phase
