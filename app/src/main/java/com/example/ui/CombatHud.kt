@@ -56,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,6 +72,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -109,7 +114,8 @@ fun CombatHud(
     onPause: () -> Unit,
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
-    onSelectWarhead: (WarheadMode) -> Unit
+    onSelectWarhead: (WarheadMode) -> Unit,
+    onToggleOrbitalAutoSweep: () -> Unit = {}
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
     val density = LocalDensity.current
@@ -350,6 +356,7 @@ fun CombatHud(
                                     text = "OVERDRIVE 2X",
                                     textColor = PrototypeGold,
                                     backgroundColor = PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f),
+                                    modifier = Modifier.statusLiveRegion(LiveRegionMode.Polite),
                                     borderColor = PrototypeGold,
                                     horizontalPadding = 7.dp,
                                     verticalPadding = 2.dp,
@@ -471,7 +478,8 @@ fun CombatHud(
                                         text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = SignalCrimson,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
                                     )
                                     Spacer(modifier = Modifier.weight(1f))
                                     Text(
@@ -516,12 +524,33 @@ fun CombatHud(
                     else -> SupplyEmerald
                 }
 
+                val alertLiveRegionMode = if (hud.meteorStormActive || hud.orbitalLaserActive) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                }
+                val lastAlertState = remember {
+                    object {
+                        var text: String = ""
+                        var mode: LiveRegionMode = LiveRegionMode.Polite
+                    }
+                }
+                if (alertText != null) {
+                    lastAlertState.text = alertText
+                    lastAlertState.mode = alertLiveRegionMode
+                }
+                val displayedAlertText = alertText ?: lastAlertState.text
+                val displayedAlertMode = if (alertText != null) alertLiveRegionMode else lastAlertState.mode
+
                 AnimatedVisibility(
                     visible = alertText != null,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(),
                     exit = if (reducedMotion) ExitTransition.None else fadeOut()
                 ) {
                     Surface(
+                        modifier = Modifier
+                            .statusLiveRegion(displayedAlertMode)
+                            .testTag("combat_alert_banner"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, alertColor.copy(alpha = 0.85f))
@@ -540,9 +569,49 @@ fun CombatHud(
                                 )
                             }
                             Text(
-                                text = alertText.orEmpty(),
+                                text = displayedAlertText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = alertColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Single-tap non-drag Orbital Beam Auto-Sweep toggle chip
+                AnimatedVisibility(visible = hud.orbitalLaserActive, enter = fadeIn(), exit = fadeOut()) {
+                    val autoSweepOn = hud.orbitalLaserAutoSweep
+                    val sweepAccent = if (autoSweepOn) SupplyEmerald else AegisCyan
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .semantics { selected = autoSweepOn }
+                            .clickable(role = Role.Switch, onClick = onToggleOrbitalAutoSweep)
+                            .testTag("orbital_auto_sweep_toggle"),
+                        color = if (autoSweepOn) SupplyEmerald.copy(alpha = 0.24f) else CarbonGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            width = if (autoSweepOn) 1.5.dp else 1.dp,
+                            color = sweepAccent
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GpsFixed,
+                                contentDescription = null,
+                                tint = sweepAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (autoSweepOn) R.string.orbital_auto_sweep_on else R.string.orbital_auto_sweep_off
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
