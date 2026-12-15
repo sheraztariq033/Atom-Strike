@@ -213,7 +213,7 @@ class OverlaySemanticsTest {
         // Boss HP meter
         composeRule.onNodeWithTag("hud_boss_hp_meter")
             .assert(hasProgressRange(0.55f, 0f..1f))
-            .assert(hasText("COLOSSUS DREADNOUGHT", substring = true))
+            .assertContentDescriptionContains("COLOSSUS DREADNOUGHT")
 
         // Reload strip meter
         composeRule.onNodeWithTag("hud_reload_meter")

@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,7 +77,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -363,6 +363,7 @@ fun CombatHud(
                                     text = "OVERDRIVE 2X",
                                     textColor = PrototypeGold,
                                     backgroundColor = PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f),
+                                    modifier = Modifier.statusLiveRegion(LiveRegionMode.Polite),
                                     borderColor = PrototypeGold,
                                     horizontalPadding = 7.dp,
                                     verticalPadding = 2.dp,
@@ -476,10 +477,12 @@ fun CombatHud(
                                     .border(1.dp, SignalCrimson, RoundedCornerShape(6.dp)),
                                 maxDimensionPx = 160
                             )
+                            val bossName = (hud.activeBossName ?: "COLOSSUS").uppercase()
                             TacticalProgressMeter(
                                 current = hud.activeBossHpFraction.coerceIn(0f, 1f),
                                 max = 1f,
                                 barColor = SignalCrimson,
+                                label = bossName,
                                 barHeight = 7.dp,
                                 cornerRadius = 4.dp,
                                 headerSpacing = 4.dp,
@@ -492,10 +495,11 @@ fun CombatHud(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
+                                            text = bossName,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = SignalCrimson,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
                                         )
                                         Spacer(modifier = Modifier.weight(1f))
                                         Text(
@@ -526,6 +530,24 @@ fun CombatHud(
                     else -> SupplyEmerald
                 }
 
+                val alertLiveRegionMode = if (hud.meteorStormActive || hud.orbitalLaserActive) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                }
+                val lastAlertState = remember {
+                    object {
+                        var text: String = ""
+                        var mode: LiveRegionMode = LiveRegionMode.Polite
+                    }
+                }
+                if (alertText != null) {
+                    lastAlertState.text = alertText
+                    lastAlertState.mode = alertLiveRegionMode
+                }
+                val displayedAlertText = alertText ?: lastAlertState.text
+                val displayedAlertMode = if (alertText != null) alertLiveRegionMode else lastAlertState.mode
+
                 AnimatedVisibility(
                     visible = alertText != null,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(),
@@ -533,7 +555,7 @@ fun CombatHud(
                 ) {
                     Surface(
                         modifier = Modifier
-                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .statusLiveRegion(displayedAlertMode)
                             .testTag("combat_alert_banner"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
@@ -553,7 +575,7 @@ fun CombatHud(
                                 )
                             }
                             Text(
-                                text = alertText.orEmpty(),
+                                text = displayedAlertText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = alertColor,
                                 fontWeight = FontWeight.Bold

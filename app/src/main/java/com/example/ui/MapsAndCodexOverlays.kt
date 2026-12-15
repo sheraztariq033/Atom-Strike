@@ -300,21 +300,16 @@ fun MapsOverlay(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = HudTextSecondary
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(accent.copy(alpha = 0.14f))
-                                            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = map.tacticalBonusLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accent,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    TacticalBadge(
+                                        text = map.tacticalBonusLabel,
+                                        accent = accent,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fillAlpha = 0.14f,
+                                        borderAlpha = 0.45f,
+                                        cornerRadius = 6.dp,
+                                        horizontalPadding = 8.dp,
+                                        verticalPadding = 4.dp
+                                    )
                                 }
                             }
                         }
@@ -500,18 +495,15 @@ fun CodexOverlay(
                                         color = HudTextPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    ScalableHudBadge(
+                                    TacticalBadge(
                                         text = when {
                                             unit.isBoss -> "BOSS TITAN"
                                             unit.isAerial -> "AERIAL DRONE"
                                             else -> "GROUND MECH"
                                         },
-                                        textColor = accent,
-                                        backgroundColor = accent.copy(alpha = 0.2f),
-                                        shape = RoundedCornerShape(5.dp),
-                                        horizontalPadding = 6.dp,
-                                        verticalPadding = 2.dp,
-                                        fontWeight = FontWeight.Bold
+                                        accent = accent,
+                                        fillAlpha = 0.20f,
+                                        borderAlpha = 0.55f
                                     )
                                 }
                                 Text(
@@ -601,14 +593,11 @@ fun CodexOverlay(
                                         color = HudTextPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    ScalableHudBadge(
+                                    TacticalBadge(
                                         text = entry.badge,
-                                        textColor = entry.accent,
-                                        backgroundColor = entry.accent.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(5.dp),
-                                        horizontalPadding = 6.dp,
-                                        verticalPadding = 2.dp,
-                                        fontWeight = FontWeight.Bold
+                                        accent = entry.accent,
+                                        fillAlpha = 0.18f,
+                                        borderAlpha = 0.55f
                                     )
                                 }
                                 Text(
