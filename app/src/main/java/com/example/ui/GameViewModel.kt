@@ -269,6 +269,33 @@ class GameViewModel(
         simulation.selectWarheadMode(mode)
     }
 
+    fun setReticleFocusActive(active: Boolean) {
+        simulation.setReticleFocusActive(active)
+    }
+
+    fun moveReticle(
+        dx: Float,
+        dz: Float,
+    ) {
+        simulation.moveReticle(dx, dz)
+    }
+
+    fun cycleReticleTarget(
+        direction: Int,
+        wrap: Boolean = true,
+    ): Boolean = simulation.cycleReticleTarget(direction, wrap)
+
+    fun fireAtReticle() {
+        simulation.fireAtReticle()
+    }
+
+    fun redirectOrbitalBeamToReticle(): Boolean = simulation.redirectOrbitalBeamToReticle()
+
+    fun toggleOrbitalLaserAutoSweep() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.04f)
+        simulation.toggleOrbitalLaserAutoSweep()
+    }
+
     override fun onCleared() {
         super.onCleared()
         simulation.listener = null

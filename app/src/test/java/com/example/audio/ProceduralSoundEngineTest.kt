@@ -1,7 +1,11 @@
 package com.example.audio
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.media.SoundPool
+import android.os.Build
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -311,6 +315,93 @@ class ProceduralSoundEngineTest {
                 warmElapsedNanos < coldElapsedNanos,
             )
         }
+
+    @Test
+    @Config(sdk = [24, 30, 31, 36])
+    fun `triggerHaptic resolves vibrator via typed system service lookup and vibrates`() {
+        val requestedClasses = mutableListOf<Class<*>>()
+        val trackingContext =
+            object : ContextWrapper(context) {
+                override fun getSystemServiceName(serviceClass: Class<*>): String? {
+                    requestedClasses.add(serviceClass)
+                    return super.getSystemServiceName(serviceClass)
+                }
+            }
+        val expectedVibrator =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                context.getSystemService(Vibrator::class.java)
+            }
+        val shadowVibrator = shadowOf(requireNotNull(expectedVibrator))
+        shadowVibrator.setHasVibrator(true)
+
+        val engine =
+            ProceduralSoundEngine(
+                context = trackingContext,
+                ioDispatcher = StandardTestDispatcher(),
+            )
+        try {
+            engine.triggerHaptic(HapticEvent.EXPLOSION)
+
+            val expectedClass =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    VibratorManager::class.java
+                } else {
+                    Vibrator::class.java
+                }
+            assertEquals(listOf(expectedClass), requestedClasses)
+            assertTrue("Expected vibrator to be active after triggerHaptic", shadowVibrator.isVibrating)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    @Config(sdk = [24, 30, 31, 36])
+    fun `triggerHaptic exits safely when vibrator system service returns null`() {
+        val nullServiceContext =
+            object : ContextWrapper(context) {
+                override fun getSystemService(name: String): Any? = null
+            }
+        val engine =
+            ProceduralSoundEngine(
+                context = nullServiceContext,
+                ioDispatcher = StandardTestDispatcher(),
+            )
+        try {
+            for (event in HapticEvent.entries) {
+                engine.triggerHaptic(event)
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    @Config(sdk = [24, 30, 31, 36])
+    fun `triggerHaptic exits safely when device lacks vibration hardware`() {
+        val vibrator =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                context.getSystemService(Vibrator::class.java)
+            }
+        val shadowVibrator = shadowOf(requireNotNull(vibrator))
+        shadowVibrator.setHasVibrator(false)
+
+        val engine =
+            ProceduralSoundEngine(
+                context = context,
+                ioDispatcher = StandardTestDispatcher(),
+            )
+        try {
+            engine.triggerHaptic(HapticEvent.ATOM_NUKE)
+            assertFalse("Expected no vibration when hardware lacks a vibrator", shadowVibrator.isVibrating)
+        } finally {
+            engine.release()
+        }
+    }
 
     private fun assertValidWavHeader(
         file: File,

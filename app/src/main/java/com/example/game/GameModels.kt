@@ -2,11 +2,13 @@ package com.example.game
 
 import com.example.data.BattleMap
 import com.example.data.DifficultyMode
+import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
 import com.example.data.SiloSkin
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
+import com.example.data.WaveMutator
 import com.example.data.WeatherPhase
 
 enum class GamePhase {
@@ -73,6 +75,8 @@ data class ProjectedEnemyBar(
     val hpFraction: Float,
     val isFrozen: Boolean,
     val isBoss: Boolean,
+    val isElite: Boolean = false,
+    val eliteTrait: EliteTrait? = null,
 )
 
 data class FloatingTextEvent(
@@ -119,6 +123,13 @@ data class GameHudState(
     val nukeCharge: Float = 0f,
     val orbitalLaserActive: Boolean = false,
     val orbitalLaserRemaining: Float = 0f,
+    val orbitalLaserAutoSweep: Boolean = false,
+    val reticleActive: Boolean = false,
+    val reticleX: Float = 0f,
+    val reticleZ: Float = -12f,
+    val lockedTargetLabel: String? = null,
+    val lockedTargetIndex: Int = -1,
+    val availableTargetCount: Int = 0,
     val activeBossName: String? = null,
     val activeBossHpFraction: Float = 0f,
     val meteorStormActive: Boolean = false,
@@ -139,6 +150,8 @@ data class GameHudState(
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
     val projectedPopups: List<ProjectedFloatingText> = emptyList(),
+    val activeMutators: List<WaveMutator> = emptyList(),
+    val nextWaveMutators: List<WaveMutator> = emptyList(),
 )
 
 class EnemyUnit(
@@ -159,7 +172,11 @@ class EnemyUnit(
     var hitFlash: Float = 0f,
     var strafeSign: Float = 1f,
     var telegraphTimer: Float = 0f,
-)
+    val eliteTrait: EliteTrait? = null,
+) {
+    val isElite: Boolean
+        get() = eliteTrait != null
+}
 
 enum class WarheadKind {
     STANDARD,
