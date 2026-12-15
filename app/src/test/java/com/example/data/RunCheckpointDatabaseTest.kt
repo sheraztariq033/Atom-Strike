@@ -122,11 +122,7 @@ class RunCheckpointDatabaseTest {
         assertEquals(false, profile.hapticsEnabled)
 
         // Verify saved_run_checkpoint table works post-migration
-        val repo = GameRepository(
-            migratedDb.highScoreDao(),
-            migratedDb.careerProfileDao(),
-            migratedDb.runCheckpointDao()
-        )
+        val repo = GameRepository(migratedDb)
         val checkpoint = sampleCheckpoint(wave = 7, phase = GamePhase.PLAYING)
         repo.saveCheckpoint(checkpoint)
 
@@ -208,11 +204,7 @@ class RunCheckpointDatabaseTest {
         assertNotNull(profile)
         assertEquals("GLACIER_OUTPOST", profile!!.selectedMapName)
 
-        val repo = GameRepository(
-            migratedDb.highScoreDao(),
-            migratedDb.careerProfileDao(),
-            migratedDb.runCheckpointDao()
-        )
+        val repo = GameRepository(migratedDb)
         val checkpoint = sampleCheckpoint(wave = 9, phase = GamePhase.PLAYING)
         repo.saveCheckpoint(checkpoint)
 
@@ -226,11 +218,7 @@ class RunCheckpointDatabaseTest {
             .build()
         db = inMemory
 
-        val repo = GameRepository(
-            inMemory.highScoreDao(),
-            inMemory.careerProfileDao(),
-            inMemory.runCheckpointDao()
-        )
+        val repo = GameRepository(inMemory)
 
         val corrupt = RunCheckpointCodec.toEntity(sampleCheckpoint(wave = 4, phase = GamePhase.PLAYING))
             .copy(mapName = "NON_EXISTENT_MAP")
@@ -248,11 +236,7 @@ class RunCheckpointDatabaseTest {
             .build()
         db = inMemory
 
-        val repo = GameRepository(
-            inMemory.highScoreDao(),
-            inMemory.careerProfileDao(),
-            inMemory.runCheckpointDao()
-        )
+        val repo = GameRepository(inMemory)
 
         val corruptDraft = RunCheckpointCodec.toEntity(
             sampleCheckpoint(wave = 3, phase = GamePhase.UPGRADE_DRAFT)

@@ -51,6 +51,7 @@ class GameSimulationCheckpointTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -99,6 +100,7 @@ class GameSimulationCheckpointTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -132,6 +134,7 @@ class GameSimulationCheckpointTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -180,6 +183,7 @@ class GameSimulationCheckpointTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -212,6 +216,7 @@ class GameSimulationCheckpointTest {
         sim.listener = object : SimulationListener {
             override fun onHudSnapshot(state: GameHudState) = Unit
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -227,7 +232,7 @@ class GameSimulationCheckpointTest {
         assertNull(sim.captureCheckpoint())
 
         sim.startNewRun()
-        sim.setPaused(true)
+        sim.pauseIfPlaying()
         sim.requestCheckpoint()
         sim.drainPendingCommands()
         val pausedCheckpoint = sim.captureCheckpoint()
