@@ -195,6 +195,121 @@ class GlShadersTest {
         assertFalse("Strict dSq < rSq must reject zero-radius lights/craters", dSqAtOrigin < rSqZero)
     }
 
+    @Test
+    fun vertexShaders_preserveExplicitLayoutLocationsMatchingSharedVao() {
+        assertTrue(
+            "SKY_VERTEX must bind aPos at location 0",
+            GlShaders.SKY_VERTEX.contains("layout(location = 0) in vec2 aPos;")
+        )
+
+        assertTrue(
+            "TERRAIN_VERTEX must bind aPos at location 0",
+            GlShaders.TERRAIN_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "TERRAIN_VERTEX must bind aNormal at location 1",
+            GlShaders.TERRAIN_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+
+        assertTrue(
+            "ENTITY_VERTEX must bind aPos at location 0",
+            GlShaders.ENTITY_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "ENTITY_VERTEX must bind aNormal at location 1",
+            GlShaders.ENTITY_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+        assertTrue(
+            "ENTITY_VERTEX must bind aUv at location 2",
+            GlShaders.ENTITY_VERTEX.contains("layout(location = 2) in vec2 aUv;")
+        )
+
+        assertTrue(
+            "SHIELD_VERTEX must bind aPos at location 0",
+            GlShaders.SHIELD_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "SHIELD_VERTEX must bind aNormal at location 1",
+            GlShaders.SHIELD_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+
+        assertTrue(
+            "VFX_VERTEX must bind aPos at location 0",
+            GlShaders.VFX_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "VFX_VERTEX must bind aNormal at location 1",
+            GlShaders.VFX_VERTEX.contains("layout(location = 1) in vec3 aNormal;")
+        )
+
+        assertTrue(
+            "SHADOW_VERTEX must bind aPos at location 0",
+            GlShaders.SHADOW_VERTEX.contains("layout(location = 0) in vec3 aPos;")
+        )
+        assertTrue(
+            "SHADOW_VERTEX must keep aUv at location 2 to match MeshBuilders.uploadMesh()",
+            GlShaders.SHADOW_VERTEX.contains("layout(location = 2) in vec2 aUv;")
+        )
+    }
+
+    @Test
+    fun shaders_doNotDeclareUnusedInputsOrVaryings() {
+        assertFalse("TERRAIN_VERTEX should not declare unused aUv", GlShaders.TERRAIN_VERTEX.contains("aUv"))
+        assertFalse("TERRAIN_VERTEX should not declare unused vUv", GlShaders.TERRAIN_VERTEX.contains("vUv"))
+        assertFalse("TERRAIN_FRAGMENT should not declare unused vUv", GlShaders.TERRAIN_FRAGMENT.contains("vUv"))
+
+        assertFalse("SHIELD_VERTEX should not declare unused aUv", GlShaders.SHIELD_VERTEX.contains("aUv"))
+
+        assertFalse("VFX_VERTEX should not declare unused aUv", GlShaders.VFX_VERTEX.contains("aUv"))
+        assertFalse("VFX_VERTEX should not declare unused vUv", GlShaders.VFX_VERTEX.contains("vUv"))
+        assertFalse("VFX_FRAGMENT should not declare unused vUv", GlShaders.VFX_FRAGMENT.contains("vUv"))
+
+        assertFalse("SHADOW_VERTEX should not declare unused aNormal", GlShaders.SHADOW_VERTEX.contains("aNormal"))
+    }
+
+    @Test
+    fun staticEntityShaders_readPerVertexAttributesAndUseExplicitGradients() {
+        val vs = GlShaders.STATIC_ENTITY_VERTEX
+        val fs = GlShaders.STATIC_ENTITY_FRAGMENT
+
+        assertTrue("STATIC_ENTITY_VERTEX must read aPos at location 0", vs.contains("layout(location = 0) in vec3 aPos;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aNormal at location 1", vs.contains("layout(location = 1) in vec3 aNormal;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aUv at location 2", vs.contains("layout(location = 2) in vec2 aUv;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aAlbedo at location 3", vs.contains("layout(location = 3) in vec3 aAlbedo;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aEmissive at location 4", vs.contains("layout(location = 4) in vec3 aEmissive;"))
+        assertTrue("STATIC_ENTITY_VERTEX must read aMaterial at location 5", vs.contains("layout(location = 5) in vec3 aMaterial;"))
+        assertFalse("STATIC_ENTITY_VERTEX must not declare uModel uniform", vs.contains("uModel"))
+
+        val ddxIdx = fs.indexOf("dFdx(uvScaled)")
+        val ddyIdx = fs.indexOf("dFdy(uvScaled)")
+        val branchIdx = fs.indexOf("if (texMix > 0.001)")
+        val sampleIdx = fs.indexOf("textureGrad(uArmorTex, uvScaled, uvDdx, uvDdy)")
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdx before branch", ddxIdx in 0 until branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdy before branch", ddyIdx in 0 until branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must sample uArmorTex via textureGrad inside texMix guard", sampleIdx > branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must normalize interpolated world normal", fs.contains("vec3 N = normalize(vNormal);"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must add vEmissive", fs.contains("color += vEmissive;"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must sample uArmorSurfaceTex via textureGrad inside texMix guard", fs.contains("textureGrad(uArmorSurfaceTex, uvScaled, uvDdx, uvDdy)"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must sample directional shadow map via sampleShadowPCF", fs.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"))
+        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline acesFilm", fs.contains("acesFilm("))
+        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline gamma", fs.contains("vec3(1.0 / 2.2)"))
+    }
+
+    @Test
+    fun staticShadowShaders_readWorldPosUvAndOpacityAttributes() {
+        val vs = GlShaders.STATIC_SHADOW_VERTEX
+        val fs = GlShaders.STATIC_SHADOW_FRAGMENT
+
+        assertTrue("STATIC_SHADOW_VERTEX must read aPos at location 0", vs.contains("layout(location = 0) in vec3 aPos;"))
+        assertTrue("STATIC_SHADOW_VERTEX must read aUv at location 1", vs.contains("layout(location = 1) in vec2 aUv;"))
+        assertTrue("STATIC_SHADOW_VERTEX must read aOpacity at location 2", vs.contains("layout(location = 2) in float aOpacity;"))
+        assertFalse("STATIC_SHADOW_VERTEX must not declare uModel uniform", vs.contains("uModel"))
+
+        assertTrue("STATIC_SHADOW_FRAGMENT must read interpolated vOpacity", fs.contains("in float vOpacity;"))
+        assertTrue("STATIC_SHADOW_FRAGMENT must scale alpha by vOpacity", fs.contains("(1.0 - smoothstep(0.15, 1.0, d)) * vOpacity"))
+        assertFalse("STATIC_SHADOW_FRAGMENT must not declare uOpacity uniform", fs.contains("uOpacity"))
+    }
+
     private val allShaders: Map<String, String> = linkedMapOf(
         "SKY_VERTEX" to GlShaders.SKY_VERTEX,
         "SKY_FRAGMENT" to GlShaders.SKY_FRAGMENT,
@@ -202,6 +317,8 @@ class GlShadersTest {
         "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
         "ENTITY_VERTEX" to GlShaders.ENTITY_VERTEX,
         "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+        "STATIC_ENTITY_VERTEX" to GlShaders.STATIC_ENTITY_VERTEX,
+        "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
         "SHADOW_DEPTH_VERTEX" to GlShaders.SHADOW_DEPTH_VERTEX,
         "SHADOW_DEPTH_FRAGMENT" to GlShaders.SHADOW_DEPTH_FRAGMENT,
         "POST_VERTEX" to GlShaders.POST_VERTEX,
@@ -216,11 +333,13 @@ class GlShadersTest {
         "VFX_FRAGMENT" to GlShaders.VFX_FRAGMENT,
         "SHADOW_VERTEX" to GlShaders.SHADOW_VERTEX,
         "SHADOW_FRAGMENT" to GlShaders.SHADOW_FRAGMENT,
+        "STATIC_SHADOW_VERTEX" to GlShaders.STATIC_SHADOW_VERTEX,
+        "STATIC_SHADOW_FRAGMENT" to GlShaders.STATIC_SHADOW_FRAGMENT,
     )
 
     @Test
     fun allShaders_startWithGlslEs300HeaderOnLineOne() {
-        assertEquals("Expected 20 shader strings", 20, allShaders.size)
+        assertEquals("Expected 24 shader strings", 24, allShaders.size)
         for ((name, src) in allShaders) {
             assertTrue(
                 "$name must start with '#version 300 es' on line 1 with no leading whitespace",
@@ -313,6 +432,14 @@ class GlShadersTest {
                 "uniform vec3 uFacadeParams;",
                 "uniform vec3 uFacadeGlowColor;",
             ) + sharedShadowUniforms + sharedLightingUniforms,
+            "STATIC_ENTITY_VERTEX" to listOf(
+                "uniform mat4 uViewProj;",
+                "uniform mat4 uLightViewProj;",
+            ),
+            "STATIC_ENTITY_FRAGMENT" to listOf(
+                "uniform sampler2D uArmorTex;",
+                "uniform sampler2D uArmorSurfaceTex;",
+            ) + sharedShadowUniforms + sharedLightingUniforms,
             "SHADOW_DEPTH_VERTEX" to listOf(
                 "uniform mat4 uModel;",
                 "uniform mat4 uLightViewProj;",
@@ -371,6 +498,9 @@ class GlShadersTest {
             "SHADOW_FRAGMENT" to listOf(
                 "uniform float uOpacity;",
             ),
+            "STATIC_SHADOW_VERTEX" to listOf(
+                "uniform mat4 uViewProj;",
+            ),
         )
 
         for ((name, expectedUniforms) in expectedUniformsByShader) {
@@ -398,7 +528,19 @@ class GlShadersTest {
         )
         for ((name, src) in meshVertexShaders) {
             assertTrue("$name must declare aPos at location 0", src.contains("layout(location = 0) in vec3 aPos;"))
+        }
+        for ((name, src) in listOf(
+            "TERRAIN_VERTEX" to GlShaders.TERRAIN_VERTEX,
+            "ENTITY_VERTEX" to GlShaders.ENTITY_VERTEX,
+            "SHIELD_VERTEX" to GlShaders.SHIELD_VERTEX,
+            "VFX_VERTEX" to GlShaders.VFX_VERTEX,
+        )) {
             assertTrue("$name must declare aNormal at location 1", src.contains("layout(location = 1) in vec3 aNormal;"))
+        }
+        for ((name, src) in listOf(
+            "ENTITY_VERTEX" to GlShaders.ENTITY_VERTEX,
+            "SHADOW_VERTEX" to GlShaders.SHADOW_VERTEX,
+        )) {
             assertTrue("$name must declare aUv at location 2", src.contains("layout(location = 2) in vec2 aUv;"))
         }
 
@@ -421,10 +563,10 @@ class GlShadersTest {
         assertTrue(GlShaders.SHIELD_VERTEX.contains("vLocalDir = normalize(aPos);"))
         assertTrue(GlShaders.SHIELD_VERTEX.contains("vNormal = normalize(mat3(uModel) * aNormal);"))
 
-        // VFX_VERTEX: vWorldPos, normalized vNormal, vUv; no vLocalDir or vLightSpacePos
+        // VFX_VERTEX: vWorldPos, normalized vNormal; no vUv, vLocalDir, or vLightSpacePos
         assertTrue(GlShaders.VFX_VERTEX.contains("out vec3 vWorldPos;"))
         assertTrue(GlShaders.VFX_VERTEX.contains("out vec3 vNormal;"))
-        assertTrue(GlShaders.VFX_VERTEX.contains("out vec2 vUv;"))
+        assertFalse(GlShaders.VFX_VERTEX.contains("vUv"))
         assertFalse(GlShaders.VFX_VERTEX.contains("vLocalDir"))
         assertFalse(GlShaders.VFX_VERTEX.contains("vLightSpacePos"))
         assertTrue(GlShaders.VFX_VERTEX.contains("vNormal = normalize(mat3(uModel) * aNormal);"))

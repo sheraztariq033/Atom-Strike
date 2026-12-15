@@ -76,7 +76,7 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `schema json v1 through v6 are exported and database exposes migration registry`() {
+    fun `schema json v1 through v8 are exported and database exposes migration registry`() {
         val schemaV1 = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
         assertTrue(
             "Expected exported Room schema v1 at ${schemaV1.absolutePath}",
@@ -137,16 +137,39 @@ class GameRepositoryTest {
             schemaV6.exists()
         )
         val contentV6 = schemaV6.readText()
-        assertTrue(contentV6.contains("\"tableName\": \"high_scores\""))
-        assertTrue(contentV6.contains("\"tableName\": \"career_profile\""))
-        assertTrue(contentV6.contains("\"columnName\": \"tutorialCompleted\""))
+        assertTrue(contentV6.contains("\"tableName\": \"saved_run_checkpoint\""))
 
-        assertEquals(5, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV7 = File("schemas/com.example.data.AtomStrikeDatabase/7.json")
+        assertTrue(
+            "Expected exported Room schema v7 at ${schemaV7.absolutePath}",
+            schemaV7.exists()
+        )
+        val contentV7 = schemaV7.readText()
+        assertTrue(contentV7.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV7.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV7.contains("\"tableName\": \"saved_run_checkpoint\""))
+        assertTrue(contentV7.contains("\"tableName\": \"monetization_cache\""))
+
+        val schemaV8 = File("schemas/com.example.data.AtomStrikeDatabase/8.json")
+        assertTrue(
+            "Expected exported Room schema v8 at ${schemaV8.absolutePath}",
+            schemaV8.exists()
+        )
+        val contentV8 = schemaV8.readText()
+        assertTrue(contentV8.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV8.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV8.contains("\"tableName\": \"saved_run_checkpoint\""))
+        assertTrue(contentV8.contains("\"tableName\": \"monetization_cache\""))
+        assertTrue(contentV8.contains("\"columnName\": \"tutorialCompleted\""))
+
+        assertEquals(7, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_4_5))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_5_6))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_6_7))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_7_8))
     }
 
     @Test

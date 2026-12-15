@@ -166,8 +166,14 @@ data class GameHudState(
     val activeUpgrades: Map<UpgradeId, Int> = emptyMap(),
     val draftRerollsRemaining: Int = 0,
     val canRerollDraft: Boolean = false,
+    val canUseRewardedReroll: Boolean = false,
+    val canUseSecondWindRevive: Boolean = false,
+    val debriefAtomCoresEarned: Int = 0,
+    val runId: String = "",
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
-    val selectedMap: BattleMap = BattleMap.NEO_TOKYO,
+    val selectedMap: BattleMap = BattleMap.NEW_YORK,
+    val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
+    val autoRandomizeDistrict: Boolean = true,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
@@ -191,6 +197,7 @@ class EnemyUnit(
     var x: Float,
     var y: Float,
     var z: Float,
+    var groundY: Float = y,
     var yaw: Float = 0f,
     var hp: Float,
     val maxHp: Float,
@@ -282,7 +289,11 @@ enum class PropKind {
     INDUSTRIAL_STACK,
     CRYSTAL_SPIRE,
     LAVA_VENT,
-    ANCIENT_RUIN
+    ANCIENT_RUIN,
+    EMPIRE_SPIRE,
+    TOKYO_TOWER,
+    BIG_BEN_TOWER,
+    EIFFEL_TOWER
 }
 
 class CanyonProp(
