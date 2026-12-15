@@ -14,7 +14,7 @@ data class HighScoreRecord(
     val difficultyName: String,
     val skinName: String,
     val mapName: String = "",
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
 )
 
 @Entity(tableName = "career_profile")
@@ -37,8 +37,77 @@ data class CareerProfile(
     val loginStreakDays: Int = 0,
     val sfxVolume: Float = 1.0f,
     val reducedFlashAndShake: Boolean = false,
-    val tutorialCompleted: Boolean = false
-)
+    val tutorialCompleted: Boolean = false,
+    val alloyBalance: Int = 0,
+    val selectedShipName: String = DefenseShip.VANGUARD_SILO.name,
+    val unlockedShipNames: String = DefenseShip.VANGUARD_SILO.name,
+    val hullUpgradeRank: Int = 0,
+    val shieldUpgradeRank: Int = 0,
+    val fireRateUpgradeRank: Int = 0,
+    val turretUpgradeRank: Int = 0,
+    val warheadUpgradeRank: Int = 0,
+    val reactorUpgradeRank: Int = 0,
+    val commandCredits: Int = 0,
+    val currentStreak: Int = 0,
+    val bestStreak: Int = 0,
+    val lastStreakEpochDay: Long = -1L,
+    val lastStreakRewardClaimedEpochDay: Long = -1L,
+    val completedContractsTotal: Int = 0,
+    val completedDailyOpsTotal: Int = 0,
+    val unlockedBadges: String = "",
+) {
+    fun unlockedShips(): Set<DefenseShip> {
+        val parsed =
+            unlockedShipNames
+                .split(',')
+                .mapNotNull { token ->
+                    val trimmed = token.trim()
+                    DefenseShip.entries.firstOrNull { it.name == trimmed }
+                }.toSet()
+        return parsed + DefenseShip.VANGUARD_SILO
+    }
+
+    fun selectedShip(): DefenseShip {
+        val unlocked = unlockedShips()
+        val candidate = DefenseShip.entries.firstOrNull { it.name == selectedShipName }
+        return if (candidate != null && candidate in unlocked) candidate else DefenseShip.VANGUARD_SILO
+    }
+
+    fun upgradeRank(upgrade: HangarUpgrade): Int =
+        when (upgrade) {
+            HangarUpgrade.REINFORCED_HULL -> hullUpgradeRank
+            HangarUpgrade.AEGIS_CAPACITOR -> shieldUpgradeRank
+            HangarUpgrade.AUTOLOADER_SERVOS -> fireRateUpgradeRank
+            HangarUpgrade.TURRET_SERVOS -> turretUpgradeRank
+            HangarUpgrade.WARHEAD_ALLOY -> warheadUpgradeRank
+            HangarUpgrade.REACTOR_CORE -> reactorUpgradeRank
+        }.coerceIn(0, upgrade.maxRank)
+
+    fun withUpgradeRank(
+        upgrade: HangarUpgrade,
+        newRank: Int,
+    ): CareerProfile {
+        val clamped = newRank.coerceIn(0, upgrade.maxRank)
+        return when (upgrade) {
+            HangarUpgrade.REINFORCED_HULL -> copy(hullUpgradeRank = clamped)
+            HangarUpgrade.AEGIS_CAPACITOR -> copy(shieldUpgradeRank = clamped)
+            HangarUpgrade.AUTOLOADER_SERVOS -> copy(fireRateUpgradeRank = clamped)
+            HangarUpgrade.TURRET_SERVOS -> copy(turretUpgradeRank = clamped)
+            HangarUpgrade.WARHEAD_ALLOY -> copy(warheadUpgradeRank = clamped)
+            HangarUpgrade.REACTOR_CORE -> copy(reactorUpgradeRank = clamped)
+        }
+    }
+
+    fun hangarUpgradesSnapshot(): HangarUpgradeRanks =
+        HangarUpgradeRanks(
+            hullRank = hullUpgradeRank.coerceIn(0, HangarUpgrade.REINFORCED_HULL.maxRank),
+            shieldRank = shieldUpgradeRank.coerceIn(0, HangarUpgrade.AEGIS_CAPACITOR.maxRank),
+            fireRateRank = fireRateUpgradeRank.coerceIn(0, HangarUpgrade.AUTOLOADER_SERVOS.maxRank),
+            turretRank = turretUpgradeRank.coerceIn(0, HangarUpgrade.TURRET_SERVOS.maxRank),
+            warheadRank = warheadUpgradeRank.coerceIn(0, HangarUpgrade.WARHEAD_ALLOY.maxRank),
+            reactorRank = reactorUpgradeRank.coerceIn(0, HangarUpgrade.REACTOR_CORE.maxRank),
+        )
+}
 
 @Entity(tableName = "monetization_cache")
 data class MonetizationCacheEntity(
@@ -50,17 +119,23 @@ data class MonetizationCacheEntity(
     val removeAdsOwned: Boolean = false,
     val ownedSkinsCsv: String = "",
     val bonusDraftRerolls: Int = 0,
-    val lastSyncedEpochMs: Long = 0L
+    val lastSyncedEpochMs: Long = 0L,
 ) {
     fun ownedSkinsSet(): Set<String> =
-        ownedSkinsCsv.split(',')
+        ownedSkinsCsv
+            .split(',')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .toSet()
 
     companion object {
         fun encodeSkins(skins: Collection<String>): String =
-            skins.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+            skins
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sorted()
+                .joinToString(",")
     }
 }
 
@@ -85,7 +160,47 @@ data class SavedRunCheckpoint(
     val upgradeStacksEncoded: String,
     val activePhaseName: String,
     val pendingUpgradeChoicesEncoded: String,
-    val savedAtMs: Long = System.currentTimeMillis()
+    val savedAtMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "daily_contracts")
+data class DailyContractRecord(
+    @PrimaryKey val id: String,
+    val epochDay: Long,
+    val slotIndex: Int,
+    val templateId: String,
+    val title: String,
+    val metricType: String,
+    val targetMapName: String? = null,
+    val targetValue: Int,
+    val progress: Int = 0,
+    val rewardCredits: Int,
+    val isClaimed: Boolean = false,
+) {
+    val isCompleted: Boolean
+        get() = progress >= targetValue
+
+    val isClaimable: Boolean
+        get() = isCompleted && !isClaimed
+}
+
+@Entity(tableName = "daily_operations")
+data class DailyOperationRecord(
+    @PrimaryKey val epochDay: Long,
+    val codeName: String,
+    val seed: Long,
+    val seedDisplayCode: String,
+    val mapName: String,
+    val difficultyName: String,
+    val modifierId: String,
+    val modifierLabel: String,
+    val scoreBonusPercent: Int,
+    val rewardCredits: Int = 250,
+    val bestScore: Int = 0,
+    val bestWave: Int = 0,
+    val attempts: Int = 0,
+    val isCompleted: Boolean = false,
+    val completionRewardClaimed: Boolean = false,
 )
 
 data class RunCheckpoint(
@@ -107,7 +222,7 @@ data class RunCheckpoint(
     val upgradeStacks: Map<UpgradeId, Int>,
     val activePhase: GamePhase,
     val pendingUpgradeChoices: List<UpgradeId>,
-    val savedAtMs: Long = System.currentTimeMillis()
+    val savedAtMs: Long = System.currentTimeMillis(),
 )
 
 object RunCheckpointCodec {
@@ -115,13 +230,15 @@ object RunCheckpointCodec {
         UpgradeCatalog.all.associate { it.id to it.maxStacks }
 
     fun toEntity(checkpoint: RunCheckpoint): SavedRunCheckpoint {
-        val stacksEncoded = checkpoint.upgradeStacks.entries
-            .filter { it.value > 0 }
-            .sortedBy { it.key.ordinal }
-            .joinToString(",") { "${it.key.name}:${it.value}" }
+        val stacksEncoded =
+            checkpoint.upgradeStacks.entries
+                .filter { it.value > 0 }
+                .sortedBy { it.key.ordinal }
+                .joinToString(",") { "${it.key.name}:${it.value}" }
 
-        val choicesEncoded = checkpoint.pendingUpgradeChoices
-            .joinToString(",") { it.name }
+        val choicesEncoded =
+            checkpoint.pendingUpgradeChoices
+                .joinToString(",") { it.name }
 
         return SavedRunCheckpoint(
             id = 1,
@@ -143,12 +260,12 @@ object RunCheckpointCodec {
             upgradeStacksEncoded = stacksEncoded,
             activePhaseName = checkpoint.activePhase.name,
             pendingUpgradeChoicesEncoded = choicesEncoded,
-            savedAtMs = checkpoint.savedAtMs
+            savedAtMs = checkpoint.savedAtMs,
         )
     }
 
     fun fromEntityOrNull(entity: SavedRunCheckpoint): RunCheckpoint? {
-        val map = BattleMap.fromSavedNameOrNull(entity.mapName) ?: return null
+        val map = BattleMap.entries.firstOrNull { it.name == entity.mapName } ?: return null
         val skin = SiloSkin.entries.firstOrNull { it.name == entity.skinName } ?: return null
         val difficulty = DifficultyMode.entries.firstOrNull { it.name == entity.difficultyName } ?: return null
         val warheadMode = WarheadMode.entries.firstOrNull { it.name == entity.warheadModeName } ?: return null
@@ -160,15 +277,16 @@ object RunCheckpointCodec {
         if (entity.wave < 1 || entity.score < 0 || entity.kills < 0 || entity.bossesDefeated < 0) {
             return null
         }
-        val floats = floatArrayOf(
-            entity.hull,
-            entity.maxHull,
-            entity.shield,
-            entity.maxShield,
-            entity.empCharge,
-            entity.laserCharge,
-            entity.nukeCharge
-        )
+        val floats =
+            floatArrayOf(
+                entity.hull,
+                entity.maxHull,
+                entity.shield,
+                entity.maxShield,
+                entity.empCharge,
+                entity.laserCharge,
+                entity.nukeCharge,
+            )
         if (floats.any { it.isNaN() || it.isInfinite() }) return null
         if (entity.maxHull <= 0f || entity.hull <= 0f || entity.maxShield < 0f || entity.shield < 0f) {
             return null
@@ -202,7 +320,7 @@ object RunCheckpointCodec {
             upgradeStacks = stacks,
             activePhase = phase,
             pendingUpgradeChoices = choices,
-            savedAtMs = entity.savedAtMs
+            savedAtMs = entity.savedAtMs,
         )
     }
 

@@ -12,8 +12,6 @@ import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.ui.theme.AtomStrikeTheme
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,12 +19,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class TitleOverlayTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -38,13 +37,14 @@ class TitleOverlayTest {
         var openedLeaderboard = false
         var startedGame = false
 
-        val profile = CareerProfile(
-            highestScore = 42850,
-            highestWave = 12,
-            totalKills = 384,
-            sfxEnabled = true,
-            hapticsEnabled = true
-        )
+        val profile =
+            CareerProfile(
+                highestScore = 42850,
+                highestWave = 12,
+                totalKills = 384,
+                sfxEnabled = true,
+                hapticsEnabled = true,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -59,7 +59,7 @@ class TitleOverlayTest {
                     onOpenCodex = { openedCodex = true },
                     onOpenLeaderboard = { openedLeaderboard = true },
                     onToggleSfx = {},
-                    onToggleHaptics = {}
+                    onToggleHaptics = {},
                 )
             }
         }

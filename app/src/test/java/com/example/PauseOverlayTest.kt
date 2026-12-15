@@ -20,7 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PauseOverlayTest {
-
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -39,7 +38,7 @@ class PauseOverlayTest {
                     onToggleHaptics = {},
                     onResume = { resumeCount++ },
                     onRestart = { restartCount++ },
-                    onReturnMenu = { menuCount++ }
+                    onReturnMenu = { menuCount++ },
                 )
             }
         }
@@ -78,7 +77,7 @@ class PauseOverlayTest {
                     onToggleHaptics = {},
                     onResume = {},
                     onRestart = { restartCount++ },
-                    onReturnMenu = { menuCount++ }
+                    onReturnMenu = { menuCount++ },
                 )
             }
         }
@@ -105,7 +104,7 @@ class PauseOverlayTest {
                     onToggleHaptics = {},
                     onResume = {},
                     onRestart = { restartCount++ },
-                    onReturnMenu = { menuCount++ }
+                    onReturnMenu = { menuCount++ },
                 )
             }
         }
@@ -142,7 +141,7 @@ class PauseOverlayTest {
                     onToggleHaptics = {},
                     onResume = { resumeCount++ },
                     onRestart = { restartCount++ },
-                    onReturnMenu = { menuCount++ }
+                    onReturnMenu = { menuCount++ },
                 )
             }
         }

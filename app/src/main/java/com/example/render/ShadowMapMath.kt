@@ -10,7 +10,6 @@ import kotlin.math.sqrt
  * (plus margin for flanking skyscrapers and bridges) with zero heap allocations.
  */
 object ShadowMapMath {
-
     const val SHADOW_MAP_SIZE = 1024
 
     // Playable bounds expanded slightly so flanking skyscrapers, bridges, and silo cast clean shadows
@@ -42,14 +41,16 @@ object ShadowMapMath {
         sunDirZ: Float,
         scratchView: FloatArray,
         scratchProj: FloatArray,
-        outLightViewProj: FloatArray
+        outLightViewProj: FloatArray,
     ) {
         val len = sqrt(sunDirX * sunDirX + sunDirY * sunDirY + sunDirZ * sunDirZ)
         val dx: Float
         val dy: Float
         val dz: Float
         if (len < 0.0001f) {
-            dx = 0.42f; dy = 0.76f; dz = 0.49f
+            dx = 0.42f
+            dy = 0.76f
+            dz = 0.49f
         } else {
             dx = sunDirX / len
             // Clamp elevation slightly above horizon so shadow frustum stays well-conditioned
@@ -116,29 +117,48 @@ object ShadowMapMath {
 
     private fun setLookAt(
         m: FloatArray,
-        eyeX: Float, eyeY: Float, eyeZ: Float,
-        centerX: Float, centerY: Float, centerZ: Float,
-        upX: Float, upY: Float, upZ: Float
+        eyeX: Float,
+        eyeY: Float,
+        eyeZ: Float,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+        upX: Float,
+        upY: Float,
+        upZ: Float,
     ) {
         var fx = centerX - eyeX
         var fy = centerY - eyeY
         var fz = centerZ - eyeZ
         val rlf = 1f / sqrt(fx * fx + fy * fy + fz * fz).coerceAtLeast(0.0001f)
-        fx *= rlf; fy *= rlf; fz *= rlf
+        fx *= rlf
+        fy *= rlf
+        fz *= rlf
 
         var sx = fy * upZ - fz * upY
         var sy = fz * upX - fx * upZ
         var sz = fx * upY - fy * upX
         val rls = 1f / sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.0001f)
-        sx *= rls; sy *= rls; sz *= rls
+        sx *= rls
+        sy *= rls
+        sz *= rls
 
         val ux = sy * fz - sz * fy
         val uy = sz * fx - sx * fz
         val uz = sx * fy - sy * fx
 
-        m[0] = sx; m[1] = ux; m[2] = -fx; m[3] = 0f
-        m[4] = sy; m[5] = uy; m[6] = -fy; m[7] = 0f
-        m[8] = sz; m[9] = uz; m[10] = -fz; m[11] = 0f
+        m[0] = sx
+        m[1] = ux
+        m[2] = -fx
+        m[3] = 0f
+        m[4] = sy
+        m[5] = uy
+        m[6] = -fy
+        m[7] = 0f
+        m[8] = sz
+        m[9] = uz
+        m[10] = -fz
+        m[11] = 0f
         m[12] = -(sx * eyeX + sy * eyeY + sz * eyeZ)
         m[13] = -(ux * eyeX + uy * eyeY + uz * eyeZ)
         m[14] = (fx * eyeX + fy * eyeY + fz * eyeZ)
@@ -147,9 +167,12 @@ object ShadowMapMath {
 
     private fun setOrtho(
         m: FloatArray,
-        left: Float, right: Float,
-        bottom: Float, top: Float,
-        near: Float, far: Float
+        left: Float,
+        right: Float,
+        bottom: Float,
+        top: Float,
+        near: Float,
+        far: Float,
     ) {
         val rWidth = 1f / (right - left).coerceAtLeast(0.001f)
         val rHeight = 1f / (top - bottom).coerceAtLeast(0.001f)
@@ -164,7 +187,11 @@ object ShadowMapMath {
         m[15] = 1f
     }
 
-    private fun multiply4x4(out: FloatArray, lhs: FloatArray, rhs: FloatArray) {
+    private fun multiply4x4(
+        out: FloatArray,
+        lhs: FloatArray,
+        rhs: FloatArray,
+    ) {
         for (col in 0 until 4) {
             val cOff = col * 4
             val r0 = rhs[cOff]

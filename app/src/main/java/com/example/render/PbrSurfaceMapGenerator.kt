@@ -13,14 +13,13 @@ import kotlin.math.sqrt
  * - B: surface roughness mapped from [0, 1] -> [0, 255]
  */
 object PbrSurfaceMapGenerator {
-
     private const val MAX_SURFACE_DIM = 256
 
     fun generateSurfaceBitmap(
         source: Bitmap,
         normalStrength: Float = 2.2f,
         baseRoughness: Float = 0.34f,
-        roughnessScale: Float = 3.1f
+        roughnessScale: Float = 3.1f,
     ): Bitmap {
         val srcW = source.width.coerceAtLeast(1)
         val srcH = source.height.coerceAtLeast(1)
@@ -57,7 +56,7 @@ object PbrSurfaceMapGenerator {
             normalStrength = normalStrength,
             baseRoughness = baseRoughness,
             roughnessScale = roughnessScale,
-            outPixels = outPixels
+            outPixels = outPixels,
         )
 
         val surfaceBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
@@ -75,7 +74,7 @@ object PbrSurfaceMapGenerator {
         normalStrength: Float = 2.2f,
         baseRoughness: Float = 0.34f,
         roughnessScale: Float = 3.1f,
-        outPixels: IntArray = IntArray(width * height)
+        outPixels: IntArray = IntArray(width * height),
     ): IntArray {
         val count = width * height
         val luma = FloatArray(count)
@@ -130,10 +129,11 @@ object PbrSurfaceMapGenerator {
                 val d02 = l02 - mean
                 val d12 = l12 - mean
                 val d22 = l22 - mean
-                val variance = (
-                    d00 * d00 + d10 * d10 + d20 * d20 +
-                        d01 * d01 + d11 * d11 + d21 * d21 +
-                        d02 * d02 + d12 * d12 + d22 * d22
+                val variance =
+                    (
+                        d00 * d00 + d10 * d10 + d20 * d20 +
+                            d01 * d01 + d11 * d11 + d21 * d21 +
+                            d02 * d02 + d12 * d12 + d22 * d22
                     ) * (1f / 9f)
                 val stdDev = sqrt(variance)
                 val roughness = (baseRoughness + stdDev * roughnessScale).coerceIn(0.14f, 0.96f)

@@ -28,7 +28,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GameSimulationPartialCreditTest {
-
     private data class RecordedRunEvent(
         val score: Int,
         val wave: Int,
@@ -36,7 +35,7 @@ class GameSimulationPartialCreditTest {
         val bossesDefeated: Int,
         val difficulty: DifficultyMode,
         val skin: SiloSkin,
-        val map: BattleMap
+        val map: BattleMap,
     )
 
     private class FakeHighScoreDao : HighScoreDao {
@@ -46,8 +45,7 @@ class GameSimulationPartialCreditTest {
         val insertedRecords: List<HighScoreRecord>
             get() = scores.value
 
-        override fun observeTopScores(): Flow<List<HighScoreRecord>> =
-            scores.map { list -> list.sortedByDescending { it.score } }
+        override fun observeTopScores(): Flow<List<HighScoreRecord>> = scores.map { list -> list.sortedByDescending { it.score } }
 
         override fun observeScoresByDifficulty(difficulty: String): Flow<List<HighScoreRecord>> =
             scores.map { list -> list.filter { it.difficultyName == difficulty } }
@@ -65,8 +63,11 @@ class GameSimulationPartialCreditTest {
 
     private class FakeCareerProfileDao : CareerProfileDao {
         private val profile = MutableStateFlow<CareerProfile?>(null)
+
         override fun observeProfile(): Flow<CareerProfile?> = profile
+
         override suspend fun getProfileOnce(): CareerProfile? = profile.value
+
         override suspend fun insertProfileIfMissing(profile: CareerProfile): Long {
             if (this.profile.value == null) {
                 this.profile.value = profile
@@ -107,16 +108,56 @@ class GameSimulationPartialCreditTest {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
 
+        override suspend fun updateDailyBountyClaimed(
+            epochDay: Long,
+            progress: Int,
+        ) {
+            profile.value =
+                (profile.value ?: CareerProfile()).copy(
+                    dailyBountyEpochDay = epochDay,
+                    dailyBountyProgress = progress,
+                    dailyBountyClaimed = true,
+                )
+        }
+
         override suspend fun updateTutorialCompleted(completed: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
-        override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) {
-            profile.value = (profile.value ?: CareerProfile()).copy(
-                dailyBountyEpochDay = epochDay,
-                dailyBountyProgress = progress,
-                dailyBountyClaimed = true
-            )
+        override suspend fun updateSelectedShip(shipName: String) {
+            profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
+        }
+
+        override suspend fun updateShipUnlock(
+            alloyBalance: Int,
+            unlockedShipNames: String,
+        ) {
+            profile.value =
+                (profile.value ?: CareerProfile()).copy(
+                    alloyBalance = alloyBalance,
+                    unlockedShipNames = unlockedShipNames,
+                )
+        }
+
+        override suspend fun updateHangarUpgrades(
+            alloyBalance: Int,
+            hullUpgradeRank: Int,
+            shieldUpgradeRank: Int,
+            fireRateUpgradeRank: Int,
+            turretUpgradeRank: Int,
+            warheadUpgradeRank: Int,
+            reactorUpgradeRank: Int,
+        ) {
+            profile.value =
+                (profile.value ?: CareerProfile()).copy(
+                    alloyBalance = alloyBalance,
+                    hullUpgradeRank = hullUpgradeRank,
+                    shieldUpgradeRank = shieldUpgradeRank,
+                    fireRateUpgradeRank = fireRateUpgradeRank,
+                    turretUpgradeRank = turretUpgradeRank,
+                    warheadUpgradeRank = warheadUpgradeRank,
+                    reactorUpgradeRank = reactorUpgradeRank,
+                )
         }
 
         override suspend fun recordRunAggregates(
@@ -124,23 +165,82 @@ class GameSimulationPartialCreditTest {
             waveReached: Int,
             kills: Int,
             bossesDefeated: Int,
+            alloyEarned: Int,
             dailyBountyEpochDay: Long,
             dailyBountyProgress: Int,
             dailyBountyClaimed: Boolean,
-            loginStreakDays: Int
+            loginStreakDays: Int,
         ) {
             val current = profile.value ?: CareerProfile()
-            profile.value = current.copy(
-                totalKills = current.totalKills + kills,
-                totalBossesDefeated = current.totalBossesDefeated + bossesDefeated,
-                highestWave = maxOf(current.highestWave, waveReached),
-                highestScore = maxOf(current.highestScore, score),
-                totalRuns = current.totalRuns + 1,
-                dailyBountyEpochDay = dailyBountyEpochDay,
-                dailyBountyProgress = dailyBountyProgress,
-                dailyBountyClaimed = dailyBountyClaimed,
-                loginStreakDays = loginStreakDays
-            )
+            profile.value =
+                current.copy(
+                    totalKills = current.totalKills + kills,
+                    totalBossesDefeated = current.totalBossesDefeated + bossesDefeated,
+                    highestWave = maxOf(current.highestWave, waveReached),
+                    highestScore = maxOf(current.highestScore, score),
+                    totalRuns = current.totalRuns + 1,
+                    alloyBalance = current.alloyBalance + alloyEarned,
+                    dailyBountyEpochDay = dailyBountyEpochDay,
+                    dailyBountyProgress = dailyBountyProgress,
+                    dailyBountyClaimed = dailyBountyClaimed,
+                    loginStreakDays = loginStreakDays,
+                )
+        }
+
+        override suspend fun resetCurrentStreak() {
+            profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
+        }
+
+        override suspend fun applyStreakRewardClaim(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            epochDay: Long,
+            unlockedBadges: String,
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value =
+                current.copy(
+                    commandCredits = current.commandCredits + creditsDelta,
+                    currentStreak = currentStreak,
+                    bestStreak = bestStreak,
+                    lastStreakEpochDay = epochDay,
+                    lastStreakRewardClaimedEpochDay = epochDay,
+                    unlockedBadges = unlockedBadges,
+                )
+        }
+
+        override suspend fun applyContractRewardClaim(
+            creditsDelta: Int,
+            unlockedBadges: String,
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value =
+                current.copy(
+                    commandCredits = current.commandCredits + creditsDelta,
+                    completedContractsTotal = current.completedContractsTotal + 1,
+                    unlockedBadges = unlockedBadges,
+                )
+        }
+
+        override suspend fun applyDailyOpsRunUpdates(
+            creditsDelta: Int,
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+            completedDailyOpsDelta: Int,
+            unlockedBadges: String,
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value =
+                current.copy(
+                    commandCredits = current.commandCredits + creditsDelta,
+                    currentStreak = currentStreak,
+                    bestStreak = bestStreak,
+                    lastStreakEpochDay = lastStreakEpochDay,
+                    completedDailyOpsTotal = current.completedDailyOpsTotal + completedDailyOpsDelta,
+                    unlockedBadges = unlockedBadges,
+                )
         }
     }
 
@@ -152,34 +252,34 @@ class GameSimulationPartialCreditTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine).apply {
-            setTutorialCompleted(true)
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
+        simulation = GameSimulation(soundEngine)
         recordedRuns.clear()
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
-            }
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) {
-                recordedRuns.add(
-                    RecordedRunEvent(score, wave, kills, bossesDefeated, difficulty, skin, map)
-                )
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) {
+                    recordedRuns.add(
+                        RecordedRunEvent(score, wave, kills, bossesDefeated, difficulty, skin, map),
+                    )
+                }
             }
-        }
     }
 
     @After
@@ -188,7 +288,10 @@ class GameSimulationPartialCreditTest {
         soundEngine.release()
     }
 
-    private fun scoreKillsWithBoss(regularCount: Int = 2, includeBoss: Boolean = true) {
+    private fun scoreKillsWithBoss(
+        regularCount: Int = 2,
+        includeBoss: Boolean = true,
+    ) {
         simulation.enemies.clear()
         simulation.missiles.clear()
         val tx = 0f
@@ -205,8 +308,8 @@ class GameSimulationPartialCreditTest {
                     z = tz,
                     hp = 1f,
                     maxHp = 20f,
-                    attackCooldown = 10f
-                )
+                    attackCooldown = 10f,
+                ),
             )
         }
         if (includeBoss) {
@@ -219,8 +322,8 @@ class GameSimulationPartialCreditTest {
                     z = tz,
                     hp = 1f,
                     maxHp = 200f,
-                    attackCooldown = 10f
-                )
+                    attackCooldown = 10f,
+                ),
             )
         }
 
@@ -237,60 +340,62 @@ class GameSimulationPartialCreditTest {
                 apexHeight = 6f,
                 duration = 0.02f,
                 damage = 500f,
-                blastRadius = 12f
-            )
+                blastRadius = 12f,
+            ),
         )
         simulation.step(0.05f)
     }
 
     @Test
-    fun pausedExitToMenu_withProgress_recordsPartialRunOnceAndPersistsCareerStats() = runTest {
-        val highScoreDao = FakeHighScoreDao()
-        val profileDao = FakeCareerProfileDao()
-        val repository = GameRepository(highScoreDao, profileDao)
+    fun pausedExitToMenu_withProgress_recordsPartialRunOnceAndPersistsCareerStats() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
 
-        simulation.startNewRun()
-        simulation.drainPendingCommands()
-        scoreKillsWithBoss(regularCount = 2, includeBoss = true)
+            simulation.startNewRun()
+            simulation.drainPendingCommands()
+            scoreKillsWithBoss(regularCount = 2, includeBoss = true)
 
-        assertTrue("Expected positive score after kills", latestHud.score > 0)
-        assertEquals(3, latestHud.kills)
+            assertTrue("Expected positive score after kills", latestHud.score > 0)
+            assertEquals(3, latestHud.kills)
 
-        simulation.togglePause()
-        simulation.drainPendingCommands()
-        assertEquals(GamePhase.PAUSED, simulation.phase)
+            simulation.togglePause()
+            simulation.drainPendingCommands()
+            assertEquals(GamePhase.PAUSED, simulation.phase)
 
-        // Confirm exit twice rapidly (double-tap simulation)
-        simulation.returnToTitle()
-        simulation.returnToTitle()
-        simulation.drainPendingCommands()
+            // Confirm exit twice rapidly (double-tap simulation)
+            simulation.returnToTitle()
+            simulation.returnToTitle()
+            simulation.drainPendingCommands()
 
-        assertEquals(GamePhase.TITLE, simulation.phase)
-        assertEquals(1, recordedRuns.size)
+            assertEquals(GamePhase.TITLE, simulation.phase)
+            assertEquals(1, recordedRuns.size)
 
-        val event = recordedRuns.single()
-        assertTrue(event.score > 0)
-        assertEquals(3, event.kills)
-        assertEquals(1, event.bossesDefeated)
-        assertEquals(1, event.wave)
+            val event = recordedRuns.single()
+            assertTrue(event.score > 0)
+            assertEquals(3, event.kills)
+            assertEquals(1, event.bossesDefeated)
+            assertEquals(1, event.wave)
 
-        val saveResult = repository.recordCompletedRun(
-            score = event.score,
-            waveReached = event.wave,
-            kills = event.kills,
-            bossesDefeated = event.bossesDefeated,
-            difficulty = event.difficulty,
-            skin = event.skin,
-            map = event.map
-        )
-        assertTrue(saveResult.isNewHighScore)
-        val savedProfile = profileDao.getProfileOnce()!!
-        assertEquals(3, savedProfile.totalKills)
-        assertEquals(1, savedProfile.totalBossesDefeated)
-        assertEquals(event.score, savedProfile.highestScore)
-        assertEquals(1, savedProfile.totalRuns)
-        assertEquals(1, highScoreDao.insertedRecords.size)
-    }
+            val saveResult =
+                repository.recordCompletedRun(
+                    score = event.score,
+                    waveReached = event.wave,
+                    kills = event.kills,
+                    bossesDefeated = event.bossesDefeated,
+                    difficulty = event.difficulty,
+                    skin = event.skin,
+                    map = event.map,
+                )
+            assertTrue(saveResult.isNewHighScore)
+            val savedProfile = profileDao.getProfileOnce()!!
+            assertEquals(3, savedProfile.totalKills)
+            assertEquals(1, savedProfile.totalBossesDefeated)
+            assertEquals(event.score, savedProfile.highestScore)
+            assertEquals(1, savedProfile.totalRuns)
+            assertEquals(1, highScoreDao.insertedRecords.size)
+        }
 
     @Test
     fun pausedRedeploy_withProgress_recordsPreviousRunOnceAndResetsNewRun() {
@@ -345,6 +450,7 @@ class GameSimulationPartialCreditTest {
 
     @Test
     fun returningToTitleAfterGameOver_doesNotDoubleRecordRun() {
+        simulation.setTutorialCompleted(true)
         simulation.startNewRun()
         simulation.drainPendingCommands()
         scoreKillsWithBoss(regularCount = 1, includeBoss = false)
@@ -366,8 +472,8 @@ class GameSimulationPartialCreditTest {
                 duration = 0.02f,
                 damage = 500f,
                 isLaserBolt = false,
-                source = DefeatSource.MORTAR
-            )
+                source = DefeatSource.MORTAR,
+            ),
         )
         simulation.step(0.05f)
         assertEquals(GamePhase.GAME_OVER, simulation.phase)
