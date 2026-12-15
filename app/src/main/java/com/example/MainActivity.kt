@@ -1,5 +1,9 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -21,6 +25,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
@@ -40,6 +45,7 @@ import com.example.game.ProjectedOverlayState
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.ArmoryOverlay
+import com.example.ui.BattlefieldAssistiveLayer
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.GameOverOverlay
@@ -104,6 +110,8 @@ internal fun AtomStrikeScreen(
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    SyncPhaseOrientation(phase = route.phase)
 
     // Defer GLSurfaceView creation until Compose's first two frames have committed so
     // ViewRootImpl's initial SurfaceSyncGroup (wmsSync-VRI) finishes in <30ms without EGL contention.
@@ -182,6 +190,21 @@ internal fun AtomStrikeScreen(
                 )
             }
 
+            // Reusable keyboard, D-pad, Switch Access, and TalkBack command layer over the GL viewport
+            if (route.phase == GamePhase.PLAYING) {
+                BattlefieldAssistiveLayerHost(
+                    hudStateFlow = viewModel.hudState,
+                    onFocusChanged = viewModel::setReticleFocusActive,
+                    onMoveReticle = viewModel::moveReticle,
+                    onCycleTarget = viewModel::cycleReticleTarget,
+                    onFireAtReticle = viewModel::fireAtReticle,
+                    onRedirectOrbitalBeam = viewModel::redirectOrbitalBeamToReticle,
+                    onSelectWarhead = viewModel::selectWarhead,
+                    onFireSuperweapon = viewModel::fireSuperweapon,
+                    onPause = viewModel::togglePause
+                )
+            }
+
             // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); isolated leaf composable
             NukeFlashOverlay(nukeFlashAlphaFlow = viewModel.nukeFlashAlpha)
 
@@ -236,7 +259,8 @@ internal fun AtomStrikeScreen(
                         onPause = viewModel::togglePause,
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
-                        onSelectWarhead = viewModel::selectWarhead
+                        onSelectWarhead = viewModel::selectWarhead,
+                        onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                 }
 
@@ -249,7 +273,8 @@ internal fun AtomStrikeScreen(
                         onPause = viewModel::togglePause,
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
-                        onSelectWarhead = viewModel::selectWarhead
+                        onSelectWarhead = viewModel::selectWarhead,
+                        onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                     PauseOverlay(
                         sfxEnabled = profile.sfxEnabled,
@@ -314,6 +339,32 @@ internal fun NukeFlashOverlay(
 }
 
 @Composable
+private fun BattlefieldAssistiveLayerHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    onFocusChanged: (Boolean) -> Unit,
+    onMoveReticle: (dx: Float, dz: Float) -> Unit,
+    onCycleTarget: (direction: Int, wrap: Boolean) -> Boolean,
+    onFireAtReticle: () -> Unit,
+    onRedirectOrbitalBeam: () -> Boolean,
+    onSelectWarhead: (WarheadMode) -> Unit,
+    onFireSuperweapon: (SuperweaponType) -> Unit,
+    onPause: () -> Unit
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    BattlefieldAssistiveLayer(
+        hud = hud,
+        onFocusChanged = onFocusChanged,
+        onMoveReticle = onMoveReticle,
+        onCycleTarget = onCycleTarget,
+        onFireAtReticle = onFireAtReticle,
+        onRedirectOrbitalBeam = onRedirectOrbitalBeam,
+        onSelectWarhead = onSelectWarhead,
+        onFireSuperweapon = onFireSuperweapon,
+        onPause = onPause
+    )
+}
+
+@Composable
 private fun CombatHudHost(
     hudStateFlow: StateFlow<GameHudState>,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>,
@@ -322,7 +373,8 @@ private fun CombatHudHost(
     onPause: () -> Unit,
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
-    onSelectWarhead: (WarheadMode) -> Unit
+    onSelectWarhead: (WarheadMode) -> Unit,
+    onToggleOrbitalAutoSweep: () -> Unit
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     CombatHud(
@@ -332,6 +384,7 @@ private fun CombatHudHost(
         onToggleSfx = onToggleSfx,
         onFireSuperweapon = onFireSuperweapon,
         onSelectWarhead = onSelectWarhead,
+        onToggleOrbitalAutoSweep = onToggleOrbitalAutoSweep,
         isPaused = isPaused,
         projectedOverlayStateFlow = projectedOverlayStateFlow
     )
@@ -371,4 +424,30 @@ private fun GameOverHost(
         onOpenArmory = onOpenArmory,
         onReturnMenu = onReturnMenu
     )
+}
+
+internal fun orientationForPhase(phase: GamePhase): Int = when (phase) {
+    GamePhase.PLAYING -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    GamePhase.TITLE,
+    GamePhase.PAUSED,
+    GamePhase.UPGRADE_DRAFT,
+    GamePhase.GAME_OVER -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+}
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+internal fun SyncPhaseOrientation(phase: GamePhase) {
+    val context = LocalContext.current
+    LaunchedEffect(phase) {
+        val activity = context.findActivity() ?: return@LaunchedEffect
+        val targetOrientation = orientationForPhase(phase)
+        if (activity.requestedOrientation != targetOrientation) {
+            activity.requestedOrientation = targetOrientation
+        }
+    }
 }
