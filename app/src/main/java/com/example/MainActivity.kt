@@ -1,5 +1,9 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -22,6 +26,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
@@ -95,6 +100,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalActivity.current
+
+    SyncPhaseOrientation(phase = hud.phase)
 
     // Defer GLSurfaceView creation until Compose's first two frames have committed so
     // ViewRootImpl's initial SurfaceSyncGroup (wmsSync-VRI) finishes in <30ms without EGL contention.
@@ -307,6 +314,32 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     )
                 }
             }
+        }
+    }
+}
+
+internal fun orientationForPhase(phase: GamePhase): Int = when (phase) {
+    GamePhase.PLAYING -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    GamePhase.TITLE,
+    GamePhase.PAUSED,
+    GamePhase.UPGRADE_DRAFT,
+    GamePhase.GAME_OVER -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+}
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+internal fun SyncPhaseOrientation(phase: GamePhase) {
+    val context = LocalContext.current
+    LaunchedEffect(phase) {
+        val activity = context.findActivity() ?: return@LaunchedEffect
+        val targetOrientation = orientationForPhase(phase)
+        if (activity.requestedOrientation != targetOrientation) {
+            activity.requestedOrientation = targetOrientation
         }
     }
 }
