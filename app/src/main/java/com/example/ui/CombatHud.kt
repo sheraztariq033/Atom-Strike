@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Flare
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Warning
@@ -98,6 +99,8 @@ import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.game.OnboardingUiState
+import com.example.game.ProjectedTacticalCallout
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -126,6 +129,7 @@ fun CombatHud(
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit,
+    onSkipOnboarding: () -> Unit = {},
     onToggleOrbitalAutoSweep: () -> Unit = {}
 ) {
     val fmt = rememberIntegerFormatter()
@@ -244,6 +248,17 @@ fun CombatHud(
                         )
                     ),
                     color = baseColor
+                )
+            }
+
+            // World-projected non-blocking tactical onboarding callout (frozen target or fuel depot ring)
+            val worldCallout = hud.onboarding?.worldCallout
+            if (worldCallout != null) {
+                WorldTacticalCalloutOverlay(
+                    callout = worldCallout,
+                    viewW = viewW,
+                    viewH = viewH,
+                    freezePulses = freezePulses
                 )
             }
         }
@@ -515,11 +530,30 @@ fun CombatHud(
                     }
                 }
 
+                // Interactive Wave 1 Guided Onboarding Banner
+                val activeOnboarding = hud.onboarding
+                AnimatedVisibility(
+                    visible = activeOnboarding != null,
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut()
+                ) {
+                    if (activeOnboarding != null) {
+                        OnboardingPromptBanner(
+                            onboarding = activeOnboarding,
+                            onSkip = onSkipOnboarding
+                        )
+                    }
+                }
+
                 // Meteor Storm Alert / Wave 1 Aim Hint / Wave Banner
-                val showWave1AimHint = hud.phase == GamePhase.PLAYING && hud.wave == 1 && hud.salvosFiredInRun < 2
+                val showWave1AimHint = hud.phase == GamePhase.PLAYING &&
+                    hud.wave == 1 &&
+                    hud.salvosFiredInRun < 2 &&
+                    activeOnboarding == null
                 val primaryAlertText = when {
                     hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
                     hud.meteorStormActive -> stringResource(R.string.meteor_warning)
+                    activeOnboarding != null -> null
                     showWave1AimHint -> stringResource(R.string.wave1_aim_hint)
                     hud.waveBannerText != null -> hud.waveBannerText
                     else -> null
@@ -781,61 +815,50 @@ fun CombatHud(
                                 .padding(horizontal = 8.dp, vertical = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            val warheadButtons: @Composable () -> Unit = {
+                                WarheadModeButton(
+                                    mode = WarheadMode.THERMOBARIC,
+                                    selected = hud.warheadMode == WarheadMode.THERMOBARIC,
+                                    highlighted = hud.onboarding?.highlightedWarhead == WarheadMode.THERMOBARIC,
+                                    freezePulses = freezePulses,
+                                    accent = OrdnanceAmber,
+                                    icon = Icons.Filled.LocalFireDepartment,
+                                    onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
+                                )
+                                WarheadModeButton(
+                                    mode = WarheadMode.CRYO_SHATTER,
+                                    selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
+                                    highlighted = hud.onboarding?.highlightedWarhead == WarheadMode.CRYO_SHATTER,
+                                    freezePulses = freezePulses,
+                                    accent = AegisCyan,
+                                    icon = Icons.Filled.AcUnit,
+                                    onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
+                                )
+                                WarheadModeButton(
+                                    mode = WarheadMode.RAIL_LANCE,
+                                    selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
+                                    highlighted = hud.onboarding?.highlightedWarhead == WarheadMode.RAIL_LANCE,
+                                    freezePulses = freezePulses,
+                                    accent = RailViolet,
+                                    icon = Icons.Filled.GpsFixed,
+                                    onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
+                                )
+                            }
                             if (expandedFontScale) {
                                 FlowRow(
                                     modifier = Modifier.selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    WarheadModeButton(
-                                        mode = WarheadMode.THERMOBARIC,
-                                        selected = hud.warheadMode == WarheadMode.THERMOBARIC,
-                                        accent = OrdnanceAmber,
-                                        icon = Icons.Filled.LocalFireDepartment,
-                                        onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
-                                    )
-                                    WarheadModeButton(
-                                        mode = WarheadMode.CRYO_SHATTER,
-                                        selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
-                                        accent = AegisCyan,
-                                        icon = Icons.Filled.AcUnit,
-                                        onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
-                                    )
-                                    WarheadModeButton(
-                                        mode = WarheadMode.RAIL_LANCE,
-                                        selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
-                                        accent = RailViolet,
-                                        icon = Icons.Filled.GpsFixed,
-                                        onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
-                                    )
+                                    warheadButtons()
                                 }
                             } else {
                                 Row(
                                     modifier = Modifier.selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.Bottom
                                 ) {
-                                    WarheadModeButton(
-                                        mode = WarheadMode.THERMOBARIC,
-                                        selected = hud.warheadMode == WarheadMode.THERMOBARIC,
-                                        accent = OrdnanceAmber,
-                                        icon = Icons.Filled.LocalFireDepartment,
-                                        onClick = { onSelectWarhead(WarheadMode.THERMOBARIC) }
-                                    )
-                                    WarheadModeButton(
-                                        mode = WarheadMode.CRYO_SHATTER,
-                                        selected = hud.warheadMode == WarheadMode.CRYO_SHATTER,
-                                        accent = AegisCyan,
-                                        icon = Icons.Filled.AcUnit,
-                                        onClick = { onSelectWarhead(WarheadMode.CRYO_SHATTER) }
-                                    )
-                                    WarheadModeButton(
-                                        mode = WarheadMode.RAIL_LANCE,
-                                        selected = hud.warheadMode == WarheadMode.RAIL_LANCE,
-                                        accent = RailViolet,
-                                        icon = Icons.Filled.GpsFixed,
-                                        onClick = { onSelectWarhead(WarheadMode.RAIL_LANCE) }
-                                    )
+                                    warheadButtons()
                                 }
                             }
 
@@ -887,7 +910,7 @@ fun CombatHud(
                 // === BOTTOM-RIGHT: 3 Tactical Superweapon Charge Pads ===
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(if (expandedFontScale) 6.dp else 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     SuperweaponPad(
                         type = SuperweaponType.EMP_PULSE,
@@ -895,6 +918,7 @@ fun CombatHud(
                         icon = Icons.Filled.Bolt,
                         accentColor = AegisCyan,
                         isActive = false,
+                        highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.EMP_PULSE,
                         freezePulses = freezePulses,
                         onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) }
                     )
@@ -904,6 +928,7 @@ fun CombatHud(
                         icon = Icons.Filled.Flare,
                         accentColor = SupplyEmerald,
                         isActive = hud.orbitalLaserActive,
+                        highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.ORBITAL_LASER,
                         freezePulses = freezePulses,
                         onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) }
                     )
@@ -913,6 +938,7 @@ fun CombatHud(
                         icon = Icons.Filled.Whatshot,
                         accentColor = WarheadOrange,
                         isActive = false,
+                        highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.ATOM_STRIKE,
                         freezePulses = freezePulses,
                         onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) }
                     )
@@ -923,46 +949,256 @@ fun CombatHud(
 }
 
 @Composable
+private fun OnboardingPromptBanner(
+    onboarding: OnboardingUiState,
+    onSkip: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .testTag("onboarding_banner"),
+        color = CarbonGlass,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.25.dp, AegisCyan)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.onboarding_step_format,
+                    onboarding.step.stepNumber,
+                    onboarding.step.totalSteps
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = AegisCyan,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier.testTag("onboarding_step_label")
+            )
+            Text(
+                text = onboarding.promptText,
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .testTag("onboarding_prompt_text")
+            )
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = Role.Button, onClick = onSkip)
+                    .testTag("onboarding_skip_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(CarbonElevated.copy(alpha = 0.9f))
+                        .border(1.dp, CarbonBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_skip),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HudTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldTacticalCalloutOverlay(
+    callout: ProjectedTacticalCallout,
+    viewW: Float,
+    viewH: Float,
+    freezePulses: Boolean = false
+) {
+    val density = LocalDensity.current
+    val accent = Color(callout.accentHex.toInt())
+    val pulse = if (freezePulses) {
+        1.0f
+    } else {
+        val pulseTransition = rememberInfiniteTransition(label = "world_callout_pulse")
+        val animated by pulseTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "callout_pulse"
+        )
+        animated
+    }
+
+    val halfW = with(density) { 80.dp.toPx() }
+    val halfH = with(density) { (if (callout.isPulsingRing) 48.dp else 30.dp).toPx() }
+    val xPx = (callout.screenX * viewW - halfW).roundToInt()
+        .coerceIn(0, (viewW - halfW * 2f).roundToInt().coerceAtLeast(0))
+    val yPx = (callout.screenY * viewH - halfH).roundToInt()
+        .coerceIn(0, (viewH - halfH * 2f).roundToInt().coerceAtLeast(0))
+
+    Column(
+        modifier = Modifier
+            .offset { IntOffset(xPx, yPx) }
+            .width(160.dp)
+            .testTag("onboarding_world_callout"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            color = CarbonGlass,
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.75f + 0.25f * pulse))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = pulse))
+                )
+                Text(
+                    text = callout.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
+        if (callout.isPulsingRing) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Canvas(modifier = Modifier.size(56.dp)) {
+                val outerR = (size.minDimension * 0.36f) + (size.minDimension * 0.12f * pulse)
+                drawCircle(
+                    color = accent.copy(alpha = 0.35f + 0.55f * pulse),
+                    radius = outerR,
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.85f),
+                    radius = size.minDimension * 0.16f,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(accent.copy(alpha = 0.75f))
+            )
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .border(1.dp, accent.copy(alpha = 0.85f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WarheadModeButton(
     mode: WarheadMode,
     selected: Boolean,
+    highlighted: Boolean = false,
+    freezePulses: Boolean = false,
     accent: Color,
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    TacticalSelectableItem(
-        selected = selected,
-        onClick = onClick,
-        role = Role.RadioButton,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 74.dp, minHeight = MinTouchTargetDp)
-            .testTag("warhead_${mode.name.lowercase()}"),
-        containerColor = if (selected) accent.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accent else CarbonBorder
-        ),
-        shape = RoundedCornerShape(8.dp),
-        contentAlignment = Alignment.Center
+    val pulse = if (freezePulses || !highlighted) {
+        1.0f
+    } else {
+        val highlightTransition = rememberInfiniteTransition(label = "warhead_highlight_${mode.name}")
+        val animated by highlightTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
+            label = "warhead_pulse"
+        )
+        animated
+    }
+    val borderColor = when {
+        highlighted -> AegisCyan.copy(alpha = if (freezePulses) 1.0f else 0.55f + 0.45f * pulse)
+        selected -> accent
+        else -> CarbonBorder
+    }
+    val borderWidth = when {
+        highlighted -> 2.dp
+        selected -> 1.5.dp
+        else -> 1.dp
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
+        if (highlighted) {
             Icon(
-                imageVector = icon,
-                contentDescription = mode.label,
-                tint = if (selected) accent else HudTextMuted,
-                modifier = Modifier.size(18.dp)
+                imageVector = Icons.Filled.KeyboardArrowUp,
+                contentDescription = null,
+                tint = AegisCyan.copy(alpha = pulse),
+                modifier = Modifier
+                    .size(14.dp)
+                    .offset(y = if (freezePulses) 0.dp else (-2 * pulse).dp)
             )
-            Text(
-                text = mode.shortName,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) HudTextPrimary else HudTextMuted,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+        }
+        TacticalSelectableItem(
+            selected = selected,
+            onClick = onClick,
+            role = Role.RadioButton,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 74.dp, minHeight = MinTouchTargetDp)
+                .testTag("warhead_${mode.name.lowercase()}"),
+            containerColor = when {
+                selected -> accent.copy(alpha = 0.24f)
+                highlighted -> AegisCyan.copy(alpha = 0.16f * pulse)
+                else -> CarbonElevated.copy(alpha = 0.85f)
+            },
+            border = BorderStroke(
+                width = borderWidth,
+                color = borderColor
+            ),
+            shape = RoundedCornerShape(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = mode.label,
+                    tint = if (selected || highlighted) accent else HudTextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = mode.shortName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected || highlighted) HudTextPrimary else HudTextMuted,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -1022,6 +1258,7 @@ private fun SuperweaponPad(
     icon: ImageVector,
     accentColor: Color,
     isActive: Boolean,
+    highlighted: Boolean = false,
     freezePulses: Boolean,
     onActivate: () -> Unit
 ) {
@@ -1065,7 +1302,7 @@ private fun SuperweaponPad(
             shakeOffsetPx.snapTo(0f)
         }
     }
-    val pulseAlpha = if (freezePulses || !isReady) {
+    val pulseAlpha = if (freezePulses || (!isReady && !highlighted)) {
         1.0f
     } else {
         val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
@@ -1078,85 +1315,101 @@ private fun SuperweaponPad(
         animated
     }
 
-    Box(
-        modifier = Modifier
-            .graphicsLayer { translationX = shakeOffsetPx.value }
-            .defaultMinSize(minWidth = minDiameter, minHeight = minDiameter)
-            .clip(padShape)
-            .background(
-                if (isReady) {
-                    accentColor.copy(alpha = if (freezePulses) 0.28f else 0.24f * pulseAlpha)
-                } else {
-                    CarbonGlass
-                }
-            )
-            .then(
-                if (isReady && freezePulses) {
-                    Modifier.border(2.dp, accentColor, padShape)
-                } else {
-                    Modifier
-                }
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = type.label
-                stateDescription = stateText
-                progressBarRangeInfo = ProgressBarRangeInfo(clampedCharge, 0f..1f)
-            }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = activateLabel,
-                onClick = {
-                    if (!isReady) {
-                        deniedTapSeq += 1
-                    }
-                    onActivate()
-                }
-            )
-            .testTag("superweapon_${type.name.lowercase()}"),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.matchParentSize().padding(3.dp)) {
-            drawArc(
-                color = CarbonBorder.copy(alpha = 0.6f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = if (isReady) accentColor else accentColor.copy(alpha = 0.72f),
-                startAngle = -90f,
-                sweepAngle = 360f * clampedCharge,
-                useCenter = false,
-                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (highlighted) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowUp,
+                contentDescription = null,
+                tint = AegisCyan.copy(alpha = pulseAlpha),
+                modifier = Modifier
+                    .size(16.dp)
+                    .offset(y = if (freezePulses) 0.dp else (-2 * pulseAlpha).dp)
             )
         }
-
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Box(
+            modifier = Modifier
+                .graphicsLayer { translationX = shakeOffsetPx.value }
+                .defaultMinSize(minWidth = minDiameter, minHeight = minDiameter)
+                .clip(padShape)
+                .background(
+                    if (isReady) {
+                        accentColor.copy(alpha = if (freezePulses) 0.28f else 0.24f * pulseAlpha)
+                    } else {
+                        CarbonGlass
+                    }
+                )
+                .then(
+                    when {
+                        highlighted -> Modifier.border(
+                            2.5.dp,
+                            AegisCyan.copy(alpha = if (freezePulses) 1.0f else 0.55f + 0.45f * pulseAlpha),
+                            padShape
+                        )
+                        isReady && freezePulses -> Modifier.border(2.dp, accentColor, padShape)
+                        else -> Modifier
+                    }
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = type.label
+                    stateDescription = stateText
+                    progressBarRangeInfo = ProgressBarRangeInfo(clampedCharge, 0f..1f)
+                }
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = activateLabel,
+                    onClick = {
+                        if (!isReady) {
+                            deniedTapSeq += 1
+                        }
+                        onActivate()
+                    }
+                )
+                .testTag("superweapon_${type.name.lowercase()}"),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isReady) accentColor else accentColor.copy(alpha = 0.8f),
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = type.shortCode,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
-                color = if (isReady) HudTextPrimary else HudTextSecondary,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
-                color = if (isReady) accentColor else accentColor.copy(alpha = 0.9f),
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+            Canvas(modifier = Modifier.matchParentSize().padding(3.dp)) {
+                drawArc(
+                    color = CarbonBorder.copy(alpha = 0.6f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = if (isReady) accentColor else accentColor.copy(alpha = 0.72f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * clampedCharge,
+                    useCenter = false,
+                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isReady) accentColor else accentColor.copy(alpha = 0.8f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = type.shortCode,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                    color = if (isReady) HudTextPrimary else HudTextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                    color = if (isReady) accentColor else accentColor.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

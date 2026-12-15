@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -610,7 +612,8 @@ private val arsenalIntelEntries = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CodexOverlay(
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onReplayTraining: () -> Unit = {}
 ) {
     var activeTab by remember { mutableStateOf(0) } // 0 = Hostiles, 1 = Arsenal
     val isPortrait = isPortraitLayout()
@@ -731,6 +734,35 @@ fun CodexOverlay(
                         )
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onReplayTraining,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("codex_replay_training_button"),
+                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f))
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    tint = AegisCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.replay_training),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AegisCyan
+                )
             }
         }
     }
