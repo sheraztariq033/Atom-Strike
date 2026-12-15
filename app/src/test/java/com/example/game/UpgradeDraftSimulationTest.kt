@@ -5,8 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
 import com.example.data.DifficultyMode
+import com.example.data.OverclockCatalog
 import com.example.data.SiloSkin
 import com.example.data.UpgradeCatalog
+import com.example.data.UpgradeId
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,8 +124,8 @@ class UpgradeDraftSimulationTest {
     }
 
     @Test
-    fun canRerollDraft_isFalseWhenThreeOrFewerEligibleRemain() {
-        // Max out all but 3 upgrades
+    fun openUpgradeDraft_backfillsEligiblePoolWithOverclockWhenThreeOrFewerStandardRemain() {
+        // Max out all but 3 standard upgrades
         UpgradeCatalog.all.drop(3).forEach { def ->
             simulation.setUpgradeStackForTest(def.id, def.maxStacks)
         }
@@ -133,15 +135,119 @@ class UpgradeDraftSimulationTest {
         assertEquals(GamePhase.UPGRADE_DRAFT, latestHud.phase)
         assertEquals(3, latestHud.upgradeChoices.size)
         assertEquals(1, latestHud.draftRerollsRemaining)
-        assertFalse(latestHud.canRerollDraft)
+        assertTrue(latestHud.canRerollDraft)
 
-        val choicesBefore = latestHud.upgradeChoices
+        val choicesBefore = latestHud.upgradeChoices.map { it.id }.toSet()
         simulation.rerollUpgradeDraft()
         simulation.drainPendingCommands()
 
-        // No-op when eligible pool <= 3
+        assertEquals(0, latestHud.draftRerollsRemaining)
+        assertFalse(latestHud.canRerollDraft)
+        assertEquals(3, latestHud.upgradeChoices.size)
+        assertTrue(
+            "Expected reroll to draw overclock cards when <=3 standard upgrades remain",
+            latestHud.upgradeChoices.any { it.isOverclock }
+        )
+        assertTrue(
+            "Expected reroll to change at least one offered card",
+            latestHud.upgradeChoices.map { it.id }.toSet() != choicesBefore
+        )
+    }
+
+    @Test
+    fun openUpgradeDraft_presentsThreeOverclockCardsAndKeepsRerollEnabledAfterAll37StacksFill() {
+        val totalStandardStacks = UpgradeCatalog.all.sumOf { it.maxStacks }
+        assertEquals(37, totalStandardStacks)
+
+        UpgradeCatalog.all.forEach { def ->
+            simulation.setUpgradeStackForTest(def.id, def.maxStacks)
+        }
+
+        simulation.openUpgradeDraft()
+
+        assertEquals(GamePhase.UPGRADE_DRAFT, latestHud.phase)
+        assertEquals(3, latestHud.upgradeChoices.size)
+        assertTrue(
+            "Expected all 3 cards to be Overclock cards after all 37 standard stacks fill",
+            latestHud.upgradeChoices.all { it.isOverclock }
+        )
         assertEquals(1, latestHud.draftRerollsRemaining)
-        assertEquals(choicesBefore, latestHud.upgradeChoices)
+        assertTrue("Expected reroll to remain enabled in Overclock Draft", latestHud.canRerollDraft)
+
+        val initialIds = latestHud.upgradeChoices.map { it.id }.toSet()
+        simulation.rerollUpgradeDraft()
+        simulation.drainPendingCommands()
+
+        assertEquals(GamePhase.UPGRADE_DRAFT, latestHud.phase)
+        assertEquals(0, latestHud.draftRerollsRemaining)
+        assertEquals(3, latestHud.upgradeChoices.size)
+        assertTrue(latestHud.upgradeChoices.all { it.isOverclock })
+        val missingFourth = OverclockCatalog.all.map { it.id }.first { it !in initialIds }
+        assertTrue(
+            "Expected unshown overclock card ($missingFourth) to appear on reroll",
+            latestHud.upgradeChoices.any { it.id == missingFourth }
+        )
+    }
+
+    @Test
+    fun selectOverclockCard_incrementsStackUnboundedly_andAppliesCombatBonusInNextWave() {
+        UpgradeCatalog.all.forEach { def ->
+            simulation.setUpgradeStackForTest(def.id, def.maxStacks)
+        }
+
+        val yieldCard = OverclockCatalog.all.first { it.id == UpgradeId.OVERCLOCK_WARHEAD_YIELD }
+        val aegisCard = OverclockCatalog.all.first { it.id == UpgradeId.OVERCLOCK_AEGIS_SURGE }
+        val fusionCard = OverclockCatalog.all.first { it.id == UpgradeId.OVERCLOCK_FUSION_CATALYST }
+        val turretCard = OverclockCatalog.all.first { it.id == UpgradeId.OVERCLOCK_TURRET_OVERDRIVE }
+
+        val dmgBefore = simulation.currentPlayerMissileDamageForTest()
+        val maxShieldBefore = latestHud.maxShield
+        val regenBefore = simulation.currentShieldRegenRateForTest()
+        val chargeBefore = simulation.currentChargeMultiplierForTest()
+        val turretBefore = simulation.currentTurretDamageForTest()
+
+        // Pick Warhead Yield twice to confirm unbounded stacking
+        repeat(2) {
+            simulation.openUpgradeDraft()
+            simulation.selectUpgrade(yieldCard)
+            simulation.drainPendingCommands()
+        }
+        assertEquals(2, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_WARHEAD_YIELD])
+        assertTrue(
+            "Expected Warhead Yield Overclock to increase missile damage",
+            simulation.currentPlayerMissileDamageForTest() > dmgBefore
+        )
+
+        // Pick Aegis Surge
+        simulation.openUpgradeDraft()
+        simulation.selectUpgrade(aegisCard)
+        simulation.drainPendingCommands()
+        assertEquals(1, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_AEGIS_SURGE])
+        assertEquals(maxShieldBefore + 30f, latestHud.maxShield, 0.01f)
+        assertTrue(
+            "Expected Aegis Surge Overclock to boost shield regen rate",
+            simulation.currentShieldRegenRateForTest() > regenBefore
+        )
+
+        // Pick Fusion Catalyst
+        simulation.openUpgradeDraft()
+        simulation.selectUpgrade(fusionCard)
+        simulation.drainPendingCommands()
+        assertEquals(1, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_FUSION_CATALYST])
+        assertTrue(
+            "Expected Fusion Catalyst Overclock to boost superweapon charge speed",
+            simulation.currentChargeMultiplierForTest() > chargeBefore
+        )
+
+        // Pick Turret Overdrive
+        simulation.openUpgradeDraft()
+        simulation.selectUpgrade(turretCard)
+        simulation.drainPendingCommands()
+        assertEquals(1, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_TURRET_OVERDRIVE])
+        assertTrue(
+            "Expected Turret Overdrive Overclock to boost CIWS turret DPS",
+            simulation.currentTurretDamageForTest() > turretBefore
+        )
     }
 
     @Test
