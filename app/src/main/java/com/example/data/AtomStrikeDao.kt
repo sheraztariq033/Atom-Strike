@@ -11,7 +11,7 @@ interface HighScoreDao {
     @Query("SELECT * FROM high_scores ORDER BY score DESC, waveReached DESC LIMIT 50")
     fun observeTopScores(): Flow<List<HighScoreRecord>>
 
-    @Query("SELECT * FROM high_scores WHERE difficultyName = :difficulty ORDER BY score DESC, waveReached DESC LIMIT 30")
+    @Query("SELECT * FROM high_scores WHERE difficultyName = :difficulty ORDER BY score DESC, waveReached DESC LIMIT 50")
     fun observeScoresByDifficulty(difficulty: String): Flow<List<HighScoreRecord>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -46,6 +46,12 @@ interface CareerProfileDao {
 
     @Query("UPDATE career_profile SET hapticsEnabled = :enabled WHERE id = 1")
     suspend fun updateHapticsEnabled(enabled: Boolean)
+
+    @Query("UPDATE career_profile SET sfxVolume = :volume WHERE id = 1")
+    suspend fun updateSfxVolume(volume: Float)
+
+    @Query("UPDATE career_profile SET reducedFlashAndShake = :enabled WHERE id = 1")
+    suspend fun updateReducedFlashAndShake(enabled: Boolean)
 
     @Query("UPDATE career_profile SET reducedMotionEnabled = :enabled WHERE id = 1")
     suspend fun updateReducedMotionEnabled(enabled: Boolean)

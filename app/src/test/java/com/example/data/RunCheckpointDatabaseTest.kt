@@ -39,7 +39,7 @@ class RunCheckpointDatabaseTest {
     }
 
     @Test
-    fun `migration from v1 to v5 preserves high_scores and career_profile and creates saved_run_checkpoint`() = runTest {
+    fun `migration from v1 to v6 preserves high_scores and career_profile and creates saved_run_checkpoint`() = runTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
@@ -91,14 +91,9 @@ class RunCheckpointDatabaseTest {
             sqlite.version = 1
         }
 
-        // Open with Room v5 + explicit MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, and MIGRATION_4_5
+        // Open with Room v6 + explicit migrations through MIGRATION_5_6
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         db = migratedDb
@@ -131,7 +126,7 @@ class RunCheckpointDatabaseTest {
     }
 
     @Test
-    fun `migration from v2 to v5 preserves selectedMapName and mapName and creates saved_run_checkpoint`() = runTest {
+    fun `migration from v2 to v6 preserves selectedMapName and mapName and creates saved_run_checkpoint`() = runTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
@@ -186,12 +181,7 @@ class RunCheckpointDatabaseTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         db = migratedDb

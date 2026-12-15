@@ -115,6 +115,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
     var showOverwriteDialog by remember { mutableStateOf(false) }
@@ -234,8 +235,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 )
             }
 
-            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion
-            if (!isReducedMotion && hud.nukeFlashAlpha > 0.01f) {
+            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion or reduced flash & shake
+            if (!isReducedMotion && !profile.reducedFlashAndShake && hud.nukeFlashAlpha > 0.01f) {
                 val cappedAlpha = (hud.nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)
                 Box(
                     modifier = Modifier
@@ -291,6 +292,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
+                            selectedDifficulty = leaderboardDifficulty,
+                            onSelectDifficulty = viewModel::selectLeaderboardDifficulty,
                             profile = profile,
                             onClose = viewModel::closeModal
                         )
@@ -310,11 +313,16 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     if (hud.phase == GamePhase.PAUSED) {
                         PauseOverlay(
                             sfxEnabled = profile.sfxEnabled,
+                            sfxVolume = profile.sfxVolume,
                             hapticsEnabled = profile.hapticsEnabled,
+                            reducedFlashAndShake = profile.reducedFlashAndShake,
                             reducedMotionEnabled = isReducedMotion,
                             systemReducedMotion = systemReducedMotion,
                             onToggleSfx = viewModel::toggleSfx,
+                            onSfxVolumeChange = viewModel::previewSfxVolume,
+                            onSfxVolumeChangeFinished = viewModel::setSfxVolume,
                             onToggleHaptics = viewModel::toggleHaptics,
+                            onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
                             onRestart = requestNewRun,
@@ -338,7 +346,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::startGame,
-                        onOpenArmory = viewModel::openArmory,
+                        onOpenArmory = viewModel::openArmoryFromGameOver,
                         onReturnMenu = viewModel::returnToMenu
                     )
                 }

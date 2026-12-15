@@ -13,7 +13,7 @@ data class HighScoreRecord(
     val bossesDefeated: Int,
     val difficultyName: String,
     val skinName: String,
-    val mapName: String = BattleMap.NEO_TOKYO.name,
+    val mapName: String = "",
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -34,7 +34,9 @@ data class CareerProfile(
     val dailyBountyEpochDay: Long = 0L,
     val dailyBountyProgress: Int = 0,
     val dailyBountyClaimed: Boolean = false,
-    val loginStreakDays: Int = 0
+    val loginStreakDays: Int = 0,
+    val sfxVolume: Float = 1.0f,
+    val reducedFlashAndShake: Boolean = false
 )
 
 @Entity(tableName = "saved_run_checkpoint")
