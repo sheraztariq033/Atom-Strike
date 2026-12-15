@@ -56,11 +56,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -117,7 +121,9 @@ fun TitleOverlay(
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit = {},
     onClaimDailyBounty: () -> Unit = {},
-    currentEpochDay: Long = currentUtcEpochDay()
+    currentEpochDay: Long = currentUtcEpochDay(),
+    restoreFocusModal: ActiveModal? = null,
+    onFocusRestored: () -> Unit = {}
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
     val fmt = rememberIntegerFormatter()
@@ -127,8 +133,29 @@ fun TitleOverlay(
     val milestoneSummary = remember(profile) {
         CareerMilestoneLadder.evaluate(profile)
     }
+    val mapsButtonFocus = remember { FocusRequester() }
+    val armoryButtonFocus = remember { FocusRequester() }
+    val codexButtonFocus = remember { FocusRequester() }
+    val leaderboardButtonFocus = remember { FocusRequester() }
+    val playNowButtonFocus = remember { FocusRequester() }
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
+
+    LaunchedEffect(restoreFocusModal) {
+        val target = when (restoreFocusModal) {
+            ActiveModal.MAPS -> mapsButtonFocus
+            ActiveModal.ARMORY -> armoryButtonFocus
+            ActiveModal.CODEX -> codexButtonFocus
+            ActiveModal.LEADERBOARD -> leaderboardButtonFocus
+            ActiveModal.NONE -> playNowButtonFocus
+            null -> null
+        }
+        if (target != null) {
+            withFrameNanos { }
+            runCatching { target.requestFocus() }
+            onFocusRestored()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Subtle top & bottom edge vignettes that preserve an open, unobstructed 3D center viewport
@@ -294,6 +321,7 @@ fun TitleOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 66.dp)
+                                    .focusRequester(mapsButtonFocus)
                             )
 
                             if (expandedFontScale) {
@@ -344,6 +372,7 @@ fun TitleOverlay(
                                         accent = AegisCyan,
                                         highlighted = false,
                                         tag = "armory_button",
+                                        modifier = Modifier.focusRequester(armoryButtonFocus),
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
@@ -352,6 +381,7 @@ fun TitleOverlay(
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "codex_button",
+                                        modifier = Modifier.focusRequester(codexButtonFocus),
                                         onClick = onOpenCodex
                                     )
                                     DockActionButton(
@@ -362,6 +392,7 @@ fun TitleOverlay(
                                         tag = "leaderboard_button",
                                         badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                         badgeTag = "scores_milestone_badge",
+                                        modifier = Modifier.focusRequester(leaderboardButtonFocus),
                                         onClick = onOpenLeaderboard
                                     )
                                 }
@@ -376,7 +407,9 @@ fun TitleOverlay(
                                         accent = AegisCyan,
                                         highlighted = false,
                                         tag = "armory_button",
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .focusRequester(armoryButtonFocus),
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
@@ -385,7 +418,9 @@ fun TitleOverlay(
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "codex_button",
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .focusRequester(codexButtonFocus),
                                         onClick = onOpenCodex
                                     )
                                     DockActionButton(
@@ -396,7 +431,9 @@ fun TitleOverlay(
                                         tag = "leaderboard_button",
                                         badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                         badgeTag = "scores_milestone_badge",
-                                        modifier = Modifier.weight(1.22f),
+                                        modifier = Modifier
+                                            .weight(1.22f)
+                                            .focusRequester(leaderboardButtonFocus),
                                         onClick = onOpenLeaderboard
                                     )
                                 }
@@ -411,6 +448,7 @@ fun TitleOverlay(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 52.dp)
+                                            .focusRequester(playNowButtonFocus)
                                             .testTag("resume_run_button"),
                                         icon = Icons.Filled.PlayArrow,
                                         iconSize = 20.dp,
@@ -452,6 +490,7 @@ fun TitleOverlay(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 52.dp)
+                                                .focusRequester(playNowButtonFocus)
                                                 .testTag("resume_run_button"),
                                             icon = Icons.Filled.PlayArrow,
                                             iconSize = 20.dp,
@@ -489,6 +528,7 @@ fun TitleOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 52.dp)
+                                        .focusRequester(playNowButtonFocus)
                                         .testTag("play_now_button"),
                                     icon = Icons.Filled.PlayArrow,
                                     iconSize = 22.dp,
@@ -592,7 +632,9 @@ fun TitleOverlay(
                                     mapAccent = mapAccent,
                                     isPortrait = false,
                                     onOpenMaps = onOpenMaps,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(mapsButtonFocus)
                                 )
                                 FlowRow(
                                     modifier = Modifier
@@ -621,7 +663,9 @@ fun TitleOverlay(
                                         mapAccent = mapAccent,
                                         isPortrait = false,
                                         onOpenMaps = onOpenMaps,
-                                        modifier = Modifier.weight(1.22f)
+                                        modifier = Modifier
+                                            .weight(1.22f)
+                                            .focusRequester(mapsButtonFocus)
                                     )
                                     Row(
                                         modifier = Modifier
@@ -654,6 +698,7 @@ fun TitleOverlay(
                                         accent = AegisCyan,
                                         highlighted = false,
                                         tag = "armory_button",
+                                        modifier = Modifier.focusRequester(armoryButtonFocus),
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
@@ -662,6 +707,7 @@ fun TitleOverlay(
                                         accent = HudTextPrimary,
                                         highlighted = false,
                                         tag = "codex_button",
+                                        modifier = Modifier.focusRequester(codexButtonFocus),
                                         onClick = onOpenCodex
                                     )
                                     DockActionButton(
@@ -672,6 +718,7 @@ fun TitleOverlay(
                                         tag = "leaderboard_button",
                                         badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                         badgeTag = "scores_milestone_badge",
+                                        modifier = Modifier.focusRequester(leaderboardButtonFocus),
                                         onClick = onOpenLeaderboard
                                     )
                                 }
@@ -681,6 +728,7 @@ fun TitleOverlay(
                                         onClick = onResumeRun,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .focusRequester(playNowButtonFocus)
                                             .testTag("resume_run_button"),
                                         icon = Icons.Filled.PlayArrow,
                                         iconSize = 20.dp,
@@ -715,6 +763,7 @@ fun TitleOverlay(
                                         onClick = onPlayNow,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .focusRequester(playNowButtonFocus)
                                             .testTag("play_now_button"),
                                         icon = Icons.Filled.PlayArrow,
                                         iconSize = 22.dp,
@@ -744,7 +793,9 @@ fun TitleOverlay(
                                             accent = AegisCyan,
                                             highlighted = false,
                                             tag = "armory_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory
                                         )
                                         DockActionButton(
@@ -753,7 +804,9 @@ fun TitleOverlay(
                                             accent = HudTextPrimary,
                                             highlighted = false,
                                             tag = "codex_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex
                                         )
                                         DockActionButton(
@@ -764,7 +817,9 @@ fun TitleOverlay(
                                             tag = "leaderboard_button",
                                             badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                             badgeTag = "scores_milestone_badge",
-                                            modifier = Modifier.weight(1.22f),
+                                            modifier = Modifier
+                                                .weight(1.22f)
+                                                .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard
                                         )
                                     }
@@ -780,6 +835,7 @@ fun TitleOverlay(
                                                 onClick = onResumeRun,
                                                 modifier = Modifier
                                                     .weight(1f)
+                                                    .focusRequester(playNowButtonFocus)
                                                     .testTag("resume_run_button"),
                                                 icon = Icons.Filled.PlayArrow,
                                                 iconSize = 20.dp,
@@ -814,6 +870,7 @@ fun TitleOverlay(
                                             onClick = onPlayNow,
                                             modifier = Modifier
                                                 .widthIn(min = 196.dp, max = 236.dp)
+                                                .focusRequester(playNowButtonFocus)
                                                 .testTag("play_now_button"),
                                             icon = Icons.Filled.PlayArrow,
                                             iconSize = 22.dp,

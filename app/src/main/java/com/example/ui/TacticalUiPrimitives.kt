@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -99,7 +101,8 @@ internal fun GlassIconButton(
     testTag: String,
     modifier: Modifier = Modifier,
     borderColor: Color = CarbonBorder,
-    stateDescription: String? = null
+    stateDescription: String? = null,
+    focusRequester: FocusRequester? = null
 ) {
     Surface(
         modifier = modifier,
@@ -111,6 +114,13 @@ internal fun GlassIconButton(
             onClick = onClick,
             modifier = Modifier
                 .size(48.dp)
+                .then(
+                    if (focusRequester != null) {
+                        Modifier.focusRequester(focusRequester)
+                    } else {
+                        Modifier
+                    }
+                )
                 .testTag(testTag)
                 .then(
                     if (stateDescription != null) {

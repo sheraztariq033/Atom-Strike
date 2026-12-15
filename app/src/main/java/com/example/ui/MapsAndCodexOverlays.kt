@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -94,15 +95,23 @@ fun MapsOverlay(
     val isPortrait = isPortraitLayout()
     val mapAccent = Color(selectedMap.accentHex.toInt())
 
-    AdaptiveModalSheet(
-        borderColor = mapAccent.copy(alpha = 0.65f),
-        isPortrait = isPortrait,
-        outerPadding = 12.dp,
-        contentPadding = 12.dp,
-        landscapeWidthFraction = 0.56f,
-        landscapeMaxWidth = 465.dp,
-        surfaceColor = CarbonSurface.copy(alpha = 0.94f)
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_maps),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.SIDE_DRAWER,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        testTag = "maps_modal"
     ) {
+        AdaptiveModalSheet(
+            borderColor = mapAccent.copy(alpha = 0.65f),
+            isPortrait = isPortrait,
+            outerPadding = 12.dp,
+            contentPadding = 12.dp,
+            landscapeWidthFraction = 0.56f,
+            landscapeMaxWidth = 465.dp,
+            surfaceColor = CarbonSurface.copy(alpha = 0.94f)
+        ) {
         AdaptiveOverlayHeader(
             title = "CITIES & ZONES",
             subtitle = if (isPortrait) {
@@ -356,6 +365,7 @@ fun MapsOverlay(
                     fontWeight = FontWeight.Bold,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                 )
+        }
     }
 }
 
@@ -419,18 +429,27 @@ fun CodexOverlay(
     var activeTab by remember { mutableStateOf(0) } // 0 = Hostiles, 1 = Arsenal
     val isPortrait = isPortraitLayout()
 
-    AdaptiveModalSheet(
-        borderColor = AegisCyan.copy(alpha = 0.6f),
-        isPortrait = isPortrait,
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_codex),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
         scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
-        contentAlignment = Alignment.Center,
-        outerPadding = 16.dp,
-        contentPadding = 16.dp,
-        landscapeWidthFraction = 1f,
-        landscapeMaxWidth = 780.dp,
-        heightFraction = 0.94f,
-        surfaceColor = CarbonSurface.copy(alpha = 0.97f)
+        testTag = "codex_modal"
     ) {
+        AdaptiveModalSheet(
+            borderColor = AegisCyan.copy(alpha = 0.6f),
+            isPortrait = isPortrait,
+            scrimColor = Color.Transparent,
+            contentAlignment = Alignment.Center,
+            outerPadding = 16.dp,
+            contentPadding = 16.dp,
+            landscapeWidthFraction = 1f,
+            landscapeMaxWidth = 780.dp,
+            heightFraction = 0.94f,
+            surfaceColor = CarbonSurface.copy(alpha = 0.97f)
+        ) {
         AdaptiveOverlayHeader(
             title = "TACTICAL FIELD INTEL",
             leadingIcon = Icons.Filled.MenuBook,
@@ -536,6 +555,7 @@ fun CodexOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

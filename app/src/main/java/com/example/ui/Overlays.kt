@@ -15,18 +15,15 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -127,7 +124,8 @@ fun UpgradeDraftOverlay(
     hud: GameHudState,
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    onPause: (() -> Unit)? = null
 ) {
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
@@ -143,12 +141,21 @@ fun UpgradeDraftOverlay(
         }
     }
 
-    ScalableScrollableModal(
-        scrimAlpha = 0.80f,
-        maxWidth = 880.dp,
-        horizontalPadding = if (isPortrait) 16.dp else 20.dp,
-        verticalPadding = if (isPortrait) 12.dp else 8.dp
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_upgrade_draft),
+        onDismissRequest = { onPause?.invoke() },
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = onPause != null,
+        dismissOnClickOutside = false,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        testTag = "upgrade_draft_modal"
     ) {
+        ScalableScrollableModal(
+            scrimAlpha = 0f,
+            maxWidth = 880.dp,
+            horizontalPadding = if (isPortrait) 16.dp else 20.dp,
+            verticalPadding = if (isPortrait) 12.dp else 8.dp
+        ) {
         OverlayHeading(
             text = if (isPureOverclockDraft) {
                 "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
@@ -441,6 +448,7 @@ fun UpgradeDraftOverlay(
                 skipButton(Modifier)
             }
         }
+        }
     }
 }
 
@@ -609,15 +617,23 @@ fun ArmoryOverlay(
 ) {
     val isPortrait = isPortraitLayout()
 
-    AdaptiveModalSheet(
-        borderColor = AegisCyan.copy(alpha = 0.55f),
-        isPortrait = isPortrait,
-        outerPadding = 14.dp,
-        contentPadding = 16.dp,
-        landscapeWidthFraction = 0.50f,
-        landscapeMaxWidth = 420.dp,
-        surfaceColor = CarbonSurface.copy(alpha = 0.94f)
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_armory),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.SIDE_DRAWER,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        testTag = "armory_modal"
     ) {
+        AdaptiveModalSheet(
+            borderColor = AegisCyan.copy(alpha = 0.55f),
+            isPortrait = isPortrait,
+            outerPadding = 14.dp,
+            contentPadding = 16.dp,
+            landscapeWidthFraction = 0.50f,
+            landscapeMaxWidth = 420.dp,
+            surfaceColor = CarbonSurface.copy(alpha = 0.94f)
+        ) {
         AdaptiveOverlayHeader(
             title = stringResource(R.string.armory_title),
             subtitle = stringResource(R.string.armory_subtitle),
@@ -746,6 +762,7 @@ fun ArmoryOverlay(
                 }
             }
         }
+        }
     }
 }
 
@@ -776,80 +793,89 @@ fun LeaderboardOverlay(
     val fmt = rememberIntegerFormatter()
     val isPortrait = isPortraitLayout()
 
-    AdaptiveModalSheet(
-        borderColor = OrdnanceAmber.copy(alpha = 0.70f),
-        isPortrait = isPortrait,
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_leaderboard),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
         scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
-        contentAlignment = Alignment.Center,
-        outerPadding = if (isPortrait) 8.dp else 12.dp,
-        contentPadding = if (isPortrait) 12.dp else 16.dp,
-        landscapeWidthFraction = 1f,
-        landscapeMaxWidth = 720.dp,
-        heightFraction = 0.98f,
-        surfaceColor = CarbonSurface.copy(alpha = 0.96f)
+        testTag = "leaderboard_modal"
     ) {
-        val expandedFontScale = isExpandedFontScale()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        AdaptiveModalSheet(
+            borderColor = OrdnanceAmber.copy(alpha = 0.70f),
+            isPortrait = isPortrait,
+            scrimColor = Color.Transparent,
+            contentAlignment = Alignment.Center,
+            outerPadding = if (isPortrait) 8.dp else 12.dp,
+            contentPadding = if (isPortrait) 12.dp else 16.dp,
+            landscapeWidthFraction = 1f,
+            landscapeMaxWidth = 720.dp,
+            heightFraction = 0.98f,
+            surfaceColor = CarbonSurface.copy(alpha = 0.96f)
         ) {
+            val expandedFontScale = isExpandedFontScale()
             Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(OrdnanceAmber.copy(alpha = 0.15f))
-                        .border(1.dp, OrdnanceAmber.copy(alpha = 0.40f), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        Icons.Filled.EmojiEvents,
-                        contentDescription = null,
-                        tint = OrdnanceAmber,
-                        modifier = Modifier.size(20.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(OrdnanceAmber.copy(alpha = 0.15f))
+                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.40f), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = OrdnanceAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    OverlayHeading(
+                        text = "LOCAL LEADERBOARD",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HudTextPrimary,
+                        maxLines = if (expandedFontScale) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                OverlayHeading(
-                    text = "LOCAL LEADERBOARD",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HudTextPrimary,
-                    maxLines = if (expandedFontScale) 2 else 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(MinTouchTargetDp)
-                    .testTag("leaderboard_close_button")
-            ) {
-                Box(
+                IconButton(
+                    onClick = onClose,
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(CarbonElevated)
-                        .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
+                        .size(MinTouchTargetDp)
+                        .testTag("leaderboard_close_button")
                 ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.close),
-                        tint = HudTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CarbonElevated)
+                            .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = HudTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        HorizontalDivider(
-            color = CarbonBorder.copy(alpha = 0.7f),
-            modifier = Modifier.padding(top = 10.dp)
-        )
+            HorizontalDivider(
+                color = CarbonBorder.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 10.dp)
+            )
 
         // Primary mode tabs: Top Scores vs Career Milestones (48dp touch targets)
         Row(
@@ -1092,6 +1118,7 @@ fun LeaderboardOverlay(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1378,12 +1405,27 @@ fun PauseOverlay(
     val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
 
-    ScalableScrollableModal(
-        scrimAlpha = 0.76f,
-        maxWidth = 420.dp,
-        horizontalPadding = 16.dp,
-        verticalPadding = 6.dp
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_pause),
+        onDismissRequest = {
+            if (pendingAction != null) {
+                pendingAction = null
+            } else {
+                onResume()
+            }
+        },
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.76f),
+        testTag = "pause_modal"
     ) {
+        ScalableScrollableModal(
+            scrimAlpha = 0f,
+            maxWidth = 420.dp,
+            horizontalPadding = 16.dp,
+            verticalPadding = 6.dp
+        ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 420.dp)
@@ -1702,6 +1744,7 @@ fun PauseOverlay(
                 }
             }
         }
+        }
     }
 }
 
@@ -1822,12 +1865,21 @@ fun GameOverOverlay(
     }
     val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
     val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
-    ScalableScrollableModal(
-        scrimAlpha = 0.82f,
-        maxWidth = 960.dp,
-        horizontalPadding = 16.dp,
-        verticalPadding = 10.dp
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_game_over),
+        onDismissRequest = onReturnMenu,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.82f),
+        testTag = "game_over_modal"
     ) {
+        ScalableScrollableModal(
+            scrimAlpha = 0f,
+            maxWidth = 960.dp,
+            horizontalPadding = 16.dp,
+            verticalPadding = 10.dp
+        ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 960.dp)
@@ -2452,6 +2504,7 @@ fun GameOverOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

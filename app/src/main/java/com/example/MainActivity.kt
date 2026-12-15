@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -184,16 +185,37 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         }
     }
 
-    // System back button handling
-    BackHandler(enabled = showOverwriteDialog || activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
+    // Track modal and phase transitions to restore focus to the triggering control on dialog close
+    var previousModal by remember { mutableStateOf(activeModal) }
+    var previousPhase by remember { mutableStateOf(hud.phase) }
+    var restoreTitleFocusModal by remember { mutableStateOf<ActiveModal?>(null) }
+    val combatPauseFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(activeModal, hud.phase) {
         when {
-            showOverwriteDialog -> showOverwriteDialog = false
-            activeModal != ActiveModal.NONE -> viewModel.closeModal()
-            hud.phase == GamePhase.PLAYING || hud.phase == GamePhase.UPGRADE_DRAFT -> viewModel.togglePause()
-            hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
-            hud.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
-            else -> Unit
+            hud.phase == GamePhase.TITLE &&
+                activeModal == ActiveModal.NONE &&
+                previousModal != ActiveModal.NONE -> {
+                restoreTitleFocusModal = previousModal
+            }
+            hud.phase == GamePhase.TITLE &&
+                activeModal == ActiveModal.NONE &&
+                previousPhase == GamePhase.GAME_OVER -> {
+                restoreTitleFocusModal = ActiveModal.NONE
+            }
+            hud.phase == GamePhase.PLAYING &&
+                (previousPhase == GamePhase.PAUSED || previousPhase == GamePhase.UPGRADE_DRAFT) -> {
+                withFrameNanos { }
+                runCatching { combatPauseFocusRequester.requestFocus() }
+            }
         }
+        previousModal = activeModal
+        previousPhase = hud.phase
+    }
+
+    // System back button handling: active dialogs intercept Back directly via onDismissRequest
+    BackHandler(enabled = hud.phase == GamePhase.PLAYING) {
+        viewModel.togglePause()
     }
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
@@ -274,7 +296,9 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onToggleSfx = viewModel::toggleSfx,
                             onToggleHaptics = viewModel::toggleHaptics,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
-                            onClaimDailyBounty = viewModel::claimDailyBounty
+                            onClaimDailyBounty = viewModel::claimDailyBounty,
+                            restoreFocusModal = restoreTitleFocusModal,
+                            onFocusRestored = { restoreTitleFocusModal = null }
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
@@ -310,6 +334,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
+                        pauseButtonFocusRequester = combatPauseFocusRequester,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                     if (hud.phase == GamePhase.PAUSED) {
@@ -338,7 +363,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         hud = hud,
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
-                        onSkip = viewModel::skipUpgradeDraft
+                        onSkip = viewModel::skipUpgradeDraft,
+                        onPause = viewModel::togglePause
                     )
                 }
 
