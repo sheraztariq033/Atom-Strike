@@ -230,16 +230,8 @@ class GameSimulation(
     val reticles = mutableListOf<TargetReticle>()
     private val floatingTexts = mutableListOf<FloatingTextEvent>()
 
-    // Ambient floating dust/ember particles for realism
-    val ambientDust = Array(68) {
-        FloatArray(5).apply {
-            this[0] = Random.nextFloat() * 54f - 27f
-            this[1] = Random.nextFloat() * 14f + 0.6f
-            this[2] = Random.nextFloat() * 58f - 40f
-            this[3] = Random.nextFloat() * 0.6f + 0.4f
-            this[4] = Random.nextFloat() * 6.28f
-        }
-    }
+    // GPU-instanced weather particle system (up to 320 biome/weather-driven particles)
+    val weatherParticles = WeatherParticleSystem()
 
     // Atmosphere & weather
     var weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON
@@ -1071,7 +1063,7 @@ class GameSimulation(
         worldTime += dt
         flashClockSec += clamped
         updateAtmosphere(clamped)
-        updateAmbientDust(dt)
+        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
 
         if (reducedMotionEnabled) {
             cameraShake = 0f
@@ -2363,15 +2355,6 @@ class GameSimulation(
             val rip = it.next()
             rip.elapsed += dt
             if (rip.elapsed >= rip.duration) it.remove()
-        }
-    }
-
-    private fun updateAmbientDust(dt: Float) {
-        val windSpeed = 2.4f + atmosphere.dustIntensity * 8.5f
-        for (d in ambientDust) {
-            d[0] += windSpeed * dt * d[3]
-            d[1] += sin(worldTime * 1.4f + d[4]) * 0.35f * dt
-            if (d[0] > 27f) d[0] = -27f
         }
     }
 
