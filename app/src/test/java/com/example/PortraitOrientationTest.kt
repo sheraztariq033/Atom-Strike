@@ -206,7 +206,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithTag("title_reduced_motion_toggle").assertIsDisplayed().performClick()
 
         composeRule.onNodeWithText("HARDCORE").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("CITIES (8)").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("SCORES").assertIsDisplayed().performClick()
