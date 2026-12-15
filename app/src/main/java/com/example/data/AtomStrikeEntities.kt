@@ -29,5 +29,9 @@ data class CareerProfile(
     val selectedMapName: String = BattleMap.NEW_YORK.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val reducedMotionEnabled: Boolean = false
+    val reducedMotionEnabled: Boolean = false,
+    val dailyBountyEpochDay: Long = 0L,
+    val dailyBountyProgress: Int = 0,
+    val dailyBountyClaimed: Boolean = false,
+    val loginStreakDays: Int = 0
 )
