@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [HighScoreRecord::class, CareerProfile::class, SavedRunCheckpoint::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -107,6 +107,20 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN alloyBalance INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN selectedShipName TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN unlockedShipNames TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN hullUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN shieldUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN fireRateUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN turretUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN warheadUpgradeRank INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE career_profile ADD COLUMN reactorUpgradeRank INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /**
          * Explicit Room schema migration registry. Every future schema version bump must
          * append a verified [Migration] here instead of dropping tables.
@@ -117,7 +131,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
-            MIGRATION_6_7
+            MIGRATION_6_7,
+            MIGRATION_7_8
         )
 
         @Volatile

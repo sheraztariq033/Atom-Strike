@@ -70,6 +70,35 @@ interface CareerProfileDao {
     )
     suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int)
 
+    @Query("UPDATE career_profile SET selectedShipName = :shipName WHERE id = 1")
+    suspend fun updateSelectedShip(shipName: String)
+
+    @Query("UPDATE career_profile SET alloyBalance = :alloyBalance, unlockedShipNames = :unlockedShipNames WHERE id = 1")
+    suspend fun updateShipUnlock(alloyBalance: Int, unlockedShipNames: String)
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET alloyBalance = :alloyBalance,
+            hullUpgradeRank = :hullUpgradeRank,
+            shieldUpgradeRank = :shieldUpgradeRank,
+            fireRateUpgradeRank = :fireRateUpgradeRank,
+            turretUpgradeRank = :turretUpgradeRank,
+            warheadUpgradeRank = :warheadUpgradeRank,
+            reactorUpgradeRank = :reactorUpgradeRank
+        WHERE id = 1
+        """
+    )
+    suspend fun updateHangarUpgrades(
+        alloyBalance: Int,
+        hullUpgradeRank: Int,
+        shieldUpgradeRank: Int,
+        fireRateUpgradeRank: Int,
+        turretUpgradeRank: Int,
+        warheadUpgradeRank: Int,
+        reactorUpgradeRank: Int
+    )
+
     @Query(
         """
         UPDATE career_profile
@@ -78,6 +107,7 @@ interface CareerProfileDao {
             highestWave = MAX(highestWave, :waveReached),
             highestScore = MAX(highestScore, :score),
             totalRuns = totalRuns + 1,
+            alloyBalance = alloyBalance + :alloyEarned,
             dailyBountyEpochDay = :dailyBountyEpochDay,
             dailyBountyProgress = :dailyBountyProgress,
             dailyBountyClaimed = :dailyBountyClaimed,
@@ -90,6 +120,7 @@ interface CareerProfileDao {
         waveReached: Int,
         kills: Int,
         bossesDefeated: Int,
+        alloyEarned: Int,
         dailyBountyEpochDay: Long,
         dailyBountyProgress: Int,
         dailyBountyClaimed: Boolean,

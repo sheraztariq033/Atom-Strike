@@ -1,6 +1,7 @@
 package com.example.game
 
 import com.example.data.BattleMap
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
@@ -179,12 +180,14 @@ data class GameHudState(
     val draftRerollsRemaining: Int = 0,
     val canRerollDraft: Boolean = false,
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
     val selectedMap: BattleMap = BattleMap.NEW_YORK,
     val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     val autoRandomizeDistrict: Boolean = true,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
+    val lastRunAlloyEarned: Int = 0,
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
     val chargingNotice: SuperweaponChargingNotice? = null,

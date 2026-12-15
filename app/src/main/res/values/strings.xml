@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Atom Strike</string>
     <string name="play_now">PLAY NOW</string>
-    <string name="armory">ARMORY</string>
+    <string name="armory">HANGAR</string>
     <string name="leaderboard">LEADERBOARD</string>
     <string name="difficulty_label">COMBAT PROTOCOL</string>
     <string name="wave_format">WAVE %1$d</string>
@@ -66,8 +66,14 @@
     <string name="no_scores_filtered_title">NO %1$s RECORDS YET</string>
     <string name="no_scores_filtered_subtitle">Complete a run on %1$s or clear the filter to view all saved scores.</string>
     <string name="clear_filter">CLEAR FILTER</string>
-    <string name="armory_title">SILO ARMORY</string>
-    <string name="armory_subtitle">Unlock armor finishes via combat milestones — previewed live on the 3D silo</string>
+    <string name="armory_title">HANGAR</string>
+    <string name="armory_subtitle">Unlock defense ships and permanent upgrades</string>
+    <string name="hangar_tab_ships">SHIPS</string>
+    <string name="hangar_tab_upgrades">UPGRADES</string>
+    <string name="paint_finish_label">PAINT FINISH</string>
+    <string name="equip_ship">EQUIP SHIP</string>
+    <string name="deploy_ship">DEPLOY SHIP</string>
+    <string name="maxed_label">MAXED</string>
     <string name="equipped">EQUIPPED</string>
     <string name="equip">EQUIP</string>
     <string name="equip_now">EQUIP NOW</string>

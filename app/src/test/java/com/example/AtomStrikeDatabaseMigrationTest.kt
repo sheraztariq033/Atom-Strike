@@ -6,14 +6,18 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
+import com.example.data.HangarUpgrade
+import com.example.data.PurchaseResult
 import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -273,8 +277,146 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(0, profile.dailyBountyProgress)
             assertFalse(profile.dailyBountyClaimed)
             assertEquals(0, profile.loginStreakDays)
+            assertEquals(0, profile.alloyBalance)
+            assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
         } finally {
             migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration5To6_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_5_6_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 5 database matching the pre-hangar Room schema
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    `dailyBountyEpochDay` INTEGER NOT NULL,
+                    `dailyBountyProgress` INTEGER NOT NULL,
+                    `dailyBountyClaimed` INTEGER NOT NULL,
+                    `loginStreakDays` INTEGER NOT NULL,
+                    `sfxVolume` REAL NOT NULL,
+                    `reducedFlashAndShake` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                    `sfxVolume`, `reducedFlashAndShake`
+                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEO_TOKYO', 1, 1, 1, 20000, 35, 0, 2, 0.75, 1)
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `high_scores` (
+                    `id`, `score`, `waveReached`, `kills`, `bossesDefeated`,
+                    `difficultyName`, `skinName`, `mapName`, `timestampMs`
+                ) VALUES (1, 62000, 7, 110, 1, 'HARDCORE', 'ARCTIC_AEGIS', 'NEO_TOKYO', 1700000000000)
+                """.trimIndent()
+            )
+            sqlite.version = 5
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(180, profile!!.totalKills)
+            assertEquals(2, profile.totalBossesDefeated)
+            assertEquals(7, profile.highestWave)
+            assertEquals(62_000, profile.highestScore)
+            assertEquals(5, profile.totalRuns)
+            assertEquals(SiloSkin.ARCTIC_AEGIS.name, profile.selectedSkinName)
+            assertEquals(20_000L, profile.dailyBountyEpochDay)
+            assertEquals(35, profile.dailyBountyProgress)
+            assertEquals(2, profile.loginStreakDays)
+            assertTrue(SiloSkin.OBSIDIAN_STEALTH.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
+            assertTrue(SiloSkin.ARCTIC_AEGIS.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
+            assertTrue(SiloSkin.SOLAR_TITAN.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
+            assertEquals(0, profile.alloyBalance)
+            assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
+            assertEquals(setOf(DefenseShip.VANGUARD_SILO), profile.unlockedShips())
+            assertEquals(0, profile.shieldUpgradeRank)
+            assertEquals(0, profile.turretUpgradeRank)
+
+            val scores = migratedDb.highScoreDao().observeTopScores().first()
+            assertEquals(1, scores.size)
+            assertEquals(62_000, scores[0].score)
+
+            // Verify Alloy earned from a run and upgrade purchase persist across reopen
+            val repo = GameRepository(migratedDb.highScoreDao(), migratedDb.careerProfileDao())
+            val runResult = repo.recordCompletedRun(
+                score = 70_000,
+                waveReached = 8,
+                kills = 120,
+                bossesDefeated = 1,
+                difficulty = DifficultyMode.HARDCORE,
+                skin = SiloSkin.ARCTIC_AEGIS,
+                map = BattleMap.TOKYO
+            )
+            assertTrue(runResult.alloyEarned > 0)
+            val buyResult = repo.purchaseHangarUpgrade(HangarUpgrade.AEGIS_CAPACITOR)
+            assertTrue(buyResult is PurchaseResult.Success)
+        } finally {
+            migratedDb.close()
+        }
+
+        val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val restored = reopenedDb.careerProfileDao().getProfileOnce()!!
+            assertEquals(1, restored.shieldUpgradeRank)
+            assertTrue(restored.alloyBalance > 0)
+        } finally {
+            reopenedDb.close()
             context.deleteDatabase(dbName)
         }
     }

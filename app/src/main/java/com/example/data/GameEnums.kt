@@ -108,6 +108,164 @@ enum class SiloSkin(
     }
 }
 
+enum class DefenseShip(
+    val displayName: String,
+    val subtitle: String,
+    val signaturePerkTitle: String,
+    val signaturePerkSummary: String,
+    val alloyCost: Int,
+    val hullMultiplier: Float,
+    val shieldMultiplier: Float,
+    val fireRateMultiplier: Float,
+    val turretDpsMultiplier: Float,
+    val chargeMultiplier: Float,
+    val startingBonusSalvo: Int = 0,
+    val shieldRegenMultiplier: Float = 1.0f,
+    val warheadDamageMultiplier: Float = 1.0f,
+    val startingChargeBonusFraction: Float = 0f
+) {
+    VANGUARD_SILO(
+        displayName = "Vanguard Silo",
+        subtitle = "Starter orbital defense platform",
+        signaturePerkTitle = "Tactical Reserve",
+        signaturePerkSummary = "Tactical Reserve · +15% Start Charge",
+        alloyCost = 0,
+        hullMultiplier = 1.00f,
+        shieldMultiplier = 1.00f,
+        fireRateMultiplier = 1.00f,
+        turretDpsMultiplier = 1.00f,
+        chargeMultiplier = 1.00f,
+        startingChargeBonusFraction = 0.15f
+    ),
+    VALKYRIE_GUNSHIP(
+        displayName = "Valkyrie Gunship",
+        subtitle = "Rapid twin-salvo interceptor",
+        signaturePerkTitle = "Twin Salvo",
+        signaturePerkSummary = "Twin Salvo · +20% Fire Rate",
+        alloyCost = 1200,
+        hullMultiplier = 1.15f,
+        shieldMultiplier = 1.10f,
+        fireRateMultiplier = 1.20f,
+        turretDpsMultiplier = 1.25f,
+        chargeMultiplier = 1.10f,
+        startingBonusSalvo = 1
+    ),
+    AEGIS_CRUISER(
+        displayName = "Aegis Cruiser",
+        subtitle = "Heavy point-defense barrier",
+        signaturePerkTitle = "Aegis Bastion",
+        signaturePerkSummary = "Aegis Bastion · +50% Shield Regen",
+        alloyCost = 2500,
+        hullMultiplier = 1.35f,
+        shieldMultiplier = 1.50f,
+        fireRateMultiplier = 1.05f,
+        turretDpsMultiplier = 1.15f,
+        chargeMultiplier = 1.20f,
+        shieldRegenMultiplier = 1.50f
+    ),
+    TITAN_DREADNOUGHT(
+        displayName = "Titan Dreadnought",
+        subtitle = "Orbital siege railgun platform",
+        signaturePerkTitle = "Siege Payload",
+        signaturePerkSummary = "Siege Payload · +25% Warhead DMG",
+        alloyCost = 5000,
+        hullMultiplier = 1.60f,
+        shieldMultiplier = 1.35f,
+        fireRateMultiplier = 1.10f,
+        turretDpsMultiplier = 1.45f,
+        chargeMultiplier = 1.35f,
+        warheadDamageMultiplier = 1.25f
+    )
+}
+
+enum class HangarUpgrade(
+    val displayName: String,
+    val description: String,
+    val bonusLabelPerRank: String,
+    val baseCost: Int,
+    val costStep: Int,
+    val maxRank: Int = 5,
+    val bonusPerRank: Float
+) {
+    REINFORCED_HULL(
+        displayName = "Reinforced Hull",
+        description = "+12% Max Hull armor per rank",
+        bonusLabelPerRank = "+12% Hull",
+        baseCost = 150,
+        costStep = 120,
+        maxRank = 5,
+        bonusPerRank = 0.12f
+    ),
+    AEGIS_CAPACITOR(
+        displayName = "Aegis Capacitor",
+        description = "+12% Max Shield & regen per rank",
+        bonusLabelPerRank = "+12% Shield",
+        baseCost = 150,
+        costStep = 120,
+        maxRank = 5,
+        bonusPerRank = 0.12f
+    ),
+    AUTOLOADER_SERVOS(
+        displayName = "Autoloader Rig",
+        description = "+6% Missile fire rate per rank",
+        bonusLabelPerRank = "+6% Fire Rate",
+        baseCost = 180,
+        costStep = 140,
+        maxRank = 5,
+        bonusPerRank = 0.06f
+    ),
+    TURRET_SERVOS(
+        displayName = "Turret Servos",
+        description = "+14% CIWS flank turret DPS per rank",
+        bonusLabelPerRank = "+14% Turret DPS",
+        baseCost = 160,
+        costStep = 130,
+        maxRank = 5,
+        bonusPerRank = 0.14f
+    ),
+    WARHEAD_ALLOY(
+        displayName = "Tungsten Munitions",
+        description = "+10% Warhead blast damage per rank",
+        bonusLabelPerRank = "+10% Damage",
+        baseCost = 200,
+        costStep = 150,
+        maxRank = 5,
+        bonusPerRank = 0.10f
+    ),
+    REACTOR_CORE(
+        displayName = "Reactor Overclock",
+        description = "+12% Superweapon charge speed per rank",
+        bonusLabelPerRank = "+12% Charge",
+        baseCost = 180,
+        costStep = 140,
+        maxRank = 5,
+        bonusPerRank = 0.12f
+    );
+
+    fun costForNextRank(currentRank: Int): Int? {
+        if (currentRank >= maxRank) return null
+        return baseCost + currentRank.coerceAtLeast(0) * costStep
+    }
+
+    fun totalBonus(rank: Int): Float = rank.coerceIn(0, maxRank) * bonusPerRank
+}
+
+data class HangarUpgradeRanks(
+    val hullRank: Int = 0,
+    val shieldRank: Int = 0,
+    val fireRateRank: Int = 0,
+    val turretRank: Int = 0,
+    val warheadRank: Int = 0,
+    val reactorRank: Int = 0
+) {
+    fun hullBonus(): Float = HangarUpgrade.REINFORCED_HULL.totalBonus(hullRank)
+    fun shieldBonus(): Float = HangarUpgrade.AEGIS_CAPACITOR.totalBonus(shieldRank)
+    fun fireRateBonus(): Float = HangarUpgrade.AUTOLOADER_SERVOS.totalBonus(fireRateRank)
+    fun turretBonus(): Float = HangarUpgrade.TURRET_SERVOS.totalBonus(turretRank)
+    fun warheadBonus(): Float = HangarUpgrade.WARHEAD_ALLOY.totalBonus(warheadRank)
+    fun reactorBonus(): Float = HangarUpgrade.REACTOR_CORE.totalBonus(reactorRank)
+}
+
 enum class WeatherPhase(val displayName: String) {
     CANYON_NOON("HIGH NOON"),
     CRIMSON_DUSK("CRIMSON DUSK"),

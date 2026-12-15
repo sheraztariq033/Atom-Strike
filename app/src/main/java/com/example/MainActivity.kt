@@ -63,12 +63,12 @@ import com.example.game.GamePhase
 import com.example.game.ProjectedOverlayState
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
-import com.example.ui.ArmoryOverlay
 import com.example.ui.BattlefieldAssistiveLayer
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
+import com.example.ui.HangarOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
@@ -328,13 +328,22 @@ internal fun AtomStrikeScreen(
                                 onClose = viewModel::closeModal
                             )
                         }
-                        ActiveModal.ARMORY -> ArmoryOverlay(
-                            profile = profile,
-                            previewedSkin = route.selectedSkin,
-                            onPreviewSkin = viewModel::previewSkinLive,
-                            onEquipSkin = viewModel::equipSkin,
-                            onClose = viewModel::closeModal
-                        )
+                        ActiveModal.ARMORY -> {
+                            val hangarHud by viewModel.hudState.collectAsStateWithLifecycle()
+                            HangarOverlay(
+                                profile = profile,
+                                previewedShip = hangarHud.selectedShip,
+                                previewedSkin = route.selectedSkin,
+                                onPreviewShip = viewModel::previewShipLive,
+                                onUnlockShip = viewModel::unlockShip,
+                                onEquipShip = viewModel::equipShip,
+                                onDeployShip = viewModel::deployShip,
+                                onPurchaseUpgrade = viewModel::purchaseHangarUpgrade,
+                                onPreviewSkin = viewModel::previewSkinLive,
+                                onEquipSkin = viewModel::equipSkin,
+                                onClose = viewModel::closeModal
+                            )
+                        }
                         ActiveModal.CODEX -> CodexOverlay(
                             onClose = viewModel::closeModal,
                             onReplayTraining = viewModel::replayTraining

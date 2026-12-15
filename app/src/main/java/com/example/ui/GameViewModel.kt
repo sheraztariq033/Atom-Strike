@@ -11,9 +11,12 @@ import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DailyBountyCatalog
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
+import com.example.data.HangarUpgrade
 import com.example.data.HighScoreRecord
+import com.example.data.PurchaseResult
 import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
@@ -172,13 +175,16 @@ class GameViewModel internal constructor(
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.fromSavedName(profile.selectedMapName)
+        val ship = profile.selectedShip()
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setTutorialCompleted(profile.tutorialCompleted)
+        simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
         if (simulation.phase == GamePhase.TITLE) {
             simulation.setSkin(skin)
+            simulation.setShip(ship)
             simulation.setDifficulty(diff)
             simulation.setMap(map)
         }
@@ -248,13 +254,18 @@ class GameViewModel internal constructor(
                 map = map
             )
             if (simulation.phase == GamePhase.GAME_OVER) {
-                simulation.markRunSaveResult(runId, result.isNewHighScore, result.newlyUnlockedSkins)
+                simulation.markRunSaveResult(
+                    runId = runId,
+                    isNewBest = result.isNewHighScore,
+                    unlocked = result.newlyUnlockedSkins,
+                    alloyEarned = result.alloyEarned
+                )
             }
         }
     }
 
     override fun onOnboardingCompleted() {
-        viewModelScope.launch(Dispatchers.IO) {
+        launchPersistence("setTutorialCompleted") {
             repository.setTutorialCompleted(true)
         }
     }
@@ -336,10 +347,11 @@ class GameViewModel internal constructor(
     fun closeModal() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
         _activeModal.value = ActiveModal.NONE
-        // Restore persisted skin in case user previewed a locked skin
+        // Restore persisted skin and ship in case user previewed a locked item
         val profile = careerProfile.value
         val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         simulation.setSkin(savedSkin)
+        simulation.setShip(profile.selectedShip())
     }
 
     fun previewSkinLive(skin: SiloSkin) {
@@ -353,6 +365,61 @@ class GameViewModel internal constructor(
         _careerProfile.update { it.copy(selectedSkinName = skin.name) }
         launchPersistence("selectSkin") {
             repository.selectSkin(skin)
+        }
+    }
+
+    fun previewShipLive(ship: DefenseShip) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.04f)
+        simulation.setShip(ship)
+    }
+
+    fun unlockShip(ship: DefenseShip) {
+        viewModelScope.launch {
+            when (val result = repository.unlockShip(ship)) {
+                is PurchaseResult.Success -> {
+                    soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.03f)
+                    _careerProfile.value = result.profile
+                    simulation.setShip(ship)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun equipShip(ship: DefenseShip) {
+        val current = _careerProfile.value
+        if (ship !in current.unlockedShips()) return
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.03f)
+        simulation.setShip(ship)
+        _careerProfile.value = current.copy(selectedShipName = ship.name)
+        viewModelScope.launch {
+            repository.selectShip(ship)
+        }
+    }
+
+    fun deployShip(ship: DefenseShip) {
+        val current = _careerProfile.value
+        if (ship !in current.unlockedShips()) return
+        if (current.selectedShip() != ship) {
+            simulation.setShip(ship)
+            _careerProfile.value = current.copy(selectedShipName = ship.name)
+            viewModelScope.launch {
+                repository.selectShip(ship)
+            }
+        }
+        startGame()
+    }
+
+    fun purchaseHangarUpgrade(upgrade: HangarUpgrade) {
+        viewModelScope.launch {
+            when (val result = repository.purchaseHangarUpgrade(upgrade)) {
+                is PurchaseResult.Success -> {
+                    soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
+                    _careerProfile.value = result.profile
+                    simulation.setHangarUpgrades(result.profile.hangarUpgradesSnapshot())
+                }
+                else -> Unit
+            }
         }
     }
 

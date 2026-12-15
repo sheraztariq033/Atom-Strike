@@ -125,11 +125,23 @@ class GameViewModelTest {
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
         override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) = Unit
+        override suspend fun updateSelectedShip(shipName: String) = Unit
+        override suspend fun updateShipUnlock(alloyBalance: Int, unlockedShipNames: String) = Unit
+        override suspend fun updateHangarUpgrades(
+            alloyBalance: Int,
+            hullUpgradeRank: Int,
+            shieldUpgradeRank: Int,
+            fireRateUpgradeRank: Int,
+            turretUpgradeRank: Int,
+            warheadUpgradeRank: Int,
+            reactorUpgradeRank: Int
+        ) = Unit
         override suspend fun recordRunAggregates(
             score: Int,
             waveReached: Int,
             kills: Int,
             bossesDefeated: Int,
+            alloyEarned: Int,
             dailyBountyEpochDay: Long,
             dailyBountyProgress: Int,
             dailyBountyClaimed: Boolean,

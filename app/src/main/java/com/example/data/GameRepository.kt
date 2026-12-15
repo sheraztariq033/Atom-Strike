@@ -9,8 +9,16 @@ import kotlinx.coroutines.sync.withLock
 
 data class RunSaveResult(
     val isNewHighScore: Boolean,
-    val newlyUnlockedSkins: List<SiloSkin>
+    val newlyUnlockedSkins: List<SiloSkin>,
+    val alloyEarned: Int = 0
 )
+
+sealed interface PurchaseResult {
+    data class Success(val profile: CareerProfile) : PurchaseResult
+    data object InsufficientAlloy : PurchaseResult
+    data object AlreadyUnlocked : PurchaseResult
+    data object MaxRankReached : PurchaseResult
+}
 
 open class GameRepository(
     private val database: AtomStrikeDatabase?,
@@ -20,6 +28,7 @@ open class GameRepository(
     private val epochDayProvider: () -> Long = { currentUtcEpochDay() }
 ) {
     private val checkpointMutex = Mutex()
+    private val writeMutex = Mutex()
 
     constructor(
         database: AtomStrikeDatabase,
@@ -96,6 +105,22 @@ open class GameRepository(
         }
     }
 
+    companion object {
+        fun calculateAlloyEarned(
+            waveReached: Int,
+            kills: Int,
+            bossesDefeated: Int,
+            difficulty: DifficultyMode
+        ): Int {
+            val safeWave = waveReached.coerceAtLeast(0)
+            val safeKills = kills.coerceAtLeast(0)
+            val safeBosses = bossesDefeated.coerceAtLeast(0)
+            if (safeWave == 0 && safeKills == 0 && safeBosses == 0) return 0
+            val base = safeWave * 35 + safeKills * 2 + safeBosses * 120
+            return (base * difficulty.scoreMultiplier).toInt().coerceAtLeast(25)
+        }
+    }
+
     open suspend fun ensureProfileInitialized(): CareerProfile {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
         val existing = careerProfileDao.getProfileOnce() ?: CareerProfile()
@@ -153,6 +178,82 @@ open class GameRepository(
         careerProfileDao.updateReducedMotionEnabled(enabled)
     }
 
+    open suspend fun selectShip(ship: DefenseShip): CareerProfile = writeMutex.withLock {
+        val block: suspend () -> CareerProfile = {
+            val current = ensureProfileInitialized()
+            if (ship !in current.unlockedShips()) {
+                current
+            } else {
+                careerProfileDao.updateSelectedShip(ship.name)
+                current.copy(selectedShipName = ship.name)
+            }
+        }
+        if (database != null) {
+            database.withTransaction { block() }
+        } else {
+            block()
+        }
+    }
+
+    open suspend fun unlockShip(ship: DefenseShip): PurchaseResult = writeMutex.withLock {
+        val block: suspend () -> PurchaseResult = {
+            val current = ensureProfileInitialized()
+            val unlocked = current.unlockedShips()
+            if (ship in unlocked) {
+                PurchaseResult.AlreadyUnlocked
+            } else if (current.alloyBalance < ship.alloyCost) {
+                PurchaseResult.InsufficientAlloy
+            } else {
+                val nextAlloy = (current.alloyBalance - ship.alloyCost).coerceAtLeast(0)
+                val nextUnlocked = (unlocked + ship).joinToString(",") { it.name }
+                careerProfileDao.updateShipUnlock(nextAlloy, nextUnlocked)
+                PurchaseResult.Success(
+                    current.copy(
+                        alloyBalance = nextAlloy,
+                        unlockedShipNames = nextUnlocked
+                    )
+                )
+            }
+        }
+        if (database != null) {
+            database.withTransaction { block() }
+        } else {
+            block()
+        }
+    }
+
+    open suspend fun purchaseHangarUpgrade(upgrade: HangarUpgrade): PurchaseResult = writeMutex.withLock {
+        val block: suspend () -> PurchaseResult = {
+            val current = ensureProfileInitialized()
+            val currentRank = current.upgradeRank(upgrade)
+            val cost = upgrade.costForNextRank(currentRank)
+            if (cost == null) {
+                PurchaseResult.MaxRankReached
+            } else if (current.alloyBalance < cost) {
+                PurchaseResult.InsufficientAlloy
+            } else {
+                val updated = current
+                    .withUpgradeRank(upgrade, currentRank + 1)
+                    .copy(alloyBalance = (current.alloyBalance - cost).coerceAtLeast(0))
+                careerProfileDao.updateHangarUpgrades(
+                    alloyBalance = updated.alloyBalance,
+                    hullUpgradeRank = updated.hullUpgradeRank,
+                    shieldUpgradeRank = updated.shieldUpgradeRank,
+                    fireRateUpgradeRank = updated.fireRateUpgradeRank,
+                    turretUpgradeRank = updated.turretUpgradeRank,
+                    warheadUpgradeRank = updated.warheadUpgradeRank,
+                    reactorUpgradeRank = updated.reactorUpgradeRank
+                )
+                PurchaseResult.Success(updated)
+            }
+        }
+        if (database != null) {
+            database.withTransaction { block() }
+        } else {
+            block()
+        }
+    }
+
     open suspend fun claimDailyBounty(): Boolean {
         val claimBlock: suspend () -> Boolean = {
             val current = ensureProfileInitialized()
@@ -191,6 +292,8 @@ open class GameRepository(
                 it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
             }.toSet()
 
+            val alloyEarned = calculateAlloyEarned(waveReached, kills, bossesDefeated, difficulty)
+
             val today = epochDayProvider()
             val sameDay = before.dailyBountyEpochDay == today
             val consecutiveDay = before.dailyBountyEpochDay == today - 1L
@@ -215,6 +318,7 @@ open class GameRepository(
                 waveReached = waveReached,
                 kills = kills,
                 bossesDefeated = bossesDefeated,
+                alloyEarned = alloyEarned,
                 dailyBountyEpochDay = today,
                 dailyBountyProgress = nextProgress,
                 dailyBountyClaimed = alreadyClaimed,
@@ -240,7 +344,8 @@ open class GameRepository(
                 totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
                 highestWave = maxOf(before.highestWave, waveReached),
                 highestScore = maxOf(before.highestScore, score),
-                totalRuns = before.totalRuns + 1
+                totalRuns = before.totalRuns + 1,
+                alloyBalance = before.alloyBalance + alloyEarned
             )
 
             val nowUnlocked = SiloSkin.entries.filter {
@@ -250,7 +355,8 @@ open class GameRepository(
 
             RunSaveResult(
                 isNewHighScore = score > before.highestScore && score > 0,
-                newlyUnlockedSkins = nowUnlocked
+                newlyUnlockedSkins = nowUnlocked,
+                alloyEarned = alloyEarned
             )
         }
 

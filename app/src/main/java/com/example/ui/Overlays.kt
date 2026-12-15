@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Upgrade
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,7 +99,9 @@ import com.example.data.CareerMilestoneCategory
 import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerMilestoneSummary
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
+import com.example.data.HangarUpgrade
 import com.example.data.HighScoreRecord
 import com.example.data.OverclockCatalog
 import com.example.data.SiloSkin
@@ -703,8 +707,294 @@ private fun upgradeIcon(id: UpgradeId): ImageVector = when (id) {
 }
 
 // =========================================================================
-// 2. SILO ARMORY DRAWER (LEFT-DOCKED SO RIGHT SHOWS LIVE 3D SKIN PREVIEW)
+// 2. HANGAR DRAWER (LEFT-DOCKED SO RIGHT SHOWS LIVE 3D SHIP PREVIEW)
 // =========================================================================
+enum class HangarTab {
+    SHIPS,
+    UPGRADES
+}
+
+@Composable
+fun HangarOverlay(
+    profile: CareerProfile,
+    previewedShip: DefenseShip,
+    previewedSkin: SiloSkin,
+    initialTab: HangarTab = HangarTab.SHIPS,
+    onPreviewShip: (DefenseShip) -> Unit,
+    onUnlockShip: (DefenseShip) -> Unit,
+    onEquipShip: (DefenseShip) -> Unit,
+    onDeployShip: (DefenseShip) -> Unit,
+    onPurchaseUpgrade: (HangarUpgrade) -> Unit,
+    onPreviewSkin: (SiloSkin) -> Unit,
+    onEquipSkin: (SiloSkin) -> Unit,
+    onClose: () -> Unit
+) {
+    val isPortrait = isPortraitLayout()
+    val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val unlockedShips = remember(profile.unlockedShipNames) { profile.unlockedShips() }
+    val equippedShip = remember(profile.selectedShipName, profile.unlockedShipNames) { profile.selectedShip() }
+    val upgradeRanks = remember(
+        profile.hullUpgradeRank,
+        profile.shieldUpgradeRank,
+        profile.fireRateUpgradeRank,
+        profile.turretUpgradeRank,
+        profile.warheadUpgradeRank,
+        profile.reactorUpgradeRank
+    ) { profile.hangarUpgradesSnapshot() }
+    val previewedSkinUnlocked = previewedSkin.isUnlocked(
+        profile.highestWave,
+        profile.totalBossesDefeated,
+        profile.totalKills
+    )
+
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_armory),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.SIDE_DRAWER,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        testTag = "armory_modal"
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            val drawerWidth = if (isPortrait) {
+                maxWidth
+            } else {
+                (maxWidth * 0.48f)
+                    .coerceIn(340.dp, 420.dp)
+                    .coerceAtMost(maxWidth)
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(drawerWidth)
+                    .padding(10.dp)
+                    .testTag("hangar_drawer"),
+                color = CarbonSurface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.72f))
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    // 1. Header Row: HANGAR title + Alloy balance pill + 48dp Close button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.armory_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = AegisCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(R.string.armory_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.testTag("hangar_alloy_balance"),
+                            color = OrdnanceAmber.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "${fmt.format(profile.alloyBalance)} ALLOY",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OrdnanceAmber,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("hangar_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.close),
+                                tint = HudTextPrimary
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // 2. Two-Tab Segmented Bar (SHIPS / UPGRADES) with 48dp touch targets
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    HangarTabButton(
+                        label = stringResource(R.string.hangar_tab_ships),
+                        icon = Icons.Filled.RocketLaunch,
+                        selected = activeTab == HangarTab.SHIPS,
+                        tag = "hangar_tab_ships",
+                        onClick = { activeTab = HangarTab.SHIPS }
+                    )
+                    HangarTabButton(
+                        label = stringResource(R.string.hangar_tab_upgrades),
+                        icon = Icons.Filled.Upgrade,
+                        selected = activeTab == HangarTab.UPGRADES,
+                        tag = "hangar_tab_upgrades",
+                        onClick = { activeTab = HangarTab.UPGRADES }
+                    )
+                }
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.65f))
+
+                // 3. Scrollable Tab Content
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (activeTab) {
+                        HangarTab.SHIPS -> {
+                            DefenseShip.entries.forEach { ship ->
+                                val isUnlocked = ship in unlockedShips
+                                val isEquipped = ship == equippedShip
+                                val isSelected = ship == previewedShip
+                                HangarShipCard(
+                                    ship = ship,
+                                    equippedShip = equippedShip,
+                                    upgradeRanks = upgradeRanks,
+                                    alloyBalance = profile.alloyBalance,
+                                    isUnlocked = isUnlocked,
+                                    isEquipped = isEquipped,
+                                    isSelected = isSelected,
+                                    fmt = fmt,
+                                    onSelect = { onPreviewShip(ship) },
+                                    onUnlock = { onUnlockShip(ship) },
+                                    onEquip = { onEquipShip(ship) },
+                                    onDeploy = { onDeployShip(ship) }
+                                )
+                            }
+                        }
+
+                        HangarTab.UPGRADES -> {
+                            HangarUpgrade.entries.forEach { upgrade ->
+                                val rank = profile.upgradeRank(upgrade)
+                                HangarUpgradeNodeCard(
+                                    upgrade = upgrade,
+                                    currentRank = rank,
+                                    alloyBalance = profile.alloyBalance,
+                                    fmt = fmt,
+                                    onPurchase = { onPurchaseUpgrade(upgrade) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. Bottom Row: Paint Finish Swatches (Cosmetic-only, independent of ship stats)
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.65f))
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.paint_finish_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HudTextSecondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SiloSkin.entries.forEach { skin ->
+                            val unlocked = skin.isUnlocked(
+                                profile.highestWave,
+                                profile.totalBossesDefeated,
+                                profile.totalKills
+                            )
+                            val isActive = previewedSkin == skin
+                            val swatchColor = Color(skin.armorR, skin.armorG, skin.armorB)
+                            val ringColor = if (isActive) AegisCyan else CarbonBorder
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (unlocked) onEquipSkin(skin) else onPreviewSkin(skin)
+                                    }
+                                    .testTag("paint_swatch_${skin.name.lowercase()}")
+                                    .semantics {
+                                        contentDescription = "${skin.displayName} paint finish"
+                                        stateDescription = when {
+                                            !unlocked -> "Locked"
+                                            profile.selectedSkinName == skin.name -> "Equipped"
+                                            else -> "Unlocked"
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor)
+                                        .border(
+                                            width = if (isActive) 2.5.dp else 1.5.dp,
+                                            color = ringColor,
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!unlocked) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lock,
+                                            contentDescription = null,
+                                            tint = HudTextPrimary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!previewedSkinUnlocked) {
+                    Text(
+                        text = "${previewedSkin.displayName} · ${previewedSkin.unlockRuleText}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrdnanceAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("paint_locked_hint")
+                    )
+                }
+            }
+        }
+        }
+    }
+}
+
 @Composable
 fun ArmoryOverlay(
     profile: CareerProfile,
@@ -714,7 +1004,6 @@ fun ArmoryOverlay(
     onClose: () -> Unit
 ) {
     val isPortrait = isPortraitLayout()
-
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_armory),
         onDismissRequest = onClose,
@@ -732,139 +1021,727 @@ fun ArmoryOverlay(
             landscapeMaxWidth = 420.dp,
             surfaceColor = CarbonSurface.copy(alpha = 0.94f)
         ) {
-        AdaptiveOverlayHeader(
-            title = stringResource(R.string.armory_title),
-            subtitle = stringResource(R.string.armory_subtitle),
-            titleColor = AegisCyan,
-            closeTag = "armory_close_button",
-            onClose = onClose,
-            isPortrait = isPortrait
-        )
+            AdaptiveOverlayHeader(
+                title = stringResource(R.string.armory_title),
+                subtitle = stringResource(R.string.armory_subtitle),
+                titleColor = AegisCyan,
+                closeTag = "armory_close_button",
+                onClose = onClose,
+                isPortrait = isPortrait
+            )
 
-        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SiloSkin.entries.forEach { skin ->
+                    val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
+                    val equipped = profile.selectedSkinName == skin.name
+                    val selected = previewedSkin == skin
+                    val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
+
+                    TacticalSelectableItem(
+                        selected = selected,
+                        onClick = { onPreviewSkin(skin) },
+                        role = Role.RadioButton,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("skin_item_${skin.name.lowercase()}"),
+                        containerColor = if (selected) CarbonElevated else CarbonGlass,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) accent else CarbonBorder
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(skin.armorR, skin.armorG, skin.armorB))
+                                    .border(1.5.dp, accent, RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!unlocked) {
+                                    Icon(
+                                        Icons.Filled.Lock,
+                                        contentDescription = stringResource(R.string.locked),
+                                        tint = HudTextPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else if (equipped) {
+                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = skin.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HudTextPrimary
+                                )
+                                Text(
+                                    text = if (unlocked) skin.description else skin.unlockRuleText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (unlocked) HudTextSecondary else OrdnanceAmber
+                                )
+                                if (!unlocked) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    val prog = skin.unlockProgressFraction(
+                                        profile.highestWave,
+                                        profile.totalBossesDefeated,
+                                        profile.totalKills
+                                    )
+                                    val progressLabel = skin.unlockProgressLabel(
+                                        profile.highestWave,
+                                        profile.totalBossesDefeated,
+                                        profile.totalKills
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        TacticalProgressMeter(
+                                            current = prog.coerceIn(0f, 1f),
+                                            max = 1f,
+                                            barColor = OrdnanceAmber,
+                                            label = stringResource(R.string.a11y_unlock_progress, skin.displayName),
+                                            stateText = progressLabel,
+                                            barHeight = 4.dp,
+                                            cornerRadius = 2.dp,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("skin_unlock_progress_${skin.name.lowercase()}")
+                                        )
+                                        Text(
+                                            text = progressLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = HudTextMuted
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (unlocked) {
+                                ScalablePrimaryButton(
+                                    text = if (equipped) stringResource(R.string.equipped) else stringResource(R.string.equip),
+                                    onClick = { onEquipSkin(skin) },
+                                    enabled = !equipped,
+                                    modifier = Modifier
+                                        .widthIn(min = MinTouchTargetDp)
+                                        .testTag("equip_skin_${skin.name.lowercase()}"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = accent,
+                                        contentColor = ObsidianBackdrop,
+                                        disabledContainerColor = CarbonSurface,
+                                        disabledContentColor = SupplyEmerald
+                                    ),
+                                    textStyle = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HangarTabButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    val contentColor = if (selected) AegisCyan else HudTextSecondary
+    Column(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 4.dp)
         ) {
-            SiloSkin.entries.forEach { skin ->
-                val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
-                val equipped = profile.selectedSkinName == skin.name
-                val selected = previewedSkin == skin
-                val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+        }
+        Box(
+            modifier = Modifier
+                .width(72.dp)
+                .height(2.dp)
+                .background(if (selected) AegisCyan else Color.Transparent)
+        )
+    }
+}
 
-                TacticalSelectableItem(
-                    selected = selected,
-                    onClick = { onPreviewSkin(skin) },
-                    role = Role.RadioButton,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("skin_item_${skin.name.lowercase()}"),
-                    containerColor = if (selected) CarbonElevated else CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) accent else CarbonBorder
-                    )
+@Composable
+private fun HangarShipCard(
+    ship: DefenseShip,
+    equippedShip: DefenseShip,
+    upgradeRanks: com.example.data.HangarUpgradeRanks,
+    alloyBalance: Int,
+    isUnlocked: Boolean,
+    isEquipped: Boolean,
+    isSelected: Boolean,
+    fmt: NumberFormat,
+    onSelect: () -> Unit,
+    onUnlock: () -> Unit,
+    onEquip: () -> Unit,
+    onDeploy: () -> Unit
+) {
+    val borderColor = if (isSelected) AegisCyan else CarbonBorder.copy(alpha = 0.7f)
+    val bgColor = if (isSelected) CarbonElevated.copy(alpha = 0.96f) else CarbonGlass.copy(alpha = 0.82f)
+    val shipIcon = when {
+        !isUnlocked -> Icons.Filled.Lock
+        ship == DefenseShip.VANGUARD_SILO -> Icons.Filled.Shield
+        else -> Icons.Filled.RocketLaunch
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .testTag("ship_card_${ship.name.lowercase()}"),
+        color = bgColor,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor)
+    ) {
+        if (!isSelected) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CarbonSurface)
+                            .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = shipIcon,
+                            contentDescription = null,
+                            tint = if (isUnlocked) HudTextSecondary else OrdnanceAmber,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = ship.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HudTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = ship.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                when {
+                    isEquipped -> {
+                        Surface(
+                            color = SupplyEmerald.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = stringResource(R.string.equipped),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SupplyEmerald,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    isUnlocked -> {
+                        Surface(
+                            color = AegisCyan.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "UNLOCKED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AegisCyan,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = "${fmt.format(ship.alloyCost)} ALLOY",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OrdnanceAmber,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        } else {
+            // Expanded Detail Card with 4 Stat Comparison Bars + Primary CTA
+            val hullMult = 1f + upgradeRanks.hullBonus()
+            val shieldMult = 1f + upgradeRanks.shieldBonus()
+            val fireRateMult = 1f + upgradeRanks.fireRateBonus()
+            val turretMult = 1f + upgradeRanks.turretBonus()
+
+            val shipHull = (100f * ship.hullMultiplier * hullMult).toInt()
+            val baseHull = (100f * equippedShip.hullMultiplier * hullMult).toInt()
+
+            val shipShield = (100f * ship.shieldMultiplier * shieldMult).toInt()
+            val baseShield = (100f * equippedShip.shieldMultiplier * shieldMult).toInt()
+
+            val shipFireRate = (1f / 0.44f) * ship.fireRateMultiplier * fireRateMult
+            val baseFireRate = (1f / 0.44f) * equippedShip.fireRateMultiplier * fireRateMult
+
+            val shipTurretDps = (2f * (14f / 0.55f) * ship.turretDpsMultiplier * turretMult).toInt()
+            val baseTurretDps = (2f * (14f / 0.55f) * equippedShip.turretDpsMultiplier * turretMult).toInt()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Dual armor + dome swatch
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(skin.armorR, skin.armorG, skin.armorB))
-                                .border(2.5.dp, accent, CircleShape),
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AegisCyan.copy(alpha = 0.14f))
+                                .border(1.dp, AegisCyan, RoundedCornerShape(8.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (!unlocked) {
-                                Icon(
-                                    Icons.Filled.Lock,
-                                    contentDescription = stringResource(R.string.locked),
-                                    tint = HudTextPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            } else if (equipped) {
-                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                            }
+                            Icon(
+                                imageVector = if (ship == DefenseShip.VANGUARD_SILO) Icons.Filled.Shield else Icons.Filled.RocketLaunch,
+                                contentDescription = null,
+                                tint = AegisCyan,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
-
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = skin.displayName,
+                                text = ship.displayName,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = HudTextPrimary
+                                color = HudTextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (unlocked) skin.description else skin.unlockRuleText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (unlocked) HudTextSecondary else OrdnanceAmber
+                                text = ship.signaturePerkSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AegisCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            if (!unlocked) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                val prog = skin.unlockProgressFraction(
-                                    profile.highestWave,
-                                    profile.totalBossesDefeated,
-                                    profile.totalKills
-                                )
-                                val progressLabel = skin.unlockProgressLabel(
-                                    profile.highestWave,
-                                    profile.totalBossesDefeated,
-                                    profile.totalKills
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    TacticalProgressMeter(
-                                        current = prog.coerceIn(0f, 1f),
-                                        max = 1f,
-                                        barColor = OrdnanceAmber,
-                                        label = stringResource(R.string.a11y_unlock_progress, skin.displayName),
-                                        stateText = progressLabel,
-                                        barHeight = 4.dp,
-                                        cornerRadius = 2.dp,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("skin_unlock_progress_${skin.name.lowercase()}")
-                                    )
-                                    Text(
-                                        text = progressLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = HudTextMuted
-                                    )
-                                }
-                            }
                         }
-
-                        if (unlocked) {
-                            ScalablePrimaryButton(
-                                text = if (equipped) stringResource(R.string.equipped) else stringResource(R.string.equip),
-                                onClick = { onEquipSkin(skin) },
-                                enabled = !equipped,
-                                modifier = Modifier
-                                    .widthIn(min = MinTouchTargetDp)
-                                    .testTag("equip_skin_${skin.name.lowercase()}"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = ObsidianBackdrop,
-                                    disabledContainerColor = CarbonSurface,
-                                    disabledContentColor = SupplyEmerald
-                                ),
-                                textStyle = MaterialTheme.typography.labelSmall,
+                    }
+                    if (isEquipped) {
+                        Surface(
+                            color = SupplyEmerald.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = stringResource(R.string.equipped),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SupplyEmerald,
                                 fontWeight = FontWeight.Bold,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
                 }
+
+                // 4 Compact Horizontal Stat Comparison Bars
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ShipStatComparisonBar(
+                        label = "Hull",
+                        valueLabel = fmt.format(shipHull),
+                        deltaLabel = formatIntDelta(shipHull - baseHull),
+                        baseFraction = (baseHull / 260f).coerceIn(0f, 1f),
+                        targetFraction = (shipHull / 260f).coerceIn(0f, 1f),
+                        isPositive = shipHull >= baseHull
+                    )
+                    ShipStatComparisonBar(
+                        label = "Shield",
+                        valueLabel = fmt.format(shipShield),
+                        deltaLabel = formatIntDelta(shipShield - baseShield),
+                        baseFraction = (baseShield / 245f).coerceIn(0f, 1f),
+                        targetFraction = (shipShield / 245f).coerceIn(0f, 1f),
+                        isPositive = shipShield >= baseShield
+                    )
+                    ShipStatComparisonBar(
+                        label = "Fire Rate",
+                        valueLabel = String.format(Locale.US, "%.1f/s", shipFireRate),
+                        deltaLabel = formatPercentDelta(shipFireRate, baseFireRate),
+                        baseFraction = (baseFireRate / 3.8f).coerceIn(0f, 1f),
+                        targetFraction = (shipFireRate / 3.8f).coerceIn(0f, 1f),
+                        isPositive = shipFireRate >= baseFireRate
+                    )
+                    ShipStatComparisonBar(
+                        label = "Turret DPS",
+                        valueLabel = fmt.format(shipTurretDps),
+                        deltaLabel = formatIntDelta(shipTurretDps - baseTurretDps),
+                        baseFraction = (baseTurretDps / 130f).coerceIn(0f, 1f),
+                        targetFraction = (shipTurretDps / 130f).coerceIn(0f, 1f),
+                        isPositive = shipTurretDps >= baseTurretDps
+                    )
+                }
+
+                // Full-width 48dp Primary Action CTA
+                when {
+                    !isUnlocked -> {
+                        val canAfford = alloyBalance >= ship.alloyCost
+                        Button(
+                            onClick = onUnlock,
+                            enabled = canAfford,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("ship_unlock_${ship.name.lowercase()}"),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = OrdnanceAmber,
+                                contentColor = ObsidianBackdrop,
+                                disabledContainerColor = CarbonSurface,
+                                disabledContentColor = HudTextMuted
+                            )
+                        ) {
+                            Text(
+                                text = "UNLOCK · ${fmt.format(ship.alloyCost)} ALLOY",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    !isEquipped -> {
+                        Button(
+                            onClick = onEquip,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("ship_equip_${ship.name.lowercase()}"),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AegisCyan,
+                                contentColor = ObsidianBackdrop
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.equip_ship),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    else -> {
+                        Button(
+                            onClick = onDeploy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("ship_deploy_${ship.name.lowercase()}"),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SupplyEmerald,
+                                contentColor = ObsidianBackdrop
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.deploy_ship),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShipStatComparisonBar(
+    label: String,
+    valueLabel: String,
+    deltaLabel: String?,
+    baseFraction: Float,
+    targetFraction: Float,
+    isPositive: Boolean
+) {
+    val sharedFraction = minOf(baseFraction, targetFraction).coerceIn(0f, 1f)
+    val deltaFraction = kotlin.math.abs(targetFraction - baseFraction).coerceIn(0f, 1f - sharedFraction)
+    val deltaColor = if (isPositive) SupplyEmerald else SignalCrimson
+
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextSecondary
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = valueLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                if (deltaLabel != null) {
+                    Text(
+                        text = deltaLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = deltaColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(CarbonBorder.copy(alpha = 0.55f))
+        ) {
+            if (sharedFraction > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(sharedFraction)
+                        .background(AegisCyan)
+                )
+            }
+            if (deltaFraction > 0.001f) {
+                val remaining = (1f - sharedFraction).coerceAtLeast(0.001f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth((deltaFraction / remaining).coerceIn(0f, 1f))
+                        .background(deltaColor)
+                )
+            }
+        }
+    }
+}
+
+private fun formatIntDelta(delta: Int): String? = when {
+    delta > 0 -> "+$delta"
+    delta < 0 -> "$delta"
+    else -> null
+}
+
+private fun formatPercentDelta(target: Float, base: Float): String? {
+    if (base <= 0.0001f) return null
+    val pct = kotlin.math.round(((target - base) / base) * 100f).toInt()
+    return when {
+        pct > 0 -> "+$pct%"
+        pct < 0 -> "$pct%"
+        else -> null
+    }
+}
+
+@Composable
+private fun HangarUpgradeNodeCard(
+    upgrade: HangarUpgrade,
+    currentRank: Int,
+    alloyBalance: Int,
+    fmt: NumberFormat,
+    onPurchase: () -> Unit
+) {
+    val nextCost = upgrade.costForNextRank(currentRank)
+    val isMaxed = nextCost == null
+    val canAfford = nextCost != null && alloyBalance >= nextCost
+    val nodeIcon = when (upgrade) {
+        HangarUpgrade.REINFORCED_HULL -> Icons.Filled.Build
+        HangarUpgrade.AEGIS_CAPACITOR -> Icons.Filled.Shield
+        HangarUpgrade.AUTOLOADER_SERVOS -> Icons.Filled.RocketLaunch
+        HangarUpgrade.TURRET_SERVOS -> Icons.Filled.Bolt
+        HangarUpgrade.WARHEAD_ALLOY -> Icons.Filled.LocalFireDepartment
+        HangarUpgrade.REACTOR_CORE -> Icons.Filled.AutoAwesome
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("upgrade_node_${upgrade.name.lowercase()}"),
+        color = CarbonGlass.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isMaxed) SupplyEmerald.copy(alpha = 0.55f) else CarbonBorder.copy(alpha = 0.75f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CarbonElevated)
+                    .border(1.dp, if (isMaxed) SupplyEmerald else AegisCyan.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = nodeIcon,
+                    contentDescription = null,
+                    tint = if (isMaxed) SupplyEmerald else AegisCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = upgrade.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = HudTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = upgrade.description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    repeat(upgrade.maxRank) { pip ->
+                        Box(
+                            modifier = Modifier
+                                .width(14.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    if (pip < currentRank) SupplyEmerald else CarbonBorder.copy(alpha = 0.65f)
+                                )
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "$currentRank/${upgrade.maxRank}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isMaxed) SupplyEmerald else HudTextMuted,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onPurchase,
+                enabled = canAfford,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("buy_upgrade_${upgrade.name.lowercase()}"),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = when {
+                        isMaxed -> SupplyEmerald.copy(alpha = 0.6f)
+                        canAfford -> AegisCyan
+                        else -> CarbonBorder
+                    }
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = when {
+                        isMaxed -> SupplyEmerald.copy(alpha = 0.14f)
+                        canAfford -> AegisCyan.copy(alpha = 0.14f)
+                        else -> CarbonSurface.copy(alpha = 0.7f)
+                    },
+                    contentColor = if (isMaxed) SupplyEmerald else AegisCyan,
+                    disabledContainerColor = if (isMaxed) SupplyEmerald.copy(alpha = 0.14f) else CarbonSurface.copy(alpha = 0.6f),
+                    disabledContentColor = if (isMaxed) SupplyEmerald else HudTextMuted
+                )
+            ) {
+                Text(
+                    text = if (isMaxed) stringResource(R.string.maxed_label) else "${fmt.format(nextCost)} ALLOY",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             }
         }
         }
@@ -2218,6 +3095,23 @@ fun GameOverOverlay(
                                     verticalPadding = 2.dp,
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+                            if (hud.lastRunAlloyEarned > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(OrdnanceAmber.copy(alpha = 0.22f))
+                                        .border(1.dp, OrdnanceAmber, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        .testTag("debrief_alloy_earned")
+                                ) {
+                                    Text(
+                                        text = "+${fmt.format(hud.lastRunAlloyEarned)} ALLOY",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OrdnanceAmber,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                         Text(

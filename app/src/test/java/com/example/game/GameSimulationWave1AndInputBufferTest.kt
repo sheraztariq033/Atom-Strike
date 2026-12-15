@@ -158,21 +158,22 @@ class GameSimulationWave1AndInputBufferTest {
         simulation.startNewRun()
         simulation.drainPendingCommands()
 
-        // Starting charges: empCharge = 50/100 (50%), laserCharge = 35/140 (25%), nukeCharge = 25/220 (11%)
+        // Starting charges with default Vanguard Silo (+15% starting charge perk):
+        // empCharge = 65/100 (65%), laserCharge = 56/140 (40%), nukeCharge = 58/220 (26%)
         simulation.activateSuperweapon(SuperweaponType.EMP_PULSE)
         simulation.drainPendingCommands()
 
         val empNotice = latestHud.get()?.chargingNotice
         assertNotNull(empNotice)
         assertEquals(SuperweaponType.EMP_PULSE, empNotice?.type)
-        assertEquals(50, empNotice?.percent)
+        assertEquals(65, empNotice?.percent)
 
         simulation.activateSuperweapon(SuperweaponType.ORBITAL_LASER)
         simulation.drainPendingCommands()
         val beamNotice = latestHud.get()?.chargingNotice
         assertNotNull(beamNotice)
         assertEquals(SuperweaponType.ORBITAL_LASER, beamNotice?.type)
-        assertEquals(25, beamNotice?.percent)
+        assertEquals(40, beamNotice?.percent)
 
         // Advance past CHARGING_NOTICE_DURATION_SEC (2.0s)
         repeat(50) { simulation.step(0.045f) }

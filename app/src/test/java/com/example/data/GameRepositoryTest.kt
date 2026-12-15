@@ -149,12 +149,22 @@ class GameRepositoryTest {
         assertTrue(contentV7.contains("\"tableName\": \"career_profile\""))
         assertTrue(contentV7.contains("\"columnName\": \"tutorialCompleted\""))
 
+        val schemaV8 = File("schemas/com.example.data.AtomStrikeDatabase/8.json")
+        assertTrue(
+            "Expected exported Room schema v8 at ${schemaV8.absolutePath}",
+            schemaV8.exists()
+        )
+        val contentV8 = schemaV8.readText()
+        assertTrue(contentV8.contains("\"columnName\": \"alloyBalance\""))
+        assertTrue(contentV8.contains("\"columnName\": \"selectedShipName\""))
+        assertTrue(contentV8.contains("\"columnName\": \"unlockedShipNames\""))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_4_5))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_5_6))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_6_7))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_7_8))
     }
 
     @Test
