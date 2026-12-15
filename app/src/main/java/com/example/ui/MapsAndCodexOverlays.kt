@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,16 +24,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -59,7 +57,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,136 +112,97 @@ fun MapsOverlay(
         TerrainHeightfield.formatDistrictSeed(selectedMap, activeSeed)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        // Subtle live 3D preview badge anchored in top-right corner of the unobstructed 3D viewport
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(14.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(CarbonSurface.copy(alpha = 0.78f))
-                .border(1.dp, CarbonBorder.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
+    val isPortrait = isPortraitLayout()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!isPortrait) {
+            // Subtle live 3D preview badge anchored in top-right corner of the unobstructed 3D viewport
+            Row(
                 modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(selectedAccent)
-            )
-            Text(
-                text = "LIVE 3D PREVIEW · ${selectedMap.sectorCode}",
-                style = MaterialTheme.typography.labelSmall,
-                color = HudTextPrimary,
-                fontFamily = FontFamily.Monospace
-            )
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(14.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(CarbonSurface.copy(alpha = 0.78f))
+                    .border(1.dp, CarbonBorder.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(selectedAccent)
+                )
+                Text(
+                    text = "LIVE 3D PREVIEW · ${selectedMap.sectorCode}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextPrimary,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
         }
 
-        Surface(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(0.56f)
-                .widthIn(max = 465.dp)
-                .padding(8.dp),
-            color = CarbonSurface.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, selectedAccent.copy(alpha = 0.65f))
+        AdaptiveModalSheet(
+            borderColor = selectedAccent.copy(alpha = 0.65f),
+            isPortrait = isPortrait,
+            outerPadding = if (isPortrait) 12.dp else 8.dp,
+            contentPadding = if (isPortrait) 12.dp else 10.dp,
+            landscapeWidthFraction = 0.56f,
+            landscapeMaxWidth = 465.dp,
+            surfaceColor = CarbonSurface.copy(alpha = 0.94f)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(selectedAccent.copy(alpha = 0.16f))
-                                .border(1.dp, selectedAccent.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
-                                contentDescription = null,
-                                tint = selectedAccent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "CITIES & ZONES",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = HudTextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "$cityCount Real-World Cities · $wildCount Wilds · live 3D preview on right",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HudTextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("maps_close_button")
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
-                    }
-                }
+            AdaptiveOverlayHeader(
+                title = "CITIES & ZONES",
+                subtitle = if (isPortrait) {
+                    "$cityCount Real-World Cities · $wildCount Wilds"
+                } else {
+                    "$cityCount Real-World Cities · $wildCount Wilds · 3D preview"
+                },
+                leadingIcon = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
+                leadingIconTint = selectedAccent,
+                closeTag = "maps_close_button",
+                onClose = onClose,
+                isPortrait = isPortrait
+            )
 
-                // Category filter tabs: keep pinned at 1.0x, scroll inside LazyColumn at expanded font scale
-                // so the bottom Deploy CTA is never compressed on landscape viewports.
-                if (!expandedFontScale) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MapFilterTab(
-                            label = "ALL (${BattleMap.entries.size})",
-                            selected = filterTab == 0,
-                            accent = OrdnanceAmber,
-                            tag = "maps_filter_all",
-                            modifier = Modifier.weight(1f),
-                            onClick = { filterTab = 0 }
-                        )
-                        MapFilterTab(
-                            label = "CITIES ($cityCount)",
-                            selected = filterTab == 1,
-                            accent = AegisCyan,
-                            tag = "maps_filter_cities",
-                            modifier = Modifier.weight(1f),
-                            onClick = { filterTab = 1 }
-                        )
-                        MapFilterTab(
-                            label = "WILDS ($wildCount)",
-                            selected = filterTab == 2,
-                            accent = SupplyEmerald,
-                            tag = "maps_filter_wilds",
-                            modifier = Modifier.weight(1f),
-                            onClick = { filterTab = 2 }
-                        )
-                    }
-                }
+        // Category filter tabs: keep pinned at 1.0x, scroll inside LazyColumn at expanded font scale
+        // so the bottom Deploy CTA is never compressed on landscape viewports.
+        if (!expandedFontScale) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MapFilterTab(
+                    label = "ALL (${BattleMap.entries.size})",
+                    selected = filterTab == 0,
+                    accent = OrdnanceAmber,
+                    tag = "maps_filter_all",
+                    modifier = Modifier.weight(1f),
+                    onClick = { filterTab = 0 }
+                )
+                MapFilterTab(
+                    label = "CITIES ($cityCount)",
+                    selected = filterTab == 1,
+                    accent = AegisCyan,
+                    tag = "maps_filter_cities",
+                    modifier = Modifier.weight(1f),
+                    onClick = { filterTab = 1 }
+                )
+                MapFilterTab(
+                    label = "WILDS ($wildCount)",
+                    selected = filterTab == 2,
+                    accent = SupplyEmerald,
+                    tag = "maps_filter_wilds",
+                    modifier = Modifier.weight(1f),
+                    onClick = { filterTab = 2 }
+                )
+            }
+        }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -301,7 +259,7 @@ fun MapsOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(IntrinsicSize.Min)
-                                        .heightIn(min = 66.dp)
+                                        .heightIn(min = 58.dp)
                                 ) {
                                     AsyncHeroArtImage(
                                         resId = map.bannerRes,
@@ -323,8 +281,8 @@ fun MapsOverlay(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 66.dp)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            .heightIn(min = 58.dp)
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         FlowRow(
@@ -462,7 +420,6 @@ fun MapsOverlay(
                     fontWeight = FontWeight.Bold,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                 )
-            }
         }
     }
 }
@@ -659,223 +616,241 @@ fun CodexOverlay(
     onClose: () -> Unit
 ) {
     var activeTab by remember { mutableStateOf(0) } // 0 = Hostiles, 1 = Arsenal
+    val isPortrait = isPortraitLayout()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBackdrop.copy(alpha = 0.80f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
+    AdaptiveModalSheet(
+        borderColor = AegisCyan.copy(alpha = 0.6f),
+        isPortrait = isPortrait,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        contentAlignment = Alignment.Center,
+        outerPadding = 16.dp,
+        contentPadding = 16.dp,
+        landscapeWidthFraction = 1f,
+        landscapeMaxWidth = 780.dp,
+        heightFraction = 0.94f,
+        surfaceColor = CarbonSurface.copy(alpha = 0.97f)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxHeight(0.94f)
-                .widthIn(max = 780.dp)
-                .fillMaxWidth(),
-            color = CarbonSurface.copy(alpha = 0.97f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.6f))
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FlowRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Filled.MenuBook, contentDescription = null, tint = AegisCyan)
-                            Text(
-                                text = "TACTICAL FIELD INTEL",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = HudTextPrimary
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            CodexTabPill(
-                                label = "HOSTILES (${EnemyArchetype.entries.size})",
-                                selected = activeTab == 0,
-                                accent = SignalCrimson,
-                                tag = "codex_tab_hostiles",
-                                onClick = { activeTab = 0 }
-                            )
-                            CodexTabPill(
-                                label = "ARSENAL (${arsenalIntelEntries.size})",
-                                selected = activeTab == 1,
-                                accent = OrdnanceAmber,
-                                tag = "codex_tab_arsenal",
-                                onClick = { activeTab = 1 }
-                            )
-                        }
+        AdaptiveOverlayHeader(
+            title = "TACTICAL FIELD INTEL",
+            leadingIcon = Icons.Filled.MenuBook,
+            leadingIconTint = AegisCyan,
+            closeTag = "codex_close_button",
+            onClose = onClose,
+            isPortrait = isPortrait,
+            trailingContent = {
+                AdaptiveFilterChip(
+                    label = "HOSTILES (${EnemyArchetype.entries.size})",
+                    selected = activeTab == 0,
+                    accentColor = SignalCrimson,
+                    tag = "codex_tab_hostiles",
+                    onClick = { activeTab = 0 }
+                )
+                AdaptiveFilterChip(
+                    label = "ARSENAL (${arsenalIntelEntries.size})",
+                    selected = activeTab == 1,
+                    accentColor = OrdnanceAmber,
+                    tag = "codex_tab_arsenal",
+                    onClick = { activeTab = 1 }
+                )
+            }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (activeTab == 0) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(EnemyArchetype.entries, key = { it.name }) { unit ->
+                    val accent = when {
+                        unit.isBoss -> SignalCrimson
+                        unit.isAerial -> AegisCyan
+                        else -> OrdnanceAmber
                     }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(MinTouchTargetDp)
-                            .testTag("codex_close_button")
+                    Surface(
+                        color = CarbonElevated.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = HudTextPrimary)
+                        val details: @Composable (Modifier) -> Unit = { colModifier ->
+                            Column(
+                                modifier = colModifier,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = unit.label.uppercase(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = HudTextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    ScalableHudBadge(
+                                        text = when {
+                                            unit.isBoss -> "BOSS TITAN"
+                                            unit.isAerial -> "AERIAL DRONE"
+                                            else -> "GROUND MECH"
+                                        },
+                                        textColor = accent,
+                                        backgroundColor = accent.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(5.dp),
+                                        horizontalPadding = 6.dp,
+                                        verticalPadding = 2.dp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = unit.tacticalTip,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = HudTextSecondary
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    IntelStatChip("HP", "${unit.baseHp.toInt()}", SignalCrimson)
+                                    IntelStatChip("SPD", "${unit.speed}", AegisCyan)
+                                    IntelStatChip("DMG", "${unit.damagePerHit.toInt()}", WarheadOrange)
+                                    IntelStatChip("BOUNTY", "+${unit.scoreValue}", PrototypeGold)
+                                }
+                            }
+                        }
+
+                        if (isPortrait) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AsyncHeroArtImage(
+                                    resId = unit.portraitRes,
+                                    contentDescription = "${unit.label} tactical dossier render",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(140.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                    maxDimensionPx = 480
+                                )
+                                details(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AsyncHeroArtImage(
+                                    resId = unit.portraitRes,
+                                    contentDescription = "${unit.label} tactical dossier render",
+                                    modifier = Modifier
+                                        .width(146.dp)
+                                        .height(106.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                    maxDimensionPx = 480
+                                )
+                                details(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (activeTab == 0) {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(arsenalIntelEntries, key = { it.id }) { entry ->
+                    Surface(
+                        color = CarbonElevated.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, entry.accent.copy(alpha = 0.6f))
                     ) {
-                        items(EnemyArchetype.entries, key = { it.name }) { unit ->
-                            val accent = when {
-                                unit.isBoss -> SignalCrimson
-                                unit.isAerial -> AegisCyan
-                                else -> OrdnanceAmber
-                            }
-                            Surface(
-                                color = CarbonElevated.copy(alpha = 0.92f),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                        val details: @Composable (Modifier) -> Unit = { colModifier ->
+                            Column(
+                                modifier = colModifier,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    AsyncHeroArtImage(
-                                        resId = unit.portraitRes,
-                                        contentDescription = "${unit.label} tactical dossier render",
-                                        modifier = Modifier
-                                            .width(146.dp)
-                                            .height(106.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                        maxDimensionPx = 480
+                                    Text(
+                                        text = entry.title.uppercase(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = HudTextPrimary,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = unit.label.uppercase(),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            ScalableHudBadge(
-                                                text = when {
-                                                    unit.isBoss -> "BOSS TITAN"
-                                                    unit.isAerial -> "AERIAL DRONE"
-                                                    else -> "GROUND MECH"
-                                                },
-                                                textColor = accent,
-                                                backgroundColor = accent.copy(alpha = 0.2f),
-                                                shape = RoundedCornerShape(5.dp),
-                                                horizontalPadding = 6.dp,
-                                                verticalPadding = 2.dp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Text(
-                                            text = unit.tacticalTip,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = HudTextSecondary
-                                        )
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            IntelStatChip("HP", "${unit.baseHp.toInt()}", SignalCrimson)
-                                            IntelStatChip("SPD", "${unit.speed}", AegisCyan)
-                                            IntelStatChip("DMG", "${unit.damagePerHit.toInt()}", WarheadOrange)
-                                            IntelStatChip("BOUNTY", "+${unit.scoreValue}", PrototypeGold)
-                                        }
-                                    }
+                                    ScalableHudBadge(
+                                        text = entry.badge,
+                                        textColor = entry.accent,
+                                        backgroundColor = entry.accent.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(5.dp),
+                                        horizontalPadding = 6.dp,
+                                        verticalPadding = 2.dp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
+                                Text(
+                                    text = entry.summary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = HudTextSecondary
+                                )
+                                Text(
+                                    text = entry.statsLine,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = entry.accent,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(arsenalIntelEntries, key = { it.id }) { entry ->
-                            Surface(
-                                color = CarbonElevated.copy(alpha = 0.92f),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, entry.accent.copy(alpha = 0.6f))
+
+                        if (isPortrait) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
+                                AsyncHeroArtImage(
+                                    resId = entry.imageRes,
+                                    contentDescription = "${entry.title} blueprint artwork",
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AsyncHeroArtImage(
-                                        resId = entry.imageRes,
-                                        contentDescription = "${entry.title} blueprint artwork",
-                                        modifier = Modifier
-                                            .width(146.dp)
-                                            .height(106.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                        maxDimensionPx = 480
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = entry.title.uppercase(),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            ScalableHudBadge(
-                                                text = entry.badge,
-                                                textColor = entry.accent,
-                                                backgroundColor = entry.accent.copy(alpha = 0.18f),
-                                                shape = RoundedCornerShape(5.dp),
-                                                horizontalPadding = 6.dp,
-                                                verticalPadding = 2.dp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Text(
-                                            text = entry.summary,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = HudTextSecondary
-                                        )
-                                        Text(
-                                            text = entry.statsLine,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = entry.accent,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                                        .height(140.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                    maxDimensionPx = 480
+                                )
+                                details(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AsyncHeroArtImage(
+                                    resId = entry.imageRes,
+                                    contentDescription = "${entry.title} blueprint artwork",
+                                    modifier = Modifier
+                                        .width(146.dp)
+                                        .height(106.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                    maxDimensionPx = 480
+                                )
+                                details(Modifier.weight(1f))
                             }
                         }
                     }
@@ -883,25 +858,6 @@ fun CodexOverlay(
             }
         }
     }
-}
-
-@Composable
-private fun CodexTabPill(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    tag: String,
-    onClick: () -> Unit
-) {
-    ScalableFilterChip(
-        label = label,
-        selected = selected,
-        accentColor = accent,
-        onClick = onClick,
-        modifier = Modifier.testTag(tag),
-        horizontalPadding = 12.dp,
-        verticalPadding = 8.dp
-    )
 }
 
 @Composable

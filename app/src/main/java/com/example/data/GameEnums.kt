@@ -424,10 +424,85 @@ enum class WarheadMode(
     RAIL_LANCE("RAIL-LANCE", "RAIL", "2.2x Precision", 2.15f, 0.56f, 0.85f, 2.35f)
 }
 
+enum class WaveMutator(
+    val displayName: String,
+    val badgeLabel: String,
+    val shortEffect: String,
+    val accentHex: Long
+) {
+    ARMORED_PLATING(
+        displayName = "Armored Plating",
+        badgeLabel = "ARMORED PLATING",
+        shortEffect = "+25% enemy armor; Rail-Lance & Shatter pierce",
+        accentHex = 0xFFFF9E2C
+    ),
+    ION_SQUALL(
+        displayName = "Ion Squall",
+        badgeLabel = "ION SQUALL",
+        shortEffect = "-40% shield regen & longer recharge delay",
+        accentHex = 0xFF4CD7F6
+    ),
+    SWARM_SURGE(
+        displayName = "Swarm Surge",
+        badgeLabel = "SWARM SURGE",
+        shortEffect = "+15% enemy speed & faster wave spawns",
+        accentHex = 0xFFFF5722
+    ),
+    HEAVY_BOMBARDMENT(
+        displayName = "Heavy Bombardment",
+        badgeLabel = "HEAVY BOMBARDMENT",
+        shortEffect = "Frequent meteor storms & extra Siege Mortars",
+        accentHex = 0xFFFF3652
+    )
+}
+
+enum class EliteTrait(
+    val label: String,
+    val hpMult: Float,
+    val speedMult: Float,
+    val cadenceMult: Float,
+    val scoreMult: Float,
+    val tintR: Float,
+    val tintG: Float,
+    val tintB: Float
+) {
+    SHIELDED(
+        label = "SHIELDED",
+        hpMult = 1.45f,
+        speedMult = 1.0f,
+        cadenceMult = 1.05f,
+        scoreMult = 1.75f,
+        tintR = 0.18f,
+        tintG = 0.85f,
+        tintB = 1.15f
+    ),
+    SWIFT(
+        label = "SWIFT",
+        hpMult = 1.20f,
+        speedMult = 1.25f,
+        cadenceMult = 1.20f,
+        scoreMult = 1.60f,
+        tintR = 0.86f,
+        tintG = 0.34f,
+        tintB = 1.15f
+    ),
+    VOLATILE(
+        label = "VOLATILE",
+        hpMult = 1.30f,
+        speedMult = 1.08f,
+        cadenceMult = 1.10f,
+        scoreMult = 1.75f,
+        tintR = 1.20f,
+        tintG = 0.42f,
+        tintB = 0.16f
+    )
+}
+
 enum class UpgradeRarity(val label: String) {
     COMMON("STANDARD"),
     RARE("TACTICAL"),
-    EPIC("PROTOTYPE")
+    EPIC("PROTOTYPE"),
+    OVERCLOCK("OVERCLOCK")
 }
 
 enum class UpgradeId {
@@ -440,7 +515,11 @@ enum class UpgradeId {
     AEGIS_CAPACITOR,
     REPAIR_NANOBOTS,
     POD_OVERCHARGE,
-    SUPERWEAPON_REACTOR
+    SUPERWEAPON_REACTOR,
+    OVERCLOCK_WARHEAD_YIELD,
+    OVERCLOCK_AEGIS_SURGE,
+    OVERCLOCK_FUSION_CATALYST,
+    OVERCLOCK_TURRET_OVERDRIVE
 }
 
 data class UpgradeDefinition(
@@ -449,8 +528,50 @@ data class UpgradeDefinition(
     val description: String,
     val statDelta: String,
     val rarity: UpgradeRarity,
-    val maxStacks: Int
+    val maxStacks: Int,
+    val isOverclock: Boolean = false
 )
+
+object OverclockCatalog {
+    val all: List<UpgradeDefinition> = listOf(
+        UpgradeDefinition(
+            id = UpgradeId.OVERCLOCK_WARHEAD_YIELD,
+            title = "Warhead Yield Overclock",
+            description = "Amplifies direct and splash detonation damage across all warhead modes.",
+            statDelta = "+10% Missile Damage",
+            rarity = UpgradeRarity.OVERCLOCK,
+            maxStacks = Int.MAX_VALUE,
+            isOverclock = true
+        ),
+        UpgradeDefinition(
+            id = UpgradeId.OVERCLOCK_AEGIS_SURGE,
+            title = "Aegis Capacitor Surge",
+            description = "Expands geodesic shield dome capacity and accelerates recharge.",
+            statDelta = "+30 Shield & +15% Regen",
+            rarity = UpgradeRarity.OVERCLOCK,
+            maxStacks = Int.MAX_VALUE,
+            isOverclock = true
+        ),
+        UpgradeDefinition(
+            id = UpgradeId.OVERCLOCK_FUSION_CATALYST,
+            title = "Fusion Reactor Catalyst",
+            description = "Boosts charge gain for EMP Pulse, Orbital Beam, and Atom Strike.",
+            statDelta = "+20% Charge Speed",
+            rarity = UpgradeRarity.OVERCLOCK,
+            maxStacks = Int.MAX_VALUE,
+            isOverclock = true
+        ),
+        UpgradeDefinition(
+            id = UpgradeId.OVERCLOCK_TURRET_OVERDRIVE,
+            title = "CIWS Turret Overdrive",
+            description = "Overclocks automated flank railguns for relentless point-defense fire.",
+            statDelta = "+25% CIWS DPS",
+            rarity = UpgradeRarity.OVERCLOCK,
+            maxStacks = Int.MAX_VALUE,
+            isOverclock = true
+        )
+    )
+}
 
 object UpgradeCatalog {
     val all: List<UpgradeDefinition> = listOf(
