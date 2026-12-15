@@ -2,6 +2,7 @@ package com.example
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -151,6 +152,7 @@ class PauseOverlayTest {
 
         composeTestRule.runOnUiThread {
             composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+            Snapshot.sendApplyNotifications()
         }
         composeTestRule.waitForIdle()
 
@@ -163,6 +165,7 @@ class PauseOverlayTest {
 
         composeTestRule.runOnUiThread {
             composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+            Snapshot.sendApplyNotifications()
         }
         composeTestRule.waitForIdle()
 
