@@ -15,25 +15,35 @@ object CityLayoutGenerator {
     const val NORTH_VISTA_MAX_Z = -43.5f
     private const val SILO_CLEAR_RADIUS = TerrainHeightfield.SILO_PAD_RADIUS + 5.5f
 
-    private fun seededRandom(map: BattleMap, seed: Long): Random {
+    private fun seededRandom(
+        map: BattleMap,
+        seed: Long,
+    ): Random {
         val mixed = seed xor ((map.ordinal.toLong() + 1L) * 0x9E3779B97F4A7C15UL.toLong())
         return Random(mixed)
     }
 
-    private fun randRange(rng: Random, min: Float, max: Float): Float =
-        min + rng.nextFloat() * (max - min)
+    private fun randRange(
+        rng: Random,
+        min: Float,
+        max: Float,
+    ): Float = min + rng.nextFloat() * (max - min)
 
     fun generate(
         map: BattleMap,
         seed: Long,
-        heightAt: (Float, Float) -> Float = { x, z -> TerrainHeightfield.getHeight(x, z, map, seed) }
+        heightAt: (Float, Float) -> Float = { x, z -> TerrainHeightfield.getHeight(x, z, map, seed) },
     ): List<CanyonProp> {
         if (!map.isCity) return emptyList()
 
         val rng = seededRandom(map, seed)
         val props = mutableListOf<CanyonProp>()
 
-        fun isClearOfSilo(x: Float, z: Float, margin: Float = 0f): Boolean {
+        fun isClearOfSilo(
+            x: Float,
+            z: Float,
+            margin: Float = 0f,
+        ): Boolean {
             val dx = x - TerrainHeightfield.SILO_X
             val dz = z - TerrainHeightfield.SILO_Z
             return sqrt(dx * dx + dz * dz) > (SILO_CLEAR_RADIUS + margin)
@@ -47,7 +57,7 @@ object CityLayoutGenerator {
             sz: Float,
             yaw: Float,
             kind: PropKind,
-            variant: Int = 0
+            variant: Int = 0,
         ) {
             props.add(CanyonProp(x, heightAt(x, z), z, sx, sy, sz, yaw, kind, variant))
         }
@@ -60,19 +70,20 @@ object CityLayoutGenerator {
             sz: Float,
             yaw: Float,
             kind: PropKind,
-            variant: Int
+            variant: Int,
         ) {
             // Enforce corridor clearance so ground enemies and raycasts never clip solid buildings
-            val x = if (z > NORTH_VISTA_MAX_Z) {
-                val minCenterX = CORRIDOR_HALF_WIDTH + sx * 0.5f + 0.6f
-                if (abs(rawX) < minCenterX) {
-                    if (rawX >= 0f) minCenterX else -minCenterX
+            val x =
+                if (z > NORTH_VISTA_MAX_Z) {
+                    val minCenterX = CORRIDOR_HALF_WIDTH + sx * 0.5f + 0.6f
+                    if (abs(rawX) < minCenterX) {
+                        if (rawX >= 0f) minCenterX else -minCenterX
+                    } else {
+                        rawX
+                    }
                 } else {
                     rawX
                 }
-            } else {
-                rawX
-            }
             if (!isClearOfSilo(x, z, maxOf(sx, sz) * 0.5f)) return
             addProp(x, z, sx, sy, sz, yaw, kind, variant)
         }
@@ -98,6 +109,7 @@ object CityLayoutGenerator {
                 pylonVariantLeft = 0
                 pylonVariantRight = 1
             }
+
             BattleMap.TOKYO -> {
                 minHeight = 15.0f
                 maxHeight = 26.5f
@@ -108,6 +120,7 @@ object CityLayoutGenerator {
                 pylonVariantLeft = 0
                 pylonVariantRight = 2
             }
+
             BattleMap.LONDON -> {
                 minHeight = 12.0f
                 maxHeight = 21.5f
@@ -118,6 +131,7 @@ object CityLayoutGenerator {
                 pylonVariantLeft = 0
                 pylonVariantRight = 1
             }
+
             BattleMap.PARIS -> {
                 minHeight = 11.5f
                 maxHeight = 18.5f
@@ -128,6 +142,7 @@ object CityLayoutGenerator {
                 pylonVariantLeft = 2
                 pylonVariantRight = 2
             }
+
             else -> {
                 minHeight = 14.0f
                 maxHeight = 22.0f
@@ -156,11 +171,12 @@ object CityLayoutGenerator {
             }
 
             // 2. Outer second-row skyline monoliths for deep urban silhouette
-            val outerZSlots = floatArrayOf(
-                randRange(rng, -4.5f, 1.0f),
-                randRange(rng, -21.0f, -13.5f),
-                randRange(rng, -36.5f, -29.0f)
-            )
+            val outerZSlots =
+                floatArrayOf(
+                    randRange(rng, -4.5f, 1.0f),
+                    randRange(rng, -21.0f, -13.5f),
+                    randRange(rng, -36.5f, -29.0f),
+                )
             for (oz in outerZSlots) {
                 val w = randRange(rng, 5.0f, 6.2f)
                 val d = randRange(rng, 4.8f, 6.0f)
@@ -183,7 +199,7 @@ object CityLayoutGenerator {
             randRange(rng, 4.8f, 5.6f),
             0f,
             PropKind.SKYSCRAPER,
-            rng.nextInt(3)
+            rng.nextInt(3),
         )
         addSolidBuilding(
             rightNorthX,
@@ -193,7 +209,7 @@ object CityLayoutGenerator {
             randRange(rng, 4.8f, 5.6f),
             0f,
             PropKind.SKYSCRAPER,
-            rng.nextInt(3)
+            rng.nextInt(3),
         )
 
         // 4. Iconic real-world city landmark + city-specific urban accents
@@ -209,7 +225,7 @@ object CityLayoutGenerator {
                     6.4f * spireScale,
                     0f,
                     PropKind.EMPIRE_SPIRE,
-                    0
+                    0,
                 )
                 // Manhattan suspension bridge framing the far Midtown avenue
                 addProp(0.0f, randRange(rng, -39.2f, -36.2f), 1.38f, 1.28f, 1.22f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
@@ -226,7 +242,7 @@ object CityLayoutGenerator {
                     7.6f * towerScale,
                     randRange(rng, -8f, 8f),
                     PropKind.TOKYO_TOWER,
-                    1
+                    1,
                 )
                 // Minato Rainbow Bridge & flank expressway overpass
                 addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.38f, 1.26f, 1.20f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
@@ -245,7 +261,7 @@ object CityLayoutGenerator {
                     5.8f * clockScale,
                     0f,
                     PropKind.BIG_BEN_TOWER,
-                    2
+                    2,
                 )
                 // Fortified Thames bridge crossings
                 addProp(0.0f, randRange(rng, -38.8f, -35.8f), 1.42f, 1.30f, 1.28f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
@@ -263,13 +279,15 @@ object CityLayoutGenerator {
                     8.6f * eiffelScale,
                     randRange(rng, -6f, 6f),
                     PropKind.EIFFEL_TOWER,
-                    2
+                    2,
                 )
                 // Grand Seine arch bridge
                 addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.40f, 1.24f, 1.22f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
             }
 
-            else -> Unit
+            else -> {
+                Unit
+            }
         }
 
         // 5. Curb streetlamp pylons lining both sides of the central avenue (deterministic seeded Z spacing)

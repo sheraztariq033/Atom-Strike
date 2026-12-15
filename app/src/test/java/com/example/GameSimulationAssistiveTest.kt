@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationAssistiveTest {
-
     private lateinit var context: Context
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
@@ -33,10 +32,11 @@ class GameSimulationAssistiveTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
         simulation = GameSimulation(soundEngine)
         simulation.startNewRun()
         simulation.drainPendingCommands()
@@ -66,21 +66,23 @@ class GameSimulationAssistiveTest {
         simulation.enemies.clear()
         simulation.fuelDepots.clear()
 
-        val enemyA = EnemyUnit(
-            id = 101,
-            archetype = EnemyArchetype.ARACHNID,
-            x = -4f,
-            y = TerrainHeightfield.getHeight(-4f, -10f),
-            z = -10f,
-            hp = 40f,
-            maxHp = 40f
-        )
-        val depot = FuelDepot(
-            id = 202,
-            x = 6f,
-            y = TerrainHeightfield.getHeight(6f, -20f),
-            z = -20f
-        )
+        val enemyA =
+            EnemyUnit(
+                id = 101,
+                archetype = EnemyArchetype.ARACHNID,
+                x = -4f,
+                y = TerrainHeightfield.getHeight(-4f, -10f),
+                z = -10f,
+                hp = 40f,
+                maxHp = 40f,
+            )
+        val depot =
+            FuelDepot(
+                id = 202,
+                x = 6f,
+                y = TerrainHeightfield.getHeight(6f, -20f),
+                z = -20f,
+            )
         simulation.enemies.add(enemyA)
         simulation.fuelDepots.add(depot)
         simulation.setReticleFocusActive(true)
@@ -158,15 +160,16 @@ class GameSimulationAssistiveTest {
     fun orbitalBeamAutoSweep_tracksActiveThreatsWithoutDragging() {
         simulation.enemies.clear()
         simulation.fuelDepots.clear()
-        val threat = EnemyUnit(
-            id = 303,
-            archetype = EnemyArchetype.IRONCLAD,
-            x = -12f,
-            y = TerrainHeightfield.getHeight(-12f, -24f),
-            z = -24f,
-            hp = 500f,
-            maxHp = 500f
-        )
+        val threat =
+            EnemyUnit(
+                id = 303,
+                archetype = EnemyArchetype.IRONCLAD,
+                x = -12f,
+                y = TerrainHeightfield.getHeight(-12f, -24f),
+                z = -24f,
+                hp = 500f,
+                maxHp = 500f,
+            )
         simulation.enemies.add(threat)
 
         engageOrbitalLaser()
@@ -176,17 +179,19 @@ class GameSimulationAssistiveTest {
         simulation.drainPendingCommands()
         assertTrue(simulation.orbitalLaserAutoSweep)
 
-        val initialDist = kotlin.math.hypot(
-            (threat.x - simulation.orbitalLaserX).toDouble(),
-            (threat.z - simulation.orbitalLaserZ).toDouble()
-        )
+        val initialDist =
+            kotlin.math.hypot(
+                (threat.x - simulation.orbitalLaserX).toDouble(),
+                (threat.z - simulation.orbitalLaserZ).toDouble(),
+            )
 
         repeat(10) { simulation.step(0.05f) }
 
-        val newDist = kotlin.math.hypot(
-            (threat.x - simulation.orbitalLaserX).toDouble(),
-            (threat.z - simulation.orbitalLaserZ).toDouble()
-        )
+        val newDist =
+            kotlin.math.hypot(
+                (threat.x - simulation.orbitalLaserX).toDouble(),
+                (threat.z - simulation.orbitalLaserZ).toDouble(),
+            )
         assertTrue("Auto-sweep beam should converge toward active threat", newDist < initialDist)
     }
 
@@ -212,7 +217,7 @@ class GameSimulationAssistiveTest {
         assertNotNull(glView.contentDescription)
         assertEquals(
             context.getString(R.string.battlefield_content_description),
-            glView.contentDescription.toString()
+            glView.contentDescription.toString(),
         )
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, glView.importantForAccessibility)
         assertTrue(glView.performClick())

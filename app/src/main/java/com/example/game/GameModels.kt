@@ -1,9 +1,12 @@
 package com.example.game
 
 import com.example.data.BattleMap
+import com.example.data.DailyOperationConfig
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -16,53 +19,55 @@ enum class GamePhase {
     PLAYING,
     PAUSED,
     UPGRADE_DRAFT,
-    GAME_OVER
+    GAME_OVER,
 }
 
 enum class DefeatSource(
     val displayName: String,
     val tacticalTip: String,
-    val archetype: EnemyArchetype?
+    val archetype: EnemyArchetype?,
 ) {
     ARACHNID(
         displayName = EnemyArchetype.ARACHNID.label,
         tacticalTip = EnemyArchetype.ARACHNID.tacticalTip,
-        archetype = EnemyArchetype.ARACHNID
+        archetype = EnemyArchetype.ARACHNID,
     ),
     IRONCLAD(
         displayName = EnemyArchetype.IRONCLAD.label,
         tacticalTip = EnemyArchetype.IRONCLAD.tacticalTip,
-        archetype = EnemyArchetype.IRONCLAD
+        archetype = EnemyArchetype.IRONCLAD,
     ),
     VIPER(
         displayName = EnemyArchetype.VIPER.label,
         tacticalTip = EnemyArchetype.VIPER.tacticalTip,
-        archetype = EnemyArchetype.VIPER
+        archetype = EnemyArchetype.VIPER,
     ),
     MORTAR(
         displayName = EnemyArchetype.MORTAR.label,
         tacticalTip = EnemyArchetype.MORTAR.tacticalTip,
-        archetype = EnemyArchetype.MORTAR
+        archetype = EnemyArchetype.MORTAR,
     ),
     COLOSSUS(
         displayName = EnemyArchetype.COLOSSUS.label,
         tacticalTip = EnemyArchetype.COLOSSUS.tacticalTip,
-        archetype = EnemyArchetype.COLOSSUS
+        archetype = EnemyArchetype.COLOSSUS,
     ),
     METEOR_STRIKE(
         displayName = "Meteor Strike",
         tacticalTip = "Intercept falling meteors mid-air with Rail-Lance or Thermobaric HE before they impact near the silo.",
-        archetype = null
-    );
+        archetype = null,
+    ),
+    ;
 
     companion object {
-        fun fromArchetype(archetype: EnemyArchetype): DefeatSource = when (archetype) {
-            EnemyArchetype.ARACHNID -> ARACHNID
-            EnemyArchetype.IRONCLAD -> IRONCLAD
-            EnemyArchetype.VIPER -> VIPER
-            EnemyArchetype.MORTAR -> MORTAR
-            EnemyArchetype.COLOSSUS -> COLOSSUS
-        }
+        fun fromArchetype(archetype: EnemyArchetype): DefeatSource =
+            when (archetype) {
+                EnemyArchetype.ARACHNID -> ARACHNID
+                EnemyArchetype.IRONCLAD -> IRONCLAD
+                EnemyArchetype.VIPER -> VIPER
+                EnemyArchetype.MORTAR -> MORTAR
+                EnemyArchetype.COLOSSUS -> COLOSSUS
+            }
     }
 }
 
@@ -74,7 +79,7 @@ data class ProjectedEnemyBar(
     val isFrozen: Boolean,
     val isBoss: Boolean,
     val isElite: Boolean = false,
-    val eliteTrait: EliteTrait? = null
+    val eliteTrait: EliteTrait? = null,
 )
 
 data class FloatingTextEvent(
@@ -86,7 +91,7 @@ data class FloatingTextEvent(
     val colorHex: Long,
     val isLarge: Boolean = false,
     var elapsed: Float = 0f,
-    val duration: Float = 1.05f
+    val duration: Float = 1.05f,
 )
 
 data class ProjectedFloatingText(
@@ -96,29 +101,29 @@ data class ProjectedFloatingText(
     val screenY: Float,
     val alpha: Float,
     val colorHex: Long,
-    val isLarge: Boolean
+    val isLarge: Boolean,
 )
 
 data class ScreenRouteState(
     val phase: GamePhase = GamePhase.TITLE,
-    val selectedMap: BattleMap = BattleMap.NEW_YORK,
+    val selectedMap: BattleMap = BattleMap.TOKYO,
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
-    val difficulty: DifficultyMode = DifficultyMode.STANDARD
+    val difficulty: DifficultyMode = DifficultyMode.STANDARD,
 )
 
 data class ProjectedOverlayState(
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
-    val projectedPopups: List<ProjectedFloatingText> = emptyList()
+    val projectedPopups: List<ProjectedFloatingText> = emptyList(),
 )
 
 enum class OnboardingStep(
     val stepNumber: Int,
-    val totalSteps: Int = 4
+    val totalSteps: Int = 4,
 ) {
     DRAG_FIRE(1),
     CRYO_SHATTER(2),
     FUEL_DEPOT(3),
-    SUPERWEAPON(4)
+    SUPERWEAPON(4),
 }
 
 data class ProjectedTacticalCallout(
@@ -126,7 +131,7 @@ data class ProjectedTacticalCallout(
     val screenX: Float,
     val screenY: Float,
     val isPulsingRing: Boolean = false,
-    val accentHex: Long = 0xFF2CE6FF
+    val accentHex: Long = 0xFF2CE6FF,
 )
 
 data class OnboardingUiState(
@@ -134,12 +139,12 @@ data class OnboardingUiState(
     val promptText: String,
     val highlightedWarhead: WarheadMode? = null,
     val highlightedSuperweapon: SuperweaponType? = null,
-    val worldCallout: ProjectedTacticalCallout? = null
+    val worldCallout: ProjectedTacticalCallout? = null,
 )
 
 data class SuperweaponChargingNotice(
     val type: SuperweaponType,
-    val percent: Int
+    val percent: Int,
 )
 
 data class GameHudState(
@@ -183,12 +188,19 @@ data class GameHudState(
     val debriefAtomCoresEarned: Int = 0,
     val runId: String = "",
     val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
     val selectedMap: BattleMap = BattleMap.NEW_YORK,
     val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     val autoRandomizeDistrict: Boolean = true,
     val difficulty: DifficultyMode = DifficultyMode.STANDARD,
+    val activeDailyOperation: DailyOperationConfig? = null,
     val isNewHighScore: Boolean = false,
     val newlyUnlockedSkins: List<SiloSkin> = emptyList(),
+    val lastRunAlloyEarned: Int = 0,
+    val newlyCompletedContractTitles: List<String> = emptyList(),
+    val streakAdvancedToDay: Int? = null,
+    val dailyOpBonusCredits: Int = 0,
+    val newlyUnlockedBadges: List<MilestoneBadge> = emptyList(),
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
     val chargingNotice: SuperweaponChargingNotice? = null,
@@ -197,7 +209,7 @@ data class GameHudState(
     val bufferedInputSeq: Int = 0,
     val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
-    val nextWaveMutators: List<WaveMutator> = emptyList()
+    val nextWaveMutators: List<WaveMutator> = emptyList(),
 )
 
 class EnemyUnit(
@@ -217,7 +229,7 @@ class EnemyUnit(
     var hitFlash: Float = 0f,
     var strafeSign: Float = 1f,
     var telegraphTimer: Float = 0f,
-    val eliteTrait: EliteTrait? = null
+    val eliteTrait: EliteTrait? = null,
 ) {
     val isElite: Boolean
         get() = eliteTrait != null
@@ -228,7 +240,7 @@ enum class WarheadKind {
     CRYO,
     RAIL,
     CLUSTER_CHILD,
-    NUKE
+    NUKE,
 }
 
 class MissileProjectile(
@@ -250,7 +262,7 @@ class MissileProjectile(
     var z: Float = startZ,
     var dirX: Float = 0f,
     var dirY: Float = 1f,
-    var dirZ: Float = 0f
+    var dirZ: Float = 0f,
 )
 
 class EnemyShot(
@@ -267,7 +279,7 @@ class EnemyShot(
     val damage: Float,
     val isLaserBolt: Boolean,
     val source: DefeatSource = DefeatSource.ARACHNID,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class SupplyPod(
@@ -278,7 +290,7 @@ class SupplyPod(
     val groundY: Float,
     var landed: Boolean = false,
     var lifetime: Float = 20f,
-    var pulsePhase: Float = 0f
+    var pulsePhase: Float = 0f,
 )
 
 class FuelDepot(
@@ -286,7 +298,7 @@ class FuelDepot(
     val x: Float,
     val y: Float,
     val z: Float,
-    var pulsePhase: Float = 0f
+    var pulsePhase: Float = 0f,
 )
 
 enum class PropKind {
@@ -302,7 +314,7 @@ enum class PropKind {
     EMPIRE_SPIRE,
     TOKYO_TOWER,
     BIG_BEN_TOWER,
-    EIFFEL_TOWER
+    EIFFEL_TOWER,
 }
 
 class CanyonProp(
@@ -314,7 +326,7 @@ class CanyonProp(
     val scaleZ: Float,
     val yawDeg: Float,
     val kind: PropKind,
-    val accentVariant: Int = 0
+    val accentVariant: Int = 0,
 )
 
 class MeteorStrike(
@@ -329,7 +341,7 @@ class MeteorStrike(
     var elapsed: Float = 0f,
     var x: Float = startX,
     var y: Float = startY,
-    var z: Float = startZ
+    var z: Float = startZ,
 )
 
 class ExplosionVfx(
@@ -342,7 +354,7 @@ class ExplosionVfx(
     val g: Float,
     val b: Float,
     val isNuke: Boolean = false,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class ShockwaveRing(
@@ -354,7 +366,7 @@ class ShockwaveRing(
     val r: Float,
     val g: Float,
     val b: Float,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class DebrisParticle(
@@ -370,7 +382,7 @@ class DebrisParticle(
     val b: Float,
     val lifetime: Float,
     var elapsed: Float = 0f,
-    val affectedByGravity: Boolean = true
+    val affectedByGravity: Boolean = true,
 )
 
 class BeamTracer(
@@ -385,14 +397,14 @@ class BeamTracer(
     val b: Float,
     val width: Float,
     val duration: Float,
-    var elapsed: Float = 0f
+    var elapsed: Float = 0f,
 )
 
 class ScorchCrater(
     val x: Float,
     val z: Float,
     val radius: Float,
-    var heat: Float = 1f
+    var heat: Float = 1f,
 )
 
 class ShieldRipple(
@@ -400,7 +412,7 @@ class ShieldRipple(
     val dirY: Float,
     val dirZ: Float,
     var elapsed: Float = 0f,
-    val duration: Float = 0.65f
+    val duration: Float = 0.65f,
 )
 
 class TargetReticle(
@@ -412,7 +424,7 @@ class TargetReticle(
     val b: Float = 0.18f,
     val radius: Float = 3.2f,
     var elapsed: Float = 0f,
-    val duration: Float = 0.55f
+    val duration: Float = 0.55f,
 )
 
 class AtmosphereParams(
@@ -439,5 +451,5 @@ class AtmosphereParams(
     var ambientGroundR: Float = 0.34f,
     var ambientGroundG: Float = 0.18f,
     var ambientGroundB: Float = 0.10f,
-    var dustIntensity: Float = 0.35f
+    var dustIntensity: Float = 0.35f,
 )

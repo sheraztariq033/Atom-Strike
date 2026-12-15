@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WeatherParticleSystemTest {
-
     @Test
     fun resolveProfile_coversDistinctBiomeAndWeatherTypes() {
         val snow = WeatherParticleSystem.resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.GLACIER_OUTPOST)
@@ -36,7 +35,7 @@ class WeatherParticleSystemTest {
                 val profile = WeatherParticleSystem.resolveProfile(phase, map)
                 assertTrue(
                     "Active count for $map/$phase must be in 1..${WeatherParticleSystem.MAX_PARTICLES}",
-                    profile.activeCount in 1..WeatherParticleSystem.MAX_PARTICLES
+                    profile.activeCount in 1..WeatherParticleSystem.MAX_PARTICLES,
                 )
                 assertTrue("Alpha must be subtle enough not to obscure HUD", profile.alpha in 0.1f..0.6f)
             }
@@ -55,14 +54,14 @@ class WeatherParticleSystemTest {
                 worldTime = i * 0.05f,
                 phase = WeatherPhase.SANDSTORM,
                 map = BattleMap.TOKYO,
-                dustIntensity = 1.0f
+                dustIntensity = 1.0f,
             )
         }
 
         assertEquals(320, system.activeProfile.activeCount)
         assertTrue(
             "Particle 0 should have moved after simulation steps",
-            system.instanceData[0] != initialX0 || system.instanceData[1] != initialY0
+            system.instanceData[0] != initialX0 || system.instanceData[1] != initialY0,
         )
 
         for (i in 0 until WeatherParticleSystem.MAX_PARTICLES) {

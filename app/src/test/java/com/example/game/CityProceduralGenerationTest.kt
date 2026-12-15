@@ -6,8 +6,6 @@ import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
 import com.example.data.DifficultyMode
 import com.example.data.SiloSkin
-import kotlin.math.abs
-import kotlin.math.sqrt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,21 +16,23 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class CityProceduralGenerationTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
         simulation = GameSimulation(soundEngine)
     }
 
@@ -48,7 +48,7 @@ class CityProceduralGenerationTest {
         assertEquals(4, cities.size)
         assertEquals(
             setOf("NEW_YORK", "TOKYO", "LONDON", "PARIS"),
-            cities.map { it.name }.toSet()
+            cities.map { it.name }.toSet(),
         )
         val allNames = BattleMap.entries.map { it.name }.toSet()
         for (legacy in listOf("NEO_TOKYO", "SOLAR_CITADEL", "IRON_METROPOLIS", "NEON_MEGACITY")) {
@@ -84,7 +84,7 @@ class CityProceduralGenerationTest {
                                 "Silo pad must remain flat for $city seed=$seed at ($x,$z)",
                                 0f,
                                 h,
-                                0.0001f
+                                0.0001f,
                             )
                         }
                     }
@@ -114,20 +114,22 @@ class CityProceduralGenerationTest {
 
     @Test
     fun eachRealWorldCity_placesItsRecognizableLandmarkAndKeepsCorridorClear() {
-        val expectedLandmarks = mapOf(
-            BattleMap.NEW_YORK to PropKind.EMPIRE_SPIRE,
-            BattleMap.TOKYO to PropKind.TOKYO_TOWER,
-            BattleMap.LONDON to PropKind.BIG_BEN_TOWER,
-            BattleMap.PARIS to PropKind.EIFFEL_TOWER
-        )
-        val solidKinds = setOf(
-            PropKind.SKYSCRAPER,
-            PropKind.INDUSTRIAL_STACK,
-            PropKind.EMPIRE_SPIRE,
-            PropKind.TOKYO_TOWER,
-            PropKind.BIG_BEN_TOWER,
-            PropKind.EIFFEL_TOWER
-        )
+        val expectedLandmarks =
+            mapOf(
+                BattleMap.NEW_YORK to PropKind.EMPIRE_SPIRE,
+                BattleMap.TOKYO to PropKind.TOKYO_TOWER,
+                BattleMap.LONDON to PropKind.BIG_BEN_TOWER,
+                BattleMap.PARIS to PropKind.EIFFEL_TOWER,
+            )
+        val solidKinds =
+            setOf(
+                PropKind.SKYSCRAPER,
+                PropKind.INDUSTRIAL_STACK,
+                PropKind.EMPIRE_SPIRE,
+                PropKind.TOKYO_TOWER,
+                PropKind.BIG_BEN_TOWER,
+                PropKind.EIFFEL_TOWER,
+            )
         val seeds = longArrayOf(0x84F2A9L, 0x001122L, 0xCAFE42L, 0x998877L)
 
         for ((city, landmarkKind) in expectedLandmarks) {
@@ -135,14 +137,14 @@ class CityProceduralGenerationTest {
                 val props = CityLayoutGenerator.generate(city, seed)
                 assertTrue(
                     "$city must include landmark $landmarkKind for seed=$seed",
-                    props.any { it.kind == landmarkKind }
+                    props.any { it.kind == landmarkKind },
                 )
                 for (prop in props) {
                     if (prop.kind in solidKinds && prop.z > CityLayoutGenerator.NORTH_VISTA_MAX_Z) {
                         val innerEdgeX = abs(prop.x) - prop.scaleX * 0.5f
                         assertTrue(
                             "Solid prop ${prop.kind} at x=${prop.x}, z=${prop.z} clipped corridor in $city",
-                            innerEdgeX >= CityLayoutGenerator.CORRIDOR_HALF_WIDTH
+                            innerEdgeX >= CityLayoutGenerator.CORRIDOR_HALF_WIDTH,
                         )
                     }
                 }
@@ -205,7 +207,10 @@ class CityProceduralGenerationTest {
         assertNotEquals(beforeProps, simulation.canyonProps.map { Triple(it.x, it.y, it.z) })
     }
 
-    private fun sampleTerrainGrid(map: BattleMap, seed: Long): List<Float> {
+    private fun sampleTerrainGrid(
+        map: BattleMap,
+        seed: Long,
+    ): List<Float> {
         val out = mutableListOf<Float>()
         for (x in floatArrayOf(-34f, -26f, -15f, 0f, 15f, 26f, 34f)) {
             for (z in floatArrayOf(-50f, -32f, -18f, -4f)) {

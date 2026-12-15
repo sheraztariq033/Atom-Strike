@@ -13,7 +13,6 @@ import kotlin.math.sqrt
  * and batched camera-facing missile parabolic ribbons.
  */
 object VfxBatchBuilder {
-
     /**
      * Per-instance attribute layout for [GlShaders.VFX_INSTANCED_VERTEX]:
      * `[posX, posY, posZ, scaleX, scaleY, scaleZ, r, g, b, alpha, coreGlow]`
@@ -47,7 +46,7 @@ object VfxBatchBuilder {
         particles: List<DebrisParticle>,
         ambientDust: Array<FloatArray>,
         atmosphere: AtmosphereParams,
-        outBuffer: FloatBuffer
+        outBuffer: FloatBuffer,
     ): Int {
         outBuffer.clear()
         var count = 0
@@ -56,11 +55,12 @@ object VfxBatchBuilder {
         val particleCount = particles.size
         for (i in 0 until particleCount) {
             val p = particles[i]
-            val fade = if (p.lifetime > 0f) {
-                (1f - p.elapsed / p.lifetime).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+            val fade =
+                if (p.lifetime > 0f) {
+                    (1f - p.elapsed / p.lifetime).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
             val s = p.size * (0.45f + 0.55f * fade)
             outBuffer.put(p.x)
             outBuffer.put(p.y)
@@ -116,22 +116,24 @@ object VfxBatchBuilder {
         camX: Float,
         camY: Float,
         camZ: Float,
-        outBuffer: FloatBuffer
+        outBuffer: FloatBuffer,
     ): Int {
         outBuffer.clear()
         val missileCount = missiles.size
         for (mIdx in 0 until missileCount) {
             val m = missiles[mIdx]
-            val tNow = if (m.duration > 0f) {
-                (m.elapsed / m.duration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-            val tailSpan = when (m.kind) {
-                WarheadKind.NUKE -> 0.72f
-                WarheadKind.RAIL -> 0.85f
-                else -> 0.56f
-            }
+            val tNow =
+                if (m.duration > 0f) {
+                    (m.elapsed / m.duration).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
+            val tailSpan =
+                when (m.kind) {
+                    WarheadKind.NUKE -> 0.72f
+                    WarheadKind.RAIL -> 0.85f
+                    else -> 0.56f
+                }
             val tStart = (tNow - tailSpan).coerceAtLeast(0f)
 
             val r: Float
@@ -139,23 +141,35 @@ object VfxBatchBuilder {
             val b: Float
             when (m.kind) {
                 WarheadKind.CRYO -> {
-                    r = 0.24f; g = 0.92f; b = 1.0f
+                    r = 0.24f
+                    g = 0.92f
+                    b = 1.0f
                 }
+
                 WarheadKind.RAIL -> {
-                    r = 0.90f; g = 0.36f; b = 1.0f
+                    r = 0.90f
+                    g = 0.36f
+                    b = 1.0f
                 }
+
                 WarheadKind.NUKE -> {
-                    r = 1.0f; g = 0.86f; b = 0.32f
+                    r = 1.0f
+                    g = 0.86f
+                    b = 0.32f
                 }
+
                 else -> {
-                    r = 1.0f; g = 0.72f; b = 0.16f
+                    r = 1.0f
+                    g = 0.72f
+                    b = 0.16f
                 }
             }
-            val baseWidth = when (m.kind) {
-                WarheadKind.NUKE -> 0.52f
-                WarheadKind.RAIL -> 0.24f
-                else -> 0.30f
-            }
+            val baseWidth =
+                when (m.kind) {
+                    WarheadKind.NUKE -> 0.52f
+                    WarheadKind.RAIL -> 0.24f
+                    else -> 0.30f
+                }
 
             val dxSpan = m.targetX - m.startX
             val dySpan = m.targetY - m.startY
@@ -176,9 +190,13 @@ object VfxBatchBuilder {
                 var tz = dzSpan
                 val tLen = sqrt(tx * tx + ty * ty + tz * tz)
                 if (tLen > 0.0001f) {
-                    tx /= tLen; ty /= tLen; tz /= tLen
+                    tx /= tLen
+                    ty /= tLen
+                    tz /= tLen
                 } else {
-                    tx = 0f; ty = 1f; tz = 0f
+                    tx = 0f
+                    ty = 1f
+                    tz = 0f
                 }
 
                 // View vector from spine point toward camera
@@ -200,7 +218,9 @@ object VfxBatchBuilder {
                     sz = tx * refY - ty * refX
                     sLen = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.0001f)
                 }
-                sx /= sLen; sy /= sLen; sz /= sLen
+                sx /= sLen
+                sy /= sLen
+                sz /= sLen
 
                 // Half-width matches original cylinder radius (0.5 * width)
                 val halfWidth = 0.5f * baseWidth * (0.25f + 0.85f * frac)

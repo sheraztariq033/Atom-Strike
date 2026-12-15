@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +54,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
@@ -64,16 +64,18 @@ import com.example.game.GamePhase
 import com.example.game.ProjectedOverlayState
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
-import com.example.ui.ArmoryOverlay
 import com.example.ui.BattlefieldAssistiveLayer
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
+import com.example.ui.DailyOpsOverlay
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
+import com.example.ui.HangarOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
 import com.example.ui.OverwriteCheckpointDialog
+import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
@@ -89,7 +91,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 class MainActivity : ComponentActivity() {
-
     private val viewModel: GameViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +111,8 @@ class MainActivity : ComponentActivity() {
             window.decorView.post {
                 hideSystemBars()
             }
+        } else {
+            viewModel.pauseIfPlaying()
         }
     }
 
@@ -125,13 +128,16 @@ class MainActivity : ComponentActivity() {
 internal fun AtomStrikeScreen(
     viewModel: GameViewModel,
     mountGlView: Boolean = true,
-    onRootCompose: (() -> Unit)? = null
+    onRootCompose: (() -> Unit)? = null,
 ) {
     onRootCompose?.invoke()
 
     val route by viewModel.screenRouteState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val dailyContracts by viewModel.dailyContracts.collectAsStateWithLifecycle()
+    val dailyOperation by viewModel.dailyOperation.collectAsStateWithLifecycle()
+    val todayEpochDay by viewModel.todayEpochDay.collectAsStateWithLifecycle()
     val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
@@ -160,6 +166,13 @@ internal fun AtomStrikeScreen(
     var glMounted by remember { mutableStateOf(false) }
     var glView by remember { mutableStateOf<AtomStrikeGlView?>(null) }
     var glMountGeneration by remember { mutableIntStateOf(0) }
+    var pauseConfirmAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
+
+    LaunchedEffect(route.phase) {
+        if (route.phase != GamePhase.PAUSED) {
+            pauseConfirmAction = null
+        }
+    }
 
     if (mountGlView) {
         LaunchedEffect(Unit) {
@@ -181,26 +194,31 @@ internal fun AtomStrikeScreen(
     DisposableEffect(lifecycleOwner, glView) {
         val currentGlView = glView
         var wasPaused = false
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    viewModel.refreshSystemMotionScale()
-                    viewModel.onAppForegrounded()
-                    if (wasPaused) {
-                        currentGlView?.onResume()
-                        wasPaused = false
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        viewModel.refreshSystemMotionScale()
+                        viewModel.onAppForegrounded()
+                        if (wasPaused) {
+                            currentGlView?.onResume()
+                            wasPaused = false
+                        }
+                    }
+
+                    Lifecycle.Event.ON_PAUSE -> {
+                        wasPaused = true
+                        viewModel.pauseIfPlaying()
+                        viewModel.onAppBackgrounded()
+                        currentGlView?.queueEvent { viewModel.simulation.drainPendingCommands() }
+                        currentGlView?.onPause()
+                    }
+
+                    else -> {
+                        Unit
                     }
                 }
-                Lifecycle.Event.ON_PAUSE -> {
-                    wasPaused = true
-                    viewModel.pauseIfPlaying()
-                    viewModel.onAppBackgrounded()
-                    currentGlView?.queueEvent { viewModel.simulation.drainPendingCommands() }
-                    currentGlView?.onPause()
-                }
-                else -> Unit
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -208,24 +226,48 @@ internal fun AtomStrikeScreen(
         }
     }
 
-    // System back button handling
-    BackHandler(enabled = showOverwriteDialog || activeModal != ActiveModal.NONE || route.phase != GamePhase.TITLE) {
+    // Track modal and phase transitions to restore focus to the triggering control on dialog close
+    var previousModal by remember { mutableStateOf(activeModal) }
+    var previousPhase by remember { mutableStateOf(route.phase) }
+    var restoreTitleFocusModal by remember { mutableStateOf<ActiveModal?>(null) }
+    val combatPauseFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(activeModal, route.phase) {
         when {
-            showOverwriteDialog -> showOverwriteDialog = false
-            activeModal != ActiveModal.NONE -> viewModel.closeModal()
-            route.phase == GamePhase.PLAYING || route.phase == GamePhase.UPGRADE_DRAFT -> viewModel.togglePause()
-            route.phase == GamePhase.PAUSED -> viewModel.togglePause()
-            route.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
-            else -> Unit
+            route.phase == GamePhase.TITLE &&
+                activeModal == ActiveModal.NONE &&
+                previousModal != ActiveModal.NONE -> {
+                restoreTitleFocusModal = previousModal
+            }
+
+            route.phase == GamePhase.TITLE &&
+                activeModal == ActiveModal.NONE &&
+                previousPhase == GamePhase.GAME_OVER -> {
+                restoreTitleFocusModal = ActiveModal.NONE
+            }
+
+            route.phase == GamePhase.PLAYING &&
+                (previousPhase == GamePhase.PAUSED || previousPhase == GamePhase.UPGRADE_DRAFT) -> {
+                withFrameNanos { }
+                runCatching { combatPauseFocusRequester.requestFocus() }
+            }
         }
+        previousModal = activeModal
+        previousPhase = route.phase
+    }
+
+    // System back button handling: active dialogs intercept Back directly via onDismissRequest
+    BackHandler(enabled = route.phase == GamePhase.PLAYING) {
+        viewModel.togglePause()
     }
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
         val isReducedMotion = LocalReducedMotion.current
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBackdrop),
         ) {
             // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
             if (mountGlView && glMounted) {
@@ -235,13 +277,13 @@ internal fun AtomStrikeScreen(
                             AtomStrikeGlView(
                                 context = ctx,
                                 simulation = viewModel.simulation,
-                                onCoreShaderFailure = viewModel::onCoreShaderFailure
+                                onCoreShaderFailure = viewModel::onCoreShaderFailure,
                             ).also { created ->
                                 created.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
                                 glView = created
                             }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -257,75 +299,120 @@ internal fun AtomStrikeScreen(
                     onRedirectOrbitalBeam = viewModel::redirectOrbitalBeamToReticle,
                     onSelectWarhead = viewModel::selectWarhead,
                     onFireSuperweapon = viewModel::fireSuperweapon,
-                    onPause = viewModel::togglePause
+                    onPause = viewModel::togglePause,
                 )
             }
 
             // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion or reduced flash & shake
             NukeFlashOverlay(
                 nukeFlashAlphaFlow = viewModel.nukeFlashAlpha,
-                reducedFlashAndShake = profile.reducedFlashAndShake
+                reducedFlashAndShake = profile.reducedFlashAndShake,
             )
 
             // Compose Tactical UI Layer
             when (route.phase) {
                 GamePhase.TITLE -> {
                     when (activeModal) {
-                        ActiveModal.NONE -> TitleOverlay(
-                            profile = profile,
-                            selectedMap = route.selectedMap,
-                            selectedDifficulty = route.difficulty,
-                            savedCheckpoint = savedCheckpoint,
-                            reducedMotionEnabled = isReducedMotion,
-                            onSelectDifficulty = viewModel::selectDifficulty,
-                            onPlayNow = requestNewRun,
-                            onResumeRun = viewModel::resumeSavedRun,
-                            onOpenMaps = viewModel::openMaps,
-                            onOpenArmory = viewModel::openArmory,
-                            onOpenShop = viewModel::openShop,
-                            onOpenCodex = viewModel::openCodex,
-                            onOpenLeaderboard = viewModel::openLeaderboard,
-                            onToggleSfx = viewModel::toggleSfx,
-                            onToggleHaptics = viewModel::toggleHaptics,
-                            onToggleReducedMotion = viewModel::toggleReducedMotion,
-                            onClaimDailyBounty = viewModel::claimDailyBounty
-                        )
-                        ActiveModal.MAPS -> MapsOverlayHost(
-                            hudStateFlow = viewModel.hudState,
-                            onSelectMap = viewModel::selectMap,
-                            onRerollDistrict = viewModel::rerollDistrict,
-                            onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
-                            onDeployNow = requestNewRun,
-                            onClose = viewModel::closeModal
-                        )
-                        ActiveModal.ARMORY -> ArmoryOverlay(
-                            profile = profile,
-                            previewedSkin = route.selectedSkin,
-                            onPreviewSkin = viewModel::previewSkinLive,
-                            onEquipSkin = viewModel::equipSkin,
-                            onClose = viewModel::closeModal,
-                            cloudOwnedSkins = monetization.ownedSkins
-                        )
-                        ActiveModal.SHOP -> ShopOverlay(
-                            state = monetization,
-                            profile = profile,
-                            onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
-                            onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
-                            onEquipSkin = viewModel::equipSkin,
-                            onDismissStatus = viewModel::dismissMonetizationStatus,
-                            onClose = viewModel::closeModal
-                        )
-                        ActiveModal.CODEX -> CodexOverlay(
-                            onClose = viewModel::closeModal,
-                            onReplayTraining = viewModel::replayTraining
-                        )
-                        ActiveModal.LEADERBOARD -> LeaderboardOverlay(
-                            scores = topScores,
-                            selectedDifficulty = leaderboardDifficulty,
-                            onSelectDifficulty = viewModel::selectLeaderboardDifficulty,
-                            profile = profile,
-                            onClose = viewModel::closeModal
-                        )
+                        ActiveModal.NONE -> {
+                            TitleOverlay(
+                                profile = profile,
+                                selectedMap = route.selectedMap,
+                                selectedDifficulty = route.difficulty,
+                                savedCheckpoint = savedCheckpoint,
+                                reducedMotionEnabled = isReducedMotion,
+                                dailyContracts = dailyContracts,
+                                todayEpochDay = todayEpochDay,
+                                onSelectDifficulty = viewModel::selectDifficulty,
+                                onPlayNow = requestNewRun,
+                                onResumeRun = viewModel::resumeSavedRun,
+                                onOpenDailyOps = viewModel::openDailyOps,
+                                onOpenMaps = viewModel::openMaps,
+                                onOpenArmory = viewModel::openArmory,
+                                onOpenShop = viewModel::openShop,
+                                onOpenCodex = viewModel::openCodex,
+                                onOpenLeaderboard = viewModel::openLeaderboard,
+                                onToggleSfx = viewModel::toggleSfx,
+                                onToggleHaptics = viewModel::toggleHaptics,
+                                onToggleReducedMotion = viewModel::toggleReducedMotion,
+                                onClaimDailyBounty = viewModel::claimDailyBounty,
+                                restoreFocusModal = restoreTitleFocusModal,
+                                onFocusRestored = { restoreTitleFocusModal = null },
+                            )
+                        }
+
+                        ActiveModal.DAILY_OPS -> {
+                            DailyOpsOverlay(
+                                profile = profile,
+                                todayEpochDay = todayEpochDay,
+                                contracts = dailyContracts,
+                                operation = dailyOperation,
+                                reducedMotionEnabled = isReducedMotion,
+                                onClaimStreak = viewModel::claimStreakReward,
+                                onClaimContract = viewModel::claimContractReward,
+                                onLaunchDailyOp = viewModel::launchDailyOperation,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
+
+                        ActiveModal.SHOP -> {
+                            ShopOverlay(
+                                state = monetization,
+                                profile = profile,
+                                onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
+                                onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
+                                onEquipSkin = viewModel::equipSkin,
+                                onDismissStatus = viewModel::dismissMonetizationStatus,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
+
+                        ActiveModal.MAPS -> {
+                            val mapsHud by viewModel.hudState.collectAsStateWithLifecycle()
+                            MapsOverlay(
+                                selectedMap = route.selectedMap,
+                                activeSeed = mapsHud.activeSeed,
+                                autoRandomize = mapsHud.autoRandomizeDistrict,
+                                onSelectMap = viewModel::selectMap,
+                                onRerollDistrict = viewModel::rerollDistrict,
+                                onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
+                                onDeployNow = requestNewRun,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
+
+                        ActiveModal.ARMORY -> {
+                            val hangarHud by viewModel.hudState.collectAsStateWithLifecycle()
+                            HangarOverlay(
+                                profile = profile,
+                                previewedShip = hangarHud.selectedShip,
+                                previewedSkin = route.selectedSkin,
+                                onPreviewShip = viewModel::previewShipLive,
+                                onUnlockShip = viewModel::unlockShip,
+                                onEquipShip = viewModel::equipShip,
+                                onDeployShip = viewModel::deployShip,
+                                onPurchaseUpgrade = viewModel::purchaseHangarUpgrade,
+                                onPreviewSkin = viewModel::previewSkinLive,
+                                onEquipSkin = viewModel::equipSkin,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
+
+                        ActiveModal.CODEX -> {
+                            CodexOverlay(
+                                onClose = viewModel::closeModal,
+                                onReplayTraining = viewModel::replayTraining,
+                            )
+                        }
+
+                        ActiveModal.LEADERBOARD -> {
+                            LeaderboardOverlay(
+                                scores = topScores,
+                                selectedDifficulty = leaderboardDifficulty,
+                                onSelectDifficulty = viewModel::selectLeaderboardDifficulty,
+                                profile = profile,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
                     }
                 }
 
@@ -339,10 +426,12 @@ internal fun AtomStrikeScreen(
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
+                        pauseButtonFocusRequester = combatPauseFocusRequester,
                         onSkipOnboarding = viewModel::skipOnboarding,
-                        onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
+                        onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep,
                     )
                     if (route.phase == GamePhase.PAUSED) {
+                        val pausedHud by viewModel.hudState.collectAsStateWithLifecycle()
                         PauseOverlay(
                             sfxEnabled = profile.sfxEnabled,
                             sfxVolume = profile.sfxVolume,
@@ -350,6 +439,11 @@ internal fun AtomStrikeScreen(
                             reducedFlashAndShake = profile.reducedFlashAndShake,
                             reducedMotionEnabled = isReducedMotion,
                             systemReducedMotion = systemReducedMotion,
+                            wave = pausedHud.wave,
+                            score = pausedHud.score,
+                            kills = pausedHud.kills,
+                            pendingAction = pauseConfirmAction,
+                            onPendingActionChange = { pauseConfirmAction = it },
                             onToggleSfx = viewModel::toggleSfx,
                             onSfxVolumeChange = viewModel::previewSfxVolume,
                             onSfxVolumeChangeFinished = viewModel::setSfxVolume,
@@ -357,9 +451,9 @@ internal fun AtomStrikeScreen(
                             onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
-                            onRestart = requestNewRun,
+                            onRestart = viewModel::restartCurrentRun,
                             onReturnMenu = viewModel::returnToMenu,
-                            onReplayTraining = viewModel::replayTraining
+                            onReplayTraining = viewModel::replayTraining,
                         )
                     }
                 }
@@ -370,10 +464,11 @@ internal fun AtomStrikeScreen(
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
                         onSkip = viewModel::skipUpgradeDraft,
+                        onPause = viewModel::togglePause,
                         removeAdsOwned = monetization.removeAdsOwned,
                         rewardStatusMessage = monetization.statusMessage,
                         isRewardError = monetization.isErrorMessage,
-                        onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) }
+                        onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) },
                     )
                 }
 
@@ -382,7 +477,7 @@ internal fun AtomStrikeScreen(
                         hudStateFlow = viewModel.hudState,
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
-                        onRestart = viewModel::startGame,
+                        onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
                         onReturnMenu = viewModel::returnToMenu,
                         removeAdsOwned = monetization.removeAdsOwned,
@@ -390,7 +485,7 @@ internal fun AtomStrikeScreen(
                         rewardStatusMessage = monetization.statusMessage,
                         isRewardError = monetization.isErrorMessage,
                         onSecondWindRevive = { viewModel.requestSecondWindRevive(activity) },
-                        onDoubleDebriefCores = { viewModel.requestDoubleDebriefCores(activity) }
+                        onDoubleDebriefCores = { viewModel.requestDoubleDebriefCores(activity) },
                     )
                 }
             }
@@ -402,10 +497,11 @@ internal fun AtomStrikeScreen(
                         glView = null
                         glMountGeneration += 1
                     },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
 
@@ -417,7 +513,7 @@ internal fun AtomStrikeScreen(
                         showOverwriteDialog = false
                         viewModel.startGame()
                     },
-                    onDismiss = { showOverwriteDialog = false }
+                    onDismiss = { showOverwriteDialog = false },
                 )
             }
         }
@@ -427,51 +523,54 @@ internal fun AtomStrikeScreen(
 @Composable
 internal fun GraphicsRecoveryBanner(
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("graphics_recovery_banner"),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("graphics_recovery_banner"),
         shape = RoundedCornerShape(12.dp),
         color = CarbonElevated,
         border = BorderStroke(1.dp, SignalCrimson),
-        tonalElevation = 6.dp
+        tonalElevation = 6.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = "Display issue detected",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = HudTextPrimary
+                    color = HudTextPrimary,
                 )
                 Text(
                     text = "3D graphics couldn't load properly. Tap Retry to reload the battlefield.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = HudTextSecondary
+                    color = HudTextSecondary,
                 )
             }
             Button(
                 onClick = onRetry,
                 modifier = Modifier.testTag("graphics_recovery_retry_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = OrdnanceAmber,
-                    contentColor = ObsidianBackdrop
-                )
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = OrdnanceAmber,
+                        contentColor = ObsidianBackdrop,
+                    ),
             ) {
                 Text(
                     text = "Retry",
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
@@ -481,7 +580,7 @@ internal fun GraphicsRecoveryBanner(
 @Composable
 internal fun NukeFlashOverlay(
     nukeFlashAlphaFlow: StateFlow<Float>,
-    reducedFlashAndShake: Boolean = false
+    reducedFlashAndShake: Boolean = false,
 ) {
     val isReducedMotion = LocalReducedMotion.current
     if (isReducedMotion || reducedFlashAndShake) return
@@ -489,16 +588,17 @@ internal fun NukeFlashOverlay(
     if (nukeFlashAlpha > 0.01f) {
         val cappedAlpha = (nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("nuke_flash_overlay")
-                .background(
-                    Brush.radialGradient(
-                        0.0f to Color(1f, 0.94f, 0.78f, cappedAlpha),
-                        0.38f to Color(1f, 0.94f, 0.78f, cappedAlpha * 0.35f),
-                        0.72f to Color.Transparent
-                    )
-                )
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .testTag("nuke_flash_overlay")
+                    .background(
+                        Brush.radialGradient(
+                            0.0f to Color(1f, 0.94f, 0.78f, cappedAlpha),
+                            0.38f to Color(1f, 0.94f, 0.78f, cappedAlpha * 0.35f),
+                            0.72f to Color.Transparent,
+                        ),
+                    ),
         )
     }
 }
@@ -513,7 +613,7 @@ private fun BattlefieldAssistiveLayerHost(
     onRedirectOrbitalBeam: () -> Boolean,
     onSelectWarhead: (WarheadMode) -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
-    onPause: () -> Unit
+    onPause: () -> Unit,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     BattlefieldAssistiveLayer(
@@ -525,7 +625,7 @@ private fun BattlefieldAssistiveLayerHost(
         onRedirectOrbitalBeam = onRedirectOrbitalBeam,
         onSelectWarhead = onSelectWarhead,
         onFireSuperweapon = onFireSuperweapon,
-        onPause = onPause
+        onPause = onPause,
     )
 }
 
@@ -539,8 +639,9 @@ private fun CombatHudHost(
     onToggleSfx: () -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit,
-    onSkipOnboarding: () -> Unit,
-    onToggleOrbitalAutoSweep: () -> Unit
+    pauseButtonFocusRequester: FocusRequester? = null,
+    onSkipOnboarding: () -> Unit = {},
+    onToggleOrbitalAutoSweep: () -> Unit,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     CombatHud(
@@ -550,32 +651,11 @@ private fun CombatHudHost(
         onToggleSfx = onToggleSfx,
         onFireSuperweapon = onFireSuperweapon,
         onSelectWarhead = onSelectWarhead,
+        pauseButtonFocusRequester = pauseButtonFocusRequester,
         onSkipOnboarding = onSkipOnboarding,
         onToggleOrbitalAutoSweep = onToggleOrbitalAutoSweep,
         isPaused = isPaused,
-        projectedOverlayStateFlow = projectedOverlayStateFlow
-    )
-}
-
-@Composable
-private fun MapsOverlayHost(
-    hudStateFlow: StateFlow<GameHudState>,
-    onSelectMap: (BattleMap) -> Unit,
-    onRerollDistrict: () -> Unit,
-    onToggleAutoRandomize: (Boolean) -> Unit,
-    onDeployNow: () -> Unit,
-    onClose: () -> Unit
-) {
-    val hud by hudStateFlow.collectAsStateWithLifecycle()
-    MapsOverlay(
-        selectedMap = hud.selectedMap,
-        activeSeed = hud.activeSeed,
-        autoRandomize = hud.autoRandomizeDistrict,
-        onSelectMap = onSelectMap,
-        onRerollDistrict = onRerollDistrict,
-        onToggleAutoRandomize = onToggleAutoRandomize,
-        onDeployNow = onDeployNow,
-        onClose = onClose
+        projectedOverlayStateFlow = projectedOverlayStateFlow,
     )
 }
 
@@ -585,10 +665,11 @@ private fun UpgradeDraftHost(
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
     onSkip: () -> Unit,
-    removeAdsOwned: Boolean,
-    rewardStatusMessage: String?,
-    isRewardError: Boolean,
-    onRewardedReroll: () -> Unit
+    onPause: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onRewardedReroll: (() -> Unit)? = null,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     UpgradeDraftOverlay(
@@ -596,10 +677,11 @@ private fun UpgradeDraftHost(
         onPickUpgrade = onPickUpgrade,
         onReroll = onReroll,
         onSkip = onSkip,
+        onPause = onPause,
         removeAdsOwned = removeAdsOwned,
         rewardStatusMessage = rewardStatusMessage,
         isRewardError = isRewardError,
-        onRewardedReroll = onRewardedReroll
+        onRewardedReroll = onRewardedReroll,
     )
 }
 
@@ -611,12 +693,12 @@ private fun GameOverHost(
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
     onReturnMenu: () -> Unit,
-    removeAdsOwned: Boolean,
-    debriefDoubledRunId: String?,
-    rewardStatusMessage: String?,
-    isRewardError: Boolean,
-    onSecondWindRevive: () -> Unit,
-    onDoubleDebriefCores: () -> Unit
+    removeAdsOwned: Boolean = false,
+    debriefDoubledRunId: String? = null,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onSecondWindRevive: (() -> Unit)? = null,
+    onDoubleDebriefCores: (() -> Unit)? = null,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     GameOverOverlay(
@@ -631,23 +713,27 @@ private fun GameOverHost(
         rewardStatusMessage = rewardStatusMessage,
         isRewardError = isRewardError,
         onSecondWindRevive = onSecondWindRevive,
-        onDoubleDebriefCores = onDoubleDebriefCores
+        onDoubleDebriefCores = onDoubleDebriefCores,
     )
 }
 
-internal fun orientationForPhase(phase: GamePhase): Int = when (phase) {
-    GamePhase.PLAYING -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    GamePhase.TITLE,
-    GamePhase.PAUSED,
-    GamePhase.UPGRADE_DRAFT,
-    GamePhase.GAME_OVER -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-}
+internal fun orientationForPhase(phase: GamePhase): Int =
+    when (phase) {
+        GamePhase.PLAYING -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
-internal tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
+        GamePhase.TITLE,
+        GamePhase.PAUSED,
+        GamePhase.UPGRADE_DRAFT,
+        GamePhase.GAME_OVER,
+        -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+internal tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
 
 @Composable
 internal fun SyncPhaseOrientation(phase: GamePhase) {
