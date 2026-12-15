@@ -369,11 +369,11 @@ class ResponsiveHudAndOverlaysTest {
         assertNoHorizontalOverlap(scores, playNow, "leaderboard_button", "play_now_button")
 
         val citiesText = "CITIES (${BattleMap.entries.size})"
-        assertNoTextTruncation(composeRule.onNodeWithText(citiesText), citiesText, "CITIES label")
-        assertNoTextTruncation(composeRule.onNodeWithText("ARMORY"), "ARMORY", "ARMORY label")
-        assertNoTextTruncation(composeRule.onNodeWithText("INTEL"), "INTEL", "INTEL label")
-        assertNoTextTruncation(composeRule.onNodeWithText("SCORES"), "SCORES", "SCORES label")
-        assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW"), "PLAY NOW", "PLAY NOW label")
+        assertNoTextTruncation(composeRule.onNodeWithText(citiesText, useUnmergedTree = true), citiesText, "CITIES label")
+        assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
+        assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
+        assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
+        assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")
         maybeSaveScreenshot("title_overlay_640x360.png")
     }
 
@@ -431,11 +431,11 @@ class ResponsiveHudAndOverlaysTest {
         assertInsideViewport(playNow, viewportW, viewportH, "play_now_button")
         assertTrue("play_now_button width (${playNow.width}) should be in [148.dp, 220.dp]", playNow.width in 147.5.dp..220.5.dp)
         val citiesText = "CITIES (${BattleMap.entries.size})"
-        assertNoTextTruncation(composeRule.onNodeWithText(citiesText), citiesText, "CITIES label")
-        assertNoTextTruncation(composeRule.onNodeWithText("ARMORY"), "ARMORY", "ARMORY label")
-        assertNoTextTruncation(composeRule.onNodeWithText("INTEL"), "INTEL", "INTEL label")
-        assertNoTextTruncation(composeRule.onNodeWithText("SCORES"), "SCORES", "SCORES label")
-        assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW"), "PLAY NOW", "PLAY NOW label")
+        assertNoTextTruncation(composeRule.onNodeWithText(citiesText, useUnmergedTree = true), citiesText, "CITIES label")
+        assertNoTextTruncation(composeRule.onNodeWithText("ARMORY", useUnmergedTree = true), "ARMORY", "ARMORY label")
+        assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
+        assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
+        assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")
         maybeSaveScreenshot("title_overlay_1280x800.png")
     }
 }
