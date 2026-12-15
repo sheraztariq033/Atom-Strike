@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedRunCheckpoint::class,
         MonetizationCacheEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -126,6 +126,14 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE career_profile ADD COLUMN tutorialCompleted INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         /**
          * Explicit Room schema migration registry. Every future schema version bump must
          * append a verified [Migration] here instead of dropping tables.
@@ -136,7 +144,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
-            MIGRATION_6_7
+            MIGRATION_6_7,
+            MIGRATION_7_8
         )
 
         @Volatile
