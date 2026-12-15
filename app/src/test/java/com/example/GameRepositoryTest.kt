@@ -98,6 +98,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
 
+        override suspend fun updateTutorialCompleted(completed: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
+        }
+
         override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) {
             profile.value = (profile.value ?: CareerProfile()).copy(
                 dailyBountyEpochDay = epochDay,

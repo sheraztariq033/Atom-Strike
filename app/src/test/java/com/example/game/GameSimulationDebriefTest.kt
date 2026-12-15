@@ -30,7 +30,9 @@ class GameSimulationDebriefTest {
             sfxEnabled = false
             hapticsEnabled = false
         }
-        simulation = GameSimulation(soundEngine)
+        simulation = GameSimulation(soundEngine).apply {
+            setTutorialCompleted(true)
+        }
         simulation.listener = object : SimulationListener {
             override fun onHudSnapshot(state: GameHudState) {
                 latestHud = state

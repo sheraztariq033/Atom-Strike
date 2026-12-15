@@ -56,6 +56,9 @@
     <string name="sfx_label">SFX Audio</string>
     <string name="sfx_volume_label">SFX Volume</string>
     <string name="haptics_label">Haptic Blast</string>
+    <string name="onboarding_step_format">STEP %1$d OF %2$d</string>
+    <string name="onboarding_skip">SKIP</string>
+    <string name="replay_training">REPLAY TRAINING</string>
     <string name="new_run">NEW RUN</string>
     <string name="resume_wave_format">RESUME WAVE %1$d</string>
     <string name="overwrite_checkpoint_title">OVERWRITE SAVED RUN?</string>

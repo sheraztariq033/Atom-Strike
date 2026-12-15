@@ -66,6 +66,7 @@ class GameSimulationCheckpointTest {
             }
         }
 
+        sim.setTutorialCompleted(true)
         sim.selectMap(BattleMap.OBSIDIAN_CALDERA)
         sim.setSkin(SiloSkin.OBSIDIAN_STEALTH)
         sim.setDifficulty(DifficultyMode.HARDCORE)
@@ -149,6 +150,7 @@ class GameSimulationCheckpointTest {
             }
         }
 
+        sim.setTutorialCompleted(true)
         sim.selectMap(BattleMap.GLACIER_OUTPOST)
         sim.setSkin(SiloSkin.ARCTIC_AEGIS)
         sim.setDifficulty(DifficultyMode.OVERDRIVE)
