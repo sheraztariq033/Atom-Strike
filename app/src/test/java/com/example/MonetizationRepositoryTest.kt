@@ -44,6 +44,8 @@ class MonetizationRepositoryTest {
         context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, AtomStrikeDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
             .build()
     }
 
@@ -195,6 +197,7 @@ class MonetizationRepositoryTest {
         assertEquals(0, ads.showCount)
 
         repo.release()
+        testScheduler.advanceUntilIdle()
     }
 
     @Test
@@ -235,6 +238,7 @@ class MonetizationRepositoryTest {
         assertEquals(0, ads.showCount)
 
         repo.release()
+        testScheduler.advanceUntilIdle()
 
         // Simulate app reinstall by wiping local Room cache and restoring from cloud
         db.monetizationCacheDao().clearCache()
@@ -257,5 +261,6 @@ class MonetizationRepositoryTest {
         assertEquals(true, cachedAfterRestore?.removeAdsOwned)
 
         freshRepo.release()
+        testScheduler.advanceUntilIdle()
     }
 }

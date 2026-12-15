@@ -240,6 +240,7 @@ class CloudMonetizationRepository(
     private val liveProductDetails = ConcurrentHashMap<String, ProductDetails>()
     private var walletListener: ListenerRegistration? = null
     private var entitlementsListener: ListenerRegistration? = null
+    private val enablePlatformSdks: Boolean = backend is FirebaseCloudMonetizationBackend
 
     override suspend fun initializePostFirstFrame() = withContext(ioDispatcher) {
         // 1. Hydrate immediately from local Room cache so offline play has entitlements ready
@@ -255,13 +256,17 @@ class CloudMonetizationRepository(
         }
 
         // 2. Initialize Firebase App Check cleanly off-frame
-        initializeFirebaseAppCheck()
+        if (enablePlatformSdks) {
+            initializeFirebaseAppCheck()
+        }
 
         // 3. Initialize AdMob mediation adapters off-frame
         val adapters = if (online) rewardedAdGateway.initialize() else emptyList()
 
         // 4. Initialize Google Play Billing v7 client
-        initializePlayBilling()
+        if (enablePlatformSdks) {
+            initializePlayBilling()
+        }
 
         // 5. Fetch Remote Config offers & sync cloud entitlements if signed in & online
         val updatedCatalog = if (online) {
@@ -279,9 +284,11 @@ class CloudMonetizationRepository(
             )
         }
 
-        val currentUid = resolveCurrentFirebaseUid() ?: cached?.uid.orEmpty()
+        val currentUid = (if (enablePlatformSdks) resolveCurrentFirebaseUid() else null) ?: cached?.uid.orEmpty()
         if (currentUid.isNotBlank() && online) {
-            attachFirestoreRealtimeListeners(currentUid)
+            if (enablePlatformSdks) {
+                attachFirestoreRealtimeListeners(currentUid)
+            }
             syncCloudEntitlements()
         }
     }
@@ -350,7 +357,7 @@ class CloudMonetizationRepository(
     }
 
     private fun resolveCurrentFirebaseUid(): String? = runCatching {
-        if (FirebaseApp.getApps(context).isEmpty()) null
+        if (!enablePlatformSdks || FirebaseApp.getApps(context).isEmpty()) null
         else FirebaseAuth.getInstance().currentUser?.uid
     }.getOrNull()
 
@@ -648,6 +655,7 @@ class CloudMonetizationRepository(
     }
 
     private fun attachFirestoreRealtimeListeners(uid: String) {
+        if (!enablePlatformSdks) return
         runCatching {
             if (FirebaseApp.getApps(context).isEmpty()) return
             walletListener?.remove()
