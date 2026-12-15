@@ -120,6 +120,8 @@ class GameViewModelTest {
         override suspend fun updateSelectedMap(mapName: String) = Unit
         override suspend fun updateSfxEnabled(enabled: Boolean) = Unit
         override suspend fun updateHapticsEnabled(enabled: Boolean) = Unit
+        override suspend fun updateSfxVolume(volume: Float) = Unit
+        override suspend fun updateReducedFlashAndShake(enabled: Boolean) = Unit
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
         override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) = Unit
         override suspend fun addAtomCores(delta: Int) = Unit

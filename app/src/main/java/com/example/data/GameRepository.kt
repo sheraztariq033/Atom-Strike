@@ -81,6 +81,17 @@ open class GameRepository(
         careerProfileDao.updateHapticsEnabled(enabled)
     }
 
+    open suspend fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSfxVolume(clamped)
+    }
+
+    open suspend fun setReducedFlashAndShake(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateReducedFlashAndShake(enabled)
+    }
+
     open suspend fun setReducedMotionEnabled(enabled: Boolean) {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
         careerProfileDao.updateReducedMotionEnabled(enabled)

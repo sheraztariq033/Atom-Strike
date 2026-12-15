@@ -86,12 +86,7 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -124,12 +119,7 @@ class AtomStrikeDatabaseMigrationTest {
 
         // Re-open database to confirm selectedMapName and new high score survive restart
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -264,7 +254,8 @@ class AtomStrikeDatabaseMigrationTest {
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
+                AtomStrikeDatabase.MIGRATION_4_5,
+                AtomStrikeDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -293,15 +284,15 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration4To5_preservesExistingDataAndCreatesPurchaseLedger() = runTest {
+    fun migration5To6_preservesExistingDataAndCreatesPurchaseLedger() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_4_5_test.db"
+        val dbName = "migration_5_6_test.db"
         context.deleteDatabase(dbName)
 
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 4 database matching the daily-bounty Room schema
+        // Create a version 5 database matching the sfxVolume/reducedFlashAndShake Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -337,6 +328,8 @@ class AtomStrikeDatabaseMigrationTest {
                     `dailyBountyProgress` INTEGER NOT NULL,
                     `dailyBountyClaimed` INTEGER NOT NULL,
                     `loginStreakDays` INTEGER NOT NULL,
+                    `sfxVolume` REAL NOT NULL,
+                    `reducedFlashAndShake` INTEGER NOT NULL,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -347,8 +340,9 @@ class AtomStrikeDatabaseMigrationTest {
                     `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
                     `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
                     `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
-                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`
-                ) VALUES (1, 410, 4, 15, 142000, 11, 'ARCTIC_AEGIS', 'OVERDRIVE', 'NEO_TOKYO', 1, 1, 1, 20010, 45, 0, 3)
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                    `sfxVolume`, `reducedFlashAndShake`
+                ) VALUES (1, 410, 4, 15, 142000, 11, 'ARCTIC_AEGIS', 'OVERDRIVE', 'NEO_TOKYO', 1, 1, 1, 20010, 45, 0, 3, 0.75, 1)
                 """.trimIndent()
             )
             sqlite.execSQL(
@@ -359,16 +353,11 @@ class AtomStrikeDatabaseMigrationTest {
                 ) VALUES (1, 142000, 15, 180, 3, 'OVERDRIVE', 'ARCTIC_AEGIS', 'NEO_TOKYO', 1710000000000)
                 """.trimIndent()
             )
-            sqlite.version = 4
+            sqlite.version = 5
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -382,6 +371,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(45, profile.dailyBountyProgress)
             assertFalse(profile.dailyBountyClaimed)
             assertEquals(3, profile.loginStreakDays)
+            assertEquals(0.75f, profile.sfxVolume, 0.0001f)
+            assertTrue(profile.reducedFlashAndShake)
             assertEquals(0, profile.atomCoresBalance)
             assertFalse(profile.removeAdsOwned)
             assertFalse(profile.starterBundleClaimed)
