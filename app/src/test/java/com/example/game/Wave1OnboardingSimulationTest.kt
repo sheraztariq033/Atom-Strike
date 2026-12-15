@@ -49,6 +49,7 @@ class Wave1OnboardingSimulationTest {
                 }
 
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int,
                     wave: Int,
                     kills: Int,

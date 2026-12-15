@@ -42,6 +42,7 @@ class GameSimulationPauseTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
@@ -104,7 +105,7 @@ class GameSimulationPauseTest {
     }
 
     @Test
-    fun setPausedTrueWhilePausedFromDraftDoesNotOverwritePhaseBeforePause() {
+    fun pauseIfPlayingWhilePausedFromDraftDoesNotOverwritePhaseBeforePause() {
         enterUpgradeDraft()
         val initialChoices = latestHud!!.upgradeChoices
 
@@ -112,27 +113,12 @@ class GameSimulationPauseTest {
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
-        // Simulates lifecycle ON_PAUSE calling viewModel.pauseIfPlaying() -> setPaused(true)
-        simulation.setPaused(true)
+        // Simulates lifecycle ON_PAUSE calling viewModel.pauseIfPlaying() -> simulation.pauseIfPlaying()
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
 
         simulation.togglePause()
-        simulation.drainPendingCommands()
-        assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
-        assertEquals(initialChoices, latestHud!!.upgradeChoices)
-    }
-
-    @Test
-    fun setPausedFalseRestoresPhaseBeforePause() {
-        enterUpgradeDraft()
-        val initialChoices = latestHud!!.upgradeChoices
-
-        simulation.togglePause()
-        simulation.drainPendingCommands()
-        assertEquals(GamePhase.PAUSED, simulation.phase)
-
-        simulation.setPaused(false)
         simulation.drainPendingCommands()
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertEquals(initialChoices, latestHud!!.upgradeChoices)
@@ -148,7 +134,7 @@ class GameSimulationPauseTest {
         simulation.startNewRun()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PLAYING, simulation.phase)
-        simulation.setPaused(true)
+        simulation.pauseIfPlaying()
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PAUSED, simulation.phase)
         simulation.togglePause()
