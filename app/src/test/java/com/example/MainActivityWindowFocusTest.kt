@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -33,6 +34,7 @@ class MainActivityWindowFocusTest {
             assertEquals(GamePhase.PAUSED, viewModel.hudState.value.phase)
         } finally {
             controller.destroy()
+            ShadowLooper.idleMainLooper()
         }
     }
 }
