@@ -49,18 +49,22 @@ enum class ActiveModal {
 
 class GameViewModel(
     application: Application,
-    private val monetizationGateway: MonetizationGateway
+    private val monetizationGateway: MonetizationGateway,
+    private val databaseOverride: AtomStrikeDatabase? = null
 ) : AndroidViewModel(application), SimulationListener {
 
     constructor(application: Application) : this(
         application = application,
-        monetizationGateway = PlayMonetizationGateway(application)
+        monetizationGateway = PlayMonetizationGateway(application),
+        databaseOverride = null
     )
 
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
-    private val database: AtomStrikeDatabase by lazy { AtomStrikeDatabase.getInstance(application) }
+    private val database: AtomStrikeDatabase by lazy {
+        databaseOverride ?: AtomStrikeDatabase.getInstance(application)
+    }
     private val repository: GameRepository by lazy {
         GameRepository(
             highScoreDao = database.highScoreDao(),
