@@ -95,11 +95,10 @@ class ProceduralSoundEngine internal constructor(
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            val vm = context.getSystemService(VibratorManager::class.java)
             vm?.defaultVibrator
         } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            context.getSystemService(Vibrator::class.java)
         }
     }
 
