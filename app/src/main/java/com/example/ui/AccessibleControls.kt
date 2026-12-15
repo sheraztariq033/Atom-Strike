@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -155,7 +157,10 @@ fun TacticalSwitchRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = HudTextPrimary
+                color = HudTextPrimary,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
             )
         }
         Switch(
@@ -205,14 +210,14 @@ fun TacticalTabChip(
     accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 40.dp,
+    minHeight: Dp = MinTouchTargetDp,
     horizontalPadding: Dp = 12.dp,
-    maxLines: Int = 1
+    verticalPadding: Dp = 8.dp,
+    maxLines: Int = Int.MAX_VALUE
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = modifier
-            .height(height)
             .clip(shape)
             .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
             .border(1.dp, if (selected) accent else CarbonBorder, shape)
@@ -221,7 +226,8 @@ fun TacticalTabChip(
                 role = Role.Tab,
                 onClick = onClick
             )
-            .padding(horizontal = horizontalPadding),
+            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = minHeight)
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -229,6 +235,7 @@ fun TacticalTabChip(
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) accent else HudTextSecondary,
             fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
             maxLines = maxLines
         )
     }
@@ -333,7 +340,9 @@ fun OverlayHeading(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.headlineMedium,
     fontWeight: FontWeight? = null,
-    textAlign: TextAlign? = null
+    textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip
 ) {
     Text(
         text = text,
@@ -341,6 +350,8 @@ fun OverlayHeading(
         color = color,
         fontWeight = fontWeight,
         textAlign = textAlign,
+        maxLines = maxLines,
+        overflow = overflow,
         modifier = modifier.semantics { heading() }
     )
 }
