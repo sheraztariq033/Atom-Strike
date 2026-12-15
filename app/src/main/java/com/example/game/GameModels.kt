@@ -99,6 +99,32 @@ data class ProjectedFloatingText(
     val isLarge: Boolean
 )
 
+enum class OnboardingStep(
+    val stepNumber: Int,
+    val totalSteps: Int = 4
+) {
+    DRAG_FIRE(1),
+    CRYO_SHATTER(2),
+    FUEL_DEPOT(3),
+    SUPERWEAPON(4)
+}
+
+data class ProjectedTacticalCallout(
+    val label: String,
+    val screenX: Float,
+    val screenY: Float,
+    val isPulsingRing: Boolean = false,
+    val accentHex: Long = 0xFF2CE6FF
+)
+
+data class OnboardingUiState(
+    val step: OnboardingStep,
+    val promptText: String,
+    val highlightedWarhead: WarheadMode? = null,
+    val highlightedSuperweapon: SuperweaponType? = null,
+    val worldCallout: ProjectedTacticalCallout? = null
+)
+
 data class SuperweaponChargingNotice(
     val type: SuperweaponType,
     val percent: Int
@@ -160,6 +186,7 @@ data class GameHudState(
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
     val projectedPopups: List<ProjectedFloatingText> = emptyList(),
+    val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList()
 )
