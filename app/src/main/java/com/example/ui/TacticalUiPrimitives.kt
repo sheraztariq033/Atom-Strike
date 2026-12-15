@@ -35,6 +35,7 @@ import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonGlass
 import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.OrdnanceAmber
 import java.text.NumberFormat
@@ -73,7 +74,7 @@ internal fun TacticalPillTab(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accent else HudTextSecondary,
+            color = if (selected) HudTextPrimary else HudTextSecondary,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             maxLines = maxLines
