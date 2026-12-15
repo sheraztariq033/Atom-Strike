@@ -112,6 +112,7 @@ class GameSimulation(
     @Volatile
     var phase: GamePhase = GamePhase.TITLE
         private set
+    private var phaseBeforePause: GamePhase = GamePhase.PLAYING
 
     var selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD
         private set
@@ -933,6 +934,7 @@ class GameSimulation(
         phase = GamePhase.TITLE
         activeDailyOperation = null
         runRandom = Random.Default
+        phaseBeforePause = GamePhase.PLAYING
         clearDynamicEntities()
         activeWaveMutators = emptyList()
         currentUpgradeChoices = emptyList()
@@ -978,7 +980,7 @@ class GameSimulation(
         comboTimer = 0f
         overdriveTimer = 0f
         slowMoTimer = 0f
-        runMutatorSeed = Random.nextInt(WaveMutator.entries.size)
+        runMutatorSeed = runRandom.nextInt(WaveMutator.entries.size)
         activeWaveMutators = emptyList()
         warheadMode = WarheadMode.THERMOBARIC
         maxHull = 100f * selectedMap.hullMultiplier
@@ -1014,6 +1016,7 @@ class GameSimulation(
         streakAdvancedToDay = null
         dailyOpBonusCredits = 0
         newlyUnlockedBadges = emptyList()
+        phaseBeforePause = GamePhase.PLAYING
         defeatSource = null
         phase = GamePhase.PLAYING
         beginWave(1)
@@ -1022,13 +1025,14 @@ class GameSimulation(
 
     private fun applyTogglePause() {
         when (phase) {
-            GamePhase.PLAYING -> {
+            GamePhase.PLAYING, GamePhase.UPGRADE_DRAFT -> {
+                phaseBeforePause = phase
                 phase = GamePhase.PAUSED
                 pointerActive = false
                 emitHudNow()
             }
             GamePhase.PAUSED -> {
-                phase = GamePhase.PLAYING
+                phase = phaseBeforePause
                 emitHudNow()
             }
             else -> Unit
@@ -1037,11 +1041,12 @@ class GameSimulation(
 
     private fun applySetPaused(paused: Boolean) {
         if (paused && phase == GamePhase.PLAYING) {
+            phaseBeforePause = GamePhase.PLAYING
             phase = GamePhase.PAUSED
             pointerActive = false
             emitHudNow()
         } else if (!paused && phase == GamePhase.PAUSED) {
-            phase = GamePhase.PLAYING
+            phase = phaseBeforePause
             emitHudNow()
         }
     }
@@ -1640,18 +1645,9 @@ class GameSimulation(
             )
             siloRecoil = 0.75f
         }
-        val mIt = missiles.iterator()
-        while (mIt.hasNext()) {
-            val m = mIt.next()
-            m.elapsed += dt
-            val t = (m.elapsed / m.duration).coerceIn(0f, 1f)
-            updateMissileParabola(m, t)
-            spawnTrailParticle(m)
-            if (t >= 1f) {
-                spawnExplosionVfx(m.targetX, m.targetY, m.targetZ, 3.8f, 1.0f, 0.58f, 0.16f)
-                addCrater(m.targetX, m.targetZ, 3.0f)
-                mIt.remove()
-            }
+        stepMissilesCore(dt, checkMeteorIntercept = false) { m ->
+            spawnExplosionVfx(m.targetX, m.targetY, m.targetZ, 3.8f, 1.0f, 0.58f, 0.16f)
+            addCrater(m.targetX, m.targetZ, 3.0f)
         }
     }
 
@@ -1950,15 +1946,19 @@ class GameSimulation(
         }
     }
 
+    private fun computeFireCooldown(): Float {
+        val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
+        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
+        return (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
+    }
+
     private fun tryFirePlayerSalvo(
         tx: Float, ty: Float, tz: Float,
         skipLegacyAssist: Boolean = false,
         isAerialLock: Boolean = false
     ) {
         if (fireCooldown > 0f) return
-        val overdriveMult = if (overdriveTimer > 0f) 1.85f else 1.0f
-        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * overdriveMult * selectedMap.fireRateMultiplier
-        fireCooldown = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
+        fireCooldown = computeFireCooldown()
 
         var aimX = tx; var aimY = ty; var aimZ = tz
         var aerialReticle = isAerialLock
@@ -1987,7 +1987,7 @@ class GameSimulation(
         }
 
         val baseDamage = computePlayerMissileDamage()
-        val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
+        val blastRadius = currentPreviewRadius
         val salvoCount = 1 + stacks(UpgradeId.TWIN_SALVO)
 
         val kind = currentWarheadKind()
@@ -2170,9 +2170,7 @@ class GameSimulation(
 
             val beamRadius = 5.6f
             val beamDmg = 36f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.18f + stacks(UpgradeId.OVERCLOCK_WARHEAD_YIELD) * 0.10f)
-            damageEnemiesInRadius(orbitalLaserX, groundY, orbitalLaserZ, beamRadius, beamDmg, WarheadKind.STANDARD, allowAir = true)
-            checkSupplyPodsInRadius(orbitalLaserX, orbitalLaserZ, beamRadius)
-            checkFuelDepotsInRadius(orbitalLaserX, orbitalLaserZ, beamRadius)
+            applySplashImpact(orbitalLaserX, groundY, orbitalLaserZ, beamRadius, beamDmg, WarheadKind.STANDARD)
         }
 
         if (orbitalLaserRemaining <= 0f) {
@@ -2182,8 +2180,19 @@ class GameSimulation(
     }
 
     private fun stepMissiles(dt: Float) {
-        val it = missiles.iterator()
         val clusterToAdd = mutableListOf<MissileProjectile>()
+        stepMissilesCore(dt, checkMeteorIntercept = true) { m ->
+            detonateMissile(m, clusterToAdd)
+        }
+        missiles.addAll(clusterToAdd)
+    }
+
+    private inline fun stepMissilesCore(
+        dt: Float,
+        checkMeteorIntercept: Boolean,
+        onArrived: (MissileProjectile) -> Unit
+    ) {
+        val it = missiles.iterator()
         while (it.hasNext()) {
             val m = it.next()
             m.elapsed += dt
@@ -2191,36 +2200,35 @@ class GameSimulation(
             updateMissileParabola(m, t)
             spawnTrailParticle(m)
 
-            // Mid-air meteor interception check
-            var hitMeteor = false
-            val metIt = meteors.iterator()
-            while (metIt.hasNext()) {
-                val met = metIt.next()
-                val d = dist3D(m.x, m.y, m.z, met.x, met.y, met.z)
-                if (d < 3.8f) {
-                    hitMeteor = true
-                    spawnExplosionVfx(met.x, met.y, met.z, 4.4f, 1.0f, 0.62f, 0.20f)
-                    addScore(140)
-                    gainSuperweaponCharge(15f)
-                    spawnFloatingText("METEOR SNIPED +140", met.x, met.y + 1.5f, met.z, 0xFFFFD166, isLarge = true)
-                    showCallout("METEOR INTERCEPTED!")
-                    soundEngine.play(SoundEffect.EXPLOSION, 0.85f, 0.12f)
-                    soundEngine.triggerHaptic(HapticEvent.EXPLOSION)
-                    metIt.remove()
-                    break
-                }
-            }
-            if (hitMeteor) {
+            if (checkMeteorIntercept && tryInterceptMeteor(m)) {
                 it.remove()
                 continue
             }
 
             if (t >= 1f) {
-                detonateMissile(m, clusterToAdd)
+                onArrived(m)
                 it.remove()
             }
         }
-        missiles.addAll(clusterToAdd)
+    }
+
+    private fun tryInterceptMeteor(m: MissileProjectile): Boolean {
+        val metIt = meteors.iterator()
+        while (metIt.hasNext()) {
+            val met = metIt.next()
+            if (dist3D(m.x, m.y, m.z, met.x, met.y, met.z) < 3.8f) {
+                spawnExplosionVfx(met.x, met.y, met.z, 4.4f, 1.0f, 0.62f, 0.20f)
+                addScore(140)
+                gainSuperweaponCharge(15f)
+                spawnFloatingText("METEOR SNIPED +140", met.x, met.y + 1.5f, met.z, 0xFFFFD166, isLarge = true)
+                showCallout("METEOR INTERCEPTED!")
+                soundEngine.play(SoundEffect.EXPLOSION, 0.85f, 0.12f)
+                soundEngine.triggerHaptic(HapticEvent.EXPLOSION)
+                metIt.remove()
+                return true
+            }
+        }
+        return false
     }
 
     private fun updateMissileParabola(m: MissileProjectile, t: Float) {
@@ -2265,9 +2273,7 @@ class GameSimulation(
             shockwaves.add(ShockwaveRing(m.targetX, m.targetY + 0.5f, m.targetZ, 46f, 1.6f, 1.0f, 0.68f, 0.22f))
             addCrater(m.targetX, m.targetZ, 12.0f)
             spawnExplosionDebris(m.targetX, m.targetY, m.targetZ, 34, 16f)
-            damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, WarheadKind.NUKE, allowAir = true)
-            checkSupplyPodsInRadius(m.targetX, m.targetZ, 28f)
-            checkFuelDepotsInRadius(m.targetX, m.targetZ, 30f)
+            applySplashImpact(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, WarheadKind.NUKE, podRadius = 28f, depotRadius = 30f)
             meteors.clear()
             spawnFloatingText("ATOM STRIKE!", m.targetX, m.targetY + 6f, m.targetZ, 0xFFFFD166, isLarge = true)
             soundEngine.play(SoundEffect.NUKE, 1.0f, 0.03f)
@@ -2282,9 +2288,10 @@ class GameSimulation(
             addCrater(m.targetX, m.targetZ, m.blastRadius * 0.72f)
         }
         triggerCameraShake(if (isCluster) 0.25f else 0.50f)
-        damageEnemiesInRadius(m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, m.kind, allowAir = true)
-        checkSupplyPodsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.15f)
-        checkFuelDepotsInRadius(m.targetX, m.targetZ, m.blastRadius * 1.12f)
+        applySplashImpact(
+            m.targetX, m.targetY, m.targetZ, m.blastRadius, m.damage, m.kind,
+            podRadius = m.blastRadius * 1.15f, depotRadius = m.blastRadius * 1.12f
+        )
         soundEngine.play(if (m.kind == WarheadKind.CRYO) SoundEffect.EMP else SoundEffect.EXPLOSION, if (isCluster) 0.55f else 0.85f, 0.14f)
         if (!isCluster) soundEngine.triggerHaptic(HapticEvent.EXPLOSION)
 
@@ -2311,6 +2318,18 @@ class GameSimulation(
                 )
             }
         }
+    }
+
+    private fun applySplashImpact(
+        cx: Float, cy: Float, cz: Float,
+        enemyRadius: Float, maxDamage: Float, kind: WarheadKind,
+        podRadius: Float = enemyRadius,
+        depotRadius: Float = enemyRadius,
+        allowAir: Boolean = true
+    ) {
+        damageEnemiesInRadius(cx, cy, cz, enemyRadius, maxDamage, kind, allowAir = allowAir)
+        checkSupplyPodsInRadius(cx, cz, podRadius)
+        checkFuelDepotsInRadius(cx, cz, depotRadius)
     }
 
     private fun damageEnemiesInRadius(
@@ -2486,25 +2505,28 @@ class GameSimulation(
         val interval = (0.55f / ((1f + turretStacks * 0.28f) * overdriveMult)).coerceAtLeast(0.15f)
         val turretDmg = computeAutoTurretDamage()
 
-        turretCooldownLeft -= dt
-        turretCooldownRight -= dt
+        turretCooldownLeft = stepSingleTurret(dt, turretCooldownLeft, -3.1f, interval, turretDmg) { leftTurretYaw = it }
+        turretCooldownRight = stepSingleTurret(dt, turretCooldownRight, 3.1f, interval, turretDmg) { rightTurretYaw = it }
+    }
 
-        if (turretCooldownLeft <= 0f) {
-            val target = findTurretTarget(-3.1f, TerrainHeightfield.SILO_Z)
+    private inline fun stepSingleTurret(
+        dt: Float,
+        currentCooldown: Float,
+        turretX: Float,
+        interval: Float,
+        turretDmg: Float,
+        setYaw: (Float) -> Unit
+    ): Float {
+        val nextCooldown = currentCooldown - dt
+        if (nextCooldown <= 0f) {
+            val target = findTurretTarget(turretX, TerrainHeightfield.SILO_Z)
             if (target != null) {
-                turretCooldownLeft = interval
-                leftTurretYaw = atan2(target.x - (-3.1f), target.z - TerrainHeightfield.SILO_Z)
-                fireTurretShot(-3.1f, 2.35f, TerrainHeightfield.SILO_Z, target, turretDmg)
+                setYaw(atan2(target.x - turretX, target.z - TerrainHeightfield.SILO_Z))
+                fireTurretShot(turretX, 2.35f, TerrainHeightfield.SILO_Z, target, turretDmg)
+                return interval
             }
         }
-        if (turretCooldownRight <= 0f) {
-            val target = findTurretTarget(3.1f, TerrainHeightfield.SILO_Z)
-            if (target != null) {
-                turretCooldownRight = interval
-                rightTurretYaw = atan2(target.x - 3.1f, target.z - TerrainHeightfield.SILO_Z)
-                fireTurretShot(3.1f, 2.35f, TerrainHeightfield.SILO_Z, target, turretDmg)
-            }
-        }
+        return nextCooldown
     }
 
     private fun findTurretTarget(tx: Float, tz: Float): EnemyUnit? {
@@ -2818,9 +2840,7 @@ class GameSimulation(
                 spawnExplosionVfx(met.targetX, met.targetY, met.targetZ, 6.4f, 1.0f, 0.36f, 0.12f)
                 addCrater(met.targetX, met.targetZ, 4.6f)
                 triggerCameraShake(0.72f)
-                damageEnemiesInRadius(met.targetX, met.targetY, met.targetZ, 6.8f, 95f, WarheadKind.STANDARD, allowAir = true)
-                checkSupplyPodsInRadius(met.targetX, met.targetZ, 6.2f)
-                checkFuelDepotsInRadius(met.targetX, met.targetZ, 6.5f)
+                applySplashImpact(met.targetX, met.targetY, met.targetZ, 6.8f, 95f, WarheadKind.STANDARD, podRadius = 6.2f, depotRadius = 6.5f)
                 if (distXZ(met.targetX, met.targetZ, TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z) < 7.8f) {
                     damageSilo(22f, met.targetX, met.targetY + 2f, met.targetZ, DefeatSource.METEOR_STRIKE)
                 }
@@ -2895,20 +2915,25 @@ class GameSimulation(
         floatingTexts.add(FloatingTextEvent(nextEntityId++, text, x, y, z, colorHex, isLarge))
     }
 
-    private fun updateVfx(dt: Float) {
-        val exIt = explosions.iterator()
-        while (exIt.hasNext()) {
-            val ex = exIt.next()
-            ex.elapsed += dt
-            if (ex.elapsed >= ex.duration) exIt.remove()
+    private inline fun <T> advanceAndExpire(
+        items: MutableList<T>,
+        dt: Float,
+        getElapsed: (T) -> Float,
+        setElapsed: (T, Float) -> Unit,
+        getDuration: (T) -> Float
+    ) {
+        val it = items.iterator()
+        while (it.hasNext()) {
+            val item = it.next()
+            val nextElapsed = getElapsed(item) + dt
+            setElapsed(item, nextElapsed)
+            if (nextElapsed >= getDuration(item)) it.remove()
         }
+    }
 
-        val swIt = shockwaves.iterator()
-        while (swIt.hasNext()) {
-            val sw = swIt.next()
-            sw.elapsed += dt
-            if (sw.elapsed >= sw.duration) swIt.remove()
-        }
+    private fun updateVfx(dt: Float) {
+        advanceAndExpire(explosions, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
+        advanceAndExpire(shockwaves, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
 
         val pIt = particles.iterator()
         while (pIt.hasNext()) {
@@ -2921,38 +2946,16 @@ class GameSimulation(
             p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
         }
 
-        val tIt = tracers.iterator()
-        while (tIt.hasNext()) {
-            val tr = tIt.next()
-            tr.elapsed += dt
-            if (tr.elapsed >= tr.duration) tIt.remove()
-        }
-
-        val rIt = reticles.iterator()
-        while (rIt.hasNext()) {
-            val ret = rIt.next()
-            ret.elapsed += dt
-            if (ret.elapsed >= ret.duration) rIt.remove()
-        }
-
-        val ftIt = floatingTexts.iterator()
-        while (ftIt.hasNext()) {
-            val ft = ftIt.next()
-            ft.elapsed += dt
-            if (ft.elapsed >= ft.duration) ftIt.remove()
-        }
+        advanceAndExpire(tracers, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
+        advanceAndExpire(reticles, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
+        advanceAndExpire(floatingTexts, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
 
         for (c in craters) c.heat = (c.heat - dt * 0.14f).coerceAtLeast(0f)
         updateShieldRipples(dt)
     }
 
     private fun updateShieldRipples(dt: Float) {
-        val it = shieldRipples.iterator()
-        while (it.hasNext()) {
-            val rip = it.next()
-            rip.elapsed += dt
-            if (rip.elapsed >= rip.duration) it.remove()
-        }
+        advanceAndExpire(shieldRipples, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
     }
 
     private fun addCrater(x: Float, z: Float, radius: Float) {
@@ -3089,9 +3092,7 @@ class GameSimulation(
 
     fun emitHudNow() {
         val boss = enemies.firstOrNull { it.archetype.isBoss }
-        val odMult = if (overdriveTimer > 0f) 1.85f else 1.0f
-        val fireRateBonus = (1f + stacks(UpgradeId.RAPID_AUTOLOADER) * 0.22f) * odMult * selectedMap.fireRateMultiplier
-        val maxCd = (0.44f * warheadMode.cooldownMult / fireRateBonus).coerceAtLeast(0.11f)
+        val maxCd = computeFireCooldown()
 
         // Project 3D enemy health bars & floating damage popups into [0..1] screen coords
         val projector = screenProjector

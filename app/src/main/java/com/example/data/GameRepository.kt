@@ -30,9 +30,25 @@ class GameRepository(
     private val highScoreDao: HighScoreDao,
     private val careerProfileDao: CareerProfileDao,
     private val dailyOpsDao: DailyOpsDao = InMemoryDailyOpsDao(),
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val epochDayProvider: (() -> Long)? = null
 ) {
-    private val _activeEpochDay = MutableStateFlow(DailyOpsGenerator.currentUtcEpochDay(clockMillis()))
+    constructor(
+        highScoreDao: HighScoreDao,
+        careerProfileDao: CareerProfileDao,
+        epochDayProvider: () -> Long
+    ) : this(
+        highScoreDao = highScoreDao,
+        careerProfileDao = careerProfileDao,
+        dailyOpsDao = InMemoryDailyOpsDao(),
+        clockMillis = { epochDayProvider() * 86_400_000L },
+        epochDayProvider = epochDayProvider
+    )
+
+    private fun currentEpochDay(): Long =
+        epochDayProvider?.invoke() ?: DailyOpsGenerator.currentUtcEpochDay(clockMillis())
+
+    private val _activeEpochDay = MutableStateFlow(currentEpochDay())
     val activeEpochDay: StateFlow<Long> = _activeEpochDay.asStateFlow()
 
     val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
@@ -208,6 +224,22 @@ class GameRepository(
         careerProfileDao.upsertProfile(current.copy(reducedMotionEnabled = enabled))
     }
 
+    suspend fun claimDailyBounty(): Boolean {
+        val current = ensureProfileInitialized()
+        val today = currentEpochDay()
+        val state = DailyBountyCatalog.resolveState(current, today)
+        if (!state.isClaimable) return false
+
+        careerProfileDao.upsertProfile(
+            current.copy(
+                dailyBountyEpochDay = today,
+                dailyBountyProgress = state.progress,
+                dailyBountyClaimed = true
+            )
+        )
+        return true
+    }
+
     suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
@@ -288,12 +320,35 @@ class GameRepository(
             }
         }
 
+        // Evaluate inline Daily Bounty & login streak counter
+        val sameDay = before.dailyBountyEpochDay == today
+        val consecutiveDay = before.dailyBountyEpochDay == today - 1L
+        val nextStreakDays = when {
+            sameDay -> before.loginStreakDays.coerceAtLeast(1)
+            consecutiveDay -> before.loginStreakDays + 1
+            else -> 1
+        }
+        val baseProgress = if (sameDay) before.dailyBountyProgress else 0
+        val alreadyClaimed = sameDay && before.dailyBountyClaimed
+        val todayBounty = DailyBountyCatalog.forEpochDay(today)
+        val nextBountyProgress = todayBounty.advanceProgress(
+            currentProgress = baseProgress,
+            kills = kills,
+            waveReached = waveReached,
+            bossesDefeated = bossesDefeated,
+            score = score
+        )
+
         val updated = before.copy(
             totalKills = before.totalKills + kills,
             totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
             highestWave = maxOf(before.highestWave, waveReached),
             highestScore = maxOf(before.highestScore, score),
             totalRuns = before.totalRuns + 1,
+            dailyBountyEpochDay = today,
+            dailyBountyProgress = nextBountyProgress,
+            dailyBountyClaimed = alreadyClaimed,
+            loginStreakDays = nextStreakDays,
             commandCredits = before.commandCredits + dailyOpBonusCredits,
             currentStreak = nextStreak,
             bestStreak = nextBestStreak,

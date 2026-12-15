@@ -14,6 +14,7 @@ import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,7 +91,8 @@ class AtomStrikeDatabaseMigrationTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -133,7 +135,8 @@ class AtomStrikeDatabaseMigrationTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -153,7 +156,7 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration3To4_preservesExistingDataAndCreatesDailyOpsTables() = runTest {
+    fun migration3To4_preservesCareerProfileAndAppliesBountyDefaults() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "migration_3_4_test.db"
         context.deleteDatabase(dbName)
@@ -161,7 +164,91 @@ class AtomStrikeDatabaseMigrationTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 3 database matching the pre-Daily-Ops schema
+        // Create a version 3 database matching the pre-migration Room schema
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
+                ) VALUES (1, 610, 6, 15, 134500, 14, 'SOLAR_TITAN', 'OVERDRIVE', 'NEO_TOKYO', 1, 1, 1)
+                """.trimIndent()
+            )
+            sqlite.version = 3
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(610, profile!!.totalKills)
+            assertEquals(6, profile.totalBossesDefeated)
+            assertEquals(15, profile.highestWave)
+            assertEquals(134_500, profile.highestScore)
+            assertEquals(14, profile.totalRuns)
+            assertEquals(true, profile.reducedMotionEnabled)
+            assertEquals(0L, profile.dailyBountyEpochDay)
+            assertEquals(0, profile.dailyBountyProgress)
+            assertFalse(profile.dailyBountyClaimed)
+            assertEquals(0, profile.loginStreakDays)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration4To5_preservesExistingDataAndCreatesDailyOpsTables() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_4_5_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 4 database matching the pre-Daily-Ops schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -193,6 +280,10 @@ class AtomStrikeDatabaseMigrationTest {
                     `sfxEnabled` INTEGER NOT NULL,
                     `hapticsEnabled` INTEGER NOT NULL,
                     `reducedMotionEnabled` INTEGER NOT NULL DEFAULT 0,
+                    `dailyBountyEpochDay` INTEGER NOT NULL DEFAULT 0,
+                    `dailyBountyProgress` INTEGER NOT NULL DEFAULT 0,
+                    `dailyBountyClaimed` INTEGER NOT NULL DEFAULT 0,
+                    `loginStreakDays` INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -202,8 +293,9 @@ class AtomStrikeDatabaseMigrationTest {
                 INSERT INTO `career_profile` (
                     `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
                     `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
-                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
-                ) VALUES (1, 512, 6, 18, 184000, 14, 'ARCTIC_AEGIS', 'OVERDRIVE', 'RED_CANYON', 1, 1, 1)
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`
+                ) VALUES (1, 512, 6, 18, 184000, 14, 'ARCTIC_AEGIS', 'OVERDRIVE', 'RED_CANYON', 1, 1, 1, 20400, 45, 0, 3)
                 """.trimIndent()
             )
             sqlite.execSQL(
@@ -214,14 +306,15 @@ class AtomStrikeDatabaseMigrationTest {
                 ) VALUES (1, 184000, 18, 310, 4, 'OVERDRIVE', 'ARCTIC_AEGIS', 'RED_CANYON', 1730000000000)
                 """.trimIndent()
             )
-            sqlite.version = 3
+            sqlite.version = 4
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -233,6 +326,10 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(184_000, profile.highestScore)
             assertEquals(BattleMap.RED_CANYON.name, profile.selectedMapName)
             assertTrue(profile.reducedMotionEnabled)
+            assertEquals(20_400L, profile.dailyBountyEpochDay)
+            assertEquals(45, profile.dailyBountyProgress)
+            assertFalse(profile.dailyBountyClaimed)
+            assertEquals(3, profile.loginStreakDays)
             assertEquals(0, profile.commandCredits)
             assertEquals(0, profile.currentStreak)
             assertEquals(0, profile.bestStreak)
