@@ -126,6 +126,20 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
         }
 
+        override suspend fun updateStoryProgress(
+            highestUnlocked: Int,
+            completedCsv: String,
+            rewardAlloy: Int,
+        ) {
+            val current = profile.value ?: CareerProfile()
+            profile.value =
+                current.copy(
+                    highestStoryChapterUnlocked = highestUnlocked,
+                    completedStoryChaptersCsv = completedCsv,
+                    alloyBalance = current.alloyBalance + rewardAlloy,
+                )
+        }
+
         override suspend fun updateShipUnlock(
             alloyBalance: Int,
             unlockedShipNames: String,

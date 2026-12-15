@@ -62,6 +62,21 @@ interface CareerProfileDao {
     @Query(
         """
         UPDATE career_profile
+        SET highestStoryChapterUnlocked = MAX(highestStoryChapterUnlocked, :highestUnlocked),
+            completedStoryChaptersCsv = :completedCsv,
+            alloyBalance = alloyBalance + :rewardAlloy
+        WHERE id = 1
+        """,
+    )
+    suspend fun updateStoryProgress(
+        highestUnlocked: Int,
+        completedCsv: String,
+        rewardAlloy: Int,
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
         SET dailyBountyEpochDay = :epochDay,
             dailyBountyProgress = :progress,
             dailyBountyClaimed = 1

@@ -56,7 +56,7 @@ import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w390dp-h844dp-port-xxhdpi")
+@Config(sdk = [36], qualifiers = "w844dp-h390dp-land-xxhdpi")
 class PortraitOrientationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -83,16 +83,17 @@ class PortraitOrientationTest {
     }
 
     @Test
-    fun orientationForPhase_unlocksAllNonGameplayPhases_andLocksOnlyPlaying() {
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientationForPhase(GamePhase.TITLE))
+    fun orientationForPhase_locksLandscapeAcrossAllPhases() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.TITLE))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.RAID_INTRO))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.PLAYING))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientationForPhase(GamePhase.PAUSED))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientationForPhase(GamePhase.UPGRADE_DRAFT))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientationForPhase(GamePhase.GAME_OVER))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.PAUSED))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.UPGRADE_DRAFT))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.GAME_OVER))
     }
 
     @Test
-    fun syncPhaseOrientation_updatesActivityRequestedOrientationAcrossPhases() {
+    fun syncPhaseOrientation_keepsActivityLockedToLandscapeAcrossPhases() {
         var phase by mutableStateOf(GamePhase.TITLE)
 
         composeRule.setContent {
@@ -101,7 +102,14 @@ class PortraitOrientationTest {
 
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            composeRule.activity.requestedOrientation,
+        )
+
+        phase = GamePhase.RAID_INTRO
+        composeRule.waitForIdle()
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             composeRule.activity.requestedOrientation,
         )
 
@@ -115,28 +123,28 @@ class PortraitOrientationTest {
         phase = GamePhase.PAUSED
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.UPGRADE_DRAFT
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.GAME_OVER
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.TITLE
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             composeRule.activity.requestedOrientation,
         )
     }
@@ -211,7 +219,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("HANGAR").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("LEADERBOARD").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().performClick()
         composeRule
             .onNodeWithText("PLAY NOW")
             .assertIsDisplayed()

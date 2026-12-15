@@ -104,31 +104,102 @@ class StaticSceneryBakingTest {
             var expectedArmorIdx = 0
             var expectedShadowDiscs = 1 // Silo bunker shadow
             for (p in props) {
-                expectedShadowDiscs += if (p.kind == PropKind.BRIDGE_ARCH) 2 else 1
+                expectedShadowDiscs +=
+                    when (p.kind) {
+                        PropKind.BRIDGE_ARCH,
+                        PropKind.SUSPENSION_BRIDGE,
+                        PropKind.STONE_ARCH_BRIDGE,
+                        PropKind.MONORAIL_VIADUCT,
+                        -> 2
+
+                        else -> 1
+                    }
                 when (p.kind) {
-                    PropKind.SKYSCRAPER -> expectedCliffIdx += 5 * box.indices.size + cyl.indices.size
+                    PropKind.SKYSCRAPER -> {
+                        expectedCliffIdx += 5 * box.indices.size + cyl.indices.size
+                    }
 
-                    PropKind.BOULDER -> expectedCliffIdx += boulder.indices.size
+                    PropKind.ART_DECO_TOWER -> {
+                        expectedCliffIdx += 5 * box.indices.size + cone.indices.size + cyl.indices.size
+                    }
 
-                    PropKind.CRYSTAL_SPIRE -> expectedCliffIdx += 3 * cone.indices.size
+                    PropKind.PAGODA_MEGATOWER -> {
+                        expectedCliffIdx += 3 * box.indices.size + 3 * hull.indices.size + cone.indices.size
+                    }
 
-                    PropKind.LAVA_VENT -> Unit
+                    PropKind.GOTHIC_CITADEL -> {
+                        expectedCliffIdx += 2 * box.indices.size + 2 * hull.indices.size + 3 * cone.indices.size
+                    }
 
-                    PropKind.ANCIENT_RUIN -> expectedCliffIdx += box.indices.size + hull.indices.size
+                    PropKind.HAUSSMANN_BLOCK -> {
+                        expectedCliffIdx +=
+                            3 * box.indices.size + hull.indices.size + cyl.indices.size + cone.indices.size
+                    }
 
-                    PropKind.RADAR_TOWER -> expectedArmorIdx += 2 * hull.indices.size
+                    PropKind.OBELISK_SPIRE -> {
+                        expectedCliffIdx += 2 * hull.indices.size + 2 * box.indices.size + cone.indices.size
+                    }
 
-                    PropKind.BRIDGE_ARCH -> expectedArmorIdx += 2 * hull.indices.size + 5 * box.indices.size
+                    PropKind.PYRAMID_MONUMENT -> {
+                        expectedCliffIdx += 4 * hull.indices.size + cone.indices.size
+                    }
 
-                    PropKind.STREET_PYLON -> expectedArmorIdx += hull.indices.size + cyl.indices.size + 2 * box.indices.size
+                    PropKind.FORTRESS_DOME -> {
+                        expectedCliffIdx +=
+                            2 * hull.indices.size + 3 * cyl.indices.size + cone.indices.size + box.indices.size
+                    }
 
-                    PropKind.INDUSTRIAL_STACK -> expectedArmorIdx += hull.indices.size + cyl.indices.size
+                    PropKind.BOULDER -> {
+                        expectedCliffIdx += boulder.indices.size
+                    }
+
+                    PropKind.CRYSTAL_SPIRE -> {
+                        expectedCliffIdx += 3 * cone.indices.size
+                    }
+
+                    PropKind.LAVA_VENT -> {
+                        Unit
+                    }
+
+                    PropKind.ANCIENT_RUIN -> {
+                        expectedCliffIdx += box.indices.size + hull.indices.size
+                    }
+
+                    PropKind.RADAR_TOWER -> {
+                        expectedArmorIdx += 2 * hull.indices.size
+                    }
+
+                    PropKind.BRIDGE_ARCH -> {
+                        expectedArmorIdx += 2 * hull.indices.size + 5 * box.indices.size
+                    }
+
+                    PropKind.SUSPENSION_BRIDGE -> {
+                        expectedArmorIdx += 2 * hull.indices.size + 5 * box.indices.size + 2 * cyl.indices.size
+                    }
+
+                    PropKind.STONE_ARCH_BRIDGE -> {
+                        expectedArmorIdx += 4 * hull.indices.size + 2 * box.indices.size
+                    }
+
+                    PropKind.MONORAIL_VIADUCT -> {
+                        expectedArmorIdx += 2 * cyl.indices.size + 2 * hull.indices.size + 3 * box.indices.size
+                    }
+
+                    PropKind.STREET_PYLON -> {
+                        expectedArmorIdx += hull.indices.size + cyl.indices.size + 2 * box.indices.size
+                    }
+
+                    PropKind.INDUSTRIAL_STACK -> {
+                        expectedArmorIdx += hull.indices.size + cyl.indices.size
+                    }
 
                     PropKind.EMPIRE_SPIRE,
                     PropKind.BIG_BEN_TOWER,
                     PropKind.TOKYO_TOWER,
                     PropKind.EIFFEL_TOWER,
-                    -> Unit
+                    -> {
+                        Unit
+                    }
                 }
             }
 

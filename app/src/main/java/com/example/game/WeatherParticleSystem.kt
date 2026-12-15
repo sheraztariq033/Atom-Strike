@@ -50,9 +50,88 @@ class WeatherParticleSystem(
         fun resolveProfile(
             phase: WeatherPhase,
             map: BattleMap,
-        ): WeatherParticleProfile =
-            when (map) {
-                BattleMap.GLACIER_OUTPOST -> {
+        ): WeatherParticleProfile {
+            // Explicit global weather phases override biome defaults for rich dynamic weather progression
+            when (phase) {
+                WeatherPhase.SNOW_BLIZZARD -> {
+                    return WeatherParticleProfile(
+                        kind = WeatherParticleKind.SNOW_FLURRIES,
+                        activeCount = 320,
+                        velX = 8.8f,
+                        velY = -4.0f,
+                        velZ = 2.2f,
+                        width = 0.14f,
+                        length = 0.24f,
+                        colorR = 0.88f,
+                        colorG = 0.95f,
+                        colorB = 1.0f,
+                        alpha = 0.46f,
+                        swirlAmp = 1.6f,
+                        swirlFreq = 2.4f,
+                    )
+                }
+
+                WeatherPhase.RAIN_STORM -> {
+                    return WeatherParticleProfile(
+                        kind = WeatherParticleKind.RAIN_STREAKS,
+                        activeCount = 320,
+                        velX = 4.2f,
+                        velY = -20.5f,
+                        velZ = 1.4f,
+                        width = 0.046f,
+                        length = 1.28f,
+                        colorR = 0.58f + map.neonR * 0.25f,
+                        colorG = 0.82f + map.neonG * 0.15f,
+                        colorB = 1.0f,
+                        alpha = 0.38f,
+                        swirlAmp = 0.15f,
+                        swirlFreq = 1.0f,
+                    )
+                }
+
+                WeatherPhase.EMBER_FOG -> {
+                    return WeatherParticleProfile(
+                        kind = WeatherParticleKind.VOLCANIC_ASH,
+                        activeCount = 300,
+                        velX = 4.8f,
+                        velY = 2.2f,
+                        velZ = 1.1f,
+                        width = 0.12f,
+                        length = 0.22f,
+                        colorR = 1.85f,
+                        colorG = 0.60f,
+                        colorB = 0.18f,
+                        alpha = 0.46f,
+                        swirlAmp = 1.6f,
+                        swirlFreq = 2.2f,
+                    )
+                }
+
+                WeatherPhase.DAWN_MIST -> {
+                    return WeatherParticleProfile(
+                        kind = WeatherParticleKind.AMBIENT_MOTES,
+                        activeCount = 180,
+                        velX = 2.2f,
+                        velY = 0.25f,
+                        velZ = 0.5f,
+                        width = 0.11f,
+                        length = 0.15f,
+                        colorR = 0.95f,
+                        colorG = 0.84f,
+                        colorB = 0.72f,
+                        alpha = 0.28f,
+                        swirlAmp = 0.75f,
+                        swirlFreq = 1.2f,
+                    )
+                }
+
+                else -> {
+                    Unit
+                }
+            }
+
+            return when (map) {
+                BattleMap.GLACIER_OUTPOST, BattleMap.NEO_MOSCOW -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
                             WeatherParticleProfile(
@@ -224,7 +303,7 @@ class WeatherParticleSystem(
                             )
                         }
 
-                        WeatherPhase.CANYON_NOON -> {
+                        else -> {
                             if (map == BattleMap.PARIS) {
                                 WeatherParticleProfile(
                                     kind = WeatherParticleKind.RAIN_STREAKS,
@@ -262,7 +341,7 @@ class WeatherParticleSystem(
                     }
                 }
 
-                // RED_CANYON, NEW_YORK, LONDON
+                // RED_CANYON, NEW_YORK, LONDON, CAIRO
                 else -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
@@ -319,7 +398,7 @@ class WeatherParticleSystem(
                             )
                         }
 
-                        WeatherPhase.CANYON_NOON -> {
+                        else -> {
                             WeatherParticleProfile(
                                 kind = WeatherParticleKind.SANDSTORM_GRIT,
                                 activeCount = 170,
@@ -339,6 +418,7 @@ class WeatherParticleSystem(
                     }
                 }
             }
+        }
     }
 
     /** Flat instance buffer: `[x0, y0, z0, seed0, x1, y1, z1, seed1, ...]`. */

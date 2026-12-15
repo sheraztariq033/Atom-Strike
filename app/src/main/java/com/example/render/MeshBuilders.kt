@@ -458,11 +458,23 @@ object StaticSceneryBaker {
         for (prop in props) {
             // 1. Bake static contact shadow(s) for this prop
             when (prop.kind) {
-                PropKind.SKYSCRAPER -> {
+                PropKind.SKYSCRAPER,
+                PropKind.ART_DECO_TOWER,
+                PropKind.PAGODA_MEGATOWER,
+                PropKind.GOTHIC_CITADEL,
+                PropKind.HAUSSMANN_BLOCK,
+                PropKind.OBELISK_SPIRE,
+                PropKind.FORTRESS_DOME,
+                PropKind.PYRAMID_MONUMENT,
+                -> {
                     shadows.addShadowDisc(shadowDiscRaw, prop.x, prop.y, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.96f, 0.54f)
                 }
 
-                PropKind.BRIDGE_ARCH -> {
+                PropKind.BRIDGE_ARCH,
+                PropKind.SUSPENSION_BRIDGE,
+                PropKind.STONE_ARCH_BRIDGE,
+                PropKind.MONORAIL_VIADUCT,
+                -> {
                     val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
                     val cx = cos(rad) * 13.5f * prop.scaleX
                     val sz = -sin(rad) * 13.5f * prop.scaleX
@@ -509,6 +521,34 @@ object StaticSceneryBaker {
                     bakeSkyscraperStatic(cliff, m, prop, map)
                 }
 
+                PropKind.ART_DECO_TOWER -> {
+                    bakeArtDecoTowerStatic(cliff, m, prop, map)
+                }
+
+                PropKind.PAGODA_MEGATOWER -> {
+                    bakePagodaMegatowerStatic(cliff, m, prop, map)
+                }
+
+                PropKind.GOTHIC_CITADEL -> {
+                    bakeGothicCitadelStatic(cliff, m, prop, map)
+                }
+
+                PropKind.HAUSSMANN_BLOCK -> {
+                    bakeHaussmannBlockStatic(cliff, m, prop, map)
+                }
+
+                PropKind.OBELISK_SPIRE -> {
+                    bakeObeliskSpireStatic(cliff, m, prop, map)
+                }
+
+                PropKind.FORTRESS_DOME -> {
+                    bakeFortressDomeStatic(cliff, m, prop, map)
+                }
+
+                PropKind.PYRAMID_MONUMENT -> {
+                    bakePyramidMonumentStatic(cliff, m, prop, map)
+                }
+
                 PropKind.BOULDER -> {
                     BakedTransformMatrix.setTransform(
                         m,
@@ -544,6 +584,18 @@ object StaticSceneryBaker {
                     bakeBridgeArchStatic(armor, m, prop, map)
                 }
 
+                PropKind.SUSPENSION_BRIDGE -> {
+                    bakeSuspensionBridgeStatic(armor, m, prop, map)
+                }
+
+                PropKind.STONE_ARCH_BRIDGE -> {
+                    bakeStoneArchBridgeStatic(armor, m, prop, map)
+                }
+
+                PropKind.MONORAIL_VIADUCT -> {
+                    bakeMonorailViaductStatic(armor, m, prop, map)
+                }
+
                 PropKind.STREET_PYLON -> {
                     bakeStreetPylonStatic(armor, m, prop, map)
                 }
@@ -571,10 +623,22 @@ object StaticSceneryBaker {
         for (prop in props) {
             count +=
                 when (prop.kind) {
-                    PropKind.SKYSCRAPER -> 1
+                    PropKind.SKYSCRAPER,
+                    PropKind.ART_DECO_TOWER,
+                    PropKind.PAGODA_MEGATOWER,
+                    PropKind.GOTHIC_CITADEL,
+                    PropKind.HAUSSMANN_BLOCK,
+                    PropKind.OBELISK_SPIRE,
+                    PropKind.FORTRESS_DOME,
+                    PropKind.PYRAMID_MONUMENT,
+                    -> 1
 
                     // Rooftop blinking beacon
-                    PropKind.BRIDGE_ARCH -> 2
+                    PropKind.BRIDGE_ARCH,
+                    PropKind.SUSPENSION_BRIDGE,
+                    PropKind.STONE_ARCH_BRIDGE,
+                    PropKind.MONORAIL_VIADUCT,
+                    -> 2
 
                     // 2 pier beacons
                     PropKind.INDUSTRIAL_STACK -> 2
@@ -619,12 +683,22 @@ object StaticSceneryBaker {
             entityCalls +=
                 when (prop.kind) {
                     PropKind.SKYSCRAPER -> 7
+                    PropKind.ART_DECO_TOWER -> 8
+                    PropKind.PAGODA_MEGATOWER -> 8
+                    PropKind.GOTHIC_CITADEL -> 8
+                    PropKind.HAUSSMANN_BLOCK -> 7
+                    PropKind.OBELISK_SPIRE -> 6
+                    PropKind.FORTRESS_DOME -> 8
+                    PropKind.PYRAMID_MONUMENT -> 6
                     PropKind.BOULDER -> 1
                     PropKind.CRYSTAL_SPIRE -> 3
                     PropKind.LAVA_VENT -> 2
                     PropKind.ANCIENT_RUIN -> 3
                     PropKind.RADAR_TOWER -> 4
                     PropKind.BRIDGE_ARCH -> 9
+                    PropKind.SUSPENSION_BRIDGE -> 11
+                    PropKind.STONE_ARCH_BRIDGE -> 10
+                    PropKind.MONORAIL_VIADUCT -> 9
                     PropKind.STREET_PYLON -> 4
                     PropKind.INDUSTRIAL_STACK -> 4
                     PropKind.EMPIRE_SPIRE -> 8
@@ -632,7 +706,16 @@ object StaticSceneryBaker {
                     PropKind.TOKYO_TOWER -> 8
                     PropKind.EIFFEL_TOWER -> 8
                 }
-            shadowCalls += if (prop.kind == PropKind.BRIDGE_ARCH) 2 else 1
+            shadowCalls +=
+                if (prop.kind == PropKind.BRIDGE_ARCH ||
+                    prop.kind == PropKind.SUSPENSION_BRIDGE ||
+                    prop.kind == PropKind.STONE_ARCH_BRIDGE ||
+                    prop.kind == PropKind.MONORAIL_VIADUCT
+                ) {
+                    2
+                } else {
+                    1
+                }
         }
         return entityCalls + shadowCalls
     }
@@ -863,6 +946,367 @@ object StaticSceneryBaker {
         // Main chimney stack (pulsing hazard ring + molten exhaust crown stay dynamic)
         BakedTransformMatrix.setTransform(m, x, y + 2.4f + h * 0.5f, z, 0f, 1.55f * prop.scaleX, h, 1.55f * prop.scaleZ)
         out.addPart(cylRaw, m, 0.26f, 0.24f, 0.23f, 0.15f, 0.05f, 0.02f, 0.82f, 0.45f, 0.85f)
+    }
+
+    /** New York: 3-tier Art Deco setback tower with vertical pilasters and needle spire. */
+    private fun bakeArtDecoTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Tier 1 limestone/steel base
+        val t1H = h * 0.34f
+        BakedTransformMatrix.setTransform(m, x, y + t1H * 0.5f, z, prop.yawDeg, w * 1.15f, t1H, d * 1.15f)
+        out.addPart(boxRaw, m, 0.34f, 0.40f, 0.50f, nr * 0.08f, ng * 0.08f, nb * 0.10f, 0.72f, 0.34f, 0.90f)
+        // Tier 2 mid setback
+        val t2H = h * 0.34f
+        BakedTransformMatrix.setTransform(m, x, y + t1H + t2H * 0.5f, z, prop.yawDeg, w * 0.84f, t2H, d * 0.84f)
+        out.addPart(boxRaw, m, 0.42f, 0.48f, 0.58f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.80f, 0.26f, 0.94f)
+        // Tier 3 narrow upper crown
+        val t3H = h * 0.22f
+        BakedTransformMatrix.setTransform(m, x, y + t1H + t2H + t3H * 0.5f, z, prop.yawDeg, w * 0.56f, t3H, d * 0.56f)
+        out.addPart(boxRaw, m, 0.52f, 0.58f, 0.66f, nr * 0.22f, ng * 0.22f, nb * 0.26f, 0.86f, 0.22f, 0.92f)
+        // Art Deco illuminated setback trim rings (2)
+        BakedTransformMatrix.setTransform(m, x, y + t1H, z, prop.yawDeg, w * 1.18f, 0.32f, d * 1.18f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 1.9f, ng * 1.9f, nb * 1.9f, 0.2f, 0.2f, 0f)
+        BakedTransformMatrix.setTransform(m, x, y + t1H + t2H, z, prop.yawDeg, w * 0.88f, 0.32f, d * 0.88f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.2f, ng * 2.2f, nb * 2.2f, 0.2f, 0.2f, 0f)
+        // Tapered Art Deco crown cap & tall broadcast spire
+        val capY = y + t1H + t2H + t3H
+        BakedTransformMatrix.setTransform(m, x, capY + h * 0.06f, z, prop.yawDeg, w * 0.48f, h * 0.12f, d * 0.48f)
+        out.addPart(coneRaw, m, 0.62f, 0.68f, 0.76f, nr * 0.3f, ng * 0.3f, nb * 0.35f, 0.90f, 0.20f, 0.75f)
+        BakedTransformMatrix.setTransform(m, x, capY + h * 0.12f + 2.4f, z, 0f, 0.22f, 4.8f, 0.22f)
+        out.addPart(cylRaw, m, 0.72f, 0.76f, 0.82f, 0f, 0f, 0f, 0.92f, 0.20f, 0.4f)
+    }
+
+    /** Tokyo: Tiered cyber-pagoda megatower with flared eaves and side neon holo-billboards. */
+    private fun bakePagodaMegatowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Core sleek dark tower shaft
+        BakedTransformMatrix.setTransform(m, x, y + h * 0.46f, z, prop.yawDeg, w * 0.88f, h * 0.92f, d * 0.88f)
+        out.addPart(boxRaw, m, 0.20f, 0.22f, 0.30f, nr * 0.12f, ng * 0.10f, nb * 0.14f, 0.82f, 0.26f, 0.94f)
+        // 3 Flared pagoda overhang eaves
+        for (tier in 0..2) {
+            val eaveY = y + h * (0.28f + tier * 0.28f)
+            val eaveScale = 1.32f - tier * 0.14f
+            BakedTransformMatrix.setTransform(m, x, eaveY, z, prop.yawDeg, w * eaveScale, 0.55f, d * eaveScale)
+            out.addPart(armoredHullRaw, m, 0.18f, 0.16f, 0.24f, nr * 0.35f, ng * 0.22f, nb * 0.28f, 0.75f, 0.32f, 0.80f)
+        }
+        // Twin vertical neon holo-billboard fins on opposing sides
+        for (side in floatArrayOf(-1f, 1f)) {
+            BakedTransformMatrix.setTransform(m, x + side * w * 0.56f, y + h * 0.52f, z, prop.yawDeg, 0.26f, h * 0.48f, d * 0.58f)
+            out.addPart(boxRaw, m, nr, ng, nb, nr * 2.4f, ng * 2.2f, nb * 2.4f, 0.15f, 0.2f, 0f)
+        }
+        // Crown pagoda spire roof
+        BakedTransformMatrix.setTransform(m, x, y + h * 0.98f, z, prop.yawDeg, w * 0.78f, h * 0.14f, d * 0.78f)
+        out.addPart(coneRaw, m, 0.82f, 0.26f, 0.18f, nr * 0.4f, ng * 0.2f, nb * 0.15f, 0.65f, 0.32f, 0.75f)
+    }
+
+    /** London: Neo-Gothic stone buttressed citadel with pitched slate roof & corner pinnacles. */
+    private fun bakeGothicCitadelStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Heavy stone Gothic nave body
+        val bodyH = h * 0.74f
+        BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.5f, z, prop.yawDeg, w, bodyH, d)
+        out.addPart(boxRaw, m, 0.48f, 0.45f, 0.41f, nr * 0.08f, ng * 0.08f, nb * 0.06f, 0.35f, 0.62f, 0.94f)
+        // Twin protruding Gothic buttress wings
+        for (side in floatArrayOf(-1f, 1f)) {
+            BakedTransformMatrix.setTransform(
+                m,
+                x + side * w * 0.52f,
+                y + bodyH * 0.42f,
+                z,
+                prop.yawDeg,
+                w * 0.28f,
+                bodyH * 0.84f,
+                d * 0.42f,
+            )
+            out.addPart(armoredHullRaw, m, 0.42f, 0.40f, 0.36f, 0f, 0f, 0f, 0.32f, 0.68f, 0.88f)
+        }
+        // Central steep Gothic spire roof
+        BakedTransformMatrix.setTransform(m, x, y + bodyH + h * 0.16f, z, prop.yawDeg, w * 0.82f, h * 0.32f, d * 0.82f)
+        out.addPart(coneRaw, m, 0.24f, 0.28f, 0.32f, 0f, 0f, 0f, 0.55f, 0.44f, 0.82f)
+        // Twin corner turret pinnacles
+        for (side in floatArrayOf(-1f, 1f)) {
+            BakedTransformMatrix.setTransform(m, x + side * w * 0.42f, y + bodyH + h * 0.10f, z, 0f, 0.62f, h * 0.22f, 0.62f)
+            out.addPart(coneRaw, m, 0.34f, 0.32f, 0.30f, nr * 0.25f, ng * 0.22f, nb * 0.12f, 0.50f, 0.48f, 0.72f)
+        }
+        // Illuminated Gothic clock/rose window band
+        BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.76f, z, prop.yawDeg, w * 1.03f, 0.48f, d * 1.03f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 1.8f, ng * 1.6f, nb * 1.1f, 0.2f, 0.2f, 0f)
+    }
+
+    /** Paris: Cream limestone Haussmann block with lower colonnade, mansard roof, and corner rotunda dome. */
+    private fun bakeHaussmannBlockStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Cream stone Haussmann main facade
+        val bodyH = h * 0.68f
+        BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.5f, z, prop.yawDeg, w * 1.08f, bodyH, d * 1.08f)
+        out.addPart(boxRaw, m, 0.82f, 0.78f, 0.70f, nr * 0.08f, ng * 0.08f, nb * 0.05f, 0.25f, 0.58f, 0.92f)
+        // Sloped zinc-blue mansard roof
+        val mansardH = h * 0.20f
+        BakedTransformMatrix.setTransform(m, x, y + bodyH + mansardH * 0.5f, z, prop.yawDeg, w * 0.94f, mansardH, d * 0.94f)
+        out.addPart(armoredHullRaw, m, 0.28f, 0.34f, 0.42f, 0f, 0f, 0f, 0.58f, 0.40f, 0.85f)
+        // Cylindrical Parisian corner rotunda & cupola dome
+        BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.55f, z + d * 0.36f, 0f, w * 0.52f, bodyH * 1.12f, w * 0.52f)
+        out.addPart(cylRaw, m, 0.85f, 0.81f, 0.73f, 0f, 0f, 0f, 0.28f, 0.55f, 0.88f)
+        BakedTransformMatrix.setTransform(m, x, y + bodyH + mansardH + 0.6f, z + d * 0.36f, 0f, w * 0.56f, mansardH * 1.1f, w * 0.56f)
+        out.addPart(coneRaw, m, 0.30f, 0.44f, 0.48f, nr * 0.2f, ng * 0.2f, nb * 0.15f, 0.64f, 0.36f, 0.75f)
+        // Warm wrought-iron golden balcony light trim
+        BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.84f, z, prop.yawDeg, w * 1.14f, 0.34f, d * 1.14f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 1.9f, ng * 1.7f, nb * 1.1f, 0.2f, 0.2f, 0f)
+        // Ornate ground cornice
+        BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.26f, z, prop.yawDeg, w * 1.14f, 0.30f, d * 1.14f)
+        out.addPart(boxRaw, m, 0.72f, 0.68f, 0.60f, 0f, 0f, 0f, 0.3f, 0.6f, 0.8f)
+    }
+
+    /** Cairo: Stepped sandstone ziggurat podium crowned by a gilded obelisk monolith. */
+    private fun bakeObeliskSpireStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Stepped sandstone ziggurat base (2 tiers)
+        val base1H = h * 0.26f
+        BakedTransformMatrix.setTransform(m, x, y + base1H * 0.5f, z, prop.yawDeg, w * 1.24f, base1H, d * 1.24f)
+        out.addPart(armoredHullRaw, m, 0.78f, 0.64f, 0.44f, 0f, 0f, 0f, 0.18f, 0.76f, 0.92f)
+        val base2H = h * 0.22f
+        BakedTransformMatrix.setTransform(m, x, y + base1H + base2H * 0.5f, z, prop.yawDeg, w * 0.90f, base2H, d * 0.90f)
+        out.addPart(armoredHullRaw, m, 0.84f, 0.70f, 0.48f, 0f, 0f, 0f, 0.20f, 0.72f, 0.90f)
+        // Tall tapering obelisk shaft
+        val shaftH = h * 0.44f
+        val shaftY = y + base1H + base2H
+        BakedTransformMatrix.setTransform(m, x, shaftY + shaftH * 0.5f, z, prop.yawDeg, w * 0.46f, shaftH, d * 0.46f)
+        out.addPart(boxRaw, m, 0.88f, 0.74f, 0.52f, nr * 0.12f, ng * 0.10f, nb * 0.04f, 0.28f, 0.60f, 0.88f)
+        // Gilded solar pyramidion tip
+        BakedTransformMatrix.setTransform(m, x, shaftY + shaftH + h * 0.08f, z, prop.yawDeg, w * 0.52f, h * 0.16f, d * 0.52f)
+        out.addPart(coneRaw, m, 1.0f, 0.82f, 0.28f, nr * 1.4f, ng * 1.1f, nb * 0.35f, 0.88f, 0.22f, 0.60f)
+        // Glowing solar hieroglyph collar
+        BakedTransformMatrix.setTransform(m, x, shaftY + 0.3f, z, prop.yawDeg, w * 0.94f, 0.34f, d * 0.94f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.2f, ng * 1.7f, nb * 0.5f, 0.2f, 0.2f, 0f)
+    }
+
+    /** Cairo hero landmark: Colossal stepped Great Solar Pyramid monument. */
+    private fun bakePyramidMonumentStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // 4 monumental stepped pyramid tiers
+        for (tier in 0..3) {
+            val frac = 1f - tier * 0.22f
+            val tierH = h * 0.22f
+            val tierY = y + tier * tierH + tierH * 0.5f
+            BakedTransformMatrix.setTransform(m, x, tierY, z, prop.yawDeg, w * frac, tierH, d * frac)
+            out.addPart(armoredHullRaw, m, 0.82f - tier * 0.03f, 0.66f - tier * 0.03f, 0.42f, 0f, 0f, 0f, 0.22f, 0.72f, 0.95f)
+        }
+        // Incandescent gilded solar capstone
+        BakedTransformMatrix.setTransform(m, x, y + h * 0.96f, z, prop.yawDeg, w * 0.22f, h * 0.22f, d * 0.22f)
+        out.addPart(coneRaw, m, 1.0f, 0.84f, 0.26f, nr * 2.4f, ng * 1.8f, nb * 0.5f, 0.92f, 0.18f, 0.50f)
+    }
+
+    /** Neo-Moscow: Brutalist fortress bastion topped with cylindrical citadel towers and onion-dome spires. */
+    private fun bakeFortressDomeStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Heavy armored crimson-brick fortress bastion base
+        val baseH = h * 0.46f
+        BakedTransformMatrix.setTransform(m, x, y + baseH * 0.5f, z, prop.yawDeg, w * 1.16f, baseH, d * 1.16f)
+        out.addPart(armoredHullRaw, m, 0.46f, 0.24f, 0.26f, 0f, 0f, 0f, 0.45f, 0.56f, 0.94f)
+        // Central cylindrical fortress drum tower
+        val drumH = h * 0.34f
+        BakedTransformMatrix.setTransform(m, x, y + baseH + drumH * 0.5f, z, 0f, w * 0.64f, drumH, w * 0.64f)
+        out.addPart(cylRaw, m, 0.58f, 0.56f, 0.60f, nr * 0.08f, ng * 0.04f, nb * 0.04f, 0.52f, 0.46f, 0.90f)
+        // Onion-dome bulb + spire needle
+        val domeBaseY = y + baseH + drumH
+        BakedTransformMatrix.setTransform(m, x, domeBaseY + h * 0.08f, z, 0f, w * 0.74f, h * 0.15f, w * 0.74f)
+        out.addPart(armoredHullRaw, m, 0.88f, 0.72f, 0.26f, nr * 0.45f, ng * 0.22f, nb * 0.12f, 0.88f, 0.24f, 0.70f)
+        BakedTransformMatrix.setTransform(m, x, domeBaseY + h * 0.20f, z, 0f, w * 0.46f, h * 0.16f, w * 0.46f)
+        out.addPart(coneRaw, m, 0.94f, 0.78f, 0.30f, nr * 0.55f, ng * 0.25f, nb * 0.12f, 0.90f, 0.22f, 0.65f)
+        // Twin flanking miniature fortress turrets
+        for (side in floatArrayOf(-1f, 1f)) {
+            BakedTransformMatrix.setTransform(
+                m,
+                x + side * w * 0.48f,
+                y + baseH + drumH * 0.35f,
+                z,
+                0f,
+                w * 0.28f,
+                drumH * 0.70f,
+                w * 0.28f,
+            )
+            out.addPart(cylRaw, m, 0.42f, 0.26f, 0.28f, 0f, 0f, 0f, 0.50f, 0.50f, 0.85f)
+        }
+        // Glowing red fortress beacon ring
+        BakedTransformMatrix.setTransform(m, x, y + baseH, z, prop.yawDeg, w * 1.20f, 0.36f, d * 1.20f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.2f, ng * 1.2f, nb * 1.2f, 0.2f, 0.2f, 0f)
+    }
+
+    /** New York & London: Twin-tower suspension bridge with angled cable stays and high cross-walkway. */
+    private fun bakeSuspensionBridgeStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        bakeBridgeArchStatic(out, m, prop, map)
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val halfSpan = 13.5f * prop.scaleX
+        val towerH = 18.5f * prop.scaleY
+        val deckH = 10.5f * prop.scaleY
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        // Angled suspension cables descending from twin towers to center span
+        for (side in floatArrayOf(-1f, 1f)) {
+            BakedTransformMatrix.setIdentity(m)
+            BakedTransformMatrix.translate(m, x + side * halfSpan * 0.52f, y + (towerH + deckH) * 0.48f, z)
+            BakedTransformMatrix.rotateY(m, prop.yawDeg)
+            BakedTransformMatrix.rotateZ(m, side * 32f)
+            BakedTransformMatrix.scale(m, 0.36f, halfSpan * 1.02f, 0.36f)
+            out.addPart(cylRaw, m, 0.65f, 0.70f, 0.78f, nr * 0.35f, ng * 0.35f, nb * 0.35f, 0.88f, 0.25f, 0.6f)
+        }
+    }
+
+    /** Paris & Cairo: Ornate triple-arch masonry stone bridge / colonnade aqueduct. */
+    private fun bakeStoneArchBridgeStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val halfSpan = 13.5f * prop.scaleX
+        val deckH = 9.2f * prop.scaleY
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val isSandstone = map == BattleMap.CAIRO
+        val sr = if (isSandstone) 0.84f else 0.80f
+        val sg = if (isSandstone) 0.68f else 0.76f
+        val sb = if (isSandstone) 0.46f else 0.68f
+
+        // 4 heavy masonry stone piers
+        for (offset in floatArrayOf(-halfSpan, -halfSpan * 0.38f, halfSpan * 0.38f, halfSpan)) {
+            BakedTransformMatrix.setTransform(m, x + offset, y + deckH * 0.5f, z, prop.yawDeg, 2.4f, deckH, 3.8f * prop.scaleZ)
+            out.addPart(armoredHullRaw, m, sr, sg, sb, 0f, 0f, 0f, 0.22f, 0.72f, 0.90f)
+        }
+        // Wide stone road deck & ornate parapet rails
+        val fullSpan = halfSpan * 2.18f
+        BakedTransformMatrix.setTransform(m, x, y + deckH, z, prop.yawDeg, fullSpan, 1.5f, 4.2f * prop.scaleZ)
+        out.addPart(boxRaw, m, sr * 0.92f, sg * 0.92f, sb * 0.92f, 0f, 0f, 0f, 0.25f, 0.66f, 0.88f)
+        BakedTransformMatrix.setTransform(m, x, y + deckH + 1.1f, z, prop.yawDeg, fullSpan * 0.98f, 0.55f, 4.35f * prop.scaleZ)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 1.6f, ng * 1.4f, nb * 0.8f, 0.2f, 0.2f, 0f)
+    }
+
+    /** Tokyo: Sleek elevated cyber-monorail viaduct with glowing maglev guide rails. */
+    private fun bakeMonorailViaductStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val halfSpan = 13.5f * prop.scaleX
+        val deckH = 11.2f * prop.scaleY
+        val rad = Math.toRadians(prop.yawDeg.toDouble()).toFloat()
+        val cosA = cos(rad)
+        val sinA = sin(rad)
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+
+        // Sleek cylindrical Y-piers
+        for (side in floatArrayOf(-1f, 1f)) {
+            val px = x + cosA * side * halfSpan
+            val pz = z - sinA * side * halfSpan
+            BakedTransformMatrix.setTransform(m, px, y + deckH * 0.5f, pz, 0f, 1.6f, deckH, 1.6f)
+            out.addPart(cylRaw, m, 0.26f, 0.28f, 0.36f, 0f, 0f, 0f, 0.82f, 0.30f, 0.80f)
+            BakedTransformMatrix.setTransform(m, px, y + deckH - 1.2f, pz, prop.yawDeg, 3.2f, 1.4f, 3.6f * prop.scaleZ)
+            out.addPart(armoredHullRaw, m, 0.22f, 0.24f, 0.32f, nr * 0.15f, ng * 0.15f, nb * 0.15f, 0.84f, 0.28f, 0.80f)
+        }
+        // Maglev monorail beam + twin neon guide strips
+        val fullSpan = halfSpan * 2.22f
+        BakedTransformMatrix.setTransform(m, x, y + deckH, z, prop.yawDeg, fullSpan, 1.15f, 2.8f * prop.scaleZ)
+        out.addPart(boxRaw, m, 0.22f, 0.24f, 0.32f, 0f, 0f, 0f, 0.86f, 0.24f, 0.85f)
+        BakedTransformMatrix.setTransform(m, x, y + deckH + 0.68f, z, prop.yawDeg, fullSpan * 0.98f, 0.28f, 3.05f * prop.scaleZ)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.8f, ng * 2.4f, nb * 2.6f, 0.15f, 0.2f, 0f)
+        BakedTransformMatrix.setTransform(m, x, y + deckH - 0.65f, z, prop.yawDeg, fullSpan * 0.96f, 0.24f, 2.95f * prop.scaleZ)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.2f, ng * 2.0f, nb * 2.2f, 0.15f, 0.2f, 0f)
     }
 }
 

@@ -379,7 +379,16 @@ class GameViewModel internal constructor(
         }
     }
 
-    fun startGame() {
+    override fun onStoryChapterCompleted(
+        chapterNumber: Int,
+        rewardAlloy: Int,
+    ) {
+        launchPersistence("recordStoryChapterCompleted") {
+            repository.recordStoryChapterCompleted(chapterNumber, rewardAlloy)
+        }
+    }
+
+    fun startGame(playRaidIntro: Boolean = false) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
@@ -391,7 +400,45 @@ class GameViewModel internal constructor(
         val map = BattleMap.fromSavedName(profile.selectedMapName)
         simulation.setDifficulty(diff)
         simulation.setMap(map)
-        simulation.startNewRun()
+        simulation.startNewRun(playRaidIntro = playRaidIntro)
+    }
+
+    fun startStoryChapter(
+        chapterNumber: Int,
+        playRaidIntro: Boolean = true,
+    ) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        simulation.setDifficulty(diff)
+        simulation.startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
+    }
+
+    fun skipRaidIntro() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        simulation.skipRaidIntro()
+    }
+
+    fun setJoystickAim(
+        normX: Float,
+        normY: Float,
+        firing: Boolean,
+    ) {
+        simulation.setJoystickAim(normX, normY, firing)
+    }
+
+    fun fireAtCurrentAim() {
+        simulation.fireAtCurrentAim()
+    }
+
+    fun reloadWeapon() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.5f, 0.04f)
+        simulation.reloadWeapon()
     }
 
     fun resumeSavedRun() {

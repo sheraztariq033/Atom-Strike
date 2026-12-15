@@ -146,9 +146,9 @@ class ColorContrastTest {
     }
 
     @Test
-    fun allEightBattleMapAccentBadges_meetWcagAaContrast() {
+    fun allTenBattleMapAccentBadges_meetWcagAaContrast() {
         val carbonGlassOpaque = compositeOver(CarbonGlass, ObsidianBackdrop)
-        assertTrue("Expected 8 BattleMap entries", BattleMap.entries.size == 8)
+        assertTrue("Expected 10 BattleMap entries", BattleMap.entries.size == 10)
 
         for (map in BattleMap.entries) {
             val accent = Color(map.accentHex.toInt())

@@ -56,10 +56,10 @@ import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.OrdnanceAmber
 
 /**
- * Returns true when the current configuration is in portrait orientation.
+ * Atom Strike is locked to landscape orientation across all screens and phases.
  */
 @Composable
-internal fun isPortraitLayout(): Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+internal fun isPortraitLayout(): Boolean = false
 
 /**
  * Shared modal sheet container that spans full width in portrait while preserving

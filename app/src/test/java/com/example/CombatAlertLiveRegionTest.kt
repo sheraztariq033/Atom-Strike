@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w800dp-h360dp-land")
 class CombatAlertLiveRegionTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -224,7 +224,7 @@ class CombatAlertLiveRegionTest {
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
 
-        composeRule.onNodeWithTag("gameover_redeploy_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("gameover_menu_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("gameover_redeploy_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("gameover_menu_button").assertIsDisplayed()
     }
 }
