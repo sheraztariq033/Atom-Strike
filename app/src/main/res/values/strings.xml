@@ -84,6 +84,9 @@
     <string name="haptics_label">Haptic Blast</string>
     <string name="haptics_short">HAPTICS</string>
     <string name="toggle_pill_format">%1$s %2$s</string>
+    <string name="onboarding_step_format">STEP %1$d OF %2$d</string>
+    <string name="onboarding_skip">SKIP</string>
+    <string name="replay_training">REPLAY TRAINING</string>
     <string name="new_run">NEW RUN</string>
     <string name="resume_wave_format">RESUME WAVE %1$d</string>
     <string name="saved_run_summary_format">SAVED RUN • %1$s • WAVE %2$d • %3$s PTS • %4$s</string>
