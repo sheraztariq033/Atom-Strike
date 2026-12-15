@@ -97,7 +97,8 @@ class AtomStrikeDatabaseMigrationTest {
             assertNotNull(profile)
             assertEquals(250, profile!!.totalKills)
             assertEquals(95_000, profile.highestScore)
-            assertEquals(BattleMap.NEO_TOKYO.name, profile.selectedMapName)
+            assertEquals("NEO_TOKYO", profile.selectedMapName)
+            assertEquals(BattleMap.TOKYO, BattleMap.fromSavedName(profile.selectedMapName))
             assertEquals(0, profile.commandCredits)
             assertEquals(0, profile.currentStreak)
 
@@ -111,6 +112,10 @@ class AtomStrikeDatabaseMigrationTest {
                 migratedDb.careerProfileDao(),
                 migratedDb.dailyOpsDao()
             )
+            val migratedProfile = repository.ensureProfileInitialized()
+            assertEquals(BattleMap.TOKYO.name, migratedProfile.selectedMapName)
+            assertEquals(250, migratedProfile.totalKills)
+            assertEquals(95_000, migratedProfile.highestScore)
             repository.selectMap(BattleMap.GLACIER_OUTPOST)
             repository.recordCompletedRun(
                 score = 120_000,
@@ -164,7 +169,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 2,
                     difficulty = DifficultyMode.OVERDRIVE,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.IRON_METROPOLIS
+                    map = BattleMap.LONDON
                 )
             }
 
@@ -177,7 +182,7 @@ class AtomStrikeDatabaseMigrationTest {
                     bossesDefeated = 1,
                     difficulty = DifficultyMode.STANDARD,
                     skin = SiloSkin.DESERT_VANGUARD,
-                    map = BattleMap.NEO_TOKYO
+                    map = BattleMap.TOKYO
                 )
             }
 
@@ -191,7 +196,7 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(5, standardScores.size)
             assertEquals(12_500, standardScores.first().score)
             assertEquals(10_500, standardScores.last().score)
-            assertEquals(true, standardScores.all { it.mapName == BattleMap.NEO_TOKYO.name })
+            assertEquals(true, standardScores.all { it.mapName == BattleMap.TOKYO.name })
 
             // Querying OVERDRIVE returns up to 50 OVERDRIVE runs
             val overdriveScores = repository.observeScores(DifficultyMode.OVERDRIVE).first()
@@ -284,15 +289,15 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration5To6_preservesExistingDataAndCreatesDailyOpsTables() = runTest {
+    fun migration5To8_preservesExistingDataAndCreatesMonetizationAndDailyOpsTables() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_5_6_test.db"
+        val dbName = "migration_5_8_test.db"
         context.deleteDatabase(dbName)
 
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 5 database matching the pre-Daily-Ops schema
+        // Create a version 5 database matching the pre-checkpoint/monetization/Daily-Ops Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -304,7 +309,7 @@ class AtomStrikeDatabaseMigrationTest {
                     `bossesDefeated` INTEGER NOT NULL,
                     `difficultyName` TEXT NOT NULL,
                     `skinName` TEXT NOT NULL,
-                    `mapName` TEXT NOT NULL DEFAULT '',
+                    `mapName` TEXT NOT NULL,
                     `timestampMs` INTEGER NOT NULL
                 )
                 """.trimIndent()
@@ -320,16 +325,16 @@ class AtomStrikeDatabaseMigrationTest {
                     `totalRuns` INTEGER NOT NULL,
                     `selectedSkinName` TEXT NOT NULL,
                     `selectedDifficultyName` TEXT NOT NULL,
-                    `selectedMapName` TEXT NOT NULL DEFAULT 'NEO_TOKYO',
+                    `selectedMapName` TEXT NOT NULL,
                     `sfxEnabled` INTEGER NOT NULL,
                     `hapticsEnabled` INTEGER NOT NULL,
-                    `reducedMotionEnabled` INTEGER NOT NULL DEFAULT 0,
-                    `dailyBountyEpochDay` INTEGER NOT NULL DEFAULT 0,
-                    `dailyBountyProgress` INTEGER NOT NULL DEFAULT 0,
-                    `dailyBountyClaimed` INTEGER NOT NULL DEFAULT 0,
-                    `loginStreakDays` INTEGER NOT NULL DEFAULT 0,
-                    `sfxVolume` REAL NOT NULL DEFAULT 1.0,
-                    `reducedFlashAndShake` INTEGER NOT NULL DEFAULT 0,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    `dailyBountyEpochDay` INTEGER NOT NULL,
+                    `dailyBountyProgress` INTEGER NOT NULL,
+                    `dailyBountyClaimed` INTEGER NOT NULL,
+                    `loginStreakDays` INTEGER NOT NULL,
+                    `sfxVolume` REAL NOT NULL,
+                    `reducedFlashAndShake` INTEGER NOT NULL,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -387,6 +392,23 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(1, scores.size)
             assertEquals(184_000, scores[0].score)
             assertEquals(BattleMap.RED_CANYON.name, scores[0].mapName)
+
+            // Verify monetization_cache table is readable & writable
+            migratedDb.monetizationCacheDao().upsertCache(
+                com.example.data.MonetizationCacheEntity(
+                    uid = "pilot-v7",
+                    pilotDisplayName = "Commander",
+                    isSignedIn = true,
+                    atomCores = 3400,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = "ARCTIC_AEGIS,OBSIDIAN_STEALTH"
+                )
+            )
+            val cache = migratedDb.monetizationCacheDao().getCacheOnce()
+            assertNotNull(cache)
+            assertEquals(3400, cache!!.atomCores)
+            assertEquals(true, cache.removeAdsOwned)
+            assertEquals(setOf("ARCTIC_AEGIS", "OBSIDIAN_STEALTH"), cache.ownedSkinsSet())
 
             // Verify new daily_contracts and daily_operations tables are readable & writable
             val epochDay = 20_500L

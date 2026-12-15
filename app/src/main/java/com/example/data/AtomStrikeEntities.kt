@@ -27,7 +27,7 @@ data class CareerProfile(
     val totalRuns: Int = 0,
     val selectedSkinName: String = SiloSkin.DESERT_VANGUARD.name,
     val selectedDifficultyName: String = DifficultyMode.STANDARD.name,
-    val selectedMapName: String = BattleMap.NEO_TOKYO.name,
+    val selectedMapName: String = BattleMap.NEW_YORK.name,
     val sfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val reducedMotionEnabled: Boolean = false,
@@ -86,6 +86,30 @@ data class DailyOperationRecord(
     val isCompleted: Boolean = false,
     val completionRewardClaimed: Boolean = false
 )
+
+@Entity(tableName = "monetization_cache")
+data class MonetizationCacheEntity(
+    @PrimaryKey val id: Int = 1,
+    val uid: String = "",
+    val pilotDisplayName: String = "",
+    val isSignedIn: Boolean = false,
+    val atomCores: Int = 0,
+    val removeAdsOwned: Boolean = false,
+    val ownedSkinsCsv: String = "",
+    val bonusDraftRerolls: Int = 0,
+    val lastSyncedEpochMs: Long = 0L
+) {
+    fun ownedSkinsSet(): Set<String> =
+        ownedSkinsCsv.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    companion object {
+        fun encodeSkins(skins: Collection<String>): String =
+            skins.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+    }
+}
 
 @Entity(tableName = "saved_run_checkpoint")
 data class SavedRunCheckpoint(
@@ -171,7 +195,7 @@ object RunCheckpointCodec {
     }
 
     fun fromEntityOrNull(entity: SavedRunCheckpoint): RunCheckpoint? {
-        val map = BattleMap.entries.firstOrNull { it.name == entity.mapName } ?: return null
+        val map = BattleMap.fromSavedNameOrNull(entity.mapName) ?: return null
         val skin = SiloSkin.entries.firstOrNull { it.name == entity.skinName } ?: return null
         val difficulty = DifficultyMode.entries.firstOrNull { it.name == entity.difficultyName } ?: return null
         val warheadMode = WarheadMode.entries.firstOrNull { it.name == entity.warheadModeName } ?: return null

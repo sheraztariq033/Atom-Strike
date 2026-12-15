@@ -94,7 +94,7 @@ class DailyOpsOverlayTest {
                 templateId = "SURVIVE_WAVE_MAP",
                 title = "SURVIVE TO WAVE 6 IN NEO-TOKYO BAY",
                 metricType = ContractMetricType.MAP_WAVE_REACHED.name,
-                targetMapName = BattleMap.NEO_TOKYO.name,
+                targetMapName = BattleMap.TOKYO.name,
                 targetValue = 6,
                 progress = 4,
                 rewardCredits = 150,
@@ -119,7 +119,7 @@ class DailyOpsOverlayTest {
             codeName = "OPERATION IRON SKY",
             seed = 2026121401L,
             seedDisplayCode = "20261214",
-            mapName = BattleMap.NEO_TOKYO.name,
+            mapName = BattleMap.TOKYO.name,
             difficultyName = DifficultyMode.HARDCORE.name,
             modifierId = DailyOpModifier.HEAVY_ARMOR_SURGE.name,
             modifierLabel = DailyOpModifier.HEAVY_ARMOR_SURGE.displayName,
@@ -224,7 +224,7 @@ class DailyOpsOverlayTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = profile,
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.HARDCORE,
                     reducedMotionEnabled = false,
                     dailyContracts = contracts,
@@ -295,7 +295,7 @@ class DailyOpsOverlayTest {
             codeName = "OPERATION IRON SKY",
             seed = 2026121401L,
             seedDisplayCode = "20261214",
-            map = BattleMap.NEO_TOKYO,
+            map = BattleMap.TOKYO,
             difficulty = DifficultyMode.HARDCORE,
             modifier = DailyOpModifier.HEAVY_ARMOR_SURGE,
             scoreBonusPercent = 30
@@ -307,7 +307,7 @@ class DailyOpsOverlayTest {
             kills = 82,
             bossesDefeated = 1,
             peakCombo = 12,
-            selectedMap = BattleMap.NEO_TOKYO,
+            selectedMap = BattleMap.TOKYO,
             difficulty = DifficultyMode.HARDCORE,
             activeDailyOperation = opConfig,
             newlyCompletedContractTitles = listOf("INTERCEPT 120 HOSTILES"),
@@ -329,7 +329,7 @@ class DailyOpsOverlayTest {
             }
         }
 
-        composeRule.onNodeWithText("OPERATION IRON SKY · Neo-Tokyo Bay · HARDCORE · 1.8x Score").assertIsDisplayed()
+        composeRule.onNodeWithText("OPERATION IRON SKY · ${BattleMap.TOKYO.displayName} · HARDCORE · 1.8x Score").assertIsDisplayed()
         composeRule.onNodeWithTag("debrief_daily_ops_section").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LOGIN STREAK ADVANCED • DAY 4 ACTIVE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("DAILY OP COMPLETE • +250 CR AWARDED").performScrollTo().assertIsDisplayed()

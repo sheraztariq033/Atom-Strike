@@ -298,7 +298,7 @@ object DailyOpsGenerator {
     }
 
     fun toOperationConfig(record: DailyOperationRecord): DailyOperationConfig {
-        val map = BattleMap.entries.firstOrNull { it.name == record.mapName } ?: BattleMap.NEO_TOKYO
+        val map = BattleMap.fromSavedName(record.mapName)
         val difficulty = DifficultyMode.entries.firstOrNull { it.name == record.difficultyName } ?: DifficultyMode.HARDCORE
         val modifier = DailyOpModifier.entries.firstOrNull { it.name == record.modifierId }
             ?: DailyOpModifier.FAST_AERIAL_WAVES

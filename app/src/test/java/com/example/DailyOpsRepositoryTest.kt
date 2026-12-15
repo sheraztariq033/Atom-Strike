@@ -310,9 +310,9 @@ class DailyOpsRepositoryTest {
         )
 
         // Day 1: run advances streak to 1; second run on same UTC day does NOT increment again
-        val firstRun = repo.recordCompletedRun(10_000, 3, 20, 0, DifficultyMode.STANDARD, SiloSkin.DESERT_VANGUARD, BattleMap.NEO_TOKYO)
+        val firstRun = repo.recordCompletedRun(10_000, 3, 20, 0, DifficultyMode.STANDARD, SiloSkin.DESERT_VANGUARD, BattleMap.TOKYO)
         assertEquals(1, firstRun.streakAdvancedToDay)
-        val secondRunSameDay = repo.recordCompletedRun(12_000, 4, 25, 0, DifficultyMode.STANDARD, SiloSkin.DESERT_VANGUARD, BattleMap.NEO_TOKYO)
+        val secondRunSameDay = repo.recordCompletedRun(12_000, 4, 25, 0, DifficultyMode.STANDARD, SiloSkin.DESERT_VANGUARD, BattleMap.TOKYO)
         assertNull(secondRunSameDay.streakAdvancedToDay)
 
         // Claim Day 1 streak reward once; duplicate claim returns null
@@ -342,7 +342,7 @@ class DailyOpsRepositoryTest {
 
         // Miss 1 UTC day (jump +2 days) -> streak resets to 1 on next activity
         currentDay += 2L
-        val afterMissRun = repo.recordCompletedRun(5_000, 2, 10, 0, DifficultyMode.STANDARD, SiloSkin.DESERT_VANGUARD, BattleMap.NEO_TOKYO)
+        val afterMissRun = repo.recordCompletedRun(5_000, 2, 10, 0, DifficultyMode.STANDARD, SiloSkin.DESERT_VANGUARD, BattleMap.TOKYO)
         assertEquals(1, afterMissRun.streakAdvancedToDay)
         val resetProfile = repo.careerProfile.first()
         assertEquals(1, resetProfile.currentStreak)

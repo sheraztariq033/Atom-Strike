@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -117,6 +118,7 @@ fun TitleOverlay(
     onOpenDailyOps: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
+    onOpenShop: () -> Unit = {},
     onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
@@ -375,6 +377,14 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
+                                        label = stringResource(R.string.shop),
+                                        icon = Icons.Filled.Storefront,
+                                        accent = OrdnanceAmber,
+                                        highlighted = true,
+                                        tag = "shop_button",
+                                        onClick = onOpenShop
+                                    )
+                                    DockActionButton(
                                         label = "INTEL",
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
@@ -394,48 +404,67 @@ fun TitleOverlay(
                                     )
                                 }
                             } else {
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    DockActionButton(
-                                        label = "OPS",
-                                        icon = Icons.Filled.CalendarMonth,
-                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                                        highlighted = hasClaimableDailyReward,
-                                        tag = "daily_ops_button",
-                                        modifier = Modifier.weight(0.95f),
-                                        onClick = onOpenDailyOps
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.armory),
-                                        icon = Icons.Filled.Shield,
-                                        accent = AegisCyan,
-                                        highlighted = false,
-                                        tag = "armory_button",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = onOpenArmory
-                                    )
-                                    DockActionButton(
-                                        label = "INTEL",
-                                        icon = Icons.Filled.MenuBook,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "codex_button",
-                                        modifier = Modifier.weight(0.95f),
-                                        onClick = onOpenCodex
-                                    )
-                                    DockActionButton(
-                                        label = "SCORES",
-                                        icon = Icons.Filled.EmojiEvents,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "leaderboard_button",
-                                        badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                        badgeTag = "scores_milestone_badge",
-                                        modifier = Modifier.weight(1.22f),
-                                        onClick = onOpenLeaderboard
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        DockActionButton(
+                                            label = "OPS",
+                                            icon = Icons.Filled.CalendarMonth,
+                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                            highlighted = hasClaimableDailyReward,
+                                            tag = "daily_ops_button",
+                                            modifier = Modifier.weight(0.95f),
+                                            onClick = onOpenDailyOps
+                                        )
+                                        DockActionButton(
+                                            label = stringResource(R.string.armory),
+                                            icon = Icons.Filled.Shield,
+                                            accent = AegisCyan,
+                                            highlighted = false,
+                                            tag = "armory_button",
+                                            modifier = Modifier.weight(1.05f),
+                                            onClick = onOpenArmory
+                                        )
+                                        DockActionButton(
+                                            label = stringResource(R.string.shop),
+                                            icon = Icons.Filled.Storefront,
+                                            accent = OrdnanceAmber,
+                                            highlighted = true,
+                                            tag = "shop_button",
+                                            modifier = Modifier.weight(1f),
+                                            onClick = onOpenShop
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        DockActionButton(
+                                            label = "INTEL",
+                                            icon = Icons.Filled.MenuBook,
+                                            accent = HudTextPrimary,
+                                            highlighted = false,
+                                            tag = "codex_button",
+                                            modifier = Modifier.weight(1f),
+                                            onClick = onOpenCodex
+                                        )
+                                        DockActionButton(
+                                            label = "SCORES",
+                                            icon = Icons.Filled.EmojiEvents,
+                                            accent = HudTextPrimary,
+                                            highlighted = false,
+                                            tag = "leaderboard_button",
+                                            badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
+                                            badgeTag = "scores_milestone_badge",
+                                            modifier = Modifier.weight(1f),
+                                            onClick = onOpenLeaderboard
+                                        )
+                                    }
                                 }
                             }
 
@@ -711,6 +740,14 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
+                                        label = stringResource(R.string.shop),
+                                        icon = Icons.Filled.Storefront,
+                                        accent = OrdnanceAmber,
+                                        highlighted = true,
+                                        tag = "shop_button",
+                                        onClick = onOpenShop
+                                    )
+                                    DockActionButton(
                                         label = "INTEL",
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
@@ -807,8 +844,17 @@ fun TitleOverlay(
                                             accent = AegisCyan,
                                             highlighted = false,
                                             tag = "armory_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(0.95f),
                                             onClick = onOpenArmory
+                                        )
+                                        DockActionButton(
+                                            label = stringResource(R.string.shop),
+                                            icon = Icons.Filled.Storefront,
+                                            accent = OrdnanceAmber,
+                                            highlighted = true,
+                                            tag = "shop_button",
+                                            modifier = Modifier.weight(0.92f),
+                                            onClick = onOpenShop
                                         )
                                         DockActionButton(
                                             label = "INTEL",
@@ -816,7 +862,7 @@ fun TitleOverlay(
                                             accent = HudTextPrimary,
                                             highlighted = false,
                                             tag = "codex_button",
-                                            modifier = Modifier.weight(0.95f),
+                                            modifier = Modifier.weight(0.88f),
                                             onClick = onOpenCodex
                                         )
                                         DockActionButton(

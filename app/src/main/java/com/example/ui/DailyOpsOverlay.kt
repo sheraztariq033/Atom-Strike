@@ -105,7 +105,7 @@ fun DailyOpsOverlay(
         DailyOpsGenerator.generateOperation(todayEpochDay)
     }
     val opMap = remember(resolvedOperation.mapName) {
-        BattleMap.entries.firstOrNull { it.name == resolvedOperation.mapName } ?: BattleMap.NEO_TOKYO
+        BattleMap.fromSavedName(resolvedOperation.mapName)
     }
     val opDifficulty = remember(resolvedOperation.difficultyName) {
         DifficultyMode.entries.firstOrNull { it.name == resolvedOperation.difficultyName }
