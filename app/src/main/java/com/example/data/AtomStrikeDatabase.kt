@@ -8,13 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 6,
+    entities = [HighScoreRecord::class, CareerProfile::class, SavedRunCheckpoint::class],
+    version = 7,
     exportSchema = true
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
     abstract fun careerProfileDao(): CareerProfileDao
+    abstract fun runCheckpointDao(): RunCheckpointDao
 
     companion object {
         const val DATABASE_NAME = "atom_strike_local.db"
@@ -68,6 +69,38 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
 
         val MIGRATION_5_6: Migration = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_run_checkpoint` (
+                        `id` INTEGER NOT NULL,
+                        `mapName` TEXT NOT NULL,
+                        `skinName` TEXT NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `warheadModeName` TEXT NOT NULL,
+                        `wave` INTEGER NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `kills` INTEGER NOT NULL,
+                        `bossesDefeated` INTEGER NOT NULL,
+                        `hull` REAL NOT NULL,
+                        `maxHull` REAL NOT NULL,
+                        `shield` REAL NOT NULL,
+                        `maxShield` REAL NOT NULL,
+                        `empCharge` REAL NOT NULL,
+                        `laserCharge` REAL NOT NULL,
+                        `nukeCharge` REAL NOT NULL,
+                        `upgradeStacksEncoded` TEXT NOT NULL,
+                        `activePhaseName` TEXT NOT NULL,
+                        `pendingUpgradeChoicesEncoded` TEXT NOT NULL,
+                        `savedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE career_profile ADD COLUMN alloyBalance INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE career_profile ADD COLUMN selectedShipName TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
                 db.execSQL("ALTER TABLE career_profile ADD COLUMN unlockedShipNames TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
@@ -89,7 +122,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
-            MIGRATION_5_6
+            MIGRATION_5_6,
+            MIGRATION_6_7
         )
 
         @Volatile
