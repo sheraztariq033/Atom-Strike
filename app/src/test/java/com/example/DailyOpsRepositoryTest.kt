@@ -83,8 +83,16 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(sfxEnabled = enabled)
         }
 
+        override suspend fun updateSfxVolume(volume: Float) {
+            profile.value = (profile.value ?: CareerProfile()).copy(sfxVolume = volume)
+        }
+
         override suspend fun updateHapticsEnabled(enabled: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
+        }
+
+        override suspend fun updateReducedFlashAndShake(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedFlashAndShake = enabled)
         }
 
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) {

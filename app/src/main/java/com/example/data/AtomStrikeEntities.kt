@@ -34,6 +34,8 @@ data class CareerProfile(
     val dailyBountyProgress: Int = 0,
     val dailyBountyClaimed: Boolean = false,
     val loginStreakDays: Int = 0,
+    val sfxVolume: Float = 1.0f,
+    val reducedFlashAndShake: Boolean = false,
     val commandCredits: Int = 0,
     val currentStreak: Int = 0,
     val bestStreak: Int = 0,

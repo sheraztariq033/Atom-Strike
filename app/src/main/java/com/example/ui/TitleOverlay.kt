@@ -336,7 +336,7 @@ fun TitleOverlay(
                                 }
                             }
 
-                            // Navigation Grid (wraps cleanly at expanded font scale)
+                            // Navigation Dock Row (wraps cleanly at expanded font scale)
                             if (expandedFontScale) {
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
@@ -350,14 +350,6 @@ fun TitleOverlay(
                                         highlighted = hasClaimableDailyReward,
                                         tag = "daily_ops_button",
                                         onClick = onOpenDailyOps
-                                    )
-                                    DockActionButton(
-                                        label = "CITIES (${BattleMap.entries.size})",
-                                        icon = Icons.Filled.LocationCity,
-                                        accent = mapAccent,
-                                        highlighted = true,
-                                        tag = "maps_button",
-                                        onClick = onOpenMaps
                                     )
                                     DockActionButton(
                                         label = stringResource(R.string.armory),
@@ -387,67 +379,48 @@ fun TitleOverlay(
                                     )
                                 }
                             } else {
-                                Column(
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        DockActionButton(
-                                            label = "OPS",
-                                            icon = Icons.Filled.CalendarMonth,
-                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                                            highlighted = hasClaimableDailyReward,
-                                            tag = "daily_ops_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenDailyOps
-                                        )
-                                        DockActionButton(
-                                            label = "CITIES (${BattleMap.entries.size})",
-                                            icon = Icons.Filled.LocationCity,
-                                            accent = mapAccent,
-                                            highlighted = true,
-                                            tag = "maps_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenMaps
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        DockActionButton(
-                                            label = stringResource(R.string.armory),
-                                            icon = Icons.Filled.Shield,
-                                            accent = AegisCyan,
-                                            highlighted = false,
-                                            tag = "armory_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenArmory
-                                        )
-                                        DockActionButton(
-                                            label = "INTEL",
-                                            icon = Icons.Filled.MenuBook,
-                                            accent = HudTextPrimary,
-                                            highlighted = false,
-                                            tag = "codex_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenCodex
-                                        )
-                                        DockActionButton(
-                                            label = "SCORES",
-                                            icon = Icons.Filled.EmojiEvents,
-                                            accent = HudTextPrimary,
-                                            highlighted = false,
-                                            tag = "leaderboard_button",
-                                            badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                            badgeTag = "scores_milestone_badge",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenLeaderboard
-                                        )
-                                    }
+                                    DockActionButton(
+                                        label = "OPS",
+                                        icon = Icons.Filled.CalendarMonth,
+                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+                                        highlighted = hasClaimableDailyReward,
+                                        tag = "daily_ops_button",
+                                        modifier = Modifier.weight(0.95f),
+                                        onClick = onOpenDailyOps
+                                    )
+                                    DockActionButton(
+                                        label = stringResource(R.string.armory),
+                                        icon = Icons.Filled.Shield,
+                                        accent = AegisCyan,
+                                        highlighted = false,
+                                        tag = "armory_button",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = onOpenArmory
+                                    )
+                                    DockActionButton(
+                                        label = "INTEL",
+                                        icon = Icons.Filled.MenuBook,
+                                        accent = HudTextPrimary,
+                                        highlighted = false,
+                                        tag = "codex_button",
+                                        modifier = Modifier.weight(0.95f),
+                                        onClick = onOpenCodex
+                                    )
+                                    DockActionButton(
+                                        label = "SCORES",
+                                        icon = Icons.Filled.EmojiEvents,
+                                        accent = HudTextPrimary,
+                                        highlighted = false,
+                                        tag = "leaderboard_button",
+                                        badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
+                                        badgeTag = "scores_milestone_badge",
+                                        modifier = Modifier.weight(1.22f),
+                                        onClick = onOpenLeaderboard
+                                    )
                                 }
                             }
 
@@ -621,14 +594,6 @@ fun TitleOverlay(
                                         onClick = onOpenDailyOps
                                     )
                                     DockActionButton(
-                                        label = "CITIES (${BattleMap.entries.size})",
-                                        icon = Icons.Filled.LocationCity,
-                                        accent = mapAccent,
-                                        highlighted = true,
-                                        tag = "maps_button",
-                                        onClick = onOpenMaps
-                                    )
-                                    DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
                                         accent = AegisCyan,
@@ -688,17 +653,8 @@ fun TitleOverlay(
                                             accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                             highlighted = hasClaimableDailyReward,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.92f),
+                                            modifier = Modifier.weight(0.95f),
                                             onClick = onOpenDailyOps
-                                        )
-                                        DockActionButton(
-                                            label = "CITIES (${BattleMap.entries.size})",
-                                            icon = Icons.Filled.LocationCity,
-                                            accent = mapAccent,
-                                            highlighted = true,
-                                            tag = "maps_button",
-                                            modifier = Modifier.weight(1.15f),
-                                            onClick = onOpenMaps
                                         )
                                         DockActionButton(
                                             label = stringResource(R.string.armory),
@@ -715,7 +671,7 @@ fun TitleOverlay(
                                             accent = HudTextPrimary,
                                             highlighted = false,
                                             tag = "codex_button",
-                                            modifier = Modifier.weight(0.88f),
+                                            modifier = Modifier.weight(0.95f),
                                             onClick = onOpenCodex
                                         )
                                         DockActionButton(

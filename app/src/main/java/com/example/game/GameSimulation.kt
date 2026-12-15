@@ -131,9 +131,11 @@ class GameSimulation(
 
     // World time, cinematic slow-mo & camera trauma
     @Volatile
+    var reducedFlashAndShake: Boolean = false
+
+    @Volatile
     var reducedMotionEnabled: Boolean = false
         private set
-
     var worldTime: Float = 0f
         private set
     @Volatile
