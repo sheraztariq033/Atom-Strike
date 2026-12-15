@@ -203,21 +203,6 @@ object TerrainHeightfield {
         return h
     }
 
-    fun getNormal(x: Float, z: Float, out: FloatArray) {
-        val eps = 0.45f
-        val hL = getHeight(x - eps, z)
-        val hR = getHeight(x + eps, z)
-        val hD = getHeight(x, z - eps)
-        val hU = getHeight(x, z + eps)
-        val nx = hL - hR
-        val ny = 2f * eps
-        val nz = hD - hU
-        val len = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.0001f)
-        out[0] = nx / len
-        out[1] = ny / len
-        out[2] = nz / len
-    }
-
     fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
         val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)

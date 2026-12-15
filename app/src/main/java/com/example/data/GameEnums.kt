@@ -5,7 +5,6 @@ import com.example.R
 
 enum class DifficultyMode(
     val displayName: String,
-    val subtitle: String,
     val enemyHpMultiplier: Float,
     val enemySpeedMultiplier: Float,
     val spawnRateMultiplier: Float,
@@ -13,7 +12,6 @@ enum class DifficultyMode(
 ) {
     STANDARD(
         displayName = "STANDARD",
-        subtitle = "Balanced tactical waves",
         enemyHpMultiplier = 1.0f,
         enemySpeedMultiplier = 1.0f,
         spawnRateMultiplier = 1.0f,
@@ -21,7 +19,6 @@ enum class DifficultyMode(
     ),
     HARDCORE(
         displayName = "HARDCORE",
-        subtitle = "1.45x Armor • 1.5x Score",
         enemyHpMultiplier = 1.45f,
         enemySpeedMultiplier = 1.15f,
         spawnRateMultiplier = 1.25f,
@@ -29,7 +26,6 @@ enum class DifficultyMode(
     ),
     OVERDRIVE(
         displayName = "OVERDRIVE",
-        subtitle = "Relentless swarm • 2x Score",
         enemyHpMultiplier = 1.75f,
         enemySpeedMultiplier = 1.3f,
         spawnRateMultiplier = 1.55f,
@@ -416,12 +412,11 @@ enum class WarheadMode(
     val tagline: String,
     val damageMult: Float,
     val radiusMult: Float,
-    val cooldownMult: Float,
-    val flightSpeedMult: Float
+    val cooldownMult: Float
 ) {
-    THERMOBARIC("THERMOBARIC HE", "HE", "Heavy Blast", 1.0f, 1.15f, 1.0f, 1.0f),
-    CRYO_SHATTER("CRYO-SHATTER", "CRYO", "Freeze +50% Crit", 0.62f, 1.35f, 1.05f, 1.08f),
-    RAIL_LANCE("RAIL-LANCE", "RAIL", "2.2x Precision", 2.15f, 0.56f, 0.85f, 2.35f)
+    THERMOBARIC("THERMOBARIC HE", "HE", "Heavy Blast", 1.0f, 1.15f, 1.0f),
+    CRYO_SHATTER("CRYO-SHATTER", "CRYO", "Freeze +50% Crit", 0.62f, 1.35f, 1.05f),
+    RAIL_LANCE("RAIL-LANCE", "RAIL", "2.2x Precision", 2.15f, 0.56f, 0.85f)
 }
 
 enum class WaveMutator(
