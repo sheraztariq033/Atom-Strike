@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
@@ -54,7 +56,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
+@Config(sdk = [36], qualifiers = "w800dp-h360dp-land-xhdpi")
 class HudOptimizationRobolectricTest {
 
     @get:Rule
@@ -63,70 +65,78 @@ class HudOptimizationRobolectricTest {
     @Test
     fun `root AtomStrikeScreen does not recompose across 60 simulated 50ms gameplay ticks`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val viewModel = GameViewModel(app)
+        val viewModelStore = ViewModelStore()
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+        )[GameViewModel::class.java]
 
-        // Transition to PLAYING before mounting so initial composition is in active combat
-        viewModel.onHudSnapshot(
-            GameHudState(
-                phase = GamePhase.PLAYING,
-                wave = 3,
-                score = 1000,
-                hull = 100f,
-                maxHull = 100f,
-                shield = 100f,
-                maxShield = 100f,
-                empCharge = 0.4f,
-                laserCharge = 0.5f,
-                nukeCharge = 0.2f
-            )
-        )
-
-        var rootComposeCount = 0
-        composeRule.setContent {
-            AtomStrikeTheme {
-                AtomStrikeScreen(
-                    viewModel = viewModel,
-                    mountGlView = false,
-                    onRootCompose = { rootComposeCount++ }
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        val baselineRootCount = rootComposeCount
-        assertTrue("Expected initial root composition", baselineRootCount >= 1)
-
-        // Simulate 60 ticks at 50 ms intervals (3 seconds of active combat)
-        for (tick in 1..60) {
+        try {
+            // Transition to PLAYING before mounting so initial composition is in active combat
             viewModel.onHudSnapshot(
                 GameHudState(
                     phase = GamePhase.PLAYING,
                     wave = 3,
-                    score = 1000 + tick * 25,
-                    hull = (100f - tick * 0.5f).coerceAtLeast(10f),
-                    shield = (100f - tick * 1.0f).coerceAtLeast(0f),
-                    reloadProgress = (tick % 10) / 10f,
-                    empCharge = (tick / 80f).coerceAtMost(0.95f),
-                    laserCharge = (tick / 90f).coerceAtMost(0.95f),
-                    nukeCharge = (tick / 100f).coerceAtMost(0.95f)
+                    score = 1000,
+                    hull = 100f,
+                    maxHull = 100f,
+                    shield = 100f,
+                    maxShield = 100f,
+                    empCharge = 0.4f,
+                    laserCharge = 0.5f,
+                    nukeCharge = 0.2f
                 )
             )
-            viewModel.onProjectedOverlaySnapshot(sampleProjectedOverlay(tick))
-            viewModel.onNukeFlashAlpha(if (tick in 10..20) (21 - tick) * 0.04f else 0f)
+
+            var rootComposeCount = 0
+            composeRule.setContent {
+                AtomStrikeTheme {
+                    AtomStrikeScreen(
+                        viewModel = viewModel,
+                        mountGlView = false,
+                        onRootCompose = { rootComposeCount++ }
+                    )
+                }
+            }
             composeRule.waitForIdle()
+
+            val baselineRootCount = rootComposeCount
+            assertTrue("Expected initial root composition", baselineRootCount >= 1)
+
+            // Simulate 60 ticks at 50 ms intervals (3 seconds of active combat)
+            for (tick in 1..60) {
+                viewModel.onHudSnapshot(
+                    GameHudState(
+                        phase = GamePhase.PLAYING,
+                        wave = 3,
+                        score = 1000 + tick * 25,
+                        hull = (100f - tick * 0.5f).coerceAtLeast(10f),
+                        shield = (100f - tick * 1.0f).coerceAtLeast(0f),
+                        reloadProgress = (tick % 10) / 10f,
+                        empCharge = (tick / 80f).coerceAtMost(0.95f),
+                        laserCharge = (tick / 90f).coerceAtMost(0.95f),
+                        nukeCharge = (tick / 100f).coerceAtMost(0.95f)
+                    )
+                )
+                viewModel.onProjectedOverlaySnapshot(sampleProjectedOverlay(tick))
+                viewModel.onNukeFlashAlpha(if (tick in 10..20) (21 - tick) * 0.04f else 0f)
+                composeRule.waitForIdle()
+            }
+
+            assertEquals(
+                "AtomStrikeScreen must not recompose on steady 20 Hz gameplay HUD, overlay, or flash updates",
+                baselineRootCount,
+                rootComposeCount
+            )
+
+            // Verify HUD telemetry and projected overlays still updated on screen
+            composeRule.onNodeWithText("2,500").assertIsDisplayed()
+            composeRule.onAllNodesWithTag("projected_enemy_bars_canvas").assertCountEquals(1)
+            composeRule.onAllNodesWithText("+160").assertCountEquals(13)
+            composeRule.onNodeWithText("CRIT 14").assertIsDisplayed()
+        } finally {
+            viewModelStore.clear()
         }
-
-        assertEquals(
-            "AtomStrikeScreen must not recompose on steady 20 Hz gameplay HUD, overlay, or flash updates",
-            baselineRootCount,
-            rootComposeCount
-        )
-
-        // Verify HUD telemetry and projected overlays still updated on screen
-        composeRule.onNodeWithText("2,500").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("projected_enemy_bars_canvas").assertCountEquals(1)
-        composeRule.onAllNodesWithText("+160").assertCountEquals(13)
-        composeRule.onNodeWithText("CRIT 14").assertIsDisplayed()
     }
 
     @Test
