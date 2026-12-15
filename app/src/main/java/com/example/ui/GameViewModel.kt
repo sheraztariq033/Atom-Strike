@@ -377,6 +377,15 @@ class GameViewModel internal constructor(
         simulation.returnToTitle()
     }
 
+    fun openArmoryFromGameOver(previewSkin: SiloSkin? = null) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        if (previewSkin != null) {
+            simulation.setSkin(previewSkin)
+        }
+        _activeModal.value = ActiveModal.ARMORY
+    }
+
     fun pickUpgrade(upgrade: UpgradeDefinition) {
         simulation.selectUpgrade(upgrade)
     }

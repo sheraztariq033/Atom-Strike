@@ -1774,7 +1774,7 @@ fun GameOverOverlay(
     profile: CareerProfile,
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
-    onOpenArmory: () -> Unit,
+    onOpenArmory: (SiloSkin?) -> Unit,
     onReturnMenu: () -> Unit
 ) {
     val isPortrait = isPortraitLayout()
@@ -2094,54 +2094,84 @@ fun GameOverOverlay(
                                 fontWeight = FontWeight.Bold
                             )
 
-                            hud.newlyUnlockedSkins.forEach { skin ->
-                                val isEquipped = profile.selectedSkinName == skin.name
+                            if (hud.newlyUnlockedSkins.isNotEmpty()) {
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .statusLiveRegion(LiveRegionMode.Polite)
-                                        .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                        .heightIn(min = 48.dp)
+                                        .clickable { onOpenArmory(hud.newlyUnlockedSkins.first()) }
+                                        .testTag("gameover_unlock_armory_button"),
                                     color = SupplyEmerald.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.70f))
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
                                             Text(
-                                                text = "SKIN UNLOCKED",
+                                                text = if (hud.newlyUnlockedSkins.size == 1) "SKIN UNLOCKED" else "SKINS UNLOCKED",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SupplyEmerald,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            Text(
-                                                text = skin.displayName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(SupplyEmerald.copy(alpha = 0.18f))
+                                                    .border(1.dp, SupplyEmerald.copy(alpha = 0.70f), RoundedCornerShape(6.dp))
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            ) {
+                                                Text(
+                                                    text = "OPEN ARMORY ▸",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SupplyEmerald,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        ScalablePrimaryButton(
-                                            text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
-                                            onClick = { onEquipSkin(skin) },
-                                            enabled = !isEquipped,
-                                            modifier = Modifier.testTag("debrief_equip_skin_${skin.name.lowercase()}"),
-                                            shape = RoundedCornerShape(6.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = SupplyEmerald,
-                                                contentColor = ObsidianBackdrop,
-                                                disabledContainerColor = CarbonSurface,
-                                                disabledContentColor = SupplyEmerald
-                                            ),
-                                            textStyle = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                                        )
+                                        hud.newlyUnlockedSkins.forEach { skin ->
+                                            val isEquipped = profile.selectedSkinName == skin.name
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .statusLiveRegion(LiveRegionMode.Polite)
+                                                    .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = skin.displayName,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = HudTextPrimary,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                ScalablePrimaryButton(
+                                                    text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
+                                                    onClick = { onEquipSkin(skin) },
+                                                    enabled = !isEquipped,
+                                                    modifier = Modifier.testTag("debrief_equip_skin_${skin.name.lowercase()}"),
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = SupplyEmerald,
+                                                        contentColor = ObsidianBackdrop,
+                                                        disabledContainerColor = CarbonSurface,
+                                                        disabledContentColor = SupplyEmerald
+                                                    ),
+                                                    textStyle = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2291,7 +2321,7 @@ fun GameOverOverlay(
                         if (expandedFontScale) {
                             ScalableOutlinedActionButton(
                                 text = stringResource(R.string.armory),
-                                onClick = onOpenArmory,
+                                onClick = { onOpenArmory(hud.newlyUnlockedSkins.firstOrNull()) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("gameover_armory_button"),
@@ -2320,7 +2350,7 @@ fun GameOverOverlay(
                             ) {
                                 ScalableOutlinedActionButton(
                                     text = stringResource(R.string.armory),
-                                    onClick = onOpenArmory,
+                                    onClick = { onOpenArmory(hud.newlyUnlockedSkins.firstOrNull()) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("gameover_armory_button"),
@@ -2374,7 +2404,7 @@ fun GameOverOverlay(
                             )
                             ScalableOutlinedActionButton(
                                 text = stringResource(R.string.armory),
-                                onClick = onOpenArmory,
+                                onClick = { onOpenArmory(hud.newlyUnlockedSkins.firstOrNull()) },
                                 modifier = Modifier.testTag("gameover_armory_button"),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, AegisCyan),
