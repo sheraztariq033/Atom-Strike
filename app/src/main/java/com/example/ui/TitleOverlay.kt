@@ -555,12 +555,12 @@ fun TitleOverlay(
                         // ==================== TOP BAR (LANDSCAPE) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 6.dp)
                         ) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 8.dp)
                             ) {
                                 BrandTitleLockup(
                                     selectedMap = selectedMap,
@@ -613,12 +613,12 @@ fun TitleOverlay(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(if (compactDock) 4.dp else 12.dp))
 
                         // ==================== BOTTOM COMMAND DECK (LANDSCAPE) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp)
                         ) {
                             if (savedCheckpoint != null) {
                                 Row(

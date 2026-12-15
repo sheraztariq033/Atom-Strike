@@ -77,6 +77,14 @@ fun TacticalModalDialog(
     val dialogFocusRequester = remember { FocusRequester() }
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
 
+    // Block pointer events on the host window underneath the dialog (prevents touch leaks
+    // during dialog mount/dismiss and guarantees pointer isolation in single-window test hosts).
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .consumeModalBackdropPointers()
+    )
+
     Dialog(
         onDismissRequest = {
             if (dismissOnBackPress || dismissOnClickOutside) {

@@ -1849,7 +1849,8 @@ fun PauseOverlay(
                 Surface(
                     modifier = Modifier
                         .widthIn(max = 420.dp)
-                        .fillMaxWidth(0.92f),
+                        .fillMaxWidth(0.92f)
+                        .testTag("pause_confirm_panel"),
                     color = CarbonSurface.copy(alpha = 0.96f),
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, CarbonBorder)
