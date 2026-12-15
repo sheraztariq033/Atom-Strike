@@ -99,9 +99,63 @@ class GlShadersTest {
         assertTrue("ENTITY_FRAGMENT should define srgbToLinear helper", entity.contains("vec3 srgbToLinear(vec3 c)"))
         assertTrue("fresnelSchlick should compute fifth power via x2 * x2 * x", entity.contains("x2 * x2 * x"))
 
-        // Final output gamma encoding must remain unchanged
-        assertTrue("TERRAIN_FRAGMENT should preserve output gamma encoding", terrain.contains("pow(color, vec3(1.0 / 2.2))"))
-        assertTrue("ENTITY_FRAGMENT should preserve output gamma encoding", entity.contains("pow(color, vec3(1.0 / 2.2))"))
+        // Inline ACES and gamma encoding moved to COMPOSITE_FRAGMENT for linear HDR pipeline
+        assertFalse("SKY_FRAGMENT should output linear HDR without inline acesFilm", GlShaders.SKY_FRAGMENT.contains("acesFilm("))
+        assertFalse("SKY_FRAGMENT should output linear HDR without inline gamma", GlShaders.SKY_FRAGMENT.contains("vec3(1.0 / 2.2)"))
+        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline acesFilm", terrain.contains("acesFilm("))
+        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline gamma", terrain.contains("vec3(1.0 / 2.2)"))
+        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline acesFilm", entity.contains("acesFilm("))
+        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline gamma", entity.contains("vec3(1.0 / 2.2)"))
+
+        val composite = GlShaders.COMPOSITE_FRAGMENT
+        assertTrue("COMPOSITE_FRAGMENT should apply acesFilm tone mapping", composite.contains("acesFilm(color)"))
+        assertTrue("COMPOSITE_FRAGMENT should apply output gamma encoding", composite.contains("pow(color, vec3(1.0 / 2.2))"))
+    }
+
+    @Test
+    fun terrainAndEntityShaders_sampleShadowMapWith4TapPcfAndSlopeBias() {
+        for ((name, src) in listOf(
+            "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
+            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT
+        )) {
+            assertTrue("$name should declare uShadowMap sampler", src.contains("uniform sampler2D uShadowMap;"))
+            assertTrue("$name should define sampleShadowPCF", src.contains("float sampleShadowPCF("))
+            assertTrue("$name should compute slope-scaled depth bias", src.contains("1.0 - cosTheta"))
+            val tapCount = Regex("texture\\(uShadowMap,").findAll(src).count()
+            assertEquals("$name should perform exactly 4-tap PCF shadow lookup", 4, tapCount)
+        }
+        assertTrue("TERRAIN_VERTEX should compute vLightSpacePos", GlShaders.TERRAIN_VERTEX.contains("uLightViewProj * vec4(aPos, 1.0)"))
+        assertTrue("ENTITY_VERTEX should compute vLightSpacePos", GlShaders.ENTITY_VERTEX.contains("uLightViewProj * wp"))
+        assertTrue("SHADOW_DEPTH_VERTEX should project via uLightViewProj", GlShaders.SHADOW_DEPTH_VERTEX.contains("uLightViewProj * (uModel * vec4(aPos, 1.0))"))
+    }
+
+    @Test
+    fun terrainAndEntityShaders_bindProceduralPbrSurfaceMapsAndSkyscraperFacade() {
+        val terrain = GlShaders.TERRAIN_FRAGMENT
+        assertTrue("TERRAIN_FRAGMENT should bind uGroundSurfaceTex", terrain.contains("uniform sampler2D uGroundSurfaceTex;"))
+        assertTrue("TERRAIN_FRAGMENT should bind uCliffSurfaceTex", terrain.contains("uniform sampler2D uCliffSurfaceTex;"))
+        assertTrue(
+            "TERRAIN_FRAGMENT should sample uCliffSurfaceTex with explicit gradients",
+            terrain.contains("textureGrad(uCliffSurfaceTex, cliffUv, cliffDdx, cliffDdy)")
+        )
+
+        val entity = GlShaders.ENTITY_FRAGMENT
+        assertTrue("ENTITY_FRAGMENT should bind uArmorSurfaceTex", entity.contains("uniform sampler2D uArmorSurfaceTex;"))
+        assertTrue("ENTITY_FRAGMENT should define procedural skyscraper facade mode", entity.contains("uniform float uFacadeMode;"))
+        assertTrue("ENTITY_FRAGMENT should generate mullions and window grid", entity.contains("mullionX") && entity.contains("isGlass"))
+        assertTrue("ENTITY_FRAGMENT should add facadeEmissive for lit rooms", entity.contains("color += facadeEmissive;"))
+    }
+
+    @Test
+    fun postProcessingAndWeatherShaders_haveValidEs300Contracts() {
+        assertTrue(GlShaders.BLOOM_BRIGHT_FRAGMENT.contains("#version 300 es"))
+        assertTrue(GlShaders.BLOOM_BRIGHT_FRAGMENT.contains("uThreshold"))
+        assertTrue(GlShaders.BLOOM_BLUR_FRAGMENT.contains("#version 300 es"))
+        assertTrue(GlShaders.BLOOM_BLUR_FRAGMENT.contains("uTexelStep"))
+        assertTrue(GlShaders.COMPOSITE_FRAGMENT.contains("uBloomTex"))
+        assertTrue(GlShaders.WEATHER_PARTICLE_VERTEX.contains("aInstancePosScale"))
+        assertTrue(GlShaders.WEATHER_PARTICLE_VERTEX.contains("uParticleVel"))
+        assertTrue(GlShaders.WEATHER_PARTICLE_FRAGMENT.contains("uAlpha"))
     }
 
     @Test
@@ -163,7 +217,10 @@ class GlShadersTest {
         assertTrue("STATIC_ENTITY_FRAGMENT must sample uArmorTex via textureGrad inside texMix guard", sampleIdx > branchIdx)
         assertTrue("STATIC_ENTITY_FRAGMENT must normalize interpolated world normal", fs.contains("vec3 N = normalize(vNormal);"))
         assertTrue("STATIC_ENTITY_FRAGMENT must add vEmissive", fs.contains("color += vEmissive;"))
-        assertTrue("STATIC_ENTITY_FRAGMENT must preserve output gamma encoding", fs.contains("pow(color, vec3(1.0 / 2.2))"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must sample uArmorSurfaceTex via textureGrad inside texMix guard", fs.contains("textureGrad(uArmorSurfaceTex, uvScaled, uvDdx, uvDdy)"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must sample directional shadow map via sampleShadowPCF", fs.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"))
+        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline acesFilm", fs.contains("acesFilm("))
+        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline gamma", fs.contains("vec3(1.0 / 2.2)"))
     }
 
     @Test

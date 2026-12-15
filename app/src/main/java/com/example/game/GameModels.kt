@@ -2,11 +2,13 @@ package com.example.game
 
 import com.example.data.BattleMap
 import com.example.data.DifficultyMode
+import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
 import com.example.data.SiloSkin
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
+import com.example.data.WaveMutator
 import com.example.data.WeatherPhase
 
 enum class GamePhase {
@@ -70,7 +72,9 @@ data class ProjectedEnemyBar(
     val screenY: Float,
     val hpFraction: Float,
     val isFrozen: Boolean,
-    val isBoss: Boolean
+    val isBoss: Boolean,
+    val isElite: Boolean = false,
+    val eliteTrait: EliteTrait? = null
 )
 
 data class FloatingTextEvent(
@@ -136,7 +140,9 @@ data class GameHudState(
     val calloutBanner: String? = null,
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
-    val projectedPopups: List<ProjectedFloatingText> = emptyList()
+    val projectedPopups: List<ProjectedFloatingText> = emptyList(),
+    val activeMutators: List<WaveMutator> = emptyList(),
+    val nextWaveMutators: List<WaveMutator> = emptyList()
 )
 
 class EnemyUnit(
@@ -157,8 +163,12 @@ class EnemyUnit(
     var freezeTimer: Float = 0f,
     var hitFlash: Float = 0f,
     var strafeSign: Float = 1f,
-    var telegraphTimer: Float = 0f
-)
+    var telegraphTimer: Float = 0f,
+    val eliteTrait: EliteTrait? = null
+) {
+    val isElite: Boolean
+        get() = eliteTrait != null
+}
 
 enum class WarheadKind {
     STANDARD,
