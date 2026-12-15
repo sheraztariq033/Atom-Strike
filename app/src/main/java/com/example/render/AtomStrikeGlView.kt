@@ -12,12 +12,12 @@ import com.example.game.GameSimulation
 class AtomStrikeGlView(
     context: Context,
     private val simulation: GameSimulation,
-    onCoreShaderFailure: (() -> Unit)? = null
+    onCoreShaderFailure: (() -> Unit)? = null,
 ) : GLSurfaceView(context) {
-
     val renderer: AtomStrikeRenderer
 
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
+
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
@@ -46,6 +46,7 @@ class AtomStrikeGlView(
                 simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
                 return true
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val index = event.actionIndex
                 if (activePointerId == MotionEvent.INVALID_POINTER_ID) {
@@ -56,6 +57,7 @@ class AtomStrikeGlView(
                 }
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
                     val index = event.findPointerIndex(activePointerId)
@@ -65,6 +67,7 @@ class AtomStrikeGlView(
                 }
                 return true
             }
+
             MotionEvent.ACTION_POINTER_UP -> {
                 val actionIndex = event.actionIndex
                 val liftedPointerId = event.getPointerId(actionIndex)
@@ -80,12 +83,14 @@ class AtomStrikeGlView(
                 }
                 return true
             }
+
             MotionEvent.ACTION_UP -> {
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 simulation.onBattlefieldTouchUp()
                 performClick()
                 return true
             }
+
             MotionEvent.ACTION_CANCEL -> {
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 simulation.onBattlefieldTouchUp()

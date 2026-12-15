@@ -66,15 +66,21 @@ interface CareerProfileDao {
             dailyBountyProgress = :progress,
             dailyBountyClaimed = 1
         WHERE id = 1
-        """
+        """,
     )
-    suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int)
+    suspend fun updateDailyBountyClaimed(
+        epochDay: Long,
+        progress: Int,
+    )
 
     @Query("UPDATE career_profile SET selectedShipName = :shipName WHERE id = 1")
     suspend fun updateSelectedShip(shipName: String)
 
     @Query("UPDATE career_profile SET alloyBalance = :alloyBalance, unlockedShipNames = :unlockedShipNames WHERE id = 1")
-    suspend fun updateShipUnlock(alloyBalance: Int, unlockedShipNames: String)
+    suspend fun updateShipUnlock(
+        alloyBalance: Int,
+        unlockedShipNames: String,
+    )
 
     @Query(
         """
@@ -87,7 +93,7 @@ interface CareerProfileDao {
             warheadUpgradeRank = :warheadUpgradeRank,
             reactorUpgradeRank = :reactorUpgradeRank
         WHERE id = 1
-        """
+        """,
     )
     suspend fun updateHangarUpgrades(
         alloyBalance: Int,
@@ -96,7 +102,7 @@ interface CareerProfileDao {
         fireRateUpgradeRank: Int,
         turretUpgradeRank: Int,
         warheadUpgradeRank: Int,
-        reactorUpgradeRank: Int
+        reactorUpgradeRank: Int,
     )
 
     @Query(
@@ -113,7 +119,7 @@ interface CareerProfileDao {
             dailyBountyClaimed = :dailyBountyClaimed,
             loginStreakDays = :loginStreakDays
         WHERE id = 1
-        """
+        """,
     )
     suspend fun recordRunAggregates(
         score: Int,
@@ -124,8 +130,96 @@ interface CareerProfileDao {
         dailyBountyEpochDay: Long,
         dailyBountyProgress: Int,
         dailyBountyClaimed: Boolean,
-        loginStreakDays: Int
+        loginStreakDays: Int,
     )
+
+    @Query("UPDATE career_profile SET currentStreak = 0 WHERE id = 1")
+    suspend fun resetCurrentStreak()
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET commandCredits = commandCredits + :creditsDelta,
+            currentStreak = :currentStreak,
+            bestStreak = :bestStreak,
+            lastStreakEpochDay = :epochDay,
+            lastStreakRewardClaimedEpochDay = :epochDay,
+            unlockedBadges = :unlockedBadges
+        WHERE id = 1
+        """,
+    )
+    suspend fun applyStreakRewardClaim(
+        creditsDelta: Int,
+        currentStreak: Int,
+        bestStreak: Int,
+        epochDay: Long,
+        unlockedBadges: String,
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET commandCredits = commandCredits + :creditsDelta,
+            completedContractsTotal = completedContractsTotal + 1,
+            unlockedBadges = :unlockedBadges
+        WHERE id = 1
+        """,
+    )
+    suspend fun applyContractRewardClaim(
+        creditsDelta: Int,
+        unlockedBadges: String,
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET commandCredits = commandCredits + :creditsDelta,
+            currentStreak = :currentStreak,
+            bestStreak = :bestStreak,
+            lastStreakEpochDay = :lastStreakEpochDay,
+            completedDailyOpsTotal = completedDailyOpsTotal + :completedDailyOpsDelta,
+            unlockedBadges = :unlockedBadges
+        WHERE id = 1
+        """,
+    )
+    suspend fun applyDailyOpsRunUpdates(
+        creditsDelta: Int,
+        currentStreak: Int,
+        bestStreak: Int,
+        lastStreakEpochDay: Long,
+        completedDailyOpsDelta: Int,
+        unlockedBadges: String,
+    )
+}
+
+@Dao
+interface DailyOpsDao {
+    @Query("SELECT * FROM daily_contracts WHERE epochDay = :epochDay ORDER BY slotIndex ASC")
+    fun observeContractsForDay(epochDay: Long): Flow<List<DailyContractRecord>>
+
+    @Query("SELECT * FROM daily_contracts WHERE epochDay = :epochDay ORDER BY slotIndex ASC")
+    suspend fun getContractsForDay(epochDay: Long): List<DailyContractRecord>
+
+    @Query("SELECT * FROM daily_contracts WHERE id = :id LIMIT 1")
+    suspend fun getContractById(id: String): DailyContractRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContracts(contracts: List<DailyContractRecord>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContract(contract: DailyContractRecord)
+
+    @Query("DELETE FROM daily_contracts WHERE epochDay < :minEpochDay")
+    suspend fun pruneOldContracts(minEpochDay: Long)
+
+    @Query("SELECT * FROM daily_operations WHERE epochDay = :epochDay LIMIT 1")
+    fun observeOperationForDay(epochDay: Long): Flow<DailyOperationRecord?>
+
+    @Query("SELECT * FROM daily_operations WHERE epochDay = :epochDay LIMIT 1")
+    suspend fun getOperationForDay(epochDay: Long): DailyOperationRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOperation(operation: DailyOperationRecord)
 }
 
 @Dao

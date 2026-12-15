@@ -23,7 +23,6 @@ import kotlin.math.sqrt
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class RayPickingSimulationTest {
-
     private lateinit var context: Context
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
@@ -31,10 +30,11 @@ class RayPickingSimulationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
         simulation = GameSimulation(soundEngine)
         simulation.startNewRun()
         simulation.drainPendingCommands()
@@ -51,7 +51,11 @@ class RayPickingSimulationTest {
         soundEngine.release()
     }
 
-    private fun rayFromCameraTo(tx: Float, ty: Float, tz: Float): FloatArray {
+    private fun rayFromCameraTo(
+        tx: Float,
+        ty: Float,
+        tz: Float,
+    ): FloatArray {
         val ox = 0f
         val oy = 16.0f
         val oz = 26.6f
@@ -65,32 +69,50 @@ class RayPickingSimulationTest {
     @Test
     fun `ray picking selects candidate with smallest angular distance over earlier list match`() {
         // Earlier in list: meteor offset 1.4 units from the ray
-        val met = MeteorStrike(
-            id = 101,
-            targetX = 1.4f, targetY = 0f, targetZ = -10f,
-            startX = 1.4f, startY = 12f, startZ = -10f,
-            duration = 2.35f,
-            elapsed = 0f,
-            x = 1.4f, y = 12f, z = -10f
-        )
+        val met =
+            MeteorStrike(
+                id = 101,
+                targetX = 1.4f,
+                targetY = 0f,
+                targetZ = -10f,
+                startX = 1.4f,
+                startY = 12f,
+                startZ = -10f,
+                duration = 2.35f,
+                elapsed = 0f,
+                x = 1.4f,
+                y = 12f,
+                z = -10f,
+            )
         simulation.meteors.add(met)
 
         // Later in candidate evaluation: aerial Viper directly on the ray (0 angular error)
-        val viper = EnemyUnit(
-            id = 102,
-            archetype = EnemyArchetype.VIPER,
-            x = 0f, y = 10f, z = -20f,
-            hp = 52f, maxHp = 52f,
-            stunTimer = 5f
-        )
+        val viper =
+            EnemyUnit(
+                id = 102,
+                archetype = EnemyArchetype.VIPER,
+                x = 0f,
+                y = 10f,
+                z = -20f,
+                hp = 52f,
+                maxHp = 52f,
+                stunTimer = 5f,
+            )
         simulation.enemies.add(viper)
 
         val ray = rayFromCameraTo(0f, 10f, -20f)
         val outPos = FloatArray(3)
-        val isAerial = simulation.resolveRayTarget(
-            ray[0], ray[1], ray[2], ray[3], ray[4], ray[5],
-            WarheadKind.RAIL, outPos
-        )
+        val isAerial =
+            simulation.resolveRayTarget(
+                ray[0],
+                ray[1],
+                ray[2],
+                ray[3],
+                ray[4],
+                ray[5],
+                WarheadKind.RAIL,
+                outPos,
+            )
 
         assertTrue(isAerial)
         assertEquals(0f, outPos[0], 0.05f)
@@ -108,10 +130,13 @@ class RayPickingSimulationTest {
             EnemyUnit(
                 id = 201,
                 archetype = EnemyArchetype.VIPER,
-                x = 2f, y = spawnY, z = spawnZ,
-                hp = 52f, maxHp = 52f,
-                stunTimer = 3f
-            )
+                x = 2f,
+                y = spawnY,
+                z = spawnZ,
+                hp = 52f,
+                maxHp = 52f,
+                stunTimer = 3f,
+            ),
         )
 
         val ray = rayFromCameraTo(2f, spawnY, spawnZ)
@@ -131,17 +156,18 @@ class RayPickingSimulationTest {
 
     @Test
     fun `tapping falling meteor launches lead-intercept missile that intercepts within proximity radius`() {
-        val met = MeteorStrike(
-            id = 301,
-            targetX = 0f,
-            targetY = TerrainHeightfield.getHeight(0f, -14f),
-            targetZ = -14f,
-            startX = -14f,
-            startY = 34f,
-            startZ = -30f,
-            duration = 2.35f,
-            elapsed = 0.25f
-        )
+        val met =
+            MeteorStrike(
+                id = 301,
+                targetX = 0f,
+                targetY = TerrainHeightfield.getHeight(0f, -14f),
+                targetZ = -14f,
+                startX = -14f,
+                startY = 34f,
+                startZ = -30f,
+                duration = 2.35f,
+                elapsed = 0.25f,
+            )
         val t0 = met.elapsed / met.duration
         val e0 = t0 * t0
         met.x = met.startX + (met.targetX - met.startX) * e0
@@ -153,10 +179,13 @@ class RayPickingSimulationTest {
             EnemyUnit(
                 id = 302,
                 archetype = EnemyArchetype.IRONCLAD,
-                x = 12f, y = 0f, z = -30f,
-                hp = 500f, maxHp = 500f,
-                stunTimer = 10f
-            )
+                x = 12f,
+                y = 0f,
+                z = -30f,
+                hp = 500f,
+                maxHp = 500f,
+                stunTimer = 10f,
+            ),
         )
         simulation.meteors.add(met)
 
@@ -171,8 +200,8 @@ class RayPickingSimulationTest {
             "Aerial meteor lock reticle must be elevated above terrain",
             simulation.reticles.first().y > TerrainHeightfield.getHeight(
                 simulation.reticles.first().x,
-                simulation.reticles.first().z
-            ) + 2f
+                simulation.reticles.first().z,
+            ) + 2f,
         )
 
         // Step simulation frames until missile intercepts the meteor
@@ -192,8 +221,12 @@ class RayPickingSimulationTest {
     fun `tapping above horizon with no aerial targets fires at clamped far boundary instead of dropping`() {
         val len = sqrt(0.1f * 0.1f + 0.3f * 0.3f + (-0.95f) * (-0.95f))
         simulation.onBattlefieldRayDown(
-            0f, 16f, 26.6f,
-            0.1f / len, 0.3f / len, -0.95f / len
+            0f,
+            16f,
+            26.6f,
+            0.1f / len,
+            0.3f / len,
+            -0.95f / len,
         )
         simulation.drainPendingCommands()
 
@@ -224,7 +257,7 @@ class RayPickingSimulationTest {
                 "Ray component $i shifted under cameraShake",
                 rayNoShake[i],
                 rayMaxShake[i],
-                0.0001f
+                0.0001f,
             )
         }
     }
@@ -235,10 +268,13 @@ class RayPickingSimulationTest {
             EnemyUnit(
                 id = 401,
                 archetype = EnemyArchetype.VIPER,
-                x = 0f, y = 10f, z = -15f,
-                hp = 52f, maxHp = 52f,
-                stunTimer = 5f
-            )
+                x = 0f,
+                y = 10f,
+                z = -15f,
+                hp = 52f,
+                maxHp = 52f,
+                stunTimer = 5f,
+            ),
         )
         // Charge and activate orbital laser
         val chargeField = GameSimulation::class.java.getDeclaredField("laserCharge")
@@ -278,19 +314,45 @@ class RayPickingSimulationTest {
         cdField.setFloat(simulation, 0f)
 
         // Finger 1 POINTER_DOWN at right side while Finger 0 stays down
-        val props2 = arrayOf(
-            MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER },
-            MotionEvent.PointerProperties().apply { id = 1; toolType = MotionEvent.TOOL_TYPE_FINGER }
-        )
-        val coords2 = arrayOf(
-            MotionEvent.PointerCoords().apply { x = 360f; y = 960f },
-            MotionEvent.PointerCoords().apply { x = 820f; y = 700f }
-        )
-        val pointerDown1 = MotionEvent.obtain(
-            0L, 20L,
-            MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
-            2, props2, coords2, 0, 0, 1f, 1f, 0, 0, 0, 0
-        )
+        val props2 =
+            arrayOf(
+                MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                },
+                MotionEvent.PointerProperties().apply {
+                    id = 1
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                },
+            )
+        val coords2 =
+            arrayOf(
+                MotionEvent.PointerCoords().apply {
+                    x = 360f
+                    y = 960f
+                },
+                MotionEvent.PointerCoords().apply {
+                    x = 820f
+                    y = 700f
+                },
+            )
+        val pointerDown1 =
+            MotionEvent.obtain(
+                0L,
+                20L,
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                2,
+                props2,
+                coords2,
+                0,
+                0,
+                1f,
+                1f,
+                0,
+                0,
+                0,
+                0,
+            )
         assertTrue(glView.onTouchEvent(pointerDown1))
         pointerDown1.recycle()
         simulation.drainPendingCommands()
@@ -302,11 +364,23 @@ class RayPickingSimulationTest {
         assertEquals(2, simulation.missiles.size)
 
         // Lift Finger 0 (ACTION_POINTER_UP index 0): aim hands off cleanly to Finger 1 without cancelling drag
-        val pointerUp0 = MotionEvent.obtain(
-            0L, 30L,
-            MotionEvent.ACTION_POINTER_UP or (0 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
-            2, props2, coords2, 0, 0, 1f, 1f, 0, 0, 0, 0
-        )
+        val pointerUp0 =
+            MotionEvent.obtain(
+                0L,
+                30L,
+                MotionEvent.ACTION_POINTER_UP or (0 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                2,
+                props2,
+                coords2,
+                0,
+                0,
+                1f,
+                1f,
+                0,
+                0,
+                0,
+                0,
+            )
         assertTrue(glView.onTouchEvent(pointerUp0))
         pointerUp0.recycle()
         simulation.drainPendingCommands()
@@ -314,7 +388,7 @@ class RayPickingSimulationTest {
         assertTrue("Pointer must remain active after handoff to finger 1", simulation.pointerActive)
         assertTrue(
             "Aim should hand off to finger 1 on the right side",
-            simulation.pointerTargetX > primaryX
+            simulation.pointerTargetX > primaryX,
         )
 
         // Lift Finger 1 (ACTION_UP): ends drag cleanly

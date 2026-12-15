@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 9,
-    "identityHash": "b94063089792ebe8915873e5503b1f26",
+    "identityHash": "43c2001ef56592a273b2668e4e39d11a",
     "entities": [
       {
         "tableName": "high_scores",
@@ -451,7 +451,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b94063089792ebe8915873e5503b1f26')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '43c2001ef56592a273b2668e4e39d11a')"
     ]
   }
 }

@@ -10,7 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LeaderboardFilterTest {
-
     @Test
     fun resolveBattleMap_returnsMatchingMapOrNullForLegacy() {
         assertEquals(BattleMap.NEW_YORK, resolveBattleMap(BattleMap.NEW_YORK.name))
@@ -29,14 +28,15 @@ class LeaderboardFilterTest {
 
     @Test
     fun highScoreRecord_defaultsMapNameToEmptyForLegacyRows() {
-        val record = HighScoreRecord(
-            score = 50_000,
-            waveReached = 8,
-            kills = 110,
-            bossesDefeated = 1,
-            difficultyName = DifficultyMode.STANDARD.name,
-            skinName = SiloSkin.DESERT_VANGUARD.name
-        )
+        val record =
+            HighScoreRecord(
+                score = 50_000,
+                waveReached = 8,
+                kills = 110,
+                bossesDefeated = 1,
+                difficultyName = DifficultyMode.STANDARD.name,
+                skinName = SiloSkin.DESERT_VANGUARD.name,
+            )
         assertEquals("", record.mapName)
         assertNull(resolveBattleMap(record.mapName))
     }

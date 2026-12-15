@@ -18,7 +18,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class HangarSimulationProgressionTest {
-
     @Test
     fun defenseShipsApplyDistinctStartingStatsAndSignaturePerks() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -28,18 +27,23 @@ class HangarSimulationProgressionTest {
             for (ship in DefenseShip.entries) {
                 val sim = GameSimulation(soundEngine)
                 var latest = GameHudState()
-                sim.listener = object : SimulationListener {
-                    override fun onHudSnapshot(state: GameHudState) {
-                        latest = state
+                sim.listener =
+                    object : SimulationListener {
+                        override fun onHudSnapshot(state: GameHudState) {
+                            latest = state
+                        }
+
+                        override fun onRunEnded(
+                            runId: Long,
+                            score: Int,
+                            wave: Int,
+                            kills: Int,
+                            bossesDefeated: Int,
+                            difficulty: com.example.data.DifficultyMode,
+                            skin: com.example.data.SiloSkin,
+                            map: BattleMap,
+                        ) = Unit
                     }
-                    override fun onRunEnded(
-                        runId: Long,
-                        score: Int, wave: Int, kills: Int, bossesDefeated: Int,
-                        difficulty: com.example.data.DifficultyMode,
-                        skin: com.example.data.SiloSkin,
-                        map: BattleMap
-                    ) = Unit
-                }
                 sim.setMap(BattleMap.RED_CANYON)
                 sim.setShip(ship)
                 sim.setHangarUpgrades(HangarUpgradeRanks())
@@ -77,30 +81,35 @@ class HangarSimulationProgressionTest {
         try {
             val sim = GameSimulation(soundEngine)
             var latest = GameHudState()
-            sim.listener = object : SimulationListener {
-                override fun onHudSnapshot(state: GameHudState) {
-                    latest = state
+            sim.listener =
+                object : SimulationListener {
+                    override fun onHudSnapshot(state: GameHudState) {
+                        latest = state
+                    }
+
+                    override fun onRunEnded(
+                        runId: Long,
+                        score: Int,
+                        wave: Int,
+                        kills: Int,
+                        bossesDefeated: Int,
+                        difficulty: com.example.data.DifficultyMode,
+                        skin: com.example.data.SiloSkin,
+                        map: BattleMap,
+                    ) = Unit
                 }
-                override fun onRunEnded(
-                    runId: Long,
-                    score: Int, wave: Int, kills: Int, bossesDefeated: Int,
-                    difficulty: com.example.data.DifficultyMode,
-                    skin: com.example.data.SiloSkin,
-                    map: BattleMap
-                ) = Unit
-            }
 
             sim.setMap(BattleMap.RED_CANYON)
             sim.setShip(DefenseShip.VALKYRIE_GUNSHIP)
             sim.setHangarUpgrades(
                 HangarUpgradeRanks(
-                    hullRank = 2,   // +24%
+                    hullRank = 2, // +24%
                     shieldRank = 3, // +36%
                     fireRateRank = 2,
                     turretRank = 1,
                     warheadRank = 2,
-                    reactorRank = 1
-                )
+                    reactorRank = 1,
+                ),
             )
             sim.startNewRun()
             sim.drainPendingCommands()
@@ -124,7 +133,7 @@ class HangarSimulationProgressionTest {
             sim.drainPendingCommands()
             assertTrue(
                 "Expected at least 3 missiles launched when Valkyrie stacks in-run TWIN_SALVO",
-                sim.missiles.size - before >= 3
+                sim.missiles.size - before >= 3,
             )
             assertEquals(1, latest.activeUpgrades[UpgradeId.TWIN_SALVO] ?: sim.missiles.size.coerceAtMost(1))
         } finally {
@@ -140,20 +149,25 @@ class HangarSimulationProgressionTest {
             val sim = GameSimulation(soundEngine)
             var latest = GameHudState()
             var endedRunId = 0L
-            sim.listener = object : SimulationListener {
-                override fun onHudSnapshot(state: GameHudState) {
-                    latest = state
+            sim.listener =
+                object : SimulationListener {
+                    override fun onHudSnapshot(state: GameHudState) {
+                        latest = state
+                    }
+
+                    override fun onRunEnded(
+                        runId: Long,
+                        score: Int,
+                        wave: Int,
+                        kills: Int,
+                        bossesDefeated: Int,
+                        difficulty: com.example.data.DifficultyMode,
+                        skin: com.example.data.SiloSkin,
+                        map: BattleMap,
+                    ) {
+                        endedRunId = runId
+                    }
                 }
-                override fun onRunEnded(
-                    runId: Long,
-                    score: Int, wave: Int, kills: Int, bossesDefeated: Int,
-                    difficulty: com.example.data.DifficultyMode,
-                    skin: com.example.data.SiloSkin,
-                    map: BattleMap
-                ) {
-                    endedRunId = runId
-                }
-            }
 
             sim.startNewRun()
             sim.drainPendingCommands()

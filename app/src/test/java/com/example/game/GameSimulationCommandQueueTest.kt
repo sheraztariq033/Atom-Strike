@@ -28,7 +28,6 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationCommandQueueTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private val latestHud = AtomicReference<GameHudState?>(null)
@@ -37,29 +36,31 @@ class GameSimulationCommandQueueTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
         simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud.set(state)
-            }
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud.set(state)
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) {
-                lastEndedRunId = runId
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) {
+                    lastEndedRunId = runId
+                }
             }
-        }
     }
 
     @After
@@ -78,43 +79,45 @@ class GameSimulationCommandQueueTest {
         val allowRenderPassToFinish = CountDownLatch(1)
         val renderPassActive = AtomicBoolean(false)
 
-        val glThread = Thread({
-            // Simulate a slow OpenGL ES render pass reading GL-thread-owned simulation state
-            simulation.drainPendingCommands()
-            simulation.step(0.016f)
-            renderPassActive.set(true)
-            renderPassStarted.countDown()
-            // Hold the GL thread busy in simulated draw calls for up to 500ms until worker finishes
-            allowRenderPassToFinish.await(500, TimeUnit.MILLISECONDS)
-            renderPassActive.set(false)
-        }, "Simulated-GLThread")
+        val glThread =
+            Thread({
+                // Simulate a slow OpenGL ES render pass reading GL-thread-owned simulation state
+                simulation.drainPendingCommands()
+                simulation.step(0.016f)
+                renderPassActive.set(true)
+                renderPassStarted.countDown()
+                // Hold the GL thread busy in simulated draw calls for up to 500ms until worker finishes
+                allowRenderPassToFinish.await(500, TimeUnit.MILLISECONDS)
+                renderPassActive.set(false)
+            }, "Simulated-GLThread")
         glThread.start()
 
         assertTrue("GL thread should enter render pass", renderPassStarted.await(2, TimeUnit.SECONDS))
 
         val workerElapsedNanos = AtomicLong(-1L)
         val workerDone = CountDownLatch(1)
-        val workerThread = Thread({
-            val start = System.nanoTime()
-            simulation.onBattlefieldTouchDown(1.5f, 0f, -12f)
-            simulation.onBattlefieldTouchMove(2.5f, 0f, -14f)
-            simulation.onBattlefieldScreenTouchDown(320f, 480f)
-            simulation.onBattlefieldScreenTouchMove(360f, 500f)
-            simulation.onBattlefieldTouchUp()
-            simulation.togglePause()
-            workerElapsedNanos.set(System.nanoTime() - start)
-            workerDone.countDown()
-        }, "Simulated-MainThread")
+        val workerThread =
+            Thread({
+                val start = System.nanoTime()
+                simulation.onBattlefieldTouchDown(1.5f, 0f, -12f)
+                simulation.onBattlefieldTouchMove(2.5f, 0f, -14f)
+                simulation.onBattlefieldScreenTouchDown(320f, 480f)
+                simulation.onBattlefieldScreenTouchMove(360f, 500f)
+                simulation.onBattlefieldTouchUp()
+                simulation.togglePause()
+                workerElapsedNanos.set(System.nanoTime() - start)
+                workerDone.countDown()
+            }, "Simulated-MainThread")
         workerThread.start()
 
         // Must complete immediately while the GL thread is still blocked in its render pass
         assertTrue(
             "Worker mutators blocked during render pass!",
-            workerDone.await(100, TimeUnit.MILLISECONDS)
+            workerDone.await(100, TimeUnit.MILLISECONDS),
         )
         assertTrue(
             "Render pass should still be active when worker mutators return",
-            renderPassActive.get()
+            renderPassActive.get(),
         )
         val elapsedMs = workerElapsedNanos.get() / 1_000_000.0
         assertTrue("Enqueue overhead should be < 25ms, was ${elapsedMs}ms", elapsedMs < 25.0)
@@ -167,15 +170,16 @@ class GameSimulationCommandQueueTest {
         }
 
         // Enqueue from a simulated UI thread: down + 5 consecutive moves + up
-        val uiThread = Thread({
-            simulation.onBattlefieldScreenTouchDown(100f, 200f)
-            simulation.onBattlefieldScreenTouchMove(110f, 210f)
-            simulation.onBattlefieldScreenTouchMove(120f, 220f)
-            simulation.onBattlefieldScreenTouchMove(130f, 230f)
-            simulation.onBattlefieldScreenTouchMove(140f, 240f)
-            simulation.onBattlefieldScreenTouchMove(150f, 250f)
-            simulation.onBattlefieldTouchUp()
-        }, "UI-TouchThread")
+        val uiThread =
+            Thread({
+                simulation.onBattlefieldScreenTouchDown(100f, 200f)
+                simulation.onBattlefieldScreenTouchMove(110f, 210f)
+                simulation.onBattlefieldScreenTouchMove(120f, 220f)
+                simulation.onBattlefieldScreenTouchMove(130f, 230f)
+                simulation.onBattlefieldScreenTouchMove(140f, 240f)
+                simulation.onBattlefieldScreenTouchMove(150f, 250f)
+                simulation.onBattlefieldTouchUp()
+            }, "UI-TouchThread")
         uiThread.start()
         uiThread.join(2_000)
 
@@ -183,9 +187,10 @@ class GameSimulationCommandQueueTest {
         assertEquals(0, raycastCalls.get())
 
         // Drain on simulated GL thread
-        val glThread = Thread({
-            simulation.drainPendingCommands()
-        }, "GL-RenderThread")
+        val glThread =
+            Thread({
+                simulation.drainPendingCommands()
+            }, "GL-RenderThread")
         glThread.start()
         glThread.join(2_000)
 
@@ -293,16 +298,17 @@ class GameSimulationCommandQueueTest {
         val baselineLock = Any()
         val baselineRunning = AtomicBoolean(true)
         val baselineReady = CountDownLatch(1)
-        val baselineGl = Thread({
-            baselineReady.countDown()
-            repeat(frameCount) {
-                synchronized(baselineLock) {
-                    Thread.sleep(renderHoldMs)
+        val baselineGl =
+            Thread({
+                baselineReady.countDown()
+                repeat(frameCount) {
+                    synchronized(baselineLock) {
+                        Thread.sleep(renderHoldMs)
+                    }
+                    Thread.sleep(1L)
                 }
-                Thread.sleep(1L)
-            }
-            baselineRunning.set(false)
-        }, "Baseline-GL")
+                baselineRunning.set(false)
+            }, "Baseline-GL")
         baselineGl.start()
         assertTrue(baselineReady.await(1, TimeUnit.SECONDS))
 
@@ -319,14 +325,15 @@ class GameSimulationCommandQueueTest {
 
         // 2. After measurement: lock-free command queue while GL thread renders without mutex
         val queueReady = CountDownLatch(1)
-        val queueGl = Thread({
-            queueReady.countDown()
-            repeat(frameCount) {
-                simulation.drainPendingCommands()
-                simulation.step(0.016f)
-                Thread.sleep(renderHoldMs)
-            }
-        }, "Queue-GL")
+        val queueGl =
+            Thread({
+                queueReady.countDown()
+                repeat(frameCount) {
+                    simulation.drainPendingCommands()
+                    simulation.step(0.016f)
+                    Thread.sleep(renderHoldMs)
+                }
+            }, "Queue-GL")
         queueGl.start()
         assertTrue(queueReady.await(1, TimeUnit.SECONDS))
 
@@ -352,7 +359,7 @@ class GameSimulationCommandQueueTest {
         println(
             "Touch Dispatch Microbenchmark (us) — " +
                 "Baseline(locked): p50=$baseP50, p95=$baseP95, p99=$baseP99 | " +
-                "CommandQueue(lock-free): p50=$queueP50, p95=$queueP95, p99=$queueP99"
+                "CommandQueue(lock-free): p50=$queueP50, p95=$queueP95, p99=$queueP99",
         )
 
         // Baseline experiences multi-millisecond render stalls, whereas lock-free queue stays sub-millisecond
