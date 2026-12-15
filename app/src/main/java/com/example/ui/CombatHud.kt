@@ -81,7 +81,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -366,6 +365,7 @@ fun CombatHud(
                                     text = "OVERDRIVE 2X",
                                     textColor = PrototypeGold,
                                     backgroundColor = PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f),
+                                    modifier = Modifier.statusLiveRegion(LiveRegionMode.Polite),
                                     borderColor = PrototypeGold,
                                     horizontalPadding = 7.dp,
                                     verticalPadding = 2.dp,
@@ -487,7 +487,8 @@ fun CombatHud(
                                         text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = SignalCrimson,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
                                     )
                                     Spacer(modifier = Modifier.weight(1f))
                                     Text(
@@ -517,7 +518,7 @@ fun CombatHud(
                 }
 
                 // Meteor Storm Alert / Wave 1 Aim Hint / Wave Banner
-                val showWave1AimHint = hud.wave == 1 && hud.salvosFiredInRun < 2
+                val showWave1AimHint = hud.phase == GamePhase.PLAYING && hud.wave == 1 && hud.salvosFiredInRun < 2
                 val primaryAlertText = when {
                     hud.orbitalLaserActive -> stringResource(R.string.orbital_laser_hint)
                     hud.meteorStormActive -> stringResource(R.string.meteor_warning)
@@ -533,6 +534,24 @@ fun CombatHud(
                     else -> SupplyEmerald
                 }
 
+                val alertLiveRegionMode = if (hud.meteorStormActive || hud.orbitalLaserActive) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                }
+                val lastAlertState = remember {
+                    object {
+                        var text: String = ""
+                        var mode: LiveRegionMode = LiveRegionMode.Polite
+                    }
+                }
+                if (primaryAlertText != null) {
+                    lastAlertState.text = primaryAlertText
+                    lastAlertState.mode = alertLiveRegionMode
+                }
+                val displayedAlertText = primaryAlertText ?: lastAlertState.text
+                val displayedAlertMode = if (primaryAlertText != null) alertLiveRegionMode else lastAlertState.mode
+
                 AnimatedVisibility(
                     visible = primaryAlertText != null,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(),
@@ -540,7 +559,7 @@ fun CombatHud(
                 ) {
                     Surface(
                         modifier = Modifier
-                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .statusLiveRegion(displayedAlertMode)
                             .testTag("combat_alert_banner"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
@@ -560,7 +579,7 @@ fun CombatHud(
                                 )
                             }
                             Text(
-                                text = primaryAlertText.orEmpty(),
+                                text = displayedAlertText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = primaryAlertColor,
                                 fontWeight = FontWeight.Bold
@@ -584,6 +603,15 @@ fun CombatHud(
                     hud.overdriveActive -> PrototypeGold
                     else -> SupplyEmerald
                 }
+                val lastCalloutState = remember {
+                    object {
+                        var text: String = ""
+                    }
+                }
+                if (secondaryCalloutText != null) {
+                    lastCalloutState.text = secondaryCalloutText
+                }
+                val displayedCalloutText = secondaryCalloutText ?: lastCalloutState.text
 
                 AnimatedVisibility(
                     visible = secondaryCalloutText != null,
@@ -591,13 +619,15 @@ fun CombatHud(
                     exit = if (reducedMotion) ExitTransition.None else fadeOut()
                 ) {
                     Surface(
-                        modifier = Modifier.testTag("hud_callout_toast"),
+                        modifier = Modifier
+                            .statusLiveRegion(LiveRegionMode.Polite)
+                            .testTag("hud_callout_toast"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, secondaryCalloutColor.copy(alpha = 0.7f))
                     ) {
                         Text(
-                            text = secondaryCalloutText.orEmpty(),
+                            text = displayedCalloutText,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = secondaryCalloutColor,
