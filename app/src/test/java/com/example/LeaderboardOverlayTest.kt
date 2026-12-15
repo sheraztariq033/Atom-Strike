@@ -4,9 +4,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.data.BattleMap
+import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
@@ -87,5 +89,41 @@ class LeaderboardOverlayTest {
         // Reset to ALL MAPS -> HARDCORE Iron Bastion score appears
         composeRule.onNodeWithText("ALL MAPS").performClick()
         composeRule.onNodeWithText("94,850").assertIsDisplayed()
+    }
+
+    @Test
+    fun leaderboardOverlay_togglesBetweenTopScoresAndCareerMilestones() {
+        val profile =
+            CareerProfile(
+                totalKills = 1_600,
+                totalBossesDefeated = 6,
+                highestWave = 12,
+                totalRuns = 12,
+            )
+        composeRule.setContent {
+            AtomStrikeTheme {
+                LeaderboardOverlay(
+                    scores = testScores,
+                    profile = profile,
+                    onClose = {},
+                )
+            }
+        }
+
+        // Default tab is Top Scores
+        composeRule.onNodeWithTag("leaderboard_tab_scores").assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_tab_milestones").assertIsDisplayed()
+        composeRule.onNodeWithText("148,250").assertIsDisplayed()
+
+        // Switch to Milestones tab
+        composeRule.onNodeWithTag("leaderboard_tab_milestones").performClick()
+        composeRule.onNodeWithTag("leaderboard_milestones_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("milestones_summary_count").assertIsDisplayed()
+        composeRule.onNodeWithText("9 / 16 UNLOCKED").assertIsDisplayed()
+        composeRule.onNodeWithTag("milestone_category_kills").assertIsDisplayed()
+
+        // Switch back to Top Scores
+        composeRule.onNodeWithTag("leaderboard_tab_scores").performClick()
+        composeRule.onNodeWithText("148,250").assertIsDisplayed()
     }
 }

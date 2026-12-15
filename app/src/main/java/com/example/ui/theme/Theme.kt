@@ -4,12 +4,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val AtomStrikeColorScheme =
+internal val AtomStrikeColorScheme =
     darkColorScheme(
         primary = OrdnanceAmber,
         onPrimary = ObsidianBackdrop,
         primaryContainer = WarheadOrange,
-        onPrimaryContainer = HudTextPrimary,
+        onPrimaryContainer = ObsidianBackdrop,
         secondary = AegisCyan,
         onSecondary = ObsidianBackdrop,
         secondaryContainer = CarbonElevated,
@@ -17,7 +17,7 @@ private val AtomStrikeColorScheme =
         tertiary = SupplyEmerald,
         onTertiary = ObsidianBackdrop,
         error = SignalCrimson,
-        onError = HudTextPrimary,
+        onError = ObsidianBackdrop,
         background = ObsidianBackdrop,
         onBackground = HudTextPrimary,
         surface = CarbonSurface,

@@ -186,7 +186,7 @@ class BattlefieldAssistiveLayerTest {
     }
 
     @Test
-    fun combatHud_marksAlertBannerPoliteLiveRegion_andExposesAutoSweepToggle() {
+    fun combatHud_marksAlertBannerAssertiveLiveRegion_andExposesAutoSweepToggle() {
         var sweepToggleClicks = 0
 
         composeRule.setContent {
@@ -210,7 +210,7 @@ class BattlefieldAssistiveLayerTest {
         composeRule
             .onNodeWithTag("combat_alert_banner")
             .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
 
         composeRule
             .onNodeWithTag("orbital_auto_sweep_toggle")

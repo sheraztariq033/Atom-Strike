@@ -12,6 +12,7 @@ import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,8 +87,11 @@ class AtomStrikeDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
-                    .allowMainThreadQueries()
+                    .addMigrations(
+                        AtomStrikeDatabase.MIGRATION_1_2,
+                        AtomStrikeDatabase.MIGRATION_2_3,
+                        AtomStrikeDatabase.MIGRATION_3_4,
+                    ).allowMainThreadQueries()
                     .build()
 
             try {
@@ -121,8 +125,11 @@ class AtomStrikeDatabaseMigrationTest {
             val reopenedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
-                    .allowMainThreadQueries()
+                    .addMigrations(
+                        AtomStrikeDatabase.MIGRATION_1_2,
+                        AtomStrikeDatabase.MIGRATION_2_3,
+                        AtomStrikeDatabase.MIGRATION_3_4,
+                    ).allowMainThreadQueries()
                     .build()
 
             try {
@@ -135,6 +142,90 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals("", restoredScores[1].mapName)
             } finally {
                 reopenedDb.close()
+                context.deleteDatabase(dbName)
+            }
+        }
+
+    @Test
+    fun migration3To4_preservesCareerProfileAndAppliesBountyDefaults() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "migration_3_4_test.db"
+            context.deleteDatabase(dbName)
+
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
+
+            // Create a version 3 database matching the pre-migration Room schema
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+                sqlite.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `high_scores` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `waveReached` INTEGER NOT NULL,
+                        `kills` INTEGER NOT NULL,
+                        `bossesDefeated` INTEGER NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `skinName` TEXT NOT NULL,
+                        `mapName` TEXT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `career_profile` (
+                        `id` INTEGER NOT NULL,
+                        `totalKills` INTEGER NOT NULL,
+                        `totalBossesDefeated` INTEGER NOT NULL,
+                        `highestWave` INTEGER NOT NULL,
+                        `highestScore` INTEGER NOT NULL,
+                        `totalRuns` INTEGER NOT NULL,
+                        `selectedSkinName` TEXT NOT NULL,
+                        `selectedDifficultyName` TEXT NOT NULL,
+                        `selectedMapName` TEXT NOT NULL,
+                        `sfxEnabled` INTEGER NOT NULL,
+                        `hapticsEnabled` INTEGER NOT NULL,
+                        `reducedMotionEnabled` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    INSERT INTO `career_profile` (
+                        `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                        `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                        `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
+                    ) VALUES (1, 610, 6, 15, 134500, 14, 'SOLAR_TITAN', 'OVERDRIVE', 'NEO_TOKYO', 1, 1, 1)
+                    """.trimIndent(),
+                )
+                sqlite.version = 3
+            }
+
+            val migratedDb =
+                Room
+                    .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+                    .addMigrations(AtomStrikeDatabase.MIGRATION_3_4)
+                    .allowMainThreadQueries()
+                    .build()
+
+            try {
+                val profile = migratedDb.careerProfileDao().getProfileOnce()
+                assertNotNull(profile)
+                assertEquals(610, profile!!.totalKills)
+                assertEquals(6, profile.totalBossesDefeated)
+                assertEquals(15, profile.highestWave)
+                assertEquals(134_500, profile.highestScore)
+                assertEquals(14, profile.totalRuns)
+                assertEquals(true, profile.reducedMotionEnabled)
+                assertEquals(0L, profile.dailyBountyEpochDay)
+                assertEquals(0, profile.dailyBountyProgress)
+                assertFalse(profile.dailyBountyClaimed)
+                assertEquals(0, profile.loginStreakDays)
+            } finally {
+                migratedDb.close()
                 context.deleteDatabase(dbName)
             }
         }

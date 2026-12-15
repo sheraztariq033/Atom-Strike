@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
+import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 
@@ -184,7 +185,7 @@ internal fun ScalableFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accentColor else HudTextSecondary,
+            color = if (selected) HudTextPrimary else HudTextSecondary,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )

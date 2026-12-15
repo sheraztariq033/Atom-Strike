@@ -260,7 +260,7 @@ internal fun AdaptiveFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) accentColor else HudTextSecondary,
+            color = if (selected) HudTextPrimary else HudTextSecondary,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
