@@ -85,12 +85,7 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -123,12 +118,7 @@ class AtomStrikeDatabaseMigrationTest {
 
         // Re-open database to confirm selectedMapName and new high score survive restart
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -263,7 +253,8 @@ class AtomStrikeDatabaseMigrationTest {
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
+                AtomStrikeDatabase.MIGRATION_4_5,
+                AtomStrikeDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -288,15 +279,15 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration4To5_createsMonetizationCacheTableAndPreservesProfile() = runTest {
+    fun migration5To6_createsMonetizationCacheTableAndPreservesProfile() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_4_5_test.db"
+        val dbName = "migration_5_6_test.db"
         context.deleteDatabase(dbName)
 
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 4 database matching the pre-monetization Room schema
+        // Create a version 5 database matching the pre-monetization Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -332,6 +323,8 @@ class AtomStrikeDatabaseMigrationTest {
                     `dailyBountyProgress` INTEGER NOT NULL,
                     `dailyBountyClaimed` INTEGER NOT NULL,
                     `loginStreakDays` INTEGER NOT NULL,
+                    `sfxVolume` REAL NOT NULL,
+                    `reducedFlashAndShake` INTEGER NOT NULL,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -342,15 +335,16 @@ class AtomStrikeDatabaseMigrationTest {
                     `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
                     `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
                     `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
-                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`
-                ) VALUES (1, 100, 1, 6, 42000, 3, 'DESERT_VANGUARD', 'STANDARD', 'NEO_TOKYO', 1, 1, 0, 20400, 5, 1, 2)
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                    `sfxVolume`, `reducedFlashAndShake`
+                ) VALUES (1, 100, 1, 6, 42000, 3, 'DESERT_VANGUARD', 'STANDARD', 'NEO_TOKYO', 1, 1, 0, 20400, 5, 1, 2, 0.75, 1)
                 """.trimIndent()
             )
-            sqlite.version = 4
+            sqlite.version = 5
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_4_5)
+            .addMigrations(AtomStrikeDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 
@@ -360,10 +354,12 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(42_000, profile!!.highestScore)
             assertEquals(20400L, profile.dailyBountyEpochDay)
             assertEquals(2, profile.loginStreakDays)
+            assertEquals(0.75f, profile.sfxVolume, 0.0001f)
+            assertEquals(true, profile.reducedFlashAndShake)
 
             migratedDb.monetizationCacheDao().upsertCache(
                 com.example.data.MonetizationCacheEntity(
-                    uid = "pilot-v5",
+                    uid = "pilot-v6",
                     pilotDisplayName = "Commander",
                     isSignedIn = true,
                     atomCores = 3400,

@@ -313,21 +313,13 @@ fun TitleOverlay(
                                 }
                             }
 
-                            // 2x2 Navigation Grid (wraps cleanly at expanded font scale)
+                            // Navigation Dock Row (wraps cleanly at expanded font scale)
                             if (expandedFontScale) {
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    DockActionButton(
-                                        label = "CITIES (${BattleMap.entries.size})",
-                                        icon = Icons.Filled.LocationCity,
-                                        accent = mapAccent,
-                                        highlighted = true,
-                                        tag = "maps_button",
-                                        onClick = onOpenMaps
-                                    )
                                     DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
@@ -373,15 +365,6 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         DockActionButton(
-                                            label = "CITIES (${BattleMap.entries.size})",
-                                            icon = Icons.Filled.LocationCity,
-                                            accent = mapAccent,
-                                            highlighted = true,
-                                            tag = "maps_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenMaps
-                                        )
-                                        DockActionButton(
                                             label = stringResource(R.string.armory),
                                             icon = Icons.Filled.Shield,
                                             accent = AegisCyan,
@@ -390,11 +373,6 @@ fun TitleOverlay(
                                             modifier = Modifier.weight(1f),
                                             onClick = onOpenArmory
                                         )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
                                         DockActionButton(
                                             label = stringResource(R.string.shop),
                                             icon = Icons.Filled.Storefront,
@@ -404,6 +382,11 @@ fun TitleOverlay(
                                             modifier = Modifier.weight(1f),
                                             onClick = onOpenShop
                                         )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
                                         DockActionButton(
                                             label = "INTEL",
                                             icon = Icons.Filled.MenuBook,
@@ -577,14 +560,6 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     DockActionButton(
-                                        label = "CITIES (${BattleMap.entries.size})",
-                                        icon = Icons.Filled.LocationCity,
-                                        accent = mapAccent,
-                                        highlighted = true,
-                                        tag = "maps_button",
-                                        onClick = onOpenMaps
-                                    )
-                                    DockActionButton(
                                         label = stringResource(R.string.armory),
                                         icon = Icons.Filled.Shield,
                                         accent = AegisCyan,
@@ -646,15 +621,6 @@ fun TitleOverlay(
                                         modifier = Modifier.weight(1f),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        DockActionButton(
-                                            label = "CITIES (${BattleMap.entries.size})",
-                                            icon = Icons.Filled.LocationCity,
-                                            accent = mapAccent,
-                                            highlighted = true,
-                                            tag = "maps_button",
-                                            modifier = Modifier.weight(1.15f),
-                                            onClick = onOpenMaps
-                                        )
                                         DockActionButton(
                                             label = stringResource(R.string.armory),
                                             icon = Icons.Filled.Shield,

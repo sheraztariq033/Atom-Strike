@@ -193,7 +193,9 @@ class GameViewModel internal constructor(
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
         soundEngine.sfxEnabled = profile.sfxEnabled
+        soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
+        simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setSkin(skin)
         simulation.setDifficulty(diff)
         simulation.setMap(map)
@@ -415,6 +417,33 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun previewSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        soundEngine.sfxVolume = clamped
+        _careerProfile.update { it.copy(sfxVolume = clamped) }
+        launchPersistence("setSfxVolume") {
+            repository.setSfxVolume(clamped)
+        }
+    }
+
+    fun toggleReducedFlashAndShake() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.reducedFlashAndShake
+            current.copy(reducedFlashAndShake = next)
+        }
+        simulation.reducedFlashAndShake = next
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setReducedFlashAndShake") {
+            repository.setReducedFlashAndShake(next)
+        }
+    }
+
     fun toggleReducedMotion() {
         var updated = _careerProfile.value
         _careerProfile.update { current ->
@@ -463,6 +492,15 @@ class GameViewModel internal constructor(
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()
+    }
+
+    fun openArmoryFromGameOver(previewSkin: SiloSkin? = null) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        if (previewSkin != null) {
+            simulation.setSkin(previewSkin)
+        }
+        _activeModal.value = ActiveModal.ARMORY
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {

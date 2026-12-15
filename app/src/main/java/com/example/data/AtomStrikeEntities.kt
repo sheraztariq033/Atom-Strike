@@ -33,7 +33,9 @@ data class CareerProfile(
     val dailyBountyEpochDay: Long = 0L,
     val dailyBountyProgress: Int = 0,
     val dailyBountyClaimed: Boolean = false,
-    val loginStreakDays: Int = 0
+    val loginStreakDays: Int = 0,
+    val sfxVolume: Float = 1.0f,
+    val reducedFlashAndShake: Boolean = false
 )
 
 @Entity(tableName = "monetization_cache")
