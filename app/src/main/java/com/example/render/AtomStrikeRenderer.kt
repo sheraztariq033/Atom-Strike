@@ -20,6 +20,7 @@ import com.example.game.PropKind
 import com.example.game.RayPickingMath
 import com.example.game.TerrainHeightfield
 import com.example.game.WarheadKind
+import com.example.game.WeatherParticleSystem
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -62,6 +63,11 @@ class AtomStrikeRenderer(
     private var vfxInstancedProg = 0
     private var vfxRibbonProg = 0
     private var shadowProg = 0
+    private var shadowDepthProg = 0
+    private var bloomBrightProg = 0
+    private var bloomBlurProg = 0
+    private var compositeProg = 0
+    private var weatherProg = 0
 
     // Cached uniform locations
     private var uSkyZenith = -1
@@ -73,20 +79,54 @@ class AtomStrikeRenderer(
 
     private lateinit var terrainLights: LightUniforms
     private var uTerrainViewProj = -1
+    private var uTerrainLightViewProj = -1
     private var uTerrainGroundTex = -1
     private var uTerrainCliffTex = -1
+    private var uTerrainGroundSurfaceTex = -1
+    private var uTerrainCliffSurfaceTex = -1
+    private var uTerrainShadowMap = -1
+    private var uTerrainShadowEnabled = -1
+    private var uTerrainShadowTexelSize = -1
     private var uTerrainNumCraters = -1
     private var uTerrainCraters = -1
 
     private lateinit var entityLights: LightUniforms
     private var uEntityModel = -1
     private var uEntityViewProj = -1
+    private var uEntityLightViewProj = -1
     private var uEntityArmorTex = -1
+    private var uEntityArmorSurfaceTex = -1
+    private var uEntityShadowMap = -1
+    private var uEntityShadowEnabled = -1
+    private var uEntityShadowTexelSize = -1
     private var uEntityAlbedo = -1
     private var uEntityEmissive = -1
     private var uEntityMetallic = -1
     private var uEntityRoughness = -1
     private var uEntityTexMix = -1
+    private var uEntityFacadeMode = -1
+    private var uEntityFacadeParams = -1
+    private var uEntityFacadeGlowColor = -1
+
+    private var uShadowDepthModel = -1
+    private var uShadowDepthLightViewProj = -1
+
+    private var uBrightSceneTex = -1
+    private var uBrightThreshold = -1
+    private var uBrightKnee = -1
+    private var uBlurSourceTex = -1
+    private var uBlurTexelStep = -1
+    private var uCompSceneTex = -1
+    private var uCompBloomTex = -1
+    private var uCompBloomStrength = -1
+
+    private var uWeatherViewProj = -1
+    private var uWeatherCamRight = -1
+    private var uWeatherCamUp = -1
+    private var uWeatherVel = -1
+    private var uWeatherSize = -1
+    private var uWeatherColor = -1
+    private var uWeatherAlpha = -1
 
     private var uShieldModel = -1
     private var uShieldViewProj = -1
@@ -115,6 +155,45 @@ class AtomStrikeRenderer(
     private var texCliff = 0
     private var texArmor = 0
     private var texMech = 0
+    private var texGroundSurface = 0
+    private var texCliffSurface = 0
+    private var texArmorSurface = 0
+    private var texMechSurface = 0
+
+    // Single-cascade shadow map FBO (1024x1024)
+    private var shadowFbo = 0
+    private var shadowDepthTex = 0
+    private var shadowMapReady = false
+    private var shadowDepthPass = false
+
+    // Linear HDR offscreen FBO + half-resolution ping-pong bloom FBOs
+    private var hdrFbo = 0
+    private var hdrColorTex = 0
+    private var hdrDepthRbo = 0
+    private var bloomFboA = 0
+    private var bloomTexA = 0
+    private var bloomFboB = 0
+    private var bloomTexB = 0
+    private var bloomW = 1
+    private var bloomH = 1
+    private var hdrReady = false
+
+    // GPU-instanced weather particle quad VAO/VBOs
+    private var weatherVao = 0
+    private var weatherQuadVbo = 0
+    private var weatherQuadIbo = 0
+    private var weatherInstanceVbo = 0
+    private val weatherInstanceBuf: FloatBuffer = ByteBuffer
+        .allocateDirect(WeatherParticleSystem.MAX_PARTICLES * WeatherParticleSystem.FLOATS_PER_INSTANCE * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+
+    // Pre-allocated GL handle / draw-buffer scratch arrays (zero per-frame heap allocations)
+    private val singleNoneDrawBuffer = intArrayOf(GLES30.GL_NONE)
+    private val emptyAmbientDust = emptyArray<FloatArray>()
+    private val lightViewMatrix = FloatArray(16)
+    private val lightProjMatrix = FloatArray(16)
+    private val lightViewProjMatrix = FloatArray(16)
 
     private val texDecodeExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "PbrTexDecoder").apply { isDaemon = true }
@@ -226,7 +305,24 @@ class AtomStrikeRenderer(
         ribbonIbo = 0
         ribbonVboMissileCapacity = 0
 
-        // Defer shader compilation & mesh generation across frames 1..3 so Frame 0 swaps
+        // Reset FBO/VAO handles after EGL context creation/loss
+        shadowFbo = 0
+        shadowDepthTex = 0
+        shadowMapReady = false
+        hdrFbo = 0
+        hdrColorTex = 0
+        hdrDepthRbo = 0
+        bloomFboA = 0
+        bloomTexA = 0
+        bloomFboB = 0
+        bloomTexB = 0
+        hdrReady = false
+        weatherVao = 0
+        weatherQuadVbo = 0
+        weatherQuadIbo = 0
+        weatherInstanceVbo = 0
+
+        // Defer shader compilation & mesh generation across frames 1..5 so Frame 0 swaps
         // in <10ms and immediately satisfies Android's SurfaceSyncGroup 1000ms deadline.
         initStage = 0
         lastFrameNanos = System.nanoTime()
@@ -251,8 +347,9 @@ class AtomStrikeRenderer(
                 initStage = 2
             }
             2 -> {
-                // Stage 2: Shadow + VFX shaders & lightweight geometric primitives
+                // Stage 2: Shadow + ShadowDepth + VFX shaders & lightweight geometric primitives
                 shadowProg = GlShaders.createProgram(GlShaders.SHADOW_VERTEX, GlShaders.SHADOW_FRAGMENT)
+                shadowDepthProg = GlShaders.createProgram(GlShaders.SHADOW_DEPTH_VERTEX, GlShaders.SHADOW_DEPTH_FRAGMENT)
                 vfxProg = GlShaders.createProgram(GlShaders.VFX_VERTEX, GlShaders.VFX_FRAGMENT)
                 vfxInstancedProg = GlShaders.createProgram(
                     GlShaders.VFX_INSTANCED_VERTEX,
@@ -274,36 +371,48 @@ class AtomStrikeRenderer(
                 initStage = 3
             }
             3 -> {
-                // Stage 3: PBR Terrain shader + active map heightfield mesh
+                // Stage 3: PBR Terrain shader + active map heightfield mesh + neutral fallback surface maps
                 terrainProg = GlShaders.createProgram(GlShaders.TERRAIN_VERTEX, GlShaders.TERRAIN_FRAGMENT)
                 cacheStage2Uniforms()
                 val map = simulation.selectedMap
                 loadedMap = map
                 texGround = createSolidFallbackTexture(map.fallbackGroundR, map.fallbackGroundG, map.fallbackGroundB)
                 texCliff = createSolidFallbackTexture(map.fallbackCliffR, map.fallbackCliffG, map.fallbackCliffB)
+                texGroundSurface = createSolidFallbackTexture(128, 128, 198)
+                texCliffSurface = createSolidFallbackTexture(128, 128, 214)
                 terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
                 initStage = 4
             }
             4 -> {
-                // Stage 4: Entity PBR shader + sculpted hull/boulder meshes
+                // Stage 4: Entity PBR shader + sculpted hull/boulder meshes + fallback surface maps
                 entityProg = GlShaders.createProgram(GlShaders.ENTITY_VERTEX, GlShaders.ENTITY_FRAGMENT)
                 entityLights = LightUniforms(entityProg)
                 uEntityModel = GLES30.glGetUniformLocation(entityProg, "uModel")
                 uEntityViewProj = GLES30.glGetUniformLocation(entityProg, "uViewProj")
+                uEntityLightViewProj = GLES30.glGetUniformLocation(entityProg, "uLightViewProj")
                 uEntityArmorTex = GLES30.glGetUniformLocation(entityProg, "uArmorTex")
+                uEntityArmorSurfaceTex = GLES30.glGetUniformLocation(entityProg, "uArmorSurfaceTex")
+                uEntityShadowMap = GLES30.glGetUniformLocation(entityProg, "uShadowMap")
+                uEntityShadowEnabled = GLES30.glGetUniformLocation(entityProg, "uShadowEnabled")
+                uEntityShadowTexelSize = GLES30.glGetUniformLocation(entityProg, "uShadowTexelSize")
                 uEntityAlbedo = GLES30.glGetUniformLocation(entityProg, "uAlbedo")
                 uEntityEmissive = GLES30.glGetUniformLocation(entityProg, "uEmissive")
                 uEntityMetallic = GLES30.glGetUniformLocation(entityProg, "uMetallic")
                 uEntityRoughness = GLES30.glGetUniformLocation(entityProg, "uRoughness")
                 uEntityTexMix = GLES30.glGetUniformLocation(entityProg, "uTexMix")
+                uEntityFacadeMode = GLES30.glGetUniformLocation(entityProg, "uFacadeMode")
+                uEntityFacadeParams = GLES30.glGetUniformLocation(entityProg, "uFacadeParams")
+                uEntityFacadeGlowColor = GLES30.glGetUniformLocation(entityProg, "uFacadeGlowColor")
                 texArmor = createSolidFallbackTexture(88, 94, 102)
                 texMech = createSolidFallbackTexture(62, 66, 74)
+                texArmorSurface = createSolidFallbackTexture(128, 128, 104)
+                texMechSurface = createSolidFallbackTexture(128, 128, 92)
                 armoredHullMesh = MeshBuilders.createArmoredHull(8, 0.74f)
                 boulderMesh = MeshBuilders.createBoulderMesh()
                 initStage = 5
             }
             5 -> {
-                // Stage 5: Geodesic Shield shader + sphere mesh + async PBR texture decode
+                // Stage 5: Shield + HDR/Bloom + Weather shaders, FBOs, instanced weather quad, async PBR decode
                 shieldProg = GlShaders.createProgram(GlShaders.SHIELD_VERTEX, GlShaders.SHIELD_FRAGMENT)
                 uShieldModel = GLES30.glGetUniformLocation(shieldProg, "uModel")
                 uShieldViewProj = GLES30.glGetUniformLocation(shieldProg, "uViewProj")
@@ -313,12 +422,40 @@ class AtomStrikeRenderer(
                 uShieldTime = GLES30.glGetUniformLocation(shieldProg, "uTime")
                 uShieldNumRipples = GLES30.glGetUniformLocation(shieldProg, "uNumRipples")
                 uShieldRipples = GLES30.glGetUniformLocation(shieldProg, "uRipples")
+
+                bloomBrightProg = GlShaders.createProgram(GlShaders.POST_VERTEX, GlShaders.BLOOM_BRIGHT_FRAGMENT)
+                uBrightSceneTex = GLES30.glGetUniformLocation(bloomBrightProg, "uSceneTex")
+                uBrightThreshold = GLES30.glGetUniformLocation(bloomBrightProg, "uThreshold")
+                uBrightKnee = GLES30.glGetUniformLocation(bloomBrightProg, "uKnee")
+
+                bloomBlurProg = GlShaders.createProgram(GlShaders.POST_VERTEX, GlShaders.BLOOM_BLUR_FRAGMENT)
+                uBlurSourceTex = GLES30.glGetUniformLocation(bloomBlurProg, "uSourceTex")
+                uBlurTexelStep = GLES30.glGetUniformLocation(bloomBlurProg, "uTexelStep")
+
+                compositeProg = GlShaders.createProgram(GlShaders.POST_VERTEX, GlShaders.COMPOSITE_FRAGMENT)
+                uCompSceneTex = GLES30.glGetUniformLocation(compositeProg, "uSceneTex")
+                uCompBloomTex = GLES30.glGetUniformLocation(compositeProg, "uBloomTex")
+                uCompBloomStrength = GLES30.glGetUniformLocation(compositeProg, "uBloomStrength")
+
+                weatherProg = GlShaders.createProgram(GlShaders.WEATHER_PARTICLE_VERTEX, GlShaders.WEATHER_PARTICLE_FRAGMENT)
+                uWeatherViewProj = GLES30.glGetUniformLocation(weatherProg, "uViewProj")
+                uWeatherCamRight = GLES30.glGetUniformLocation(weatherProg, "uCamRight")
+                uWeatherCamUp = GLES30.glGetUniformLocation(weatherProg, "uCamUp")
+                uWeatherVel = GLES30.glGetUniformLocation(weatherProg, "uParticleVel")
+                uWeatherSize = GLES30.glGetUniformLocation(weatherProg, "uParticleSize")
+                uWeatherColor = GLES30.glGetUniformLocation(weatherProg, "uColor")
+                uWeatherAlpha = GLES30.glGetUniformLocation(weatherProg, "uAlpha")
+
                 sphereMesh = MeshBuilders.createSphere(12, 18)
+                initShadowMapFbo()
+                initHdrAndBloomFbos(viewportW, viewportH)
+                initWeatherParticleMesh()
+
                 val map = loadedMap ?: simulation.selectedMap
-                enqueueAsyncTextureDecode(texGround, map.groundTexRes)
-                enqueueAsyncTextureDecode(texCliff, map.cliffTexRes)
-                enqueueAsyncTextureDecode(texArmor, R.drawable.img_tex_armor_metal_1796816560847)
-                enqueueAsyncTextureDecode(texMech, R.drawable.img_tex_mech_chassis_1796818291758)
+                enqueueAsyncTextureDecode(texGround, texGroundSurface, map.groundTexRes)
+                enqueueAsyncTextureDecode(texCliff, texCliffSurface, map.cliffTexRes)
+                enqueueAsyncTextureDecode(texArmor, texArmorSurface, R.drawable.img_tex_armor_metal_1796816560847)
+                enqueueAsyncTextureDecode(texMech, texMechSurface, R.drawable.img_tex_mech_chassis_1796818291758)
                 lastFrameNanos = System.nanoTime()
                 initStage = 6
             }
@@ -340,13 +477,22 @@ class AtomStrikeRenderer(
         uShadowModel = GLES30.glGetUniformLocation(shadowProg, "uModel")
         uShadowViewProj = GLES30.glGetUniformLocation(shadowProg, "uViewProj")
         uShadowOpacity = GLES30.glGetUniformLocation(shadowProg, "uOpacity")
+
+        uShadowDepthModel = GLES30.glGetUniformLocation(shadowDepthProg, "uModel")
+        uShadowDepthLightViewProj = GLES30.glGetUniformLocation(shadowDepthProg, "uLightViewProj")
     }
 
     private fun cacheStage2Uniforms() {
         terrainLights = LightUniforms(terrainProg)
         uTerrainViewProj = GLES30.glGetUniformLocation(terrainProg, "uViewProj")
+        uTerrainLightViewProj = GLES30.glGetUniformLocation(terrainProg, "uLightViewProj")
         uTerrainGroundTex = GLES30.glGetUniformLocation(terrainProg, "uGroundTex")
         uTerrainCliffTex = GLES30.glGetUniformLocation(terrainProg, "uCliffTex")
+        uTerrainGroundSurfaceTex = GLES30.glGetUniformLocation(terrainProg, "uGroundSurfaceTex")
+        uTerrainCliffSurfaceTex = GLES30.glGetUniformLocation(terrainProg, "uCliffSurfaceTex")
+        uTerrainShadowMap = GLES30.glGetUniformLocation(terrainProg, "uShadowMap")
+        uTerrainShadowEnabled = GLES30.glGetUniformLocation(terrainProg, "uShadowEnabled")
+        uTerrainShadowTexelSize = GLES30.glGetUniformLocation(terrainProg, "uShadowTexelSize")
         uTerrainNumCraters = GLES30.glGetUniformLocation(terrainProg, "uNumCraters")
         uTerrainCraters = GLES30.glGetUniformLocation(terrainProg, "uCraters")
     }
@@ -361,15 +507,19 @@ class AtomStrikeRenderer(
             Matrix.multiplyMM(unshakenViewProjMatrix, 0, projMatrix, 0, unshakenViewMatrix, 0)
             hasValidUnshakenInv = Matrix.invertM(invViewProjMatrix, 0, unshakenViewProjMatrix, 0)
         }
+        if (initStage >= 6) {
+            initHdrAndBloomFbos(viewportW, viewportH)
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES30.glClearColor(0.05f, 0.06f, 0.09f, 1f)
-        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
-
         simulation.drainPendingCommands()
 
         if (initStage < 6) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, viewportW, viewportH)
+            GLES30.glClearColor(0.05f, 0.06f, 0.09f, 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
             advanceInitStage()
             if (initStage >= 2) {
                 updateCamera(0.016f)
@@ -382,17 +532,17 @@ class AtomStrikeRenderer(
             return
         }
 
-        // Live 3D Map / Theater switching: swap terrain geometry & PBR ground/cliff textures cleanly
+        // Live 3D Map / Theater switching: swap terrain geometry & PBR ground/cliff diffuse + surface maps
         val activeMap = simulation.selectedMap
         if (loadedMap != activeMap) {
             loadedMap = activeMap
             terrainMesh = MeshBuilders.createTerrainMesh(52, 56)
-            enqueueAsyncTextureDecode(texGround, activeMap.groundTexRes)
-            enqueueAsyncTextureDecode(texCliff, activeMap.cliffTexRes)
+            enqueueAsyncTextureDecode(texGround, texGroundSurface, activeMap.groundTexRes)
+            enqueueAsyncTextureDecode(texCliff, texCliffSurface, activeMap.cliffTexRes)
         }
 
-        val nextUpload = pendingTextureUploads.poll()
-        if (nextUpload != null) {
+        repeat(2) {
+            val nextUpload = pendingTextureUploads.poll() ?: return@repeat
             uploadBitmapToTexture(nextUpload.texId, nextUpload.bitmap)
             nextUpload.bitmap.recycle()
         }
@@ -405,12 +555,35 @@ class AtomStrikeRenderer(
 
         updateCamera(dt)
         collectDynamicLights()
+
+        // 1. Single-cascade 1024x1024 directional depth shadow map aligned with atmosphere.sunDir
+        val atm = simulation.atmosphere
+        ShadowMapMath.computeLightViewProj(
+            atm.sunDirX, atm.sunDirY, atm.sunDirZ,
+            lightViewMatrix, lightProjMatrix, lightViewProjMatrix
+        )
+        if (shadowMapReady) {
+            drawShadowMapPass()
+        }
+
+        // 2. Main linear HDR scene pass (with automatic fallback to default framebuffer if float FBO unavailable)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, if (hdrReady) hdrFbo else 0)
+        GLES30.glViewport(0, 0, viewportW, viewportH)
+        GLES30.glClearColor(0.05f, 0.06f, 0.09f, 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+
         drawSky()
         drawTerrain()
         drawContactShadows()
         drawEntitiesPass()
         drawShieldDome()
         drawVfxPass()
+        drawWeatherParticlesPass()
+
+        // 3. Half-resolution bright pass + 2-pass separable Gaussian blur + ACES filmic composite
+        if (hdrReady) {
+            drawHdrBloomCompositePass()
+        }
     }
 
     fun projectWorldToScreen(wx: Float, wy: Float, wz: Float, outNormXY: FloatArray): Boolean {
@@ -649,6 +822,7 @@ class AtomStrikeRenderer(
     private fun drawTerrain() {
         GLES30.glUseProgram(terrainProg)
         GLES30.glUniformMatrix4fv(uTerrainViewProj, 1, false, viewProjMatrix, 0)
+        GLES30.glUniformMatrix4fv(uTerrainLightViewProj, 1, false, lightViewProjMatrix, 0)
         bindLightingUniforms(terrainLights)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -658,6 +832,21 @@ class AtomStrikeRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCliff)
         GLES30.glUniform1i(uTerrainCliffTex, 1)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texGroundSurface)
+        GLES30.glUniform1i(uTerrainGroundSurfaceTex, 2)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCliffSurface)
+        GLES30.glUniform1i(uTerrainCliffSurfaceTex, 3)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+        GLES30.glUniform1i(uTerrainShadowMap, 4)
+        GLES30.glUniform1f(uTerrainShadowEnabled, if (shadowMapReady) 1f else 0f)
+        val invShadow = 1f / ShadowMapMath.SHADOW_MAP_SIZE.toFloat()
+        GLES30.glUniform2f(uTerrainShadowTexelSize, invShadow, invShadow)
 
         val numCraters = simulation.craters.size.coerceAtMost(14)
         for (i in 0 until numCraters) {
@@ -675,7 +864,33 @@ class AtomStrikeRenderer(
         terrainMesh.draw()
     }
 
-    /** Soft dark radial contact shadows grounding every 3D unit, boulder, and structure into the canyon floor. */
+    private fun drawShadowMapPass() {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
+        GLES30.glViewport(0, 0, ShadowMapMath.SHADOW_MAP_SIZE, ShadowMapMath.SHADOW_MAP_SIZE)
+        GLES30.glColorMask(false, false, false, false)
+        GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+        GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+        GLES30.glPolygonOffset(2.0f, 4.0f)
+
+        GLES30.glUseProgram(shadowDepthProg)
+        GLES30.glUniformMatrix4fv(uShadowDepthLightViewProj, 1, false, lightViewProjMatrix, 0)
+
+        shadowDepthPass = true
+        try {
+            drawAllEntityGeometry()
+        } finally {
+            shadowDepthPass = false
+            GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glColorMask(true, true, true, true)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, viewportW, viewportH)
+        }
+    }
+
+    /**
+     * Soft dark radial contact discs: when directional shadow mapping is active, kept only as faint
+     * ground cues under high-altitude aerial units; falls back to full contact shadows if shadow FBO failed.
+     */
     private fun drawContactShadows() = withBlendPass(GLES30.GL_ONE_MINUS_SRC_ALPHA) {
         GLES30.glUseProgram(shadowProg)
         GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
@@ -688,10 +903,18 @@ class AtomStrikeRenderer(
             shadowDiscMesh.draw()
         }
 
-        // Silo bunker shadow
-        drawShadowAt(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, 5.2f, 0.52f)
+        if (shadowMapReady) {
+            // Keep faint contact discs only under high-altitude aerial units
+            for (e in simulation.enemies) {
+                if (e.archetype.isAerial) {
+                    drawShadowAt(e.x, e.z, 1.9f, 0.24f)
+                }
+            }
+            return@withBlendPass
+        }
 
-        // City skyscrapers, bridges, streetlights & biome landmarks
+        // Fallback path when GPU driver rejects depth shadow FBO
+        drawShadowAt(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, 5.2f, 0.52f)
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
                 PropKind.SKYSCRAPER -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 0.96f, 0.54f)
@@ -708,8 +931,6 @@ class AtomStrikeRenderer(
                 else -> drawShadowAt(prop.x, prop.z, maxOf(prop.scaleX, prop.scaleZ) * 1.15f, 0.48f)
             }
         }
-
-        // Enemies (aerial drones cast softer shadow on the ground far below them)
         for (e in simulation.enemies) {
             val r = when (e.archetype) {
                 EnemyArchetype.ARACHNID -> 1.5f
@@ -721,8 +942,6 @@ class AtomStrikeRenderer(
             val op = if (e.archetype.isAerial) 0.34f else 0.58f
             drawShadowAt(e.x, e.z, r, op)
         }
-
-        // Fuel depots & supply pods
         for (depot in simulation.fuelDepots) drawShadowAt(depot.x, depot.z, 1.85f, 0.52f)
         for (pod in simulation.supplyPods) drawShadowAt(pod.x, pod.z, 1.75f, if (pod.landed) 0.55f else 0.32f)
     }
@@ -730,12 +949,34 @@ class AtomStrikeRenderer(
     private fun drawEntitiesPass() {
         GLES30.glUseProgram(entityProg)
         GLES30.glUniformMatrix4fv(uEntityViewProj, 1, false, viewProjMatrix, 0)
+        GLES30.glUniformMatrix4fv(uEntityLightViewProj, 1, false, lightViewProjMatrix, 0)
         bindLightingUniforms(entityLights)
 
-        // 1. Theater Environmental Dressing (Skyscrapers with illuminated glass facade, Crystals, Lava Vents, Ruins, Boulders)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+        GLES30.glUniform1i(uEntityShadowMap, 2)
+        GLES30.glUniform1f(uEntityShadowEnabled, if (shadowMapReady) 1f else 0f)
+        val invShadow = 1f / ShadowMapMath.SHADOW_MAP_SIZE.toFloat()
+        GLES30.glUniform2f(uEntityShadowTexelSize, invShadow, invShadow)
+        GLES30.glUniform1f(uEntityFacadeMode, 0f)
+
+        drawAllEntityGeometry()
+    }
+
+    private fun bindEntityMaterialTextures(diffuseTex: Int, surfaceTex: Int) {
+        if (shadowDepthPass) return
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCliff)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, diffuseTex)
         GLES30.glUniform1i(uEntityArmorTex, 0)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, surfaceTex)
+        GLES30.glUniform1i(uEntityArmorSurfaceTex, 1)
+    }
+
+    private fun drawAllEntityGeometry() {
+        // 1. Theater Environmental Dressing (Skyscrapers with procedural window facade, Crystals, Lava Vents, Ruins, Boulders)
+        bindEntityMaterialTextures(texCliff, texCliffSurface)
         val bMap = simulation.selectedMap
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
@@ -752,7 +993,7 @@ class AtomStrikeRenderer(
         }
 
         // 2. Silo Complex, Bridges, Streetlights, Smokestacks & Radar Towers (Brushed military steel/titanium)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texArmor)
+        bindEntityMaterialTextures(texArmor, texArmorSurface)
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
                 PropKind.RADAR_TOWER -> drawRadarTower(prop)
@@ -764,8 +1005,8 @@ class AtomStrikeRenderer(
         }
         drawNuclearSilo()
 
-        // 3. Robotic Invaders, Bosses, Fuel Depots, Supply Pods & Missiles (High-tech carbon-weave mech chassis texture!)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texMech)
+        // 3. Robotic Invaders, Bosses, Fuel Depots, Supply Pods & Missiles (High-tech carbon-weave mech chassis texture)
+        bindEntityMaterialTextures(texMech, texMechSurface)
         for (e in simulation.enemies) drawEnemy(e)
         for (depot in simulation.fuelDepots) drawFuelDepot(depot.x, depot.y, depot.z, depot.pulsePhase)
         for (pod in simulation.supplyPods) drawSupplyPod(pod.x, pod.y, pod.z, pod.landed, pod.pulsePhase)
@@ -820,22 +1061,34 @@ class AtomStrikeRenderer(
         setTransform(x, y + podiumH * 0.5f, z, prop.yawDeg, w * 1.14f, podiumH, d * 1.14f)
         drawMeshPbr(boxMesh, br * 0.62f, bg * 0.62f, bb * 0.64f, 0f, 0f, 0f, 0.55f, 0.52f, 0.72f)
 
-        // 2. Main illuminated glass-and-steel skyscraper shaft (uses texCliff facade texture!)
+        // 2. Main illuminated glass-and-steel skyscraper shaft (procedural multi-story window facade!)
         val shaftH = h * 0.68f
         val shaftCenterY = y + podiumH + shaftH * 0.5f
+        val buildingSeed = prop.accentVariant.toFloat() + x * 0.37f + z * 0.19f
         setTransform(x, shaftCenterY, z, prop.yawDeg, w, shaftH, d)
+        if (!shadowDepthPass) {
+            GLES30.glUniform1f(uEntityFacadeMode, 1f)
+            GLES30.glUniform3f(uEntityFacadeParams, maxOf(4f, w * 1.35f), maxOf(6f, shaftH * 0.90f), buildingSeed)
+            GLES30.glUniform3f(uEntityFacadeGlowColor, nr, ng, nb)
+        }
         drawMeshPbr(
             boxMesh,
             br, bg, bb,
-            nr * 0.16f + 0.08f, ng * 0.16f + 0.08f, nb * 0.18f + 0.08f,
-            0.78f, 0.26f, 0.94f
+            nr * 0.05f, ng * 0.05f, nb * 0.06f,
+            0.78f, 0.12f, 0f
         )
 
-        // 3. Stepped upper crown penthouse
+        // 3. Stepped upper crown penthouse with matching procedural window grid
         val crownH = h * 0.18f
         val crownCenterY = y + podiumH + shaftH + crownH * 0.5f
         setTransform(x, crownCenterY, z, prop.yawDeg, w * 0.68f, crownH, d * 0.68f)
-        drawMeshPbr(boxMesh, br * 0.78f, bg * 0.78f, bb * 0.82f, nr * 0.10f, ng * 0.10f, nb * 0.12f, 0.82f, 0.24f, 0.85f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform3f(uEntityFacadeParams, maxOf(3f, w * 0.92f), maxOf(2f, crownH * 0.85f), buildingSeed + 11.3f)
+        }
+        drawMeshPbr(boxMesh, br * 0.78f, bg * 0.78f, bb * 0.82f, nr * 0.04f, ng * 0.04f, nb * 0.05f, 0.82f, 0.12f, 0f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform1f(uEntityFacadeMode, 0f)
+        }
 
         // 4. Twin glowing neon architectural trim bands wrapping the building
         val bandY1 = y + podiumH + shaftH * 0.52f
@@ -1088,20 +1341,25 @@ class AtomStrikeRenderer(
         val frozen = e.freezeTimer > 0f
         val stunned = e.stunTimer > 0f
         val yawDeg = Math.toDegrees(e.yaw.toDouble()).toFloat()
+        val trait = e.eliteTrait
+        val eliteScale = if (trait != null && !e.archetype.isBoss) 1.18f else 1.0f
 
         val emR = when {
             frozen -> 0.12f + flash * 1.2f
             stunned -> 0.2f
+            trait != null -> trait.tintR * 0.65f + flash * 1.4f
             else -> flash * 1.8f
         }
         val emG = when {
             frozen -> 0.78f + flash * 0.8f
             stunned -> 0.88f
+            trait != null -> trait.tintG * 0.65f + flash * 0.8f
             else -> flash * 0.95f
         }
         val emB = when {
             frozen -> 1.45f
             stunned -> 1.25f
+            trait != null -> trait.tintB * 0.65f + flash * 0.4f
             else -> flash * 0.4f
         }
 
@@ -1110,11 +1368,11 @@ class AtomStrikeRenderer(
                 val bob = sin(e.animPhase) * 0.10f
                 val c = cos(e.yaw); val s = sin(e.yaw)
                 // Tapered octagonal metallic spider carapace
-                setTransform(e.x, e.y + 0.78f + bob, e.z, yawDeg, 1.25f, 0.62f, 1.38f)
+                setTransform(e.x, e.y + 0.78f * eliteScale + bob, e.z, yawDeg, 1.25f * eliteScale, 0.62f * eliteScale, 1.38f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.35f, emR, emG, emB, 0.84f, 0.30f, 0.96f)
                 // Twin glowing crimson optic eyes
                 for (eyeSide in floatArrayOf(-0.22f, 0.22f)) {
-                    setTransform(e.x + s * 0.60f + c * eyeSide, e.y + 0.84f + bob, e.z + c * 0.60f - s * eyeSide, yawDeg, 0.20f, 0.16f, 0.20f)
+                    setTransform(e.x + s * 0.60f * eliteScale + c * eyeSide * eliteScale, e.y + 0.84f * eliteScale + bob, e.z + c * 0.60f * eliteScale - s * eyeSide * eliteScale, yawDeg, 0.20f * eliteScale, 0.16f * eliteScale, 0.20f * eliteScale)
                     drawMeshPbr(sphereMesh, 1.0f, 0.12f, 0.15f, 2.6f, 0.22f, 0.25f, 0.1f, 0.2f, 0f)
                 }
                 // 6 articulated two-segment bent spider legs (angled upper femur + planted lower tibia)
@@ -1123,21 +1381,21 @@ class AtomStrikeRenderer(
                         val stride = sin(e.animPhase + legIdx * 1.5f + side * 1.6f) * 0.26f
                         val lift = maxOf(0f, cos(e.animPhase + legIdx * 1.5f + side * 1.6f)) * 0.22f
                         // Knee joint outward from carapace
-                        val kx = e.x + c * side * 0.82f + s * (legIdx * 0.38f + stride * 0.6f)
-                        val kz = e.z - s * side * 0.82f + c * (legIdx * 0.38f + stride * 0.6f)
-                        val ky = e.y + 0.96f + lift
+                        val kx = e.x + c * side * 0.82f * eliteScale + s * (legIdx * 0.38f + stride * 0.6f) * eliteScale
+                        val kz = e.z - s * side * 0.82f * eliteScale + c * (legIdx * 0.38f + stride * 0.6f) * eliteScale
+                        val ky = e.y + 0.96f * eliteScale + lift
                         // Upper femur
                         setTransform(
-                            (e.x + kx) * 0.5f, (e.y + 0.82f + ky) * 0.5f, (e.z + kz) * 0.5f,
-                            yawDeg, 0.13f, 0.62f, 0.13f, rollDeg = side * -58f
+                            (e.x + kx) * 0.5f, (e.y + 0.82f * eliteScale + ky) * 0.5f, (e.z + kz) * 0.5f,
+                            yawDeg, 0.13f * eliteScale, 0.62f * eliteScale, 0.13f * eliteScale, rollDeg = side * -58f
                         )
                         drawMeshPbr(boxMesh, 0.20f, 0.22f, 0.26f, emR * 0.35f, emG * 0.35f, emB * 0.35f, 0.85f, 0.36f, 0.6f)
                         // Lower tibia down to ground
-                        val fx = e.x + c * side * 1.24f + s * (legIdx * 0.52f + stride)
-                        val fz = e.z - s * side * 1.24f + c * (legIdx * 0.52f + stride)
+                        val fx = e.x + c * side * 1.24f * eliteScale + s * (legIdx * 0.52f + stride) * eliteScale
+                        val fz = e.z - s * side * 1.24f * eliteScale + c * (legIdx * 0.52f + stride) * eliteScale
                         setTransform(
                             (kx + fx) * 0.5f, (ky + e.y + lift * 0.4f) * 0.5f, (kz + fz) * 0.5f,
-                            yawDeg, 0.11f, 0.98f, 0.11f, rollDeg = side * 24f
+                            yawDeg, 0.11f * eliteScale, 0.98f * eliteScale, 0.11f * eliteScale, rollDeg = side * 24f
                         )
                         drawMeshPbr(boxMesh, 0.15f, 0.16f, 0.20f, emR * 0.25f, emG * 0.25f, emB * 0.25f, 0.82f, 0.40f, 0.5f)
                     }
@@ -1148,25 +1406,25 @@ class AtomStrikeRenderer(
                 val stride = sin(e.animPhase) * 0.35f
                 val c = cos(e.yaw); val s = sin(e.yaw)
                 // Tapered armored mech torso
-                setTransform(e.x, e.y + 1.62f + abs(stride) * 0.2f, e.z, yawDeg, 1.95f, 1.45f, 1.75f)
+                setTransform(e.x, e.y + (1.62f + abs(stride) * 0.2f) * eliteScale, e.z, yawDeg, 1.95f * eliteScale, 1.45f * eliteScale, 1.75f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.34f, 0.36f, 0.42f, emR, emG, emB, 0.86f, 0.30f, 0.96f)
                 // Shoulder armor cap
-                setTransform(e.x, e.y + 2.48f + abs(stride) * 0.2f, e.z, yawDeg, 1.35f, 0.55f, 1.25f)
+                setTransform(e.x, e.y + (2.48f + abs(stride) * 0.2f) * eliteScale, e.z, yawDeg, 1.35f * eliteScale, 0.55f * eliteScale, 1.25f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.26f, 0.29f, 0.34f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.26f, 0.92f)
                 // Blazing crimson front chest core
-                setTransform(e.x + s * 0.85f, e.y + 1.72f, e.z + c * 0.85f, yawDeg, 0.42f, 0.42f, 0.26f)
+                setTransform(e.x + s * 0.85f * eliteScale, e.y + 1.72f * eliteScale, e.z + c * 0.85f * eliteScale, yawDeg, 0.42f * eliteScale, 0.42f * eliteScale, 0.26f * eliteScale)
                 drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.2f, 3.0f, 0.25f, 0.28f, 0.1f, 0.2f, 0f)
                 // Twin arm autocannons & heavy legs
                 for (side in floatArrayOf(-0.98f, 0.98f)) {
                     setTransform(
-                        e.x + c * side + s * 0.55f, e.y + 1.55f, e.z - s * side + c * 0.55f,
-                        yawDeg, 0.26f, 1.35f, 0.26f, pitchDeg = 90f
+                        e.x + (c * side + s * 0.55f) * eliteScale, e.y + 1.55f * eliteScale, e.z + (-s * side + c * 0.55f) * eliteScale,
+                        yawDeg, 0.26f * eliteScale, 1.35f * eliteScale, 0.26f * eliteScale, pitchDeg = 90f
                     )
                     drawMeshPbr(cylMesh, 0.22f, 0.24f, 0.28f, 0.6f, 0.12f, 0.12f, 0.90f, 0.26f, 0.7f)
                 }
                 for (side in floatArrayOf(-0.62f, 0.62f)) {
                     val legZOff = if (side < 0f) stride else -stride
-                    setTransform(e.x + c * side + s * legZOff, e.y + 0.68f, e.z - s * side + c * legZOff, yawDeg, 0.48f, 1.35f, 0.56f)
+                    setTransform(e.x + (c * side + s * legZOff) * eliteScale, e.y + 0.68f * eliteScale, e.z + (-s * side + c * legZOff) * eliteScale, yawDeg, 0.48f * eliteScale, 1.35f * eliteScale, 0.56f * eliteScale)
                     drawMeshPbr(armoredHullMesh, 0.22f, 0.24f, 0.28f, emR * 0.4f, emG * 0.4f, emB * 0.4f, 0.82f, 0.36f, 0.85f)
                 }
             }
@@ -1174,29 +1432,29 @@ class AtomStrikeRenderer(
             EnemyArchetype.VIPER -> {
                 val bank = sin(simulation.worldTime * 2.2f + e.id) * 24f
                 // Sleek fighter fuselage
-                setTransform(e.x, e.y, e.z, yawDeg, 0.75f, 0.42f, 2.45f, rollDeg = bank)
+                setTransform(e.x, e.y, e.z, yawDeg, 0.75f * eliteScale, 0.42f * eliteScale, 2.45f * eliteScale, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.24f, 0.26f, 0.35f, emR, emG, emB, 0.90f, 0.22f, 0.95f)
                 // Swept forward nose cone
                 setTransform(
-                    e.x + sin(e.yaw) * 1.45f, e.y, e.z + cos(e.yaw) * 1.45f,
-                    yawDeg, 0.68f, 1.15f, 0.40f, pitchDeg = 90f
+                    e.x + sin(e.yaw) * 1.45f * eliteScale, e.y, e.z + cos(e.yaw) * 1.45f * eliteScale,
+                    yawDeg, 0.68f * eliteScale, 1.15f * eliteScale, 0.40f * eliteScale, pitchDeg = 90f
                 )
                 drawMeshPbr(coneMesh, 0.30f, 0.32f, 0.42f, emR * 0.5f, emG * 0.5f, emB * 0.5f, 0.9f, 0.22f, 0.8f)
                 // Wide delta wings
-                setTransform(e.x, e.y, e.z, yawDeg, 3.15f, 0.12f, 1.05f, rollDeg = bank)
+                setTransform(e.x, e.y, e.z, yawDeg, 3.15f * eliteScale, 0.12f * eliteScale, 1.05f * eliteScale, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.40f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.24f, 0.9f)
                 // Twin glowing magenta thruster nacelles
                 val c = cos(e.yaw); val s = sin(e.yaw)
                 for (side in floatArrayOf(-0.42f, 0.42f)) {
-                    setTransform(e.x - s * 1.25f + c * side, e.y, e.z - c * 1.25f - s * side, yawDeg, 0.28f, 0.22f, 0.28f)
+                    setTransform(e.x + (-s * 1.25f + c * side) * eliteScale, e.y, e.z + (-c * 1.25f - s * side) * eliteScale, yawDeg, 0.28f * eliteScale, 0.22f * eliteScale, 0.28f * eliteScale)
                     drawMeshPbr(sphereMesh, 0.95f, 0.2f, 1.0f, 2.8f, 0.45f, 3.2f, 0.1f, 0.2f, 0f)
                 }
             }
 
             EnemyArchetype.MORTAR -> {
-                setTransform(e.x, e.y + 0.68f, e.z, yawDeg, 2.2f, 0.85f, 2.45f)
+                setTransform(e.x, e.y + 0.68f * eliteScale, e.z, yawDeg, 2.2f * eliteScale, 0.85f * eliteScale, 2.45f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.38f, 0.33f, 0.27f, emR, emG, emB, 0.78f, 0.38f, 0.95f)
-                setTransform(e.x, e.y + 1.48f, e.z, yawDeg, 0.48f, 2.0f, 0.48f, pitchDeg = 42f)
+                setTransform(e.x, e.y + 1.48f * eliteScale, e.z, yawDeg, 0.48f * eliteScale, 2.0f * eliteScale, 0.48f * eliteScale, pitchDeg = 42f)
                 drawMeshPbr(cylMesh, 0.24f, 0.24f, 0.28f, 1.6f, 0.48f, 0.12f, 0.88f, 0.26f, 0.65f)
             }
 
@@ -1325,7 +1583,7 @@ class AtomStrikeRenderer(
         GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
         GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
 
-        // 2. Live Finger Aim Blast-Radius Preview Ring + Dotted Trajectory Arc while dragging
+        // 2. Live Finger Aim Blast-Radius Preview Ring + Persistent High-Contrast Assistive Reticle
         if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
             val (pr, pg, pb) = when (simulation.warheadMode) {
                 WarheadMode.CRYO_SHATTER -> Triple(0.24f, 0.92f, 1.0f)
@@ -1337,6 +1595,20 @@ class AtomStrikeRenderer(
             drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
             setTransform(simulation.pointerTargetX, simulation.pointerTargetY + 0.18f, simulation.pointerTargetZ, -simulation.worldTime * 110f, rPreview * 0.42f, 1f, rPreview * 0.42f)
             drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
+        }
+        if (simulation.phase == GamePhase.PLAYING && simulation.reticleActive) {
+            val isLocked = simulation.lockedTargetId != null
+            val pulse = 1.0f + 0.08f * sin(simulation.worldTime * 8.5f)
+            val outerRadius = (if (simulation.orbitalLaserActive) 5.6f else simulation.currentPreviewRadius) * pulse
+            val (rr, rg, rb) = when {
+                simulation.orbitalLaserActive -> Triple(0.18f, 0.95f, 1.0f)
+                isLocked -> Triple(1.0f, 0.90f, 0.24f)
+                else -> Triple(0.95f, 0.98f, 1.0f)
+            }
+            setTransform(simulation.reticleX, simulation.reticleY + 0.20f, simulation.reticleZ, simulation.worldTime * 60f, outerRadius, 1f, outerRadius)
+            drawMeshVfx(ringMesh, rr, rg, rb, 0.95f, 0.65f)
+            setTransform(simulation.reticleX, simulation.reticleY + 0.22f, simulation.reticleZ, -simulation.worldTime * 95f, outerRadius * 0.48f, 1f, outerRadius * 0.48f)
+            drawMeshVfx(ringMesh, 1.0f, 0.98f, 0.92f, 0.98f, 0.9f)
         }
 
         // 3. Pulsing Danger Rings around Explosive Canyon Fuel Depots
@@ -1433,19 +1705,19 @@ class AtomStrikeRenderer(
             drawMeshVfx(sphereMesh, 1.0f, 0.24f, 0.28f, 0.92f, 0.85f)
         }
 
-        // 12 & 13. Fire Trails, Sparks, Debris Particles & Atmospheric Desert Dust Motes (1 instanced draw call)
+        // 12. Fire Trails, Sparks & Debris Particles (1 instanced draw call)
         drawInstancedParticlesAndDust()
     }
 
-    /** Packs all active particles and ambient dust motes into the dynamic instance VBO and draws in 1 ES 3.0 instanced call. */
+    /** Packs all active particles into the dynamic instance VBO and draws in 1 ES 3.0 instanced call. */
     private fun drawInstancedParticlesAndDust() {
-        val totalCount = simulation.particles.size + simulation.ambientDust.size
+        val totalCount = simulation.particles.size
         if (totalCount <= 0) return
 
         val resized = ensureParticleInstanceCapacity(totalCount)
         val packedCount = VfxBatchBuilder.packParticleAndDustInstances(
             particles = simulation.particles,
-            ambientDust = simulation.ambientDust,
+            ambientDust = emptyAmbientDust,
             atmosphere = simulation.atmosphere,
             outBuffer = particleInstanceBuffer
         )
@@ -1477,6 +1749,89 @@ class AtomStrikeRenderer(
             packedCount
         )
         GLES30.glBindVertexArray(0)
+    }
+
+    /** GPU-instanced weather precipitation & atmospheric debris rendered in a single glDrawElementsInstanced call. */
+    private fun drawWeatherParticlesPass() {
+        if (weatherVao == 0) return
+        val wp = simulation.weatherParticles
+        val profile = wp.activeProfile
+        val count = profile.activeCount.coerceIn(0, WeatherParticleSystem.MAX_PARTICLES)
+        if (count == 0) return
+
+        val floatCount = count * WeatherParticleSystem.FLOATS_PER_INSTANCE
+        weatherInstanceBuf.clear()
+        weatherInstanceBuf.put(wp.instanceData, 0, floatCount)
+        weatherInstanceBuf.flip()
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, weatherInstanceVbo)
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, floatCount * 4, weatherInstanceBuf)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        withBlendPass(GLES30.GL_ONE_MINUS_SRC_ALPHA) {
+            GLES30.glUseProgram(weatherProg)
+            GLES30.glUniformMatrix4fv(uWeatherViewProj, 1, false, viewProjMatrix, 0)
+            // Extract camera right & up basis vectors from column-major view matrix rows
+            GLES30.glUniform3f(uWeatherCamRight, viewMatrix[0], viewMatrix[4], viewMatrix[8])
+            GLES30.glUniform3f(uWeatherCamUp, viewMatrix[1], viewMatrix[5], viewMatrix[9])
+            GLES30.glUniform3f(uWeatherVel, profile.velX, profile.velY, profile.velZ)
+            GLES30.glUniform2f(uWeatherSize, profile.width, profile.length)
+            GLES30.glUniform3f(uWeatherColor, profile.colorR, profile.colorG, profile.colorB)
+            GLES30.glUniform1f(uWeatherAlpha, profile.alpha)
+
+            GLES30.glBindVertexArray(weatherVao)
+            GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, 6, GLES30.GL_UNSIGNED_INT, 0, count)
+            GLES30.glBindVertexArray(0)
+        }
+    }
+
+    /** Half-resolution bright-pass threshold + 2-pass separable Gaussian blur + ACES filmic composite. */
+    private fun drawHdrBloomCompositePass() {
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(false)
+        GLES30.glBindVertexArray(skyVao)
+
+        // Pass 1: Bright-pass extraction into half-res bloomFboA
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glViewport(0, 0, bloomW, bloomH)
+        GLES30.glUseProgram(bloomBrightProg)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hdrColorTex)
+        GLES30.glUniform1i(uBrightSceneTex, 0)
+        GLES30.glUniform1f(uBrightThreshold, 1.08f)
+        GLES30.glUniform1f(uBrightKnee, 0.45f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        // Pass 2: Horizontal separable Gaussian blur (bloomTexA -> bloomFboB)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboB)
+        GLES30.glUseProgram(bloomBlurProg)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
+        GLES30.glUniform1i(uBlurSourceTex, 0)
+        GLES30.glUniform2f(uBlurTexelStep, 1f / bloomW.toFloat(), 0f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        // Pass 3: Vertical separable Gaussian blur (bloomTexB -> bloomFboA)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexB)
+        GLES30.glUniform2f(uBlurTexelStep, 0f, 1f / bloomH.toFloat())
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        // Pass 4: Composite HDR scene + blurred bloom with ACES filmic tone mapping & gamma into default FBO
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, viewportW, viewportH)
+        GLES30.glUseProgram(compositeProg)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hdrColorTex)
+        GLES30.glUniform1i(uCompSceneTex, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
+        GLES30.glUniform1i(uCompBloomTex, 1)
+        GLES30.glUniform1f(uCompBloomStrength, 0.42f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glDepthMask(true)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
 
     /** Packs all active missile parabolic arcs into one camera-facing ribbon VBO and draws in 1 batched call. */
@@ -1748,6 +2103,11 @@ class AtomStrikeRenderer(
         er: Float, eg: Float, eb: Float,
         metallic: Float, roughness: Float, texMix: Float
     ) {
+        if (shadowDepthPass) {
+            GLES30.glUniformMatrix4fv(uShadowDepthModel, 1, false, modelMatrix, 0)
+            mesh.draw()
+            return
+        }
         GLES30.glUniformMatrix4fv(uEntityModel, 1, false, modelMatrix, 0)
         GLES30.glUniform3f(uEntityAlbedo, ar, ag, ab)
         GLES30.glUniform3f(uEntityEmissive, er, eg, eb)
@@ -1800,7 +2160,168 @@ class AtomStrikeRenderer(
         return texIds[0]
     }
 
-    private fun enqueueAsyncTextureDecode(texId: Int, resId: Int) {
+    private fun initShadowMapFbo() {
+        val fbos = IntArray(1)
+        val texs = IntArray(1)
+        GLES30.glGenFramebuffers(1, fbos, 0)
+        GLES30.glGenTextures(1, texs, 0)
+        shadowFbo = fbos[0]
+        shadowDepthTex = texs[0]
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24,
+            ShadowMapMath.SHADOW_MAP_SIZE, ShadowMapMath.SHADOW_MAP_SIZE,
+            0, GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
+        )
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
+        GLES30.glFramebufferTexture2D(
+            GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT,
+            GLES30.GL_TEXTURE_2D, shadowDepthTex, 0
+        )
+        GLES30.glDrawBuffers(1, singleNoneDrawBuffer, 0)
+        GLES30.glReadBuffer(GLES30.GL_NONE)
+
+        shadowMapReady = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
+    private fun releaseHdrAndBloomFbos() {
+        if (hdrFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(hdrFbo), 0)
+        if (hdrColorTex != 0) GLES30.glDeleteTextures(1, intArrayOf(hdrColorTex), 0)
+        if (hdrDepthRbo != 0) GLES30.glDeleteRenderbuffers(1, intArrayOf(hdrDepthRbo), 0)
+        if (bloomFboA != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboA), 0)
+        if (bloomTexA != 0) GLES30.glDeleteTextures(1, intArrayOf(bloomTexA), 0)
+        if (bloomFboB != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboB), 0)
+        if (bloomTexB != 0) GLES30.glDeleteTextures(1, intArrayOf(bloomTexB), 0)
+        hdrFbo = 0; hdrColorTex = 0; hdrDepthRbo = 0
+        bloomFboA = 0; bloomTexA = 0; bloomFboB = 0; bloomTexB = 0
+        hdrReady = false
+    }
+
+    private fun createFloatColorTexture(w: Int, h: Int, internalFormat: Int, format: Int, type: Int): Int {
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, internalFormat, w, h, 0, format, type, null)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        return ids[0]
+    }
+
+    private fun tryInitHdrWithFormat(w: Int, h: Int, internalFormat: Int, format: Int, type: Int): Boolean {
+        val fbos = IntArray(3)
+        val rbos = IntArray(1)
+        GLES30.glGenFramebuffers(3, fbos, 0)
+        GLES30.glGenRenderbuffers(1, rbos, 0)
+
+        hdrFbo = fbos[0]
+        bloomFboA = fbos[1]
+        bloomFboB = fbos[2]
+        hdrDepthRbo = rbos[0]
+
+        bloomW = (w / 2).coerceAtLeast(1)
+        bloomH = (h / 2).coerceAtLeast(1)
+
+        hdrColorTex = createFloatColorTexture(w, h, internalFormat, format, type)
+        GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, hdrDepthRbo)
+        GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT24, w, h)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, hdrFbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, hdrColorTex, 0)
+        GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, hdrDepthRbo)
+        val hdrOk = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+
+        bloomTexA = createFloatColorTexture(bloomW, bloomH, internalFormat, format, type)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, bloomTexA, 0)
+        val bloomAOk = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+
+        bloomTexB = createFloatColorTexture(bloomW, bloomH, internalFormat, format, type)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboB)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, bloomTexB, 0)
+        val bloomBOk = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, 0)
+
+        if (hdrOk && bloomAOk && bloomBOk) {
+            return true
+        }
+        releaseHdrAndBloomFbos()
+        return false
+    }
+
+    private fun initHdrAndBloomFbos(w: Int, h: Int) {
+        releaseHdrAndBloomFbos()
+        if (w <= 0 || h <= 0) return
+        // Prefer compact 32-bit packed float GL_R11F_G11F_B10F; fall back to GL_RGBA16F; else direct default FBO
+        hdrReady = tryInitHdrWithFormat(
+            w, h, GLES30.GL_R11F_G11F_B10F, GLES30.GL_RGB, GLES30.GL_UNSIGNED_INT_10F_11F_11F_REV
+        ) || tryInitHdrWithFormat(
+            w, h, GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT
+        )
+    }
+
+    private fun initWeatherParticleMesh() {
+        val quadVerts = floatArrayOf(
+            -0.5f, -0.5f, 0f, 0f,
+            0.5f, -0.5f, 1f, 0f,
+            0.5f, 0.5f, 1f, 1f,
+            -0.5f, 0.5f, 0f, 1f
+        )
+        val quadIndices = intArrayOf(0, 1, 2, 0, 2, 3)
+
+        val vaos = IntArray(1)
+        val vbos = IntArray(3)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        GLES30.glGenBuffers(3, vbos, 0)
+        weatherVao = vaos[0]
+        weatherQuadVbo = vbos[0]
+        weatherQuadIbo = vbos[1]
+        weatherInstanceVbo = vbos[2]
+
+        GLES30.glBindVertexArray(weatherVao)
+
+        val vBuf = ByteBuffer.allocateDirect(quadVerts.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(quadVerts)
+        vBuf.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, weatherQuadVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quadVerts.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 4 * 4, 0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, 4 * 4, 2 * 4)
+
+        val iBuf = ByteBuffer.allocateDirect(quadIndices.size * 4).order(ByteOrder.nativeOrder()).asIntBuffer().put(quadIndices)
+        iBuf.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, weatherQuadIbo)
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, quadIndices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, weatherInstanceVbo)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            WeatherParticleSystem.MAX_PARTICLES * WeatherParticleSystem.FLOATS_PER_INSTANCE * 4,
+            null,
+            GLES30.GL_STREAM_DRAW
+        )
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, 4 * 4, 0)
+        GLES30.glVertexAttribDivisor(2, 1)
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
+
+    private fun enqueueAsyncTextureDecode(diffuseTexId: Int, surfaceTexId: Int, resId: Int) {
         val appContext = context.applicationContext
         texDecodeExecutor.execute {
             try {
@@ -1821,7 +2342,11 @@ class AtomStrikeRenderer(
                 }
                 val bmp = BitmapFactory.decodeResource(appContext.resources, resId, opts)
                 if (bmp != null) {
-                    pendingTextureUploads.offer(PendingTextureUpload(texId, bmp))
+                    // Synthesize tangent-space normal XY + roughness RGB surface map on worker thread
+                    // before offering diffuse bitmap to the GL thread (which recycles it after upload).
+                    val surfaceBmp = PbrSurfaceMapGenerator.generateSurfaceBitmap(bmp)
+                    pendingTextureUploads.offer(PendingTextureUpload(diffuseTexId, bmp))
+                    pendingTextureUploads.offer(PendingTextureUpload(surfaceTexId, surfaceBmp))
                 }
             } catch (_: Throwable) {
             }
