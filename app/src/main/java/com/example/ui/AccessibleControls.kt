@@ -278,6 +278,7 @@ fun TacticalProgressMeter(
     barHeight: Dp = 6.dp,
     cornerRadius: Dp = 3.dp,
     trackColor: Color = CarbonSurface,
+    border: BorderStroke? = null,
     headerSpacing: Dp = 2.dp,
     header: (@Composable () -> Unit)? = null
 ) {
@@ -285,6 +286,7 @@ fun TacticalProgressMeter(
     val clampedCurrent = current.coerceIn(0f, safeMax)
     val fraction = (clampedCurrent / safeMax).coerceIn(0f, 1f)
     val barShape = RoundedCornerShape(cornerRadius)
+    val borderModifier = if (border != null) Modifier.border(border, barShape) else Modifier
 
     val semanticModifier = Modifier.semantics(mergeDescendants = true) {
         progressBarRangeInfo = ProgressBarRangeInfo(clampedCurrent, 0f..safeMax)
@@ -306,6 +308,7 @@ fun TacticalProgressMeter(
                     .height(barHeight)
                     .clip(barShape)
                     .background(trackColor)
+                    .then(borderModifier)
             ) {
                 Box(
                     modifier = Modifier
@@ -322,6 +325,7 @@ fun TacticalProgressMeter(
                 .height(barHeight)
                 .clip(barShape)
                 .background(trackColor)
+                .then(borderModifier)
         ) {
             Box(
                 modifier = Modifier

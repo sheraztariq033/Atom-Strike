@@ -1,5 +1,8 @@
 package com.example.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -237,13 +240,13 @@ class OverlaySemanticsTest {
             .performClick()
         assertEquals(WarheadMode.RAIL_LANCE, selectedWarhead)
 
-        // Superweapon pads: charging, active, ready
+        // Superweapon pads: charging (clickable for charging toast feedback), active, ready
         composeRule.onNodeWithTag("superweapon_emp_pulse")
             .assert(hasRole(Role.Button))
             .assert(hasOnClickLabel("Activate EMP PULSE"))
             .assert(hasProgressRange(0.45f, 0f..1f))
             .assert(hasStateDescription("Charging 45%"))
-            .assertIsNotEnabled()
+            .assertIsEnabled()
 
         composeRule.onNodeWithTag("superweapon_orbital_laser")
             .assert(hasRole(Role.Button))
@@ -348,16 +351,30 @@ class OverlaySemanticsTest {
 
     @Test
     fun leaderboardOverlay_exposesHeadingAndFilterTabs() {
+        var selectedDifficulty by mutableStateOf<DifficultyMode?>(null)
+
         composeRule.setContent {
             AtomStrikeTheme {
                 LeaderboardOverlay(
                     scores = emptyList(),
+                    selectedDifficulty = selectedDifficulty,
+                    onSelectDifficulty = { selectedDifficulty = it },
                     onClose = {}
                 )
             }
         }
 
         composeRule.onNodeWithText("LOCAL LEADERBOARD").assert(isHeading())
+
+        composeRule.onNodeWithTag("leaderboard_tab_scores")
+            .assert(hasRole(Role.Tab))
+            .assert(isInSelectableGroup())
+            .assertIsSelected()
+
+        composeRule.onNodeWithTag("leaderboard_tab_milestones")
+            .assert(hasRole(Role.Tab))
+            .assert(isInSelectableGroup())
+            .assertIsNotSelected()
 
         composeRule.onNodeWithText("ALL")
             .assert(hasRole(Role.Tab))
@@ -372,26 +389,13 @@ class OverlaySemanticsTest {
 
         composeRule.onNodeWithText("HARDCORE").assertIsSelected()
         composeRule.onNodeWithText("ALL").assertIsNotSelected()
-
-        composeRule.onNodeWithText("ALL MAPS")
-            .assert(hasRole(Role.Tab))
-            .assert(isInSelectableGroup())
-            .assertIsSelected()
-
-        composeRule.onNodeWithText(BattleMap.NEO_TOKYO.displayName)
-            .assert(hasRole(Role.Tab))
-            .assert(isInSelectableGroup())
-            .assertIsNotSelected()
-            .performClick()
-
-        composeRule.onNodeWithText(BattleMap.NEO_TOKYO.displayName).assertIsSelected()
-        composeRule.onNodeWithText("ALL MAPS").assertIsNotSelected()
     }
 
     @Test
     fun pauseOverlay_exposesHeadingAndMergedSwitchRows() {
         var sfxToggled = false
         var hapticsToggled = false
+        var reducedFlashToggled = false
         var reducedMotionToggled = false
 
         composeRule.setContent {
@@ -399,10 +403,12 @@ class OverlaySemanticsTest {
                 PauseOverlay(
                     sfxEnabled = true,
                     hapticsEnabled = false,
+                    reducedFlashAndShake = false,
                     reducedMotionEnabled = false,
                     systemReducedMotion = false,
                     onToggleSfx = { sfxToggled = true },
                     onToggleHaptics = { hapticsToggled = true },
+                    onToggleReducedFlashAndShake = { reducedFlashToggled = true },
                     onToggleReducedMotion = { reducedMotionToggled = true },
                     onResume = {},
                     onRestart = {},
@@ -429,6 +435,14 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(hapticsToggled)
 
+        composeRule.onNodeWithTag("pause_reduced_flash_switch")
+            .assert(hasRole(Role.Switch))
+            .assertIsOff()
+            .assert(hasStateDescription("Off"))
+            .assert(hasText("Reduce Flash & Shake"))
+            .performClick()
+        assertTrue(reducedFlashToggled)
+
         composeRule.onNodeWithTag("pause_reduced_motion_switch")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
@@ -437,11 +451,11 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedMotionToggled)
 
-        // Ensure there are only 3 switch nodes total (no duplicate nested Switch semantics)
+        // Ensure there are only 4 switch nodes total (no duplicate nested Switch semantics)
         val switchNodes = composeRule.onAllNodes(
             SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
         ).fetchSemanticsNodes()
-        assertEquals(3, switchNodes.size)
+        assertEquals(4, switchNodes.size)
     }
 
     @Test
