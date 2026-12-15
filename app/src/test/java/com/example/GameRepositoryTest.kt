@@ -13,6 +13,7 @@ import com.example.data.PurchaseResult
 import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class GameRepositoryTest {
             scores.map { list ->
                 list.filter { it.difficultyName == difficulty }
                     .sortedWith(compareByDescending<HighScoreRecord> { it.score }.thenByDescending { it.waveReached })
-                    .take(30)
+                    .take(50)
             }
 
         override suspend fun insertScore(record: HighScoreRecord): Long {
@@ -86,6 +87,14 @@ class GameRepositoryTest {
 
         override suspend fun updateHapticsEnabled(enabled: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
+        }
+
+        override suspend fun updateSfxVolume(volume: Float) {
+            profile.value = (profile.value ?: CareerProfile()).copy(sfxVolume = volume)
+        }
+
+        override suspend fun updateReducedFlashAndShake(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedFlashAndShake = enabled)
         }
 
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) {
@@ -256,6 +265,43 @@ class GameRepositoryTest {
         assertEquals(5, profileDao.getProfileOnce()?.shieldUpgradeRank)
         assertEquals(5000, profileDao.getProfileOnce()?.alloyBalance)
         assertFalse(HangarUpgrade.AEGIS_CAPACITOR.costForNextRank(5) != null)
+    }
+
+    @Test
+    fun observeScores_queriesPerDifficultyUpTo50Records() = runTest {
+        val highScoreDao = FakeHighScoreDao()
+        val profileDao = FakeCareerProfileDao()
+        val repository = GameRepository(highScoreDao, profileDao)
+
+        for (i in 1..55) {
+            repository.recordCompletedRun(
+                score = 200_000 + i * 100,
+                waveReached = 14,
+                kills = 180,
+                bossesDefeated = 2,
+                difficulty = DifficultyMode.OVERDRIVE,
+                skin = SiloSkin.DESERT_VANGUARD,
+                map = BattleMap.SOLAR_CITADEL
+            )
+        }
+        for (i in 1..5) {
+            repository.recordCompletedRun(
+                score = 20_000 + i * 100,
+                waveReached = 5,
+                kills = 70,
+                bossesDefeated = 1,
+                difficulty = DifficultyMode.STANDARD,
+                skin = SiloSkin.DESERT_VANGUARD,
+                map = BattleMap.EMERALD_WASTELAND
+            )
+        }
+
+        assertEquals(50, repository.observeScores(null).first().size)
+        assertEquals(50, repository.observeScores(DifficultyMode.OVERDRIVE).first().size)
+        val standard = repository.observeScores(DifficultyMode.STANDARD).first()
+        assertEquals(5, standard.size)
+        assertTrue(standard.all { it.difficultyName == DifficultyMode.STANDARD.name })
+        assertTrue(standard.all { it.mapName == BattleMap.EMERALD_WASTELAND.name })
     }
 
     @Test

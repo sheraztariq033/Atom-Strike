@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "273ddd6219cc9558a13d653491aea0c4",
+    "identityHash": "d84bfc8df53ed35c0b57b580ed8d7caf",
     "entities": [
       {
         "tableName": "high_scores",
@@ -72,7 +72,7 @@
       },
       {
         "tableName": "career_profile",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `alloyBalance` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `unlockedShipNames` TEXT NOT NULL, `hullUpgradeRank` INTEGER NOT NULL, `shieldUpgradeRank` INTEGER NOT NULL, `fireRateUpgradeRank` INTEGER NOT NULL, `turretUpgradeRank` INTEGER NOT NULL, `warheadUpgradeRank` INTEGER NOT NULL, `reactorUpgradeRank` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `sfxVolume` REAL NOT NULL, `reducedFlashAndShake` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -171,56 +171,14 @@
             "notNull": true
           },
           {
-            "fieldPath": "alloyBalance",
-            "columnName": "alloyBalance",
-            "affinity": "INTEGER",
+            "fieldPath": "sfxVolume",
+            "columnName": "sfxVolume",
+            "affinity": "REAL",
             "notNull": true
           },
           {
-            "fieldPath": "selectedShipName",
-            "columnName": "selectedShipName",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "unlockedShipNames",
-            "columnName": "unlockedShipNames",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "hullUpgradeRank",
-            "columnName": "hullUpgradeRank",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "shieldUpgradeRank",
-            "columnName": "shieldUpgradeRank",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "fireRateUpgradeRank",
-            "columnName": "fireRateUpgradeRank",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "turretUpgradeRank",
-            "columnName": "turretUpgradeRank",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "warheadUpgradeRank",
-            "columnName": "warheadUpgradeRank",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "reactorUpgradeRank",
-            "columnName": "reactorUpgradeRank",
+            "fieldPath": "reducedFlashAndShake",
+            "columnName": "reducedFlashAndShake",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -235,7 +193,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '273ddd6219cc9558a13d653491aea0c4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd84bfc8df53ed35c0b57b580ed8d7caf')"
     ]
   }
 }

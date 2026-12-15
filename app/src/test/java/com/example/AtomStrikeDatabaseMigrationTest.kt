@@ -89,12 +89,7 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -127,12 +122,7 @@ class AtomStrikeDatabaseMigrationTest {
 
         // Re-open database to confirm selectedMapName and new high score survive restart
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -147,6 +137,63 @@ class AtomStrikeDatabaseMigrationTest {
         } finally {
             reopenedDb.close()
             context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun observeScoresByDifficulty_returnsAllStandardRunsWhenOverdriveExceeds50() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AtomStrikeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val repository = GameRepository(db.highScoreDao(), db.careerProfileDao())
+
+            // Insert 55 high-scoring OVERDRIVE runs
+            for (i in 1..55) {
+                repository.recordCompletedRun(
+                    score = 100_000 + i * 1_000,
+                    waveReached = 15,
+                    kills = 200,
+                    bossesDefeated = 2,
+                    difficulty = DifficultyMode.OVERDRIVE,
+                    skin = SiloSkin.DESERT_VANGUARD,
+                    map = BattleMap.IRON_METROPOLIS
+                )
+            }
+
+            // Insert 5 lower-scoring STANDARD runs
+            for (i in 1..5) {
+                repository.recordCompletedRun(
+                    score = 10_000 + i * 500,
+                    waveReached = 6,
+                    kills = 80,
+                    bossesDefeated = 1,
+                    difficulty = DifficultyMode.STANDARD,
+                    skin = SiloSkin.DESERT_VANGUARD,
+                    map = BattleMap.NEO_TOKYO
+                )
+            }
+
+            // Global top 50 contains only OVERDRIVE runs
+            val globalTop = repository.observeScores(null).first()
+            assertEquals(50, globalTop.size)
+            assertEquals(true, globalTop.all { it.difficultyName == DifficultyMode.OVERDRIVE.name })
+
+            // Querying STANDARD directly returns all 5 STANDARD runs
+            val standardScores = repository.observeScores(DifficultyMode.STANDARD).first()
+            assertEquals(5, standardScores.size)
+            assertEquals(12_500, standardScores.first().score)
+            assertEquals(10_500, standardScores.last().score)
+            assertEquals(true, standardScores.all { it.mapName == BattleMap.NEO_TOKYO.name })
+
+            // Querying OVERDRIVE returns up to 50 OVERDRIVE runs
+            val overdriveScores = repository.observeScores(DifficultyMode.OVERDRIVE).first()
+            assertEquals(50, overdriveScores.size)
+            assertEquals(155_000, overdriveScores.first().score)
+        } finally {
+            db.close()
         }
     }
 
@@ -210,7 +257,8 @@ class AtomStrikeDatabaseMigrationTest {
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
+                AtomStrikeDatabase.MIGRATION_4_5,
+                AtomStrikeDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -237,15 +285,15 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration4To5_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
+    fun migration5To6_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_4_5_test.db"
+        val dbName = "migration_5_6_test.db"
         context.deleteDatabase(dbName)
 
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 4 database matching the pre-hangar Room schema
+        // Create a version 5 database matching the pre-hangar Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -281,6 +329,8 @@ class AtomStrikeDatabaseMigrationTest {
                     `dailyBountyProgress` INTEGER NOT NULL,
                     `dailyBountyClaimed` INTEGER NOT NULL,
                     `loginStreakDays` INTEGER NOT NULL,
+                    `sfxVolume` REAL NOT NULL,
+                    `reducedFlashAndShake` INTEGER NOT NULL,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -291,8 +341,9 @@ class AtomStrikeDatabaseMigrationTest {
                     `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
                     `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
                     `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
-                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`
-                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEO_TOKYO', 1, 1, 1, 20000, 35, 0, 2)
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                    `sfxVolume`, `reducedFlashAndShake`
+                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEO_TOKYO', 1, 1, 1, 20000, 35, 0, 2, 0.75, 1)
                 """.trimIndent()
             )
             sqlite.execSQL(
@@ -303,16 +354,11 @@ class AtomStrikeDatabaseMigrationTest {
                 ) VALUES (1, 62000, 7, 110, 1, 'HARDCORE', 'ARCTIC_AEGIS', 'NEO_TOKYO', 1700000000000)
                 """.trimIndent()
             )
-            sqlite.version = 4
+            sqlite.version = 5
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -360,12 +406,7 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_1_2,
-                AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 

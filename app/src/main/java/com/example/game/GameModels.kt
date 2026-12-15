@@ -6,6 +6,7 @@ import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
 import com.example.data.SiloSkin
+import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
@@ -99,6 +100,11 @@ data class ProjectedFloatingText(
     val isLarge: Boolean
 )
 
+data class SuperweaponChargingNotice(
+    val type: SuperweaponType,
+    val percent: Int
+)
+
 data class GameHudState(
     val phase: GamePhase = GamePhase.TITLE,
     val wave: Int = 1,
@@ -144,6 +150,10 @@ data class GameHudState(
     val lastRunAlloyEarned: Int = 0,
     val defeatSource: DefeatSource? = null,
     val calloutBanner: String? = null,
+    val chargingNotice: SuperweaponChargingNotice? = null,
+    val salvosFiredInRun: Int = 0,
+    val bufferedFireActive: Boolean = false,
+    val bufferedInputSeq: Int = 0,
     val nukeFlashAlpha: Float = 0f,
     val projectedBars: List<ProjectedEnemyBar> = emptyList(),
     val projectedPopups: List<ProjectedFloatingText> = emptyList(),

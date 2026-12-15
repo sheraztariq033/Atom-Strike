@@ -183,7 +183,7 @@ class GameSimulationCombatTest {
         var elapsed = 0f
         var sinceLastKill = 0f
         while (simulation.overdriveTimer > 0f && elapsed < 12f) {
-            if (sinceLastKill >= 2.5f) {
+            if (sinceLastKill >= 2.6f) {
                 killEnemies(1)
                 sinceLastKill = 0f
             }
