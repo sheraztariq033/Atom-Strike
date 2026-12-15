@@ -16,7 +16,11 @@
     <string name="upgrade_draft_subtitle">Select one ordnance module before the next wave arrives</string>
     <string name="wave_cleared_draft_header">WAVE %1$d CLEARED • %2$s</string>
     <string name="upgrade_tier_format">TIER %1$d / %2$d</string>
+    <string name="upgrade_overclock_tier_format">OC +%1$d</string>
     <string name="upgrade_install_action">INSTALL →</string>
+    <string name="overclock_draft_title">OVERCLOCK DRAFT</string>
+    <string name="overclock_draft_subtitle">Standard modules maxed. Install repeatable Overclock tiers for endless escalation.</string>
+    <string name="next_wave_mutators_label">NEXT WAVE MUTATORS</string>
     <string name="installed_modules_label">INSTALLED MODULES</string>
     <string name="no_modules_installed">NO MODULES INSTALLED</string>
     <string name="draft_reroll_format">REROLL (%1$d LEFT)</string>
@@ -31,8 +35,19 @@
     <string name="upgrade_short_repair">REPAIR</string>
     <string name="upgrade_short_pods">PODS</string>
     <string name="upgrade_short_reactor">REACTOR</string>
+    <string name="upgrade_short_oc_yield">OC YIELD</string>
+    <string name="upgrade_short_oc_aegis">OC AEGIS</string>
+    <string name="upgrade_short_oc_fusion">OC FUSION</string>
+    <string name="upgrade_short_oc_ciws">OC CIWS</string>
     <string name="meteor_warning">METEOR STORM DETECTED</string>
-    <string name="orbital_laser_hint">DRAG ACROSS BATTLEFIELD TO SWEEP ORBITAL BEAM</string>
+    <string name="orbital_laser_hint">TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
+    <string name="orbital_auto_sweep_on">AUTO-SWEEP: ON</string>
+    <string name="orbital_auto_sweep_off">AUTO-SWEEP: OFF</string>
+    <string name="battlefield_content_description">Battlefield tactical targeting area</string>
+    <string name="action_cycle_next_target">Cycle next target</string>
+    <string name="action_cycle_previous_target">Cycle previous target</string>
+    <string name="action_fire_salvo">Fire salvo</string>
+    <string name="action_redirect_orbital_beam">Redirect orbital beam</string>
     <string name="mission_failed">SILO COMPROMISED</string>
     <string name="new_high_score">NEW RECORD</string>
     <string name="local_leaderboard_title">LOCAL LEADERBOARD</string>
@@ -90,6 +105,7 @@
 
     <!-- Maps & Codex Overlays -->
     <string name="maps_title">CITIES &amp; ZONES</string>
+    <string name="maps_subtitle_portrait_format">%1$d 3D Cities • %2$d Wilds</string>
     <string name="maps_subtitle_format">%1$d 3D Cities • %2$d Wilds — live 3D preview on right</string>
     <string name="maps_filter_all_format">ALL (%1$d)</string>
     <string name="maps_filter_cities_format">CITIES (%1$d)</string>
