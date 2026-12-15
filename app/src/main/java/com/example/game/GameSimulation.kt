@@ -108,8 +108,10 @@ class GameSimulation(
 
     var worldTime: Float = 0f
         private set
+    @Volatile
     var cameraShake: Float = 0f
         internal set
+    @Volatile
     var nukeFlashAlpha: Float = 0f
         private set
     var siloRecoil: Float = 0f
