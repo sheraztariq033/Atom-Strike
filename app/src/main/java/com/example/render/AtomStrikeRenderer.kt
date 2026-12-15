@@ -1530,7 +1530,7 @@ class AtomStrikeRenderer(
             drawMissileParabolicRibbon(m)
         }
 
-        // 2. Live Finger Aim Blast-Radius Preview Ring + Dotted Trajectory Arc while dragging
+        // 2. Live Finger Aim Blast-Radius Preview Ring + Persistent High-Contrast Assistive Reticle
         if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
             val (pr, pg, pb) = when (simulation.warheadMode) {
                 WarheadMode.CRYO_SHATTER -> Triple(0.24f, 0.92f, 1.0f)
@@ -1542,6 +1542,20 @@ class AtomStrikeRenderer(
             drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
             setTransform(simulation.pointerTargetX, simulation.pointerTargetY + 0.18f, simulation.pointerTargetZ, -simulation.worldTime * 110f, rPreview * 0.42f, 1f, rPreview * 0.42f)
             drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
+        }
+        if (simulation.phase == GamePhase.PLAYING && simulation.reticleActive) {
+            val isLocked = simulation.lockedTargetId != null
+            val pulse = 1.0f + 0.08f * sin(simulation.worldTime * 8.5f)
+            val outerRadius = (if (simulation.orbitalLaserActive) 5.6f else simulation.currentPreviewRadius) * pulse
+            val (rr, rg, rb) = when {
+                simulation.orbitalLaserActive -> Triple(0.18f, 0.95f, 1.0f)
+                isLocked -> Triple(1.0f, 0.90f, 0.24f)
+                else -> Triple(0.95f, 0.98f, 1.0f)
+            }
+            setTransform(simulation.reticleX, simulation.reticleY + 0.20f, simulation.reticleZ, simulation.worldTime * 60f, outerRadius, 1f, outerRadius)
+            drawMeshVfx(ringMesh, rr, rg, rb, 0.95f, 0.65f)
+            setTransform(simulation.reticleX, simulation.reticleY + 0.22f, simulation.reticleZ, -simulation.worldTime * 95f, outerRadius * 0.48f, 1f, outerRadius * 0.48f)
+            drawMeshVfx(ringMesh, 1.0f, 0.98f, 0.92f, 0.98f, 0.9f)
         }
 
         // 3. Pulsing Danger Rings around Explosive Canyon Fuel Depots
