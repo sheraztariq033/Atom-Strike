@@ -99,6 +99,18 @@ data class ProjectedFloatingText(
     val isLarge: Boolean
 )
 
+data class ScreenRouteState(
+    val phase: GamePhase = GamePhase.TITLE,
+    val selectedMap: BattleMap = BattleMap.NEO_TOKYO,
+    val selectedSkin: SiloSkin = SiloSkin.DESERT_VANGUARD,
+    val difficulty: DifficultyMode = DifficultyMode.STANDARD
+)
+
+data class ProjectedOverlayState(
+    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
+    val projectedPopups: List<ProjectedFloatingText> = emptyList()
+)
+
 data class SuperweaponChargingNotice(
     val type: SuperweaponType,
     val percent: Int
@@ -151,9 +163,6 @@ data class GameHudState(
     val salvosFiredInRun: Int = 0,
     val bufferedFireActive: Boolean = false,
     val bufferedInputSeq: Int = 0,
-    val nukeFlashAlpha: Float = 0f,
-    val projectedBars: List<ProjectedEnemyBar> = emptyList(),
-    val projectedPopups: List<ProjectedFloatingText> = emptyList(),
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList()
 )

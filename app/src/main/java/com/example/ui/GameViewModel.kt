@@ -23,6 +23,8 @@ import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
+import com.example.game.ProjectedOverlayState
+import com.example.game.ScreenRouteState
 import com.example.game.SimulationListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -67,8 +69,17 @@ class GameViewModel internal constructor(
     private val repository: GameRepository by lazy(repositoryProvider)
     private val writeMutex = Mutex()
 
+    private val _screenRouteState = MutableStateFlow(ScreenRouteState())
+    val screenRouteState: StateFlow<ScreenRouteState> = _screenRouteState.asStateFlow()
+
     private val _hudState = MutableStateFlow(GameHudState())
     val hudState: StateFlow<GameHudState> = _hudState.asStateFlow()
+
+    private val _projectedOverlayState = MutableStateFlow(ProjectedOverlayState())
+    val projectedOverlayState: StateFlow<ProjectedOverlayState> = _projectedOverlayState.asStateFlow()
+
+    private val _nukeFlashAlpha = MutableStateFlow(0f)
+    val nukeFlashAlpha: StateFlow<Float> = _nukeFlashAlpha.asStateFlow()
 
     private val _activeModal = MutableStateFlow(ActiveModal.NONE)
     val activeModal: StateFlow<ActiveModal> = _activeModal.asStateFlow()
@@ -186,6 +197,15 @@ class GameViewModel internal constructor(
     }
 
     override fun onHudSnapshot(state: GameHudState) {
+        val nextRoute = ScreenRouteState(
+            phase = state.phase,
+            selectedMap = state.selectedMap,
+            selectedSkin = state.selectedSkin,
+            difficulty = state.difficulty
+        )
+        if (_screenRouteState.value != nextRoute) {
+            _screenRouteState.value = nextRoute
+        }
         _hudState.value = state
     }
 
@@ -194,6 +214,14 @@ class GameViewModel internal constructor(
         launchPersistence("saveCheckpoint") {
             repository.saveCheckpoint(checkpoint)
         }
+    }
+
+    override fun onProjectedOverlaySnapshot(state: ProjectedOverlayState) {
+        _projectedOverlayState.value = state
+    }
+
+    override fun onNukeFlashAlpha(alpha: Float) {
+        _nukeFlashAlpha.value = alpha
     }
 
     override fun onRunEnded(

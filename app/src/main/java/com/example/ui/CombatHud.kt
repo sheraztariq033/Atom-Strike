@@ -19,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -59,25 +58,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -93,13 +96,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.game.ProjectedOverlayState
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -116,6 +122,7 @@ import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 private val RailViolet = Color(0xFFB388FF)
 
@@ -129,147 +136,30 @@ fun CombatHud(
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit,
     pauseButtonFocusRequester: FocusRequester? = null,
-    onToggleOrbitalAutoSweep: () -> Unit = {}
+    onToggleOrbitalAutoSweep: () -> Unit = {},
+    isPaused: Boolean = hud.phase == GamePhase.PAUSED,
+    projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null
 ) {
     val fmt = rememberIntegerFormatter()
-    val density = LocalDensity.current
     val reducedMotion = LocalReducedMotion.current
-    val freezePulses = reducedMotion || hud.phase == GamePhase.PAUSED
-
-    val feverPulse = if (freezePulses) {
-        1.0f
-    } else {
-        val feverTransition = rememberInfiniteTransition(label = "overdrive_fever_pulse")
-        val animated by feverTransition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
-            label = "fever_pulse"
-        )
-        animated
-    }
+    val freezePulses = reducedMotion || isPaused || hud.phase == GamePhase.PAUSED
 
     Box(modifier = Modifier.fillMaxSize()) {
         // =========================================================================
         // LAYER 1: 3D-to-2D WORLD-PROJECTED HEALTH BARS & FLOATING DAMAGE POPUPS
         // =========================================================================
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val viewW = constraints.maxWidth.toFloat()
-            val viewH = constraints.maxHeight.toFloat()
-
-            // World-projected compact enemy health bars
-            for (bar in hud.projectedBars) {
-                val barWidthDp = when {
-                    bar.isBoss -> 62.dp
-                    bar.isElite -> 46.dp
-                    else -> 36.dp
-                }
-                val barHeightDp = when {
-                    bar.isBoss -> 6.dp
-                    bar.isElite -> 5.dp
-                    else -> 4.dp
-                }
-                val halfWpx = with(density) { (barWidthDp / 2).toPx() }
-                val halfHpx = with(density) { (barHeightDp / 2).toPx() }
-                val xPx = (bar.screenX * viewW - halfWpx).roundToInt()
-                val yPx = (bar.screenY * viewH - halfHpx).roundToInt()
-
-                val fillColor = when {
-                    bar.isFrozen -> AegisCyan
-                    bar.isBoss -> SignalCrimson
-                    bar.isElite && bar.hpFraction < 0.35f -> SignalCrimson
-                    bar.isElite -> PrototypeGold
-                    bar.hpFraction < 0.35f -> SignalCrimson
-                    else -> OrdnanceAmber
-                }
-                val borderWidth = if (bar.isElite && !bar.isBoss) 1.25.dp else 0.75.dp
-                val borderColor = when {
-                    bar.isFrozen -> AegisCyan
-                    bar.isElite && !bar.isBoss -> PrototypeGold.copy(
-                        alpha = if (freezePulses) 0.95f else (0.72f + 0.25f * feverPulse)
-                    )
-                    else -> Color(0x88FFFFFF)
-                }
-
-                TacticalProgressBar(
-                    progress = bar.hpFraction,
-                    fillColor = fillColor,
-                    modifier = Modifier
-                        .offset { IntOffset(xPx, yPx) }
-                        .width(barWidthDp)
-                        .then(
-                            if (bar.isElite && !bar.isBoss) {
-                                Modifier.testTag("elite_enemy_bar_${bar.id}")
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    height = barHeightDp,
-                    cornerRadius = 3.dp,
-                    trackColor = if (bar.isElite && !bar.isBoss) Color(0xE0140E1E) else Color(0xC80A0D12),
-                    border = BorderStroke(
-                        width = borderWidth,
-                        color = borderColor
-                    )
-                ) {
-                    if (bar.isElite && !bar.isBoss) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .width(3.dp)
-                                .height(barHeightDp)
-                                .background(OverclockViolet)
-                        )
-                    }
-                }
-            }
-
-            // World-projected floating damage, crit, shatter, and chain-explosion popups
-            for (pop in hud.projectedPopups) {
-                val estHalfW = with(density) { (if (pop.isLarge) 64.dp else 28.dp).toPx() }
-                val xPx = (pop.screenX * viewW - estHalfW).roundToInt()
-                val yPx = (pop.screenY * viewH).roundToInt()
-                val baseColor = Color(pop.colorHex.toInt())
-
-                Text(
-                    text = pop.text,
-                    modifier = Modifier
-                        .offset { IntOffset(xPx, yPx) }
-                        .alpha(pop.alpha.coerceIn(0f, 1f)),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = if (pop.isLarge) 16.sp else 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = if (pop.isLarge) 0.9.sp else 0.3.sp,
-                        shadow = Shadow(
-                            color = Color(0xEE05070B),
-                            offset = Offset(1.5f, 2f),
-                            blurRadius = 4f
-                        )
-                    ),
-                    color = baseColor
-                )
-            }
+        if (projectedOverlayStateFlow != null) {
+            ProjectedBattlefieldOverlay(
+                projectedOverlayStateFlow = projectedOverlayStateFlow,
+                freezePulses = freezePulses
+            )
         }
 
         // =========================================================================
         // LAYER 2: GOLDEN OVERDRIVE FEVER SCREEN-EDGE PULSE FRAME
         // =========================================================================
         if (hud.overdriveActive) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(
-                        width = 3.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                PrototypeGold.copy(alpha = 0.85f * feverPulse),
-                                WarheadOrange.copy(alpha = 0.75f * feverPulse),
-                                PrototypeGold.copy(alpha = 0.85f * feverPulse)
-                            )
-                        ),
-                        shape = RectangleShape
-                    )
-            )
+            OverdriveScreenBorder(animatePulse = !freezePulses)
         }
 
         // =========================================================================
@@ -388,16 +278,7 @@ fun CombatHud(
                                 color = if (hud.overdriveActive) PrototypeGold else HudTextPrimary
                             )
                             if (hud.overdriveActive) {
-                                ScalableHudBadge(
-                                    text = "OVERDRIVE 2X",
-                                    textColor = PrototypeGold,
-                                    backgroundColor = PrototypeGold.copy(alpha = 0.25f * feverPulse + 0.12f),
-                                    modifier = Modifier.statusLiveRegion(LiveRegionMode.Polite),
-                                    borderColor = PrototypeGold,
-                                    horizontalPadding = 7.dp,
-                                    verticalPadding = 2.dp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
+                                OverdriveBadge(animatePulse = !freezePulses)
                             } else if (hud.combo >= 2) {
                                 ScalableHudBadge(
                                     text = stringResource(R.string.combo_format, hud.combo),
@@ -1087,6 +968,282 @@ internal fun TacticalStatusBar(
 }
 
 @Composable
+internal fun ProjectedBattlefieldOverlay(
+    projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>,
+    freezePulses: Boolean = false
+) {
+    val overlayState by projectedOverlayStateFlow.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val hasElite = overlayState.projectedBars.any { it.isElite && !it.isBoss }
+    val elitePulseState = if (hasElite && !freezePulses) {
+        val transition = rememberInfiniteTransition(label = "elite_bar_pulse")
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+            label = "elite_border_pulse"
+        )
+    } else {
+        null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { containerSize = it }
+    ) {
+        // Batched world-projected compact enemy health bars in a single Canvas node
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("projected_enemy_bars_canvas")
+        ) {
+            val viewW = size.width
+            val viewH = size.height
+            if (viewW <= 0f || viewH <= 0f) return@Canvas
+
+            val cornerRadiusPx = 3.dp.toPx()
+            val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+            val normalBorderWidthPx = 0.75.dp.toPx()
+            val eliteBorderWidthPx = 1.25.dp.toPx()
+            val normalBorderStroke = Stroke(width = normalBorderWidthPx)
+            val eliteBorderStroke = Stroke(width = eliteBorderWidthPx)
+            val bossW = 62.dp.toPx()
+            val bossH = 6.dp.toPx()
+            val eliteW = 46.dp.toPx()
+            val eliteH = 5.dp.toPx()
+            val normalW = 36.dp.toPx()
+            val normalH = 4.dp.toPx()
+            val eliteStripeW = 3.dp.toPx()
+            val barBgColor = Color(0xC80A0D12)
+            val eliteBgColor = Color(0xE0140E1E)
+            val defaultBorderColor = Color(0x88FFFFFF)
+
+            for (bar in overlayState.projectedBars) {
+                val isEliteBar = bar.isElite && !bar.isBoss
+                val barW = when {
+                    bar.isBoss -> bossW
+                    bar.isElite -> eliteW
+                    else -> normalW
+                }
+                val barH = when {
+                    bar.isBoss -> bossH
+                    bar.isElite -> eliteH
+                    else -> normalH
+                }
+                val left = (bar.screenX * viewW - barW * 0.5f).roundToInt().toFloat()
+                val top = (bar.screenY * viewH - barH * 0.5f).roundToInt().toFloat()
+                val barSize = Size(barW, barH)
+
+                val fillColor = when {
+                    bar.isFrozen -> AegisCyan
+                    bar.isBoss -> SignalCrimson
+                    bar.isElite && bar.hpFraction < 0.35f -> SignalCrimson
+                    bar.isElite -> PrototypeGold
+                    bar.hpFraction < 0.35f -> SignalCrimson
+                    else -> OrdnanceAmber
+                }
+
+                // Rounded background track
+                drawRoundRect(
+                    color = if (isEliteBar) eliteBgColor else barBgColor,
+                    topLeft = Offset(left, top),
+                    size = barSize,
+                    cornerRadius = cornerRadius
+                )
+
+                // Clipped HP fill bar
+                val hpFrac = bar.hpFraction.coerceIn(0f, 1f)
+                if (hpFrac > 0f) {
+                    clipRect(
+                        left = left,
+                        top = top,
+                        right = left + barW * hpFrac,
+                        bottom = top + barH
+                    ) {
+                        drawRoundRect(
+                            color = fillColor,
+                            topLeft = Offset(left, top),
+                            size = barSize,
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
+
+                // Elite left accent stripe
+                if (isEliteBar) {
+                    clipRect(
+                        left = left,
+                        top = top,
+                        right = left + eliteStripeW,
+                        bottom = top + barH
+                    ) {
+                        drawRoundRect(
+                            color = OverclockViolet,
+                            topLeft = Offset(left, top),
+                            size = barSize,
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
+
+                // Border stroke
+                val borderWidthPx = if (isEliteBar) eliteBorderWidthPx else normalBorderWidthPx
+                val halfBorderPx = borderWidthPx * 0.5f
+                val borderStroke = if (isEliteBar) eliteBorderStroke else normalBorderStroke
+                val borderColor = when {
+                    bar.isFrozen -> AegisCyan
+                    isEliteBar -> PrototypeGold.copy(
+                        alpha = if (freezePulses) 0.95f else (0.72f + 0.25f * (elitePulseState?.value ?: 1.0f))
+                    )
+                    else -> defaultBorderColor
+                }
+                drawRoundRect(
+                    color = borderColor,
+                    topLeft = Offset(left + halfBorderPx, top + halfBorderPx),
+                    size = Size(
+                        (barW - borderWidthPx).coerceAtLeast(0f),
+                        (barH - borderWidthPx).coerceAtLeast(0f)
+                    ),
+                    cornerRadius = cornerRadius,
+                    style = borderStroke
+                )
+            }
+        }
+
+        // Semantics anchors for elite enemy bars & world-projected floating damage popups
+        if (containerSize.width > 0 && containerSize.height > 0) {
+            val viewW = containerSize.width.toFloat()
+            val viewH = containerSize.height.toFloat()
+            for (bar in overlayState.projectedBars) {
+                if (bar.isElite && !bar.isBoss) {
+                    key("elite_${bar.id}") {
+                        val halfWpx = with(density) { (46.dp / 2).toPx() }
+                        val halfHpx = with(density) { (5.dp / 2).toPx() }
+                        val xPx = (bar.screenX * viewW - halfWpx).roundToInt()
+                        val yPx = (bar.screenY * viewH - halfHpx).roundToInt()
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(xPx, yPx) }
+                                .width(46.dp)
+                                .height(5.dp)
+                                .testTag("elite_enemy_bar_${bar.id}")
+                        )
+                    }
+                }
+            }
+            for (pop in overlayState.projectedPopups) {
+                key(pop.id) {
+                    val estHalfW = with(density) { (if (pop.isLarge) 64.dp else 28.dp).toPx() }
+                    val xPx = (pop.screenX * viewW - estHalfW).roundToInt()
+                    val yPx = (pop.screenY * viewH).roundToInt()
+                    val baseColor = Color(pop.colorHex.toInt())
+
+                    Text(
+                        text = pop.text,
+                        modifier = Modifier
+                            .offset { IntOffset(xPx, yPx) }
+                            .graphicsLayer { alpha = pop.alpha.coerceIn(0f, 1f) },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = if (pop.isLarge) 16.sp else 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = if (pop.isLarge) 0.9.sp else 0.3.sp,
+                            shadow = Shadow(
+                                color = Color(0xEE05070B),
+                                offset = Offset(1.5f, 2f),
+                                blurRadius = 4f
+                            )
+                        ),
+                        color = baseColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OverdriveScreenBorder(
+    animatePulse: Boolean
+) {
+    val pulseState = if (animatePulse) {
+        val transition = rememberInfiniteTransition(label = "overdrive_border_pulse")
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+            label = "fever_border_pulse"
+        )
+    } else {
+        null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val pulse = pulseState?.value ?: 1.0f
+                val strokePx = 3.dp.toPx()
+                val halfStroke = strokePx * 0.5f
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            PrototypeGold.copy(alpha = 0.85f * pulse),
+                            WarheadOrange.copy(alpha = 0.75f * pulse),
+                            PrototypeGold.copy(alpha = 0.85f * pulse)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    ),
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(
+                        (size.width - strokePx).coerceAtLeast(0f),
+                        (size.height - strokePx).coerceAtLeast(0f)
+                    ),
+                    style = Stroke(width = strokePx)
+                )
+            }
+    )
+}
+
+@Composable
+internal fun OverdriveBadge(
+    animatePulse: Boolean
+) {
+    val pulseState = if (animatePulse) {
+        val transition = rememberInfiniteTransition(label = "overdrive_badge_pulse")
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+            label = "fever_badge_pulse"
+        )
+    } else {
+        null
+    }
+
+    Box(
+        modifier = Modifier
+            .statusLiveRegion(LiveRegionMode.Polite)
+            .clip(RoundedCornerShape(6.dp))
+            .drawBehind {
+                val pulse = pulseState?.value ?: 1.0f
+                drawRect(color = PrototypeGold.copy(alpha = 0.25f * pulse + 0.12f))
+            }
+            .border(1.dp, PrototypeGold, RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = "OVERDRIVE 2X",
+            style = MaterialTheme.typography.labelSmall,
+            color = PrototypeGold,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
+
+@Composable
 private fun warheadRoleText(mode: WarheadMode): String = when (mode) {
     WarheadMode.THERMOBARIC -> stringResource(R.string.warhead_role_thermobaric)
     WarheadMode.CRYO_SHATTER -> stringResource(R.string.warhead_role_cryo)
@@ -1094,7 +1251,7 @@ private fun warheadRoleText(mode: WarheadMode): String = when (mode) {
 }
 
 @Composable
-private fun SuperweaponPad(
+internal fun SuperweaponPad(
     type: SuperweaponType,
     charge: Float,
     icon: ImageVector,
@@ -1143,17 +1300,16 @@ private fun SuperweaponPad(
             shakeOffsetPx.snapTo(0f)
         }
     }
-    val pulseAlpha = if (freezePulses || !isReady) {
-        1.0f
-    } else {
+    val pulseAlphaState = if (isReady && !freezePulses) {
         val infinite = rememberInfiniteTransition(label = "ready_pulse_${type.name}")
-        val animated by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0.45f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
             label = "pulse_alpha"
         )
-        animated
+    } else {
+        null
     }
 
     Box(
@@ -1161,13 +1317,19 @@ private fun SuperweaponPad(
             .graphicsLayer { translationX = shakeOffsetPx.value }
             .defaultMinSize(minWidth = minDiameter, minHeight = minDiameter)
             .clip(padShape)
-            .background(
-                if (isReady) {
-                    accentColor.copy(alpha = if (freezePulses) 0.28f else 0.24f * pulseAlpha)
+            .drawBehind {
+                val bgColor = if (isReady) {
+                    val alpha = if (freezePulses) {
+                        0.28f
+                    } else {
+                        0.24f * (pulseAlphaState?.value ?: 1.0f)
+                    }
+                    accentColor.copy(alpha = alpha)
                 } else {
                     CarbonGlass
                 }
-            )
+                drawRect(color = bgColor)
+            }
             .then(
                 if (isReady && freezePulses) {
                     Modifier.border(2.dp, accentColor, padShape)
