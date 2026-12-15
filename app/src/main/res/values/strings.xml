@@ -56,6 +56,12 @@
     <string name="sfx_label">SFX Audio</string>
     <string name="sfx_volume_label">SFX Volume</string>
     <string name="haptics_label">Haptic Blast</string>
+    <string name="new_run">NEW RUN</string>
+    <string name="resume_wave_format">RESUME WAVE %1$d</string>
+    <string name="overwrite_checkpoint_title">OVERWRITE SAVED RUN?</string>
+    <string name="overwrite_checkpoint_body">Wave %1$d on %2$s (%3$s pts) will be erased and replaced with a fresh Wave 1 deployment.</string>
+    <string name="overwrite_checkpoint_confirm">START NEW RUN</string>
+    <string name="cancel">CANCEL</string>
     <string name="reduced_flash_shake_label">Reduce Flash &amp; Shake</string>
     <string name="reduced_motion_label">Reduced Motion</string>
     <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>

@@ -137,16 +137,25 @@ class GameRepositoryTest {
             schemaV6.exists()
         )
         val contentV6 = schemaV6.readText()
-        assertTrue(contentV6.contains("\"tableName\": \"daily_contracts\""))
-        assertTrue(contentV6.contains("\"tableName\": \"daily_operations\""))
-        assertTrue(contentV6.contains("\"columnName\": \"commandCredits\""))
+        assertTrue(contentV6.contains("\"tableName\": \"saved_run_checkpoint\""))
 
-        assertEquals(5, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV7 = File("schemas/com.example.data.AtomStrikeDatabase/7.json")
+        assertTrue(
+            "Expected exported Room schema v7 at ${schemaV7.absolutePath}",
+            schemaV7.exists()
+        )
+        val contentV7 = schemaV7.readText()
+        assertTrue(contentV7.contains("\"tableName\": \"daily_contracts\""))
+        assertTrue(contentV7.contains("\"tableName\": \"daily_operations\""))
+        assertTrue(contentV7.contains("\"columnName\": \"commandCredits\""))
+
+        assertEquals(6, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_4_5))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_5_6))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_6_7))
     }
 
     @Test

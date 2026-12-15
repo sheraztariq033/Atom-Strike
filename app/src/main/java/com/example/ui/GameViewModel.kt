@@ -17,6 +17,7 @@ import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreRecord
+import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -95,6 +96,9 @@ class GameViewModel internal constructor(
     )
     val dailyOperation: StateFlow<DailyOperationRecord?> = _dailyOperation.asStateFlow()
 
+    private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
+    val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
+
     private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
     val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
 
@@ -163,6 +167,13 @@ class GameViewModel internal constructor(
                         }
                     }
             }
+            launch {
+                repository.savedCheckpoint
+                    .catch { e -> Log.e(TAG, "Failed to observe saved checkpoint", e) }
+                    .collect { checkpoint ->
+                        _savedCheckpoint.value = checkpoint
+                    }
+            }
         }
     }
 
@@ -198,8 +209,8 @@ class GameViewModel internal constructor(
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
-        simulation.setSkin(skin)
-        if (simulation.activeDailyOperation == null) {
+        if (simulation.phase == GamePhase.TITLE && simulation.activeDailyOperation == null) {
+            simulation.setSkin(skin)
             simulation.setDifficulty(diff)
             simulation.setMap(map)
         }
@@ -222,6 +233,13 @@ class GameViewModel internal constructor(
         _hudState.value = state
     }
 
+    override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+        _savedCheckpoint.value = checkpoint
+        launchPersistence("saveCheckpoint") {
+            repository.saveCheckpoint(checkpoint)
+        }
+    }
+
     override fun onRunEnded(
         runId: Long,
         score: Int,
@@ -233,7 +251,9 @@ class GameViewModel internal constructor(
         map: BattleMap
     ) {
         val dailyOpEpochDay = simulation.activeDailyOperation?.epochDay
+        _savedCheckpoint.value = null
         launchPersistence("recordCompletedRun") {
+            repository.clearCheckpoint()
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -259,6 +279,10 @@ class GameViewModel internal constructor(
     fun startGame() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
         val profile = _careerProfile.value
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
@@ -267,10 +291,17 @@ class GameViewModel internal constructor(
         simulation.startNewRun()
     }
 
+    fun resumeSavedRun() {
+        val checkpoint = _savedCheckpoint.value ?: return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        simulation.restoreCheckpoint(checkpoint)
+    }
+
     fun restartCurrentRun() {
         val activeOp = simulation.activeDailyOperation
         if (activeOp != null) {
-            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+            soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
             _activeModal.value = ActiveModal.NONE
             simulation.startDailyOperation(activeOp)
         } else {
@@ -475,9 +506,11 @@ class GameViewModel internal constructor(
 
     fun pauseIfPlaying() {
         simulation.pauseIfPlaying()
+        simulation.requestCheckpoint()
     }
 
     fun returnToMenu() {
+        simulation.requestCheckpoint()
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()

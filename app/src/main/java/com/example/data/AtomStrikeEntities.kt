@@ -2,6 +2,7 @@ package com.example.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.game.GamePhase
 
 @Entity(tableName = "high_scores")
 data class HighScoreRecord(
@@ -85,3 +86,171 @@ data class DailyOperationRecord(
     val isCompleted: Boolean = false,
     val completionRewardClaimed: Boolean = false
 )
+
+@Entity(tableName = "saved_run_checkpoint")
+data class SavedRunCheckpoint(
+    @PrimaryKey val id: Int = 1,
+    val mapName: String,
+    val skinName: String,
+    val difficultyName: String,
+    val warheadModeName: String,
+    val wave: Int,
+    val score: Int,
+    val kills: Int,
+    val bossesDefeated: Int,
+    val hull: Float,
+    val maxHull: Float,
+    val shield: Float,
+    val maxShield: Float,
+    val empCharge: Float,
+    val laserCharge: Float,
+    val nukeCharge: Float,
+    val upgradeStacksEncoded: String,
+    val activePhaseName: String,
+    val pendingUpgradeChoicesEncoded: String,
+    val savedAtMs: Long = System.currentTimeMillis()
+)
+
+data class RunCheckpoint(
+    val map: BattleMap,
+    val skin: SiloSkin,
+    val difficulty: DifficultyMode,
+    val warheadMode: WarheadMode,
+    val wave: Int,
+    val score: Int,
+    val kills: Int,
+    val bossesDefeated: Int,
+    val hull: Float,
+    val maxHull: Float,
+    val shield: Float,
+    val maxShield: Float,
+    val empCharge: Float,
+    val laserCharge: Float,
+    val nukeCharge: Float,
+    val upgradeStacks: Map<UpgradeId, Int>,
+    val activePhase: GamePhase,
+    val pendingUpgradeChoices: List<UpgradeId>,
+    val savedAtMs: Long = System.currentTimeMillis()
+)
+
+object RunCheckpointCodec {
+    private val maxStacksById: Map<UpgradeId, Int> =
+        UpgradeCatalog.all.associate { it.id to it.maxStacks }
+
+    fun toEntity(checkpoint: RunCheckpoint): SavedRunCheckpoint {
+        val stacksEncoded = checkpoint.upgradeStacks.entries
+            .filter { it.value > 0 }
+            .sortedBy { it.key.ordinal }
+            .joinToString(",") { "${it.key.name}:${it.value}" }
+
+        val choicesEncoded = checkpoint.pendingUpgradeChoices
+            .joinToString(",") { it.name }
+
+        return SavedRunCheckpoint(
+            id = 1,
+            mapName = checkpoint.map.name,
+            skinName = checkpoint.skin.name,
+            difficultyName = checkpoint.difficulty.name,
+            warheadModeName = checkpoint.warheadMode.name,
+            wave = checkpoint.wave,
+            score = checkpoint.score,
+            kills = checkpoint.kills,
+            bossesDefeated = checkpoint.bossesDefeated,
+            hull = checkpoint.hull,
+            maxHull = checkpoint.maxHull,
+            shield = checkpoint.shield,
+            maxShield = checkpoint.maxShield,
+            empCharge = checkpoint.empCharge,
+            laserCharge = checkpoint.laserCharge,
+            nukeCharge = checkpoint.nukeCharge,
+            upgradeStacksEncoded = stacksEncoded,
+            activePhaseName = checkpoint.activePhase.name,
+            pendingUpgradeChoicesEncoded = choicesEncoded,
+            savedAtMs = checkpoint.savedAtMs
+        )
+    }
+
+    fun fromEntityOrNull(entity: SavedRunCheckpoint): RunCheckpoint? {
+        val map = BattleMap.entries.firstOrNull { it.name == entity.mapName } ?: return null
+        val skin = SiloSkin.entries.firstOrNull { it.name == entity.skinName } ?: return null
+        val difficulty = DifficultyMode.entries.firstOrNull { it.name == entity.difficultyName } ?: return null
+        val warheadMode = WarheadMode.entries.firstOrNull { it.name == entity.warheadModeName } ?: return null
+        val phase = GamePhase.entries.firstOrNull { it.name == entity.activePhaseName } ?: return null
+        if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED && phase != GamePhase.UPGRADE_DRAFT) {
+            return null
+        }
+
+        if (entity.wave < 1 || entity.score < 0 || entity.kills < 0 || entity.bossesDefeated < 0) {
+            return null
+        }
+        val floats = floatArrayOf(
+            entity.hull,
+            entity.maxHull,
+            entity.shield,
+            entity.maxShield,
+            entity.empCharge,
+            entity.laserCharge,
+            entity.nukeCharge
+        )
+        if (floats.any { it.isNaN() || it.isInfinite() }) return null
+        if (entity.maxHull <= 0f || entity.hull <= 0f || entity.maxShield < 0f || entity.shield < 0f) {
+            return null
+        }
+        if (entity.empCharge < 0f || entity.laserCharge < 0f || entity.nukeCharge < 0f) {
+            return null
+        }
+
+        val stacks = decodeUpgradeStacks(entity.upgradeStacksEncoded) ?: return null
+        val choices = decodeUpgradeChoices(entity.pendingUpgradeChoicesEncoded) ?: return null
+        if (phase == GamePhase.UPGRADE_DRAFT && choices.isEmpty()) {
+            return null
+        }
+
+        return RunCheckpoint(
+            map = map,
+            skin = skin,
+            difficulty = difficulty,
+            warheadMode = warheadMode,
+            wave = entity.wave,
+            score = entity.score,
+            kills = entity.kills,
+            bossesDefeated = entity.bossesDefeated,
+            hull = entity.hull.coerceAtMost(entity.maxHull),
+            maxHull = entity.maxHull,
+            shield = entity.shield.coerceAtMost(entity.maxShield),
+            maxShield = entity.maxShield,
+            empCharge = entity.empCharge,
+            laserCharge = entity.laserCharge,
+            nukeCharge = entity.nukeCharge,
+            upgradeStacks = stacks,
+            activePhase = phase,
+            pendingUpgradeChoices = choices,
+            savedAtMs = entity.savedAtMs
+        )
+    }
+
+    private fun decodeUpgradeStacks(encoded: String): Map<UpgradeId, Int>? {
+        if (encoded.isBlank()) return emptyMap()
+        val result = LinkedHashMap<UpgradeId, Int>()
+        for (token in encoded.split(",")) {
+            val parts = token.split(":")
+            if (parts.size != 2) return null
+            val id = UpgradeId.entries.firstOrNull { it.name == parts[0].trim() } ?: return null
+            val count = parts[1].trim().toIntOrNull() ?: return null
+            val maxAllowed = maxStacksById[id] ?: return null
+            if (count <= 0 || count > maxAllowed) return null
+            result[id] = count
+        }
+        return result
+    }
+
+    private fun decodeUpgradeChoices(encoded: String): List<UpgradeId>? {
+        if (encoded.isBlank()) return emptyList()
+        val result = ArrayList<UpgradeId>()
+        for (token in encoded.split(",")) {
+            val id = UpgradeId.entries.firstOrNull { it.name == token.trim() } ?: return null
+            result.add(id)
+        }
+        return result
+    }
+}

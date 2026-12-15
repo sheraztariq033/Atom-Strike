@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class RunSaveResult(
     val isNewHighScore: Boolean,
@@ -32,9 +35,12 @@ open class GameRepository(
     private val highScoreDao: HighScoreDao,
     private val careerProfileDao: CareerProfileDao,
     private val dailyOpsDao: DailyOpsDao = InMemoryDailyOpsDao(),
+    private val runCheckpointDao: RunCheckpointDao? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val epochDayProvider: (() -> Long)? = null
 ) {
+    private val checkpointMutex = Mutex()
+
     constructor(
         database: AtomStrikeDatabase,
         epochDayProvider: (() -> Long)? = null
@@ -43,6 +49,7 @@ open class GameRepository(
         highScoreDao = database.highScoreDao(),
         careerProfileDao = database.careerProfileDao(),
         dailyOpsDao = database.dailyOpsDao(),
+        runCheckpointDao = database.runCheckpointDao(),
         clockMillis = if (epochDayProvider != null) {
             { epochDayProvider() * DailyOpsGenerator.MILLIS_PER_DAY }
         } else {
@@ -102,6 +109,47 @@ open class GameRepository(
 
     open val dailyOperation: Flow<DailyOperationRecord?> = _activeEpochDay.flatMapLatest { day ->
         dailyOpsDao.observeOperationForDay(day)
+    }
+
+    open val savedCheckpoint: Flow<RunCheckpoint?> = runCheckpointDao?.observeCheckpoint()
+        ?.map { entity ->
+            if (entity == null) {
+                null
+            } else {
+                val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
+                if (decoded == null) {
+                    checkpointMutex.withLock {
+                        runCheckpointDao.clearCheckpoint()
+                    }
+                }
+                decoded
+            }
+        } ?: flowOf(null)
+
+    open suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
+        val dao = runCheckpointDao ?: return
+        checkpointMutex.withLock {
+            dao.upsertCheckpoint(RunCheckpointCodec.toEntity(checkpoint))
+        }
+    }
+
+    open suspend fun clearCheckpoint() {
+        val dao = runCheckpointDao ?: return
+        checkpointMutex.withLock {
+            dao.clearCheckpoint()
+        }
+    }
+
+    open suspend fun loadValidCheckpointOnce(): RunCheckpoint? {
+        val dao = runCheckpointDao ?: return null
+        return checkpointMutex.withLock {
+            val entity = dao.getCheckpointOnce() ?: return@withLock null
+            val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
+            if (decoded == null) {
+                dao.clearCheckpoint()
+            }
+            decoded
+        }
     }
 
     open suspend fun ensureProfileInitialized(): CareerProfile {

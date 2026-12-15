@@ -260,11 +260,7 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(
-                AtomStrikeDatabase.MIGRATION_3_4,
-                AtomStrikeDatabase.MIGRATION_4_5,
-                AtomStrikeDatabase.MIGRATION_5_6
-            )
+            .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
