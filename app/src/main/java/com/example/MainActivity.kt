@@ -312,7 +312,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.CODEX -> CodexOverlay(
-                            onClose = viewModel::closeModal
+                            onClose = viewModel::closeModal,
+                            onReplayTraining = viewModel::replayTraining
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
@@ -332,6 +333,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onToggleSfx = viewModel::toggleSfx,
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
+                        onSkipOnboarding = viewModel::skipOnboarding,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                     if (hud.phase == GamePhase.PAUSED) {
@@ -350,7 +352,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
                             onRestart = requestNewRun,
-                            onReturnMenu = viewModel::returnToMenu
+                            onReturnMenu = viewModel::returnToMenu,
+                            onReplayTraining = viewModel::replayTraining
                         )
                     }
                 }
