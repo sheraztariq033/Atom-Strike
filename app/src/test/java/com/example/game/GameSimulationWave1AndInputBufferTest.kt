@@ -43,6 +43,7 @@ class GameSimulationWave1AndInputBufferTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,

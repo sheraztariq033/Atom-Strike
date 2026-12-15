@@ -44,6 +44,7 @@ class GameSimulationRefactorVerificationTest {
             }
 
             override fun onRunEnded(
+                runId: Long,
                 score: Int,
                 wave: Int,
                 kills: Int,
