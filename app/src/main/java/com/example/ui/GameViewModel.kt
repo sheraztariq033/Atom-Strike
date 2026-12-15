@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ProceduralSoundEngine
@@ -31,12 +32,18 @@ import com.example.monetization.RewardedAdResult
 import com.example.monetization.ShopProduct
 import com.example.monetization.ShopProductType
 import com.example.monetization.VerifiedPurchase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class ActiveModal {
     NONE,
@@ -47,31 +54,39 @@ enum class ActiveModal {
     LEADERBOARD
 }
 
-class GameViewModel(
+class GameViewModel internal constructor(
     application: Application,
-    private val monetizationGateway: MonetizationGateway,
-    private val databaseOverride: AtomStrikeDatabase? = null
+    repositoryProvider: () -> GameRepository,
+    private val monetizationGateway: MonetizationGateway = PlayMonetizationGateway(application),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val bootstrapDelayMs: Long = 140L
 ) : AndroidViewModel(application), SimulationListener {
 
     constructor(application: Application) : this(
         application = application,
-        monetizationGateway = PlayMonetizationGateway(application),
-        databaseOverride = null
+        repositoryProvider = {
+            GameRepository(AtomStrikeDatabase.getInstance(application))
+        },
+        monetizationGateway = PlayMonetizationGateway(application)
+    )
+
+    constructor(
+        application: Application,
+        monetizationGateway: MonetizationGateway,
+        databaseOverride: AtomStrikeDatabase? = null
+    ) : this(
+        application = application,
+        repositoryProvider = {
+            GameRepository(databaseOverride ?: AtomStrikeDatabase.getInstance(application))
+        },
+        monetizationGateway = monetizationGateway
     )
 
     val soundEngine = ProceduralSoundEngine(application)
     val simulation = GameSimulation(soundEngine)
 
-    private val database: AtomStrikeDatabase by lazy {
-        databaseOverride ?: AtomStrikeDatabase.getInstance(application)
-    }
-    private val repository: GameRepository by lazy {
-        GameRepository(
-            highScoreDao = database.highScoreDao(),
-            careerProfileDao = database.careerProfileDao(),
-            purchaseLedgerDao = database.purchaseLedgerDao()
-        )
-    }
+    private val repository: GameRepository by lazy(repositoryProvider)
+    private val writeMutex = Mutex()
 
     private val _hudState = MutableStateFlow(GameHudState())
     val hudState: StateFlow<GameHudState> = _hudState.asStateFlow()
@@ -106,21 +121,34 @@ class GameViewModel(
         simulation.listener = this
         simulation.setReducedMotion(_reducedMotionEnabled.value)
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
-        viewModelScope.launch(Dispatchers.IO) {
-            delay(140L)
-            val initial = repository.ensureProfileInitialized()
+        viewModelScope.launch(ioDispatcher) {
+            if (bootstrapDelayMs > 0L) {
+                delay(bootstrapDelayMs)
+            }
+            val initial = try {
+                repository.ensureProfileInitialized()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize career profile", e)
+                return@launch
+            }
             _careerProfile.value = initial
             syncProfileToEngine(initial)
             launch {
-                repository.careerProfile.collect { profile ->
-                    _careerProfile.value = profile
-                    syncProfileToEngine(profile)
-                }
+                repository.careerProfile
+                    .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
+                    .collect { profile ->
+                        _careerProfile.value = profile
+                        syncProfileToEngine(profile)
+                    }
             }
             launch {
-                repository.topScores.collect { scores ->
-                    _topScores.value = scores
-                }
+                repository.topScores
+                    .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
+                    .collect { scores ->
+                        _topScores.value = scores
+                    }
             }
             launch {
                 monetizationGateway.grantedPurchases.collect { purchase ->
@@ -134,6 +162,20 @@ class GameViewModel(
             }
             // Initialize AdMob and Play Billing off the startup frame after Room bootstrap
             monetizationGateway.initialize()
+        }
+    }
+
+    private fun launchPersistence(operation: String, block: suspend () -> Unit) {
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                writeMutex.withLock {
+                    block()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Persistence operation failed: $operation", e)
+            }
         }
     }
 
@@ -166,6 +208,7 @@ class GameViewModel(
     }
 
     override fun onRunEnded(
+        runId: Long,
         score: Int,
         wave: Int,
         kills: Int,
@@ -174,7 +217,7 @@ class GameViewModel(
         skin: SiloSkin,
         map: BattleMap
     ) {
-        viewModelScope.launch {
+        launchPersistence("recordCompletedRun") {
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -185,7 +228,7 @@ class GameViewModel(
                 map = map
             )
             _runCoresEarned.value = result.coresEarned
-            simulation.markRunSaveResult(result.isNewHighScore, result.newlyUnlockedSkins)
+            simulation.markRunSaveResult(runId, result.isNewHighScore, result.newlyUnlockedSkins)
         }
     }
 
@@ -252,7 +295,7 @@ class GameViewModel(
         if (_doubleCoresClaimed.value || bonus <= 0) return
         if (_careerProfile.value.removeAdsOwned) {
             _doubleCoresClaimed.value = true
-            viewModelScope.launch(Dispatchers.IO) {
+            launchPersistence("addAtomCores") {
                 val updated = repository.addAtomCores(bonus)
                 _careerProfile.value = updated
             }
@@ -263,7 +306,7 @@ class GameViewModel(
             val result = monetizationGateway.showRewardedAd(activity, RewardedAdPlacement.DOUBLE_CORES)
             if (result is RewardedAdResult.RewardEarned) {
                 _doubleCoresClaimed.value = true
-                viewModelScope.launch(Dispatchers.IO) {
+                launchPersistence("addAtomCores") {
                     val updated = repository.addAtomCores(bonus)
                     _careerProfile.value = updated
                 }
@@ -288,17 +331,26 @@ class GameViewModel(
 
     private suspend fun applyVerifiedPurchase(purchase: VerifiedPurchase) {
         val product = ShopProduct.fromProductId(purchase.productId) ?: return
-        val granted = repository.recordPurchaseGrant(
-            purchaseToken = purchase.purchaseToken,
-            productId = purchase.productId,
-            orderId = purchase.orderId,
-            coresDelta = product.coresAmount,
-            unlockRemoveAds = product.type == ShopProductType.REMOVE_ADS,
-            markStarterBundleClaimed = product.type == ShopProductType.STARTER_BUNDLE,
-            unlockSkins = product.unlockedSkins,
-            bonusRerollsDelta = product.bonusRerolls,
-            state = if (purchase.isRestored) "RESTORED" else "GRANTED"
-        )
+        val granted = try {
+            writeMutex.withLock {
+                repository.recordPurchaseGrant(
+                    purchaseToken = purchase.purchaseToken,
+                    productId = purchase.productId,
+                    orderId = purchase.orderId,
+                    coresDelta = product.coresAmount,
+                    unlockRemoveAds = product.type == ShopProductType.REMOVE_ADS,
+                    markStarterBundleClaimed = product.type == ShopProductType.STARTER_BUNDLE,
+                    unlockSkins = product.unlockedSkins,
+                    bonusRerollsDelta = product.bonusRerolls,
+                    state = if (purchase.isRestored) "RESTORED" else "GRANTED"
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Persistence operation failed: recordPurchaseGrant", e)
+            false
+        }
         if (granted) {
             soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
         }
@@ -316,7 +368,8 @@ class GameViewModel(
 
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedMapName = map.name) }
+        launchPersistence("selectMap") {
             repository.selectMap(map)
         }
     }
@@ -338,8 +391,8 @@ class GameViewModel(
     fun equipSkin(skin: SiloSkin) {
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
         simulation.setSkin(skin)
-        _careerProfile.value = _careerProfile.value.copy(selectedSkinName = skin.name)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedSkinName = skin.name) }
+        launchPersistence("selectSkin") {
             repository.selectSkin(skin)
         }
     }
@@ -347,49 +400,68 @@ class GameViewModel(
     fun selectDifficulty(mode: DifficultyMode) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.04f)
         simulation.setDifficulty(mode)
-        viewModelScope.launch {
+        _careerProfile.update { it.copy(selectedDifficultyName = mode.name) }
+        launchPersistence("selectDifficulty") {
             repository.selectDifficulty(mode)
         }
     }
 
     fun toggleSfx() {
-        val next = !careerProfile.value.sfxEnabled
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.sfxEnabled
+            current.copy(sfxEnabled = next)
+        }
         soundEngine.sfxEnabled = next
         if (next) soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
-        viewModelScope.launch {
+        launchPersistence("setSfxEnabled") {
             repository.setSfxEnabled(next)
         }
     }
 
     fun toggleHaptics() {
-        val next = !careerProfile.value.hapticsEnabled
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.hapticsEnabled
+            current.copy(hapticsEnabled = next)
+        }
         soundEngine.hapticsEnabled = next
-        viewModelScope.launch {
+        launchPersistence("setHapticsEnabled") {
             repository.setHapticsEnabled(next)
         }
     }
 
     fun toggleReducedMotion() {
-        val next = !careerProfile.value.reducedMotionEnabled
-        val updated = _careerProfile.value.copy(reducedMotionEnabled = next)
-        _careerProfile.value = updated
+        var updated = _careerProfile.value
+        _careerProfile.update { current ->
+            updated = current.copy(reducedMotionEnabled = !current.reducedMotionEnabled)
+            updated
+        }
         syncMotionPolicy(updated)
-        viewModelScope.launch {
-            repository.setReducedMotionEnabled(next)
+        launchPersistence("setReducedMotionEnabled") {
+            repository.setReducedMotionEnabled(updated.reducedMotionEnabled)
         }
     }
 
     fun claimDailyBounty() {
         val today = currentUtcEpochDay()
-        val state = DailyBountyCatalog.resolveState(_careerProfile.value, today)
-        if (!state.isClaimable) return
+        var claimed = false
+        _careerProfile.update { current ->
+            val state = DailyBountyCatalog.resolveState(current, today)
+            if (!state.isClaimable) {
+                current
+            } else {
+                claimed = true
+                current.copy(
+                    dailyBountyEpochDay = today,
+                    dailyBountyProgress = state.progress,
+                    dailyBountyClaimed = true
+                )
+            }
+        }
+        if (!claimed) return
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
-        _careerProfile.value = _careerProfile.value.copy(
-            dailyBountyEpochDay = today,
-            dailyBountyProgress = state.progress,
-            dailyBountyClaimed = true
-        )
-        viewModelScope.launch {
+        launchPersistence("claimDailyBounty") {
             repository.claimDailyBounty()
         }
     }
@@ -400,7 +472,7 @@ class GameViewModel(
     }
 
     fun pauseIfPlaying() {
-        simulation.setPaused(true)
+        simulation.pauseIfPlaying()
     }
 
     fun returnToMenu() {
@@ -472,5 +544,9 @@ class GameViewModel(
         simulation.screenRayUnprojector = null
         monetizationGateway.release()
         soundEngine.release()
+    }
+
+    companion object {
+        private const val TAG = "GameViewModel"
     }
 }

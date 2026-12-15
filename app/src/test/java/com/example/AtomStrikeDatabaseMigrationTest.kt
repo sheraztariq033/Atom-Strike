@@ -334,11 +334,7 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(1, scores.size)
             assertEquals(142_000, scores[0].score)
 
-            val repo = GameRepository(
-                migratedDb.highScoreDao(),
-                migratedDb.careerProfileDao(),
-                migratedDb.purchaseLedgerDao()
-            )
+            val repo = GameRepository(migratedDb)
             val firstGrant = repo.recordPurchaseGrant(
                 purchaseToken = "tok_starter_001",
                 productId = "atom_strike_starter_bundle",

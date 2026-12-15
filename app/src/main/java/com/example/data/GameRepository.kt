@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -9,68 +10,98 @@ data class RunSaveResult(
     val coresEarned: Int = 0
 )
 
-class GameRepository(
+open class GameRepository(
+    private val database: AtomStrikeDatabase?,
     private val highScoreDao: HighScoreDao,
     private val careerProfileDao: CareerProfileDao,
     private val purchaseLedgerDao: PurchaseLedgerDao? = null,
     private val epochDayProvider: () -> Long = { currentUtcEpochDay() }
 ) {
-    val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
+    constructor(
+        database: AtomStrikeDatabase,
+        epochDayProvider: () -> Long = { currentUtcEpochDay() }
+    ) : this(
+        database = database,
+        highScoreDao = database.highScoreDao(),
+        careerProfileDao = database.careerProfileDao(),
+        purchaseLedgerDao = database.purchaseLedgerDao(),
+        epochDayProvider = epochDayProvider
+    )
 
-    val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
+    constructor(
+        highScoreDao: HighScoreDao,
+        careerProfileDao: CareerProfileDao,
+        epochDayProvider: () -> Long = { currentUtcEpochDay() }
+    ) : this(
+        database = null,
+        highScoreDao = highScoreDao,
+        careerProfileDao = careerProfileDao,
+        epochDayProvider = epochDayProvider
+    )
+
+    open val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
+
+    open val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
         .map { it ?: CareerProfile() }
 
-    suspend fun ensureProfileInitialized(): CareerProfile {
-        val existing = careerProfileDao.getProfileOnce()
-        if (existing != null) return existing
-        val initial = CareerProfile()
-        careerProfileDao.upsertProfile(initial)
-        return initial
+    open suspend fun ensureProfileInitialized(): CareerProfile {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        return careerProfileDao.getProfileOnce() ?: CareerProfile()
     }
 
-    suspend fun selectSkin(skin: SiloSkin) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(selectedSkinName = skin.name))
+    open suspend fun selectSkin(skin: SiloSkin) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSelectedSkin(skin.name)
     }
 
-    suspend fun selectDifficulty(difficulty: DifficultyMode) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(selectedDifficultyName = difficulty.name))
+    open suspend fun selectDifficulty(difficulty: DifficultyMode) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSelectedDifficulty(difficulty.name)
     }
 
-    suspend fun selectMap(map: BattleMap) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(selectedMapName = map.name))
+    open suspend fun selectMap(map: BattleMap) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSelectedMap(map.name)
     }
 
-    suspend fun setSfxEnabled(enabled: Boolean) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(sfxEnabled = enabled))
+    open suspend fun setSfxEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateSfxEnabled(enabled)
     }
 
-    suspend fun setHapticsEnabled(enabled: Boolean) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(hapticsEnabled = enabled))
+    open suspend fun setHapticsEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateHapticsEnabled(enabled)
     }
 
-    suspend fun setReducedMotionEnabled(enabled: Boolean) {
-        val current = ensureProfileInitialized()
-        careerProfileDao.upsertProfile(current.copy(reducedMotionEnabled = enabled))
+    open suspend fun setReducedMotionEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateReducedMotionEnabled(enabled)
     }
 
-    suspend fun addAtomCores(amount: Int): CareerProfile {
-        val current = ensureProfileInitialized()
-        if (amount <= 0) return current
-        val updated = current.copy(atomCoresBalance = current.atomCoresBalance + amount)
-        careerProfileDao.upsertProfile(updated)
-        return updated
+    open suspend fun addAtomCores(amount: Int): CareerProfile {
+        val addBlock: suspend () -> CareerProfile = {
+            val current = ensureProfileInitialized()
+            if (amount <= 0) {
+                current
+            } else {
+                careerProfileDao.addAtomCores(amount)
+                careerProfileDao.getProfileOnce()
+                    ?: current.copy(atomCoresBalance = current.atomCoresBalance + amount)
+            }
+        }
+        return if (database != null) {
+            database.withTransaction { addBlock() }
+        } else {
+            addBlock()
+        }
     }
 
     /**
      * Persists a verified Play Billing purchase grant idempotently by [purchaseToken].
      * Returns true if this token was newly granted, false if it was already recorded.
      */
-    suspend fun recordPurchaseGrant(
+    open suspend fun recordPurchaseGrant(
         purchaseToken: String,
         productId: String,
         orderId: String,
@@ -81,65 +112,82 @@ class GameRepository(
         bonusRerollsDelta: Int = 0,
         state: String = "GRANTED"
     ): Boolean {
-        val existing = purchaseLedgerDao?.getByToken(purchaseToken)
-        val current = ensureProfileInitialized()
-        val mergedSkins = (current.purchasedSkins() + unlockSkins)
-            .map { it.name }
-            .sorted()
-            .joinToString(",")
+        val grantBlock: suspend () -> Boolean = {
+            val existing = purchaseLedgerDao?.getByToken(purchaseToken)
+            val current = ensureProfileInitialized()
+            val mergedSkins = (current.purchasedSkins() + unlockSkins)
+                .map { it.name }
+                .sorted()
+                .joinToString(",")
 
-        if (existing != null) {
-            // Re-ensure durable non-consumable entitlements are reflected without double-granting cores.
-            val reconciled = current.copy(
-                removeAdsOwned = current.removeAdsOwned || unlockRemoveAds,
-                starterBundleClaimed = current.starterBundleClaimed || markStarterBundleClaimed,
-                purchasedSkinIds = mergedSkins
-            )
-            if (reconciled != current) {
-                careerProfileDao.upsertProfile(reconciled)
+            if (existing != null) {
+                // Re-ensure durable non-consumable entitlements are reflected without double-granting cores.
+                val needsReconcile =
+                    (unlockRemoveAds && !current.removeAdsOwned) ||
+                        (markStarterBundleClaimed && !current.starterBundleClaimed) ||
+                        mergedSkins != current.purchasedSkinIds
+                if (needsReconcile) {
+                    careerProfileDao.applyPurchaseEntitlements(
+                        coresDelta = 0,
+                        unlockRemoveAds = unlockRemoveAds,
+                        markStarterBundleClaimed = markStarterBundleClaimed,
+                        purchasedSkinIds = mergedSkins,
+                        bonusRerollsDelta = 0
+                    )
+                }
+                false
+            } else {
+                purchaseLedgerDao?.insert(
+                    PurchaseLedgerRecord(
+                        purchaseToken = purchaseToken,
+                        productId = productId,
+                        orderId = orderId,
+                        quantity = 1,
+                        state = state,
+                        coresGranted = coresDelta
+                    )
+                )
+
+                careerProfileDao.applyPurchaseEntitlements(
+                    coresDelta = coresDelta.coerceAtLeast(0),
+                    unlockRemoveAds = unlockRemoveAds,
+                    markStarterBundleClaimed = markStarterBundleClaimed,
+                    purchasedSkinIds = mergedSkins,
+                    bonusRerollsDelta = bonusRerollsDelta.coerceAtLeast(0)
+                )
+                true
             }
-            return false
         }
-
-        purchaseLedgerDao?.insert(
-            PurchaseLedgerRecord(
-                purchaseToken = purchaseToken,
-                productId = productId,
-                orderId = orderId,
-                quantity = 1,
-                state = state,
-                coresGranted = coresDelta
-            )
-        )
-
-        val updated = current.copy(
-            atomCoresBalance = current.atomCoresBalance + coresDelta.coerceAtLeast(0),
-            removeAdsOwned = current.removeAdsOwned || unlockRemoveAds,
-            starterBundleClaimed = current.starterBundleClaimed || markStarterBundleClaimed,
-            purchasedSkinIds = mergedSkins,
-            bonusDraftRerolls = current.bonusDraftRerolls + bonusRerollsDelta.coerceAtLeast(0)
-        )
-        careerProfileDao.upsertProfile(updated)
-        return true
+        return if (database != null) {
+            database.withTransaction { grantBlock() }
+        } else {
+            grantBlock()
+        }
     }
 
-    suspend fun claimDailyBounty(): Boolean {
-        val current = ensureProfileInitialized()
-        val today = epochDayProvider()
-        val state = DailyBountyCatalog.resolveState(current, today)
-        if (!state.isClaimable) return false
-
-        careerProfileDao.upsertProfile(
-            current.copy(
-                dailyBountyEpochDay = today,
-                dailyBountyProgress = state.progress,
-                dailyBountyClaimed = true
-            )
-        )
-        return true
+    open suspend fun claimDailyBounty(): Boolean {
+        val claimBlock: suspend () -> Boolean = {
+            val current = ensureProfileInitialized()
+            val today = epochDayProvider()
+            val state = DailyBountyCatalog.resolveState(current, today)
+            if (!state.isClaimable) {
+                false
+            } else {
+                careerProfileDao.updateDailyBountyClaimed(
+                    epochDay = today,
+                    progress = state.progress
+                )
+                true
+            }
+        }
+        return if (database != null) {
+            database.withTransaction { claimBlock() }
+        } else {
+            claimBlock()
+        }
     }
 
-    suspend fun recordCompletedRun(
+    open suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
         kills: Int,
@@ -148,66 +196,82 @@ class GameRepository(
         skin: SiloSkin,
         map: BattleMap = BattleMap.NEO_TOKYO
     ): RunSaveResult {
-        val before = ensureProfileInitialized()
-        val previouslyUnlocked = SiloSkin.entries.filter { before.isSkinOwned(it) }.toSet()
-        val coresEarned = calculateRunCores(score, waveReached, bossesDefeated)
+        val runBlock: suspend () -> RunSaveResult = {
+            careerProfileDao.insertProfileIfMissing(CareerProfile())
+            val before = careerProfileDao.getProfileOnce() ?: CareerProfile()
+            val previouslyUnlocked = SiloSkin.entries.filter { before.isSkinOwned(it) }.toSet()
+            val coresEarned = calculateRunCores(score, waveReached, bossesDefeated)
 
-        val today = epochDayProvider()
-        val sameDay = before.dailyBountyEpochDay == today
-        val consecutiveDay = before.dailyBountyEpochDay == today - 1L
-        val nextStreakDays = when {
-            sameDay -> before.loginStreakDays.coerceAtLeast(1)
-            consecutiveDay -> before.loginStreakDays + 1
-            else -> 1
-        }
-        val baseProgress = if (sameDay) before.dailyBountyProgress else 0
-        val alreadyClaimed = sameDay && before.dailyBountyClaimed
-        val todayBounty = DailyBountyCatalog.forEpochDay(today)
-        val nextProgress = todayBounty.advanceProgress(
-            currentProgress = baseProgress,
-            kills = kills,
-            waveReached = waveReached,
-            bossesDefeated = bossesDefeated,
-            score = score
-        )
+            val today = epochDayProvider()
+            val sameDay = before.dailyBountyEpochDay == today
+            val consecutiveDay = before.dailyBountyEpochDay == today - 1L
+            val nextStreakDays = when {
+                sameDay -> before.loginStreakDays.coerceAtLeast(1)
+                consecutiveDay -> before.loginStreakDays + 1
+                else -> 1
+            }
+            val baseProgress = if (sameDay) before.dailyBountyProgress else 0
+            val alreadyClaimed = sameDay && before.dailyBountyClaimed
+            val todayBounty = DailyBountyCatalog.forEpochDay(today)
+            val nextProgress = todayBounty.advanceProgress(
+                currentProgress = baseProgress,
+                kills = kills,
+                waveReached = waveReached,
+                bossesDefeated = bossesDefeated,
+                score = score
+            )
 
-        val updated = before.copy(
-            totalKills = before.totalKills + kills,
-            totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
-            highestWave = maxOf(before.highestWave, waveReached),
-            highestScore = maxOf(before.highestScore, score),
-            totalRuns = before.totalRuns + 1,
-            atomCoresBalance = before.atomCoresBalance + coresEarned,
-            dailyBountyEpochDay = today,
-            dailyBountyProgress = nextProgress,
-            dailyBountyClaimed = alreadyClaimed,
-            loginStreakDays = nextStreakDays
-        )
-        careerProfileDao.upsertProfile(updated)
+            careerProfileDao.recordRunAggregates(
+                score = score,
+                waveReached = waveReached,
+                kills = kills,
+                bossesDefeated = bossesDefeated,
+                coresEarned = coresEarned,
+                dailyBountyEpochDay = today,
+                dailyBountyProgress = nextProgress,
+                dailyBountyClaimed = alreadyClaimed,
+                loginStreakDays = nextStreakDays
+            )
 
-        if (score > 0) {
-            highScoreDao.insertScore(
-                HighScoreRecord(
-                    score = score,
-                    waveReached = waveReached,
-                    kills = kills,
-                    bossesDefeated = bossesDefeated,
-                    difficultyName = difficulty.name,
-                    skinName = skin.name,
-                    mapName = map.name
+            if (score > 0) {
+                highScoreDao.insertScore(
+                    HighScoreRecord(
+                        score = score,
+                        waveReached = waveReached,
+                        kills = kills,
+                        bossesDefeated = bossesDefeated,
+                        difficultyName = difficulty.name,
+                        skinName = skin.name,
+                        mapName = map.name
+                    )
                 )
+            }
+
+            val updated = careerProfileDao.getProfileOnce() ?: before.copy(
+                totalKills = before.totalKills + kills,
+                totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
+                highestWave = maxOf(before.highestWave, waveReached),
+                highestScore = maxOf(before.highestScore, score),
+                totalRuns = before.totalRuns + 1,
+                atomCoresBalance = before.atomCoresBalance + coresEarned
+            )
+
+            val nowUnlocked = SiloSkin.entries.filter {
+                updated.isSkinOwned(it) && it !in previouslyUnlocked
+            }
+
+            RunSaveResult(
+                isNewHighScore = score > before.highestScore && score > 0,
+                newlyUnlockedSkins = nowUnlocked,
+                coresEarned = coresEarned
             )
         }
 
-        val nowUnlocked = SiloSkin.entries.filter {
-            updated.isSkinOwned(it) && it !in previouslyUnlocked
+        return if (database != null) {
+            database.withTransaction { runBlock() }
+        } else {
+            runBlock()
         }
-
-        return RunSaveResult(
-            isNewHighScore = score > before.highestScore && score > 0,
-            newlyUnlockedSkins = nowUnlocked,
-            coresEarned = coresEarned
-        )
     }
 
     companion object {
