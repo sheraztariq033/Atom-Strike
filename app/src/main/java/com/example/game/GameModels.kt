@@ -173,6 +173,7 @@ class EnemyUnit(
     var x: Float,
     var y: Float,
     var z: Float,
+    var groundY: Float = y,
     var yaw: Float = 0f,
     var hp: Float,
     val maxHp: Float,

@@ -14,6 +14,7 @@ import com.example.data.DailyBountyCatalog
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreRecord
+import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -89,6 +90,9 @@ class GameViewModel internal constructor(
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
+    val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
+
     private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
     val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
 
@@ -130,6 +134,13 @@ class GameViewModel internal constructor(
             launch {
                 observeLeaderboardScores()
             }
+            launch {
+                repository.savedCheckpoint
+                    .catch { e -> Log.e(TAG, "Failed to observe saved checkpoint", e) }
+                    .collect { checkpoint ->
+                        _savedCheckpoint.value = checkpoint
+                    }
+            }
         }
     }
 
@@ -165,9 +176,11 @@ class GameViewModel internal constructor(
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
-        simulation.setSkin(skin)
-        simulation.setDifficulty(diff)
-        simulation.setMap(map)
+        if (simulation.phase == GamePhase.TITLE) {
+            simulation.setSkin(skin)
+            simulation.setDifficulty(diff)
+            simulation.setMap(map)
+        }
         syncMotionPolicy(profile)
     }
 
@@ -204,6 +217,13 @@ class GameViewModel internal constructor(
         _nukeFlashAlpha.value = alpha
     }
 
+    override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+        _savedCheckpoint.value = checkpoint
+        launchPersistence("saveCheckpoint") {
+            repository.saveCheckpoint(checkpoint)
+        }
+    }
+
     override fun onRunEnded(
         runId: Long,
         score: Int,
@@ -214,7 +234,9 @@ class GameViewModel internal constructor(
         skin: SiloSkin,
         map: BattleMap
     ) {
+        _savedCheckpoint.value = null
         launchPersistence("recordCompletedRun") {
+            repository.clearCheckpoint()
             val result = repository.recordCompletedRun(
                 score = score,
                 waveReached = wave,
@@ -231,7 +253,18 @@ class GameViewModel internal constructor(
     fun startGame() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
         _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
         simulation.startNewRun()
+    }
+
+    fun resumeSavedRun() {
+        val checkpoint = _savedCheckpoint.value ?: return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        simulation.restoreCheckpoint(checkpoint)
     }
 
     fun openMaps() {
@@ -397,12 +430,23 @@ class GameViewModel internal constructor(
 
     fun pauseIfPlaying() {
         simulation.pauseIfPlaying()
+        simulation.requestCheckpoint()
     }
 
     fun returnToMenu() {
+        simulation.requestCheckpoint()
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
         simulation.returnToTitle()
+    }
+
+    fun openArmoryFromGameOver(previewSkin: SiloSkin? = null) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        if (previewSkin != null) {
+            simulation.setSkin(previewSkin)
+        }
+        _activeModal.value = ActiveModal.ARMORY
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {
