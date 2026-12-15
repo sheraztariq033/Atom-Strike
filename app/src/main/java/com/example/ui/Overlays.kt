@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -147,7 +149,7 @@ fun UpgradeDraftOverlay(
         horizontalPadding = if (isPortrait) 16.dp else 20.dp,
         verticalPadding = if (isPortrait) 12.dp else 8.dp
     ) {
-        Text(
+        OverlayHeading(
             text = if (isPureOverclockDraft) {
                 "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
             } else {
@@ -458,11 +460,11 @@ private fun UpgradeDraftCard(
     } else {
         rarityColor.copy(alpha = 0.85f)
     }
-    Surface(
-        modifier = modifier
-            .clickable(onClick = onPickUpgrade)
-            .testTag("upgrade_card_$index"),
-        color = CarbonSurface.copy(alpha = 0.96f),
+    TacticalActionCard(
+        onClick = onPickUpgrade,
+        onClickLabel = stringResource(R.string.a11y_action_install_upgrade, def.title),
+        modifier = modifier.testTag("upgrade_card_$index"),
+        containerColor = CarbonSurface.copy(alpha = 0.96f),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.5.dp, cardBorderColor)
     ) {
@@ -630,7 +632,8 @@ fun ArmoryOverlay(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SiloSkin.entries.forEach { skin ->
@@ -639,12 +642,14 @@ fun ArmoryOverlay(
                 val selected = previewedSkin == skin
                 val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
 
-                Surface(
+                TacticalSelectableItem(
+                    selected = selected,
+                    onClick = { onPreviewSkin(skin) },
+                    role = Role.RadioButton,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPreviewSkin(skin) }
                         .testTag("skin_item_${skin.name.lowercase()}"),
-                    color = if (selected) CarbonElevated else CarbonGlass,
+                    containerColor = if (selected) CarbonElevated else CarbonGlass,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(
                         width = if (selected) 1.5.dp else 1.dp,
@@ -690,23 +695,29 @@ fun ArmoryOverlay(
                                     profile.totalBossesDefeated,
                                     profile.totalKills
                                 )
+                                val progressLabel = skin.unlockProgressLabel(
+                                    profile.highestWave,
+                                    profile.totalBossesDefeated,
+                                    profile.totalKills
+                                )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    TacticalProgressBar(
-                                        progress = prog,
-                                        fillColor = OrdnanceAmber,
-                                        modifier = Modifier.weight(1f),
-                                        height = 4.dp,
-                                        cornerRadius = 2.dp
+                                    TacticalProgressMeter(
+                                        current = prog.coerceIn(0f, 1f),
+                                        max = 1f,
+                                        barColor = OrdnanceAmber,
+                                        label = stringResource(R.string.a11y_unlock_progress, skin.displayName),
+                                        stateText = progressLabel,
+                                        barHeight = 4.dp,
+                                        cornerRadius = 2.dp,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("skin_unlock_progress_${skin.name.lowercase()}")
                                     )
                                     Text(
-                                        text = skin.unlockProgressLabel(
-                                            profile.highestWave,
-                                            profile.totalBossesDefeated,
-                                            profile.totalKills
-                                        ),
+                                        text = progressLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = HudTextMuted
                                     )
@@ -803,7 +814,7 @@ fun LeaderboardOverlay(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Text(
+                OverlayHeading(
                     text = "LOCAL LEADERBOARD",
                     style = MaterialTheme.typography.headlineMedium,
                     color = HudTextPrimary,
@@ -844,7 +855,8 @@ fun LeaderboardOverlay(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp),
+                .padding(top = 8.dp, bottom = 4.dp)
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LeaderboardTabButton(
@@ -1117,7 +1129,11 @@ private fun LeaderboardTabButton(
         modifier = modifier
             .heightIn(min = MinTouchTargetDp)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick
+            )
             .testTag(tag),
         color = if (selected) accentColor.copy(alpha = 0.20f) else CarbonElevated.copy(alpha = 0.85f),
         shape = RoundedCornerShape(10.dp),
@@ -1357,8 +1373,6 @@ fun PauseOverlay(
         disabledCheckedTrackColor = AegisCyan.copy(alpha = 0.7f),
         disabledCheckedBorderColor = Color.Transparent
     )
-    val stateOn = stringResource(R.string.state_on)
-    val stateOff = stringResource(R.string.state_off)
     val sfxLabel = stringResource(R.string.sfx_label)
     val hapticsLabel = stringResource(R.string.haptics_label)
     val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
@@ -1383,7 +1397,7 @@ fun PauseOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
+                OverlayHeading(
                     text = stringResource(R.string.pause_title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = OrdnanceAmber,
@@ -1500,33 +1514,17 @@ fun PauseOverlay(
                 }
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+                    TacticalSwitchRow(
+                        label = sfxLabel,
+                        checked = sfxEnabled,
+                        onCheckedChange = onToggleSfx,
+                        colors = switchColors,
+                        testTag = "pause_sfx_switch",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = sfxLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = HudTextPrimary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        Switch(
-                            checked = sfxEnabled,
-                            onCheckedChange = { onToggleSfx() },
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_sfx_switch")
-                                .semantics {
-                                    contentDescription = sfxLabel
-                                    stateDescription = if (sfxEnabled) stateOn else stateOff
-                                }
-                        )
-                    }
+                            .heightIn(min = MinTouchTargetDp)
+                            .padding(vertical = 4.dp)
+                    )
 
                     HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
 
@@ -1574,110 +1572,53 @@ fun PauseOverlay(
 
                     HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = hapticsLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = HudTextPrimary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        Switch(
-                            checked = hapticsEnabled,
-                            onCheckedChange = { onToggleHaptics() },
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_haptics_switch")
-                                .semantics {
-                                    contentDescription = hapticsLabel
-                                    stateDescription = if (hapticsEnabled) stateOn else stateOff
-                                }
-                        )
-                    }
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = reducedFlashShakeLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = HudTextPrimary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        Switch(
-                            checked = reducedFlashAndShake,
-                            onCheckedChange = { onToggleReducedFlashAndShake() },
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_reduced_flash_switch")
-                                .semantics {
-                                    contentDescription = reducedFlashShakeLabel
-                                    stateDescription = if (reducedFlashAndShake) stateOn else stateOff
-                                }
-                        )
-                    }
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    Row(
+                    TacticalSwitchRow(
+                        label = hapticsLabel,
+                        checked = hapticsEnabled,
+                        onCheckedChange = onToggleHaptics,
+                        colors = switchColors,
+                        testTag = "pause_haptics_switch",
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = MinTouchTargetDp)
-                            .testTag("pause_reduced_motion_row"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = reducedMotionLabel,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = HudTextPrimary
-                            )
-                            Text(
-                                text = stringResource(
-                                    if (systemReducedMotion) {
-                                        R.string.reduced_motion_system_active
-                                    } else {
-                                        R.string.reduced_motion_subtitle
-                                    }
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = HudTextMuted
-                            )
-                        }
-                        Switch(
-                            checked = reducedMotionEnabled,
-                            onCheckedChange = { onToggleReducedMotion() },
-                            enabled = !systemReducedMotion,
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_reduced_motion_switch")
-                                .semantics {
-                                    contentDescription = reducedMotionLabel
-                                    stateDescription = if (reducedMotionEnabled) stateOn else stateOff
-                                }
-                        )
-                    }
+                            .padding(vertical = 4.dp)
+                    )
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    TacticalSwitchRow(
+                        label = reducedFlashShakeLabel,
+                        checked = reducedFlashAndShake,
+                        onCheckedChange = onToggleReducedFlashAndShake,
+                        colors = switchColors,
+                        testTag = "pause_reduced_flash_switch",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp)
+                            .padding(vertical = 4.dp)
+                    )
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    TacticalSwitchRow(
+                        label = reducedMotionLabel,
+                        subtitle = stringResource(
+                            if (systemReducedMotion) {
+                                R.string.reduced_motion_system_active
+                            } else {
+                                R.string.reduced_motion_subtitle
+                            }
+                        ),
+                        checked = reducedMotionEnabled,
+                        enabled = !systemReducedMotion,
+                        onCheckedChange = onToggleReducedMotion,
+                        colors = switchColors,
+                        testTag = "pause_reduced_motion_switch",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp)
+                            .padding(top = 6.dp, bottom = 2.dp)
+                    )
                 }
 
                 if (activeConfirmation == null) {
@@ -1941,7 +1882,7 @@ fun GameOverOverlay(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
+                            OverlayHeading(
                                 text = stringResource(R.string.mission_failed),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = SignalCrimson
@@ -2180,7 +2121,11 @@ fun GameOverOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
-                                        .clickable { onOpenArmory(hud.newlyUnlockedSkins.first()) }
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = stringResource(R.string.armory),
+                                            onClick = { onOpenArmory(hud.newlyUnlockedSkins.first()) }
+                                        )
                                         .testTag("gameover_unlock_armory_button"),
                                     color = SupplyEmerald.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(8.dp),

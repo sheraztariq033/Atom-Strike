@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -297,7 +298,9 @@ fun TitleOverlay(
 
                             if (expandedFontScale) {
                                 FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -312,7 +315,9 @@ fun TitleOverlay(
                                 }
                             } else {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     DifficultyMode.entries.forEach { mode ->
@@ -590,7 +595,9 @@ fun TitleOverlay(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -617,7 +624,9 @@ fun TitleOverlay(
                                         modifier = Modifier.weight(1.22f)
                                     )
                                     Row(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .selectableGroup(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         DifficultyMode.entries.forEach { mode ->
@@ -837,12 +846,13 @@ private fun ActiveCityBannerCard(
     onOpenMaps: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    TacticalActionCard(
+        onClick = onOpenMaps,
+        onClickLabel = stringResource(R.string.a11y_action_change_battle_map),
         modifier = modifier
             .heightIn(min = 58.dp)
-            .clickable(onClick = onOpenMaps)
             .testTag("title_map_banner"),
-        color = CarbonGlass.copy(alpha = 0.88f),
+        containerColor = CarbonGlass.copy(alpha = 0.88f),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.5.dp, mapAccent.copy(alpha = 0.78f))
     ) {
@@ -958,25 +968,26 @@ private fun DifficultyTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    TacticalSelectableItem(
+        selected = active,
+        onClick = onClick,
+        role = Role.RadioButton,
         modifier = modifier
             .heightIn(min = 58.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (active) OrdnanceAmber.copy(alpha = 0.22f)
-                else CarbonSurface.copy(alpha = 0.86f)
-            )
-            .border(
-                width = if (active) 1.5.dp else 1.dp,
-                color = if (active) OrdnanceAmber else CarbonBorder,
-                shape = RoundedCornerShape(10.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("difficulty_${mode.name.lowercase()}"),
+        containerColor = if (active) OrdnanceAmber.copy(alpha = 0.22f)
+        else CarbonSurface.copy(alpha = 0.86f),
+        border = BorderStroke(
+            width = if (active) 1.5.dp else 1.dp,
+            color = if (active) OrdnanceAmber else CarbonBorder
+        ),
+        shape = RoundedCornerShape(10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 text = mode.displayName,
                 style = MaterialTheme.typography.labelSmall,
@@ -1014,7 +1025,7 @@ private fun BrandTitleLockup(
                 .background(mapAccent)
         )
         Column {
-            Text(
+            OverlayHeading(
                 text = "ATOM STRIKE",
                 style = MaterialTheme.typography.headlineMedium,
                 color = HudTextPrimary,
@@ -1050,35 +1061,34 @@ private fun QuickSettingsToggles(
     onToggleReducedMotion: () -> Unit
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        GlassIconButton(
+        TacticalToggleIconButton(
+            checked = profile.sfxEnabled,
+            onCheckedChange = onToggleSfx,
+            label = stringResource(R.string.sfx_label),
             icon = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-            contentDescription = stringResource(R.string.sfx_label),
-            tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
-            onClick = onToggleSfx,
+            iconTint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
             testTag = "title_sfx_toggle"
         )
-        GlassIconButton(
+        TacticalToggleIconButton(
+            checked = profile.hapticsEnabled,
+            onCheckedChange = onToggleHaptics,
+            label = stringResource(R.string.haptics_label),
             icon = Icons.Filled.Vibration,
-            contentDescription = stringResource(R.string.haptics_label),
-            tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
-            onClick = onToggleHaptics,
+            iconTint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
             testTag = "title_haptics_toggle"
         )
-        val reducedMotionStateLabel = stringResource(
-            if (reducedMotionEnabled) R.string.state_on else R.string.state_off
-        )
-        GlassIconButton(
+        TacticalToggleIconButton(
+            checked = reducedMotionEnabled,
+            onCheckedChange = onToggleReducedMotion,
+            label = stringResource(R.string.reduced_motion_label),
             icon = if (reducedMotionEnabled) {
                 Icons.Filled.MotionPhotosOff
             } else {
                 Icons.Filled.MotionPhotosAuto
             },
-            contentDescription = stringResource(R.string.reduced_motion_label),
-            tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
-            onClick = onToggleReducedMotion,
-            testTag = "title_reduced_motion_toggle",
+            iconTint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
             borderColor = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
-            stateDescription = reducedMotionStateLabel
+            testTag = "title_reduced_motion_toggle"
         )
     }
 }

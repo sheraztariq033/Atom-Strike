@@ -4,8 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -48,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -123,7 +122,9 @@ fun MapsOverlay(
         if (!expandedFontScale) {
             Spacer(modifier = Modifier.height(6.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TacticalPillTab(
@@ -165,19 +166,23 @@ fun MapsOverlay(
             }
         }
 
-                Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    if (expandedFontScale) {
-                        item(key = "maps_filter_tabs_expanded") {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            if (expandedFontScale) {
+                item(key = "maps_filter_tabs_expanded") {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                                 TacticalPillTab(
                                     label = "ALL (${BattleMap.entries.size})",
                                     selected = filterTab == 0,
@@ -214,12 +219,14 @@ fun MapsOverlay(
                     items(visibleMaps, key = { it.name }) { map ->
                         val active = map == selectedMap
                         val accent = Color(map.accentHex.toInt())
-                        Surface(
+                        TacticalSelectableItem(
+                            selected = active,
+                            onClick = { onSelectMap(map) },
+                            role = Role.RadioButton,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectMap(map) }
                                 .testTag("map_card_${map.name.lowercase()}"),
-                            color = if (active) CarbonElevated else CarbonGlass,
+                            containerColor = if (active) CarbonElevated else CarbonGlass,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 width = if (active) 2.dp else 1.dp,
@@ -432,26 +439,32 @@ fun CodexOverlay(
             onClose = onClose,
             isPortrait = isPortrait,
             trailingContent = {
-                TacticalPillTab(
-                    label = "HOSTILES (${EnemyArchetype.entries.size})",
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    accent = SignalCrimson,
-                    height = MinTouchTargetDp,
-                    horizontalPadding = 12.dp,
-                    verticalPadding = 8.dp,
-                    testTag = "codex_tab_hostiles"
-                )
-                TacticalPillTab(
-                    label = "ARSENAL (${arsenalIntelEntries.size})",
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    accent = OrdnanceAmber,
-                    height = MinTouchTargetDp,
-                    horizontalPadding = 12.dp,
-                    verticalPadding = 8.dp,
-                    testTag = "codex_tab_arsenal"
-                )
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TacticalPillTab(
+                        label = "HOSTILES (${EnemyArchetype.entries.size})",
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        accent = SignalCrimson,
+                        height = MinTouchTargetDp,
+                        horizontalPadding = 12.dp,
+                        verticalPadding = 8.dp,
+                        testTag = "codex_tab_hostiles"
+                    )
+                    TacticalPillTab(
+                        label = "ARSENAL (${arsenalIntelEntries.size})",
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1 },
+                        accent = OrdnanceAmber,
+                        height = MinTouchTargetDp,
+                        horizontalPadding = 12.dp,
+                        verticalPadding = 8.dp,
+                        testTag = "codex_tab_arsenal"
+                    )
+                }
             }
         )
 

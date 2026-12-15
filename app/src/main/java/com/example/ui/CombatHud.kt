@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -79,9 +80,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -313,13 +318,15 @@ fun CombatHud(
                         label = stringResource(R.string.shield_label),
                         value = hud.shield,
                         maxValue = hud.maxShield,
-                        barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
+                        barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan,
+                        modifier = Modifier.testTag("hud_shield_meter")
                     )
                     TacticalStatusBar(
                         label = stringResource(R.string.hull_label),
                         value = hud.hull,
                         maxValue = hud.maxHull,
-                        barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber
+                        barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber,
+                        modifier = Modifier.testTag("hud_hull_meter")
                     )
                 }
             }
@@ -381,14 +388,22 @@ fun CombatHud(
                             val meterFrac = if (hud.overdriveActive) {
                                 hud.overdriveFraction
                             } else {
-                                hud.combo / 8f
+                                (hud.combo / 8f).coerceIn(0f, 1f)
                             }
-                            TacticalProgressBar(
-                                progress = meterFrac,
-                                fillColor = if (hud.overdriveActive) PrototypeGold else WarheadOrange,
-                                modifier = Modifier.width(146.dp),
-                                height = 4.dp,
-                                cornerRadius = 2.dp
+                            TacticalProgressMeter(
+                                current = meterFrac,
+                                max = 1f,
+                                barColor = if (hud.overdriveActive) PrototypeGold else WarheadOrange,
+                                label = stringResource(
+                                    if (hud.overdriveActive) R.string.a11y_overdrive_energy
+                                    else R.string.a11y_overdrive_charge
+                                ),
+                                stateText = stringResource(R.string.a11y_percent_format, (meterFrac * 100).roundToInt()),
+                                barHeight = 4.dp,
+                                cornerRadius = 2.dp,
+                                modifier = Modifier
+                                    .width(146.dp)
+                                    .testTag("hud_overdrive_meter")
                             )
                         }
                     }
@@ -463,34 +478,39 @@ fun CombatHud(
                                     .border(1.dp, SignalCrimson, RoundedCornerShape(6.dp)),
                                 maxDimensionPx = 160
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = (hud.activeBossName ?: "COLOSSUS").uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SignalCrimson,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
-                                    )
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = "${(hud.activeBossHpFraction * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = HudTextPrimary
-                                    )
+                            val bossName = (hud.activeBossName ?: "COLOSSUS").uppercase()
+                            TacticalProgressMeter(
+                                current = hud.activeBossHpFraction.coerceIn(0f, 1f),
+                                max = 1f,
+                                barColor = SignalCrimson,
+                                label = bossName,
+                                barHeight = 7.dp,
+                                cornerRadius = 4.dp,
+                                headerSpacing = 4.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("hud_boss_hp_meter"),
+                                header = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = bossName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SignalCrimson,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
+                                        )
+                                        Spacer(modifier = Modifier.weight(1f))
+                                        Text(
+                                            text = "${(hud.activeBossHpFraction * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = HudTextPrimary
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                TacticalProgressBar(
-                                    progress = hud.activeBossHpFraction,
-                                    fillColor = SignalCrimson,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    height = 7.dp,
-                                    cornerRadius = 4.dp
-                                )
-                            }
+                            )
                         }
                     }
                 }
@@ -664,11 +684,12 @@ fun CombatHud(
                 modifier = Modifier.align(Alignment.TopEnd),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                GlassIconButton(
+                TacticalToggleIconButton(
+                    checked = sfxEnabled,
+                    onCheckedChange = onToggleSfx,
+                    label = stringResource(R.string.sfx_label),
                     icon = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = stringResource(R.string.sfx_label),
-                    tint = if (sfxEnabled) OrdnanceAmber else HudTextMuted,
-                    onClick = onToggleSfx,
+                    iconTint = if (sfxEnabled) OrdnanceAmber else HudTextMuted,
                     testTag = "hud_sfx_toggle"
                 )
                 GlassIconButton(
@@ -762,6 +783,7 @@ fun CombatHud(
                         ) {
                             if (expandedFontScale) {
                                 FlowRow(
+                                    modifier = Modifier.selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -789,6 +811,7 @@ fun CombatHud(
                                 }
                             } else {
                                 Row(
+                                    modifier = Modifier.selectableGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -833,21 +856,28 @@ fun CombatHud(
                                     maxLines = if (expandedFontScale) 2 else 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                TacticalProgressBar(
-                                    progress = hud.reloadProgress,
-                                    fillColor = if (hud.reloadProgress >= 0.98f || highlightReloadStrip) {
+                                val clampedReload = hud.reloadProgress.coerceIn(0f, 1f)
+                                TacticalProgressMeter(
+                                    current = clampedReload,
+                                    max = 1f,
+                                    barColor = if (hud.reloadProgress >= 0.98f || highlightReloadStrip) {
                                         activeAccent
                                     } else {
                                         activeAccent.copy(alpha = 0.6f)
                                     },
+                                    label = stringResource(R.string.a11y_reload_progress),
+                                    stateText = stringResource(
+                                        R.string.a11y_percent_format,
+                                        (clampedReload * 100).roundToInt()
+                                    ),
+                                    barHeight = if (highlightReloadStrip && !freezePulses) 6.dp else 5.dp,
+                                    cornerRadius = 3.dp,
+                                    trackColor = if (highlightReloadStrip) activeAccent.copy(alpha = 0.28f) else CarbonSurface,
+                                    border = if (highlightReloadStrip) BorderStroke(1.dp, activeAccent) else null,
                                     modifier = Modifier
                                         .weight(1f)
                                         .widthIn(min = 48.dp)
-                                        .testTag("silo_reload_strip"),
-                                    height = if (highlightReloadStrip && !freezePulses) 6.dp else 5.dp,
-                                    cornerRadius = 3.dp,
-                                    trackColor = if (highlightReloadStrip) activeAccent.copy(alpha = 0.28f) else CarbonSurface,
-                                    border = if (highlightReloadStrip) BorderStroke(1.dp, activeAccent) else null
+                                        .testTag("hud_reload_meter")
                                 )
                             }
                         }
@@ -900,22 +930,23 @@ private fun WarheadModeButton(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    Box(
+    TacticalSelectableItem(
+        selected = selected,
+        onClick = onClick,
+        role = Role.RadioButton,
         modifier = Modifier
-            .testTag("warhead_${mode.name.lowercase()}")
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f))
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) accent else CarbonBorder,
-                shape = RoundedCornerShape(8.dp)
-            )
-            .clickable(onClick = onClick)
             .defaultMinSize(minWidth = 74.dp, minHeight = MinTouchTargetDp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .testTag("warhead_${mode.name.lowercase()}"),
+        containerColor = if (selected) accent.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accent else CarbonBorder
+        ),
+        shape = RoundedCornerShape(8.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -942,38 +973,39 @@ internal fun TacticalStatusBar(
     value: Float,
     maxValue: Float,
     barColor: Color,
+    modifier: Modifier = Modifier,
     valueColor: Color = HudTextPrimary,
     trackColor: Color = CarbonSurface
 ) {
-    val frac = (value / maxValue.coerceAtLeast(1f)).coerceIn(0f, 1f)
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = HudTextMuted
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "${value.toInt()}/${maxValue.toInt()}",
-                style = MaterialTheme.typography.labelSmall,
-                color = valueColor
-            )
+    TacticalProgressMeter(
+        current = value,
+        max = maxValue,
+        barColor = barColor,
+        barHeight = 6.dp,
+        cornerRadius = 3.dp,
+        trackColor = trackColor,
+        headerSpacing = 2.dp,
+        modifier = modifier,
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextMuted
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "${value.toInt()}/${maxValue.toInt()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = valueColor
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(2.dp))
-        TacticalProgressBar(
-            progress = frac,
-            fillColor = barColor,
-            modifier = Modifier.fillMaxWidth(),
-            height = 6.dp,
-            cornerRadius = 3.dp,
-            trackColor = trackColor
-        )
-    }
+    )
 }
 
 @Composable
@@ -993,7 +1025,14 @@ private fun SuperweaponPad(
     freezePulses: Boolean,
     onActivate: () -> Unit
 ) {
+    val clampedCharge = if (isActive) 1f else charge.coerceIn(0f, 1f)
     val isReady = charge >= 0.999f || isActive
+    val stateText = when {
+        isActive -> stringResource(R.string.a11y_superweapon_active)
+        isReady -> stringResource(R.string.a11y_superweapon_ready)
+        else -> stringResource(R.string.a11y_superweapon_charging_format, (clampedCharge * 100).roundToInt())
+    }
+    val activateLabel = stringResource(R.string.a11y_action_activate_superweapon, type.label)
     val chargePercent = (charge * 100f).toInt().coerceIn(0, 99)
     val statusLabel = when {
         isActive -> stringResource(R.string.superweapon_live)
@@ -1058,7 +1097,14 @@ private fun SuperweaponPad(
                     Modifier
                 }
             )
+            .semantics(mergeDescendants = true) {
+                contentDescription = type.label
+                stateDescription = stateText
+                progressBarRangeInfo = ProgressBarRangeInfo(clampedCharge, 0f..1f)
+            }
             .clickable(
+                role = Role.Button,
+                onClickLabel = activateLabel,
                 onClick = {
                     if (!isReady) {
                         deniedTapSeq += 1
@@ -1080,7 +1126,7 @@ private fun SuperweaponPad(
             drawArc(
                 color = if (isReady) accentColor else accentColor.copy(alpha = 0.72f),
                 startAngle = -90f,
-                sweepAngle = 360f * (if (isActive) 1f else charge.coerceIn(0f, 1f)),
+                sweepAngle = 360f * clampedCharge,
                 useCenter = false,
                 style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
             )
@@ -1093,7 +1139,7 @@ private fun SuperweaponPad(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = type.label,
+                contentDescription = null,
                 tint = if (isReady) accentColor else accentColor.copy(alpha = 0.8f),
                 modifier = Modifier.size(18.dp)
             )
