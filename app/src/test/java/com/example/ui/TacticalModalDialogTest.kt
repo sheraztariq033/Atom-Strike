@@ -495,14 +495,14 @@ class TacticalModalDialogTest {
         }
 
         // Open MapsOverlay from TitleOverlay
-        composeRule.onNodeWithTag("maps_button").performClick()
+        composeRule.onNodeWithTag("title_map_banner").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("maps_modal").assertIsFocused()
 
-        // Close MapsOverlay via Escape -> focus returns to maps_button
+        // Close MapsOverlay via Escape -> focus returns to title_map_banner
         composeRule.onNodeWithTag("maps_modal").performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("maps_button").assertIsFocused()
+        composeRule.onNodeWithTag("title_map_banner").assertIsFocused()
     }
 
     @Test

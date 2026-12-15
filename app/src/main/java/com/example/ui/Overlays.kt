@@ -49,12 +49,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -108,6 +111,7 @@ import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // =========================================================================
 // 1. 3-CARD ROGUELITE UPGRADE DRAFT MODAL
@@ -1346,16 +1350,22 @@ private enum class PauseConfirmAction {
 @Composable
 fun PauseOverlay(
     sfxEnabled: Boolean,
+    sfxVolume: Float = 1.0f,
     hapticsEnabled: Boolean,
+    reducedFlashAndShake: Boolean = false,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     systemReducedMotion: Boolean = false,
     onToggleSfx: () -> Unit,
+    onSfxVolumeChange: (Float) -> Unit = {},
+    onSfxVolumeChangeFinished: (Float) -> Unit = {},
     onToggleHaptics: () -> Unit,
+    onToggleReducedFlashAndShake: () -> Unit = {},
     onToggleReducedMotion: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit
 ) {
+    var sliderVolume by remember(sfxVolume) { mutableFloatStateOf(sfxVolume.coerceIn(0f, 1f)) }
     var pendingAction by remember { mutableStateOf<PauseConfirmAction?>(null) }
 
     BackHandler(enabled = pendingAction != null) {
@@ -1378,6 +1388,7 @@ fun PauseOverlay(
     val stateOff = stringResource(R.string.state_off)
     val sfxLabel = stringResource(R.string.sfx_label)
     val hapticsLabel = stringResource(R.string.haptics_label)
+    val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
 
     TacticalModalDialog(
@@ -1399,7 +1410,7 @@ fun PauseOverlay(
             scrimAlpha = 0f,
             maxWidth = 420.dp,
             horizontalPadding = 16.dp,
-            verticalPadding = 12.dp
+            verticalPadding = 6.dp
         ) {
         Surface(
             modifier = Modifier
@@ -1410,8 +1421,8 @@ fun PauseOverlay(
             border = BorderStroke(1.dp, CarbonBorder)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -1422,198 +1433,8 @@ fun PauseOverlay(
                     textAlign = TextAlign.Center
                 )
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = sfxLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = HudTextPrimary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        Switch(
-                            checked = sfxEnabled,
-                            onCheckedChange = { onToggleSfx() },
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_sfx_switch")
-                                .semantics {
-                                    contentDescription = sfxLabel
-                                    stateDescription = if (sfxEnabled) stateOn else stateOff
-                                }
-                        )
-                    }
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = hapticsLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = HudTextPrimary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        Switch(
-                            checked = hapticsEnabled,
-                            onCheckedChange = { onToggleHaptics() },
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_haptics_switch")
-                                .semantics {
-                                    contentDescription = hapticsLabel
-                                    stateDescription = if (hapticsEnabled) stateOn else stateOff
-                                }
-                        )
-                    }
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(top = 6.dp, bottom = 2.dp)
-                            .testTag("pause_reduced_motion_row"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = reducedMotionLabel,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = HudTextPrimary
-                            )
-                            Text(
-                                text = stringResource(
-                                    if (systemReducedMotion) {
-                                        R.string.reduced_motion_system_active
-                                    } else {
-                                        R.string.reduced_motion_subtitle
-                                    }
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = HudTextMuted
-                            )
-                        }
-                        Switch(
-                            checked = reducedMotionEnabled,
-                            onCheckedChange = { onToggleReducedMotion() },
-                            enabled = !systemReducedMotion,
-                            colors = switchColors,
-                            modifier = Modifier
-                                .testTag("pause_reduced_motion_switch")
-                                .semantics {
-                                    contentDescription = reducedMotionLabel
-                                    stateDescription = if (reducedMotionEnabled) stateOn else stateOff
-                                }
-                        )
-                    }
-                }
-
                 val activeConfirmation = pendingAction
-                if (activeConfirmation == null) {
-                    ScalablePrimaryButton(
-                        text = stringResource(R.string.resume),
-                        onClick = onResume,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("resume_button"),
-                        icon = Icons.Filled.PlayArrow,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OrdnanceAmber,
-                            contentColor = ObsidianBackdrop
-                        ),
-                        textStyle = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    if (expandedFontScale) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.restart),
-                                onClick = { pendingAction = PauseConfirmAction.RESTART },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("pause_restart_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.return_command),
-                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("pause_menu_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.restart),
-                                onClick = { pendingAction = PauseConfirmAction.RESTART },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("pause_restart_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                            )
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.return_command),
-                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("pause_menu_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
-                } else {
-                    HorizontalDivider(color = CarbonBorder)
-
+                if (activeConfirmation != null) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1716,6 +1537,269 @@ fun PauseOverlay(
                             }
                         }
                     }
+
+                    HorizontalDivider(color = CarbonBorder)
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = sfxLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        )
+                        Switch(
+                            checked = sfxEnabled,
+                            onCheckedChange = { onToggleSfx() },
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_sfx_switch")
+                                .semantics {
+                                    contentDescription = sfxLabel
+                                    stateDescription = if (sfxEnabled) stateOn else stateOff
+                                }
+                        )
+                    }
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sfx_volume_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = HudTextPrimary
+                            )
+                            Text(
+                                text = "${(sliderVolume * 100f).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OrdnanceAmber,
+                                modifier = Modifier.testTag("pause_sfx_volume_percent")
+                            )
+                        }
+                        Slider(
+                            value = sliderVolume,
+                            onValueChange = { next ->
+                                val clamped = next.coerceIn(0f, 1f)
+                                sliderVolume = clamped
+                                onSfxVolumeChange(clamped)
+                            },
+                            onValueChangeFinished = {
+                                onSfxVolumeChangeFinished(sliderVolume)
+                            },
+                            valueRange = 0f..1f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pause_sfx_volume_slider"),
+                            colors = SliderDefaults.colors(
+                                thumbColor = OrdnanceAmber,
+                                activeTrackColor = OrdnanceAmber,
+                                inactiveTrackColor = CarbonBorder
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = hapticsLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        )
+                        Switch(
+                            checked = hapticsEnabled,
+                            onCheckedChange = { onToggleHaptics() },
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_haptics_switch")
+                                .semantics {
+                                    contentDescription = hapticsLabel
+                                    stateDescription = if (hapticsEnabled) stateOn else stateOff
+                                }
+                        )
+                    }
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = reducedFlashShakeLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        )
+                        Switch(
+                            checked = reducedFlashAndShake,
+                            onCheckedChange = { onToggleReducedFlashAndShake() },
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_reduced_flash_switch")
+                                .semantics {
+                                    contentDescription = reducedFlashShakeLabel
+                                    stateDescription = if (reducedFlashAndShake) stateOn else stateOff
+                                }
+                        )
+                    }
+
+                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp)
+                            .testTag("pause_reduced_motion_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = reducedMotionLabel,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = HudTextPrimary
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (systemReducedMotion) {
+                                        R.string.reduced_motion_system_active
+                                    } else {
+                                        R.string.reduced_motion_subtitle
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HudTextMuted
+                            )
+                        }
+                        Switch(
+                            checked = reducedMotionEnabled,
+                            onCheckedChange = { onToggleReducedMotion() },
+                            enabled = !systemReducedMotion,
+                            colors = switchColors,
+                            modifier = Modifier
+                                .testTag("pause_reduced_motion_switch")
+                                .semantics {
+                                    contentDescription = reducedMotionLabel
+                                    stateDescription = if (reducedMotionEnabled) stateOn else stateOff
+                                }
+                        )
+                    }
+                }
+
+                if (activeConfirmation == null) {
+                    ScalablePrimaryButton(
+                        text = stringResource(R.string.resume),
+                        onClick = onResume,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("resume_button"),
+                        icon = Icons.Filled.PlayArrow,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = OrdnanceAmber,
+                            contentColor = ObsidianBackdrop
+                        ),
+                        textStyle = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    if (expandedFontScale) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.restart),
+                                onClick = { pendingAction = PauseConfirmAction.RESTART },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pause_restart_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.return_command),
+                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pause_menu_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.restart),
+                                onClick = { pendingAction = PauseConfirmAction.RESTART },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pause_restart_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            )
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.return_command),
+                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pause_menu_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                textColor = HudTextPrimary,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1733,7 +1817,7 @@ fun GameOverOverlay(
     profile: CareerProfile,
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
-    onOpenArmory: () -> Unit,
+    onOpenArmory: (SiloSkin?) -> Unit,
     onReturnMenu: () -> Unit
 ) {
     val isPortrait = isPortraitLayout()
@@ -2062,54 +2146,84 @@ fun GameOverOverlay(
                                 fontWeight = FontWeight.Bold
                             )
 
-                            hud.newlyUnlockedSkins.forEach { skin ->
-                                val isEquipped = profile.selectedSkinName == skin.name
+                            if (hud.newlyUnlockedSkins.isNotEmpty()) {
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .statusLiveRegion(LiveRegionMode.Polite)
-                                        .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                        .heightIn(min = 48.dp)
+                                        .clickable { onOpenArmory(hud.newlyUnlockedSkins.first()) }
+                                        .testTag("gameover_unlock_armory_button"),
                                     color = SupplyEmerald.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.70f))
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
                                             Text(
-                                                text = "SKIN UNLOCKED",
+                                                text = if (hud.newlyUnlockedSkins.size == 1) "SKIN UNLOCKED" else "SKINS UNLOCKED",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SupplyEmerald,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            Text(
-                                                text = skin.displayName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = HudTextPrimary
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(SupplyEmerald.copy(alpha = 0.18f))
+                                                    .border(1.dp, SupplyEmerald.copy(alpha = 0.70f), RoundedCornerShape(6.dp))
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            ) {
+                                                Text(
+                                                    text = "OPEN ARMORY ▸",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SupplyEmerald,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        ScalablePrimaryButton(
-                                            text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
-                                            onClick = { onEquipSkin(skin) },
-                                            enabled = !isEquipped,
-                                            modifier = Modifier.testTag("debrief_equip_skin_${skin.name.lowercase()}"),
-                                            shape = RoundedCornerShape(6.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = SupplyEmerald,
-                                                contentColor = ObsidianBackdrop,
-                                                disabledContainerColor = CarbonSurface,
-                                                disabledContentColor = SupplyEmerald
-                                            ),
-                                            textStyle = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                                        )
+                                        hud.newlyUnlockedSkins.forEach { skin ->
+                                            val isEquipped = profile.selectedSkinName == skin.name
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .statusLiveRegion(LiveRegionMode.Polite)
+                                                    .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = skin.displayName,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = HudTextPrimary,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                ScalablePrimaryButton(
+                                                    text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
+                                                    onClick = { onEquipSkin(skin) },
+                                                    enabled = !isEquipped,
+                                                    modifier = Modifier.testTag("debrief_equip_skin_${skin.name.lowercase()}"),
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = SupplyEmerald,
+                                                        contentColor = ObsidianBackdrop,
+                                                        disabledContainerColor = CarbonSurface,
+                                                        disabledContentColor = SupplyEmerald
+                                                    ),
+                                                    textStyle = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2259,7 +2373,7 @@ fun GameOverOverlay(
                         if (expandedFontScale) {
                             ScalableOutlinedActionButton(
                                 text = stringResource(R.string.armory),
-                                onClick = onOpenArmory,
+                                onClick = { onOpenArmory(hud.newlyUnlockedSkins.firstOrNull()) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("gameover_armory_button"),
@@ -2288,7 +2402,7 @@ fun GameOverOverlay(
                             ) {
                                 ScalableOutlinedActionButton(
                                     text = stringResource(R.string.armory),
-                                    onClick = onOpenArmory,
+                                    onClick = { onOpenArmory(hud.newlyUnlockedSkins.firstOrNull()) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("gameover_armory_button"),
@@ -2342,7 +2456,7 @@ fun GameOverOverlay(
                             )
                             ScalableOutlinedActionButton(
                                 text = stringResource(R.string.armory),
-                                onClick = onOpenArmory,
+                                onClick = { onOpenArmory(hud.newlyUnlockedSkins.firstOrNull()) },
                                 modifier = Modifier.testTag("gameover_armory_button"),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, AegisCyan),
