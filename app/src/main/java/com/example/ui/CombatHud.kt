@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -89,6 +90,7 @@ import com.example.ui.theme.HudTextMuted
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.OverclockViolet
 import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
@@ -137,8 +139,16 @@ fun CombatHud(
 
             // World-projected compact enemy health bars
             for (bar in hud.projectedBars) {
-                val barWidthDp = if (bar.isBoss) 62.dp else 36.dp
-                val barHeightDp = if (bar.isBoss) 6.dp else 4.dp
+                val barWidthDp = when {
+                    bar.isBoss -> 62.dp
+                    bar.isElite -> 46.dp
+                    else -> 36.dp
+                }
+                val barHeightDp = when {
+                    bar.isBoss -> 6.dp
+                    bar.isElite -> 5.dp
+                    else -> 4.dp
+                }
                 val halfWpx = with(density) { (barWidthDp / 2).toPx() }
                 val halfHpx = with(density) { (barHeightDp / 2).toPx() }
                 val xPx = (bar.screenX * viewW - halfWpx).roundToInt()
@@ -147,8 +157,18 @@ fun CombatHud(
                 val fillColor = when {
                     bar.isFrozen -> AegisCyan
                     bar.isBoss -> SignalCrimson
+                    bar.isElite && bar.hpFraction < 0.35f -> SignalCrimson
+                    bar.isElite -> PrototypeGold
                     bar.hpFraction < 0.35f -> SignalCrimson
                     else -> OrdnanceAmber
+                }
+                val borderWidth = if (bar.isElite && !bar.isBoss) 1.25.dp else 0.75.dp
+                val borderColor = when {
+                    bar.isFrozen -> AegisCyan
+                    bar.isElite && !bar.isBoss -> PrototypeGold.copy(
+                        alpha = if (freezePulses) 0.95f else (0.72f + 0.25f * feverPulse)
+                    )
+                    else -> Color(0x88FFFFFF)
                 }
 
                 Box(
@@ -156,11 +176,18 @@ fun CombatHud(
                         .offset { IntOffset(xPx, yPx) }
                         .width(barWidthDp)
                         .height(barHeightDp)
+                        .then(
+                            if (bar.isElite && !bar.isBoss) {
+                                Modifier.testTag("elite_enemy_bar_${bar.id}")
+                            } else {
+                                Modifier
+                            }
+                        )
                         .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xC80A0D12))
+                        .background(if (bar.isElite && !bar.isBoss) Color(0xE0140E1E) else Color(0xC80A0D12))
                         .border(
-                            width = 0.75.dp,
-                            color = if (bar.isFrozen) AegisCyan else Color(0x88FFFFFF),
+                            width = borderWidth,
+                            color = borderColor,
                             shape = RoundedCornerShape(3.dp)
                         )
                 ) {
@@ -170,6 +197,15 @@ fun CombatHud(
                             .height(barHeightDp)
                             .background(fillColor)
                     )
+                    if (bar.isElite && !bar.isBoss) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .width(3.dp)
+                                .height(barHeightDp)
+                                .background(OverclockViolet)
+                        )
+                    }
                 }
             }
 
@@ -352,6 +388,47 @@ fun CombatHud(
                                         .height(4.dp)
                                         .background(if (hud.overdriveActive) PrototypeGold else WarheadOrange)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Compact Active Wave Mutator Badges (Wave 6+)
+                if (hud.activeMutators.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.testTag("hud_active_mutators_row"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        hud.activeMutators.forEach { mutator ->
+                            val badgeAccent = Color(mutator.accentHex.toInt())
+                            Surface(
+                                modifier = Modifier.testTag("hud_mutator_${mutator.name.lowercase()}"),
+                                color = CarbonGlass,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = badgeAccent.copy(alpha = if (freezePulses) 0.85f else 0.78f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(badgeAccent)
+                                    )
+                                    Text(
+                                        text = mutator.badgeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

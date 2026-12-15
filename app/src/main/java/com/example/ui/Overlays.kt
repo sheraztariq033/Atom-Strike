@@ -78,6 +78,7 @@ import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
+import com.example.data.OverclockCatalog
 import com.example.data.SiloSkin
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
@@ -95,6 +96,8 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.OverclockViolet
+import com.example.ui.theme.OverclockVioletContainer
 import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
@@ -119,8 +122,9 @@ fun UpgradeDraftOverlay(
     val lowHull = hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f
     val shieldBarColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
     val hullBarColor = if (lowHull) SignalCrimson else OrdnanceAmber
+    val isPureOverclockDraft = hud.upgradeChoices.isNotEmpty() && hud.upgradeChoices.all { it.isOverclock }
     val installedModules = remember(hud.activeUpgrades) {
-        UpgradeCatalog.all.mapNotNull { def ->
+        (UpgradeCatalog.all + OverclockCatalog.all).mapNotNull { def ->
             val stacks = hud.activeUpgrades[def.id] ?: 0
             if (stacks > 0) def to stacks else null
         }
@@ -133,14 +137,22 @@ fun UpgradeDraftOverlay(
         verticalPadding = if (isPortrait) 12.dp else 8.dp
     ) {
         Text(
-            text = "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}",
+            text = if (isPureOverclockDraft) {
+                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
+            } else {
+                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}"
+            },
             style = MaterialTheme.typography.headlineMedium,
-            color = OrdnanceAmber,
+            color = if (isPureOverclockDraft) PrototypeGold else OrdnanceAmber,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = stringResource(R.string.upgrade_draft_subtitle),
+            text = if (isPureOverclockDraft) {
+                stringResource(R.string.overclock_draft_subtitle)
+            } else {
+                stringResource(R.string.upgrade_draft_subtitle)
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = HudTextSecondary,
             textAlign = TextAlign.Center
@@ -210,7 +222,10 @@ fun UpgradeDraftOverlay(
                                     modifier = Modifier.testTag("installed_module_${def.id.name.lowercase()}"),
                                     color = CarbonElevated,
                                     shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, CarbonBorder)
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (def.isOverclock) PrototypeGold.copy(alpha = 0.65f) else CarbonBorder
+                                    )
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -224,12 +239,63 @@ fun UpgradeDraftOverlay(
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Text(
-                                            text = "${upgradeShortLabel(def.id)} x$stacks",
+                                            text = if (def.isOverclock) {
+                                                "${upgradeShortLabel(def.id)} +$stacks"
+                                            } else {
+                                                "${upgradeShortLabel(def.id)} x$stacks"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = HudTextPrimary,
+                                            color = if (def.isOverclock) OverclockViolet else HudTextPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hud.nextWaveMutators.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(CarbonBorder)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("draft_next_mutators_section"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.next_wave_mutators_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SignalCrimson
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            hud.nextWaveMutators.forEach { mutator ->
+                                Surface(
+                                    modifier = Modifier.testTag("draft_next_mutator_${mutator.name.lowercase()}"),
+                                    color = SignalCrimson.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.dp, SignalCrimson.copy(alpha = 0.55f))
+                                ) {
+                                    Text(
+                                        text = mutator.badgeLabel,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SignalCrimson,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
@@ -375,13 +441,19 @@ private fun UpgradeDraftCard(
     modifier: Modifier = Modifier
 ) {
     val rarityColor = upgradeRarityColor(def.rarity)
+    val isOverclock = def.isOverclock
+    val cardBorderColor = if (isOverclock) {
+        PrototypeGold.copy(alpha = 0.90f)
+    } else {
+        rarityColor.copy(alpha = 0.85f)
+    }
     Surface(
         modifier = modifier
             .clickable(onClick = onPickUpgrade)
             .testTag("upgrade_card_$index"),
         color = CarbonSurface.copy(alpha = 0.96f),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.5.dp, rarityColor.copy(alpha = 0.85f))
+        border = BorderStroke(1.5.dp, cardBorderColor)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
@@ -394,8 +466,14 @@ private fun UpgradeDraftCard(
             ) {
                 ScalableHudBadge(
                     text = def.rarity.label,
-                    textColor = rarityColor,
-                    backgroundColor = rarityColor.copy(alpha = 0.18f),
+                    textColor = if (isOverclock) OverclockViolet else rarityColor,
+                    backgroundColor = if (isOverclock) {
+                        OverclockVioletContainer.copy(alpha = 0.45f)
+                    } else {
+                        rarityColor.copy(alpha = 0.18f)
+                    },
+                    borderColor = if (isOverclock) PrototypeGold.copy(alpha = 0.65f) else null,
+                    shape = RoundedCornerShape(if (isOverclock) 10.dp else 6.dp),
                     horizontalPadding = 7.dp,
                     verticalPadding = 2.dp,
                     fontWeight = FontWeight.Bold
@@ -403,7 +481,7 @@ private fun UpgradeDraftCard(
                 Icon(
                     imageVector = upgradeIcon(def.id),
                     contentDescription = null,
-                    tint = rarityColor,
+                    tint = if (isOverclock) PrototypeGold else rarityColor,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -425,13 +503,24 @@ private fun UpgradeDraftCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(CarbonElevated)
+                    .background(if (isOverclock) AegisCyan.copy(alpha = 0.12f) else CarbonElevated)
+                    .then(
+                        if (isOverclock) {
+                            Modifier.border(
+                                width = 0.75.dp,
+                                color = AegisCyan.copy(alpha = 0.40f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = def.statDelta,
                     style = MaterialTheme.typography.labelMedium,
-                    color = SupplyEmerald,
+                    color = if (isOverclock) AegisCyan else SupplyEmerald,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -442,14 +531,18 @@ private fun UpgradeDraftCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "TIER ${currentStack + 1} / ${def.maxStacks}",
+                    text = if (isOverclock) {
+                        "OC +${currentStack + 1}"
+                    } else {
+                        "TIER ${currentStack + 1} / ${def.maxStacks}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = HudTextMuted
+                    color = if (isOverclock) HudTextSecondary else HudTextMuted
                 )
                 Text(
                     text = "INSTALL →",
                     style = MaterialTheme.typography.labelSmall,
-                    color = rarityColor,
+                    color = if (isOverclock) PrototypeGold else rarityColor,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -461,6 +554,7 @@ private fun upgradeRarityColor(rarity: UpgradeRarity): Color = when (rarity) {
     UpgradeRarity.COMMON -> AegisCyan
     UpgradeRarity.RARE -> OrdnanceAmber
     UpgradeRarity.EPIC -> PrototypeGold
+    UpgradeRarity.OVERCLOCK -> OverclockViolet
 }
 
 private fun upgradeShortLabel(id: UpgradeId): String = when (id) {
@@ -474,13 +568,17 @@ private fun upgradeShortLabel(id: UpgradeId): String = when (id) {
     UpgradeId.REPAIR_NANOBOTS -> "REPAIR"
     UpgradeId.POD_OVERCHARGE -> "PODS"
     UpgradeId.SUPERWEAPON_REACTOR -> "REACTOR"
+    UpgradeId.OVERCLOCK_WARHEAD_YIELD -> "OC YIELD"
+    UpgradeId.OVERCLOCK_AEGIS_SURGE -> "OC AEGIS"
+    UpgradeId.OVERCLOCK_FUSION_CATALYST -> "OC FUSION"
+    UpgradeId.OVERCLOCK_TURRET_OVERDRIVE -> "OC CIWS"
 }
 
 private fun upgradeIcon(id: UpgradeId): ImageVector = when (id) {
-    UpgradeId.TWIN_SALVO, UpgradeId.RAPID_AUTOLOADER -> Icons.Filled.RocketLaunch
+    UpgradeId.TWIN_SALVO, UpgradeId.RAPID_AUTOLOADER, UpgradeId.OVERCLOCK_WARHEAD_YIELD -> Icons.Filled.RocketLaunch
     UpgradeId.CLUSTER_MUNITIONS, UpgradeId.THERMOBARIC_BLAST, UpgradeId.WARHEAD_PAYLOAD -> Icons.Filled.LocalFireDepartment
-    UpgradeId.CIWS_RAILGUNS, UpgradeId.SUPERWEAPON_REACTOR -> Icons.Filled.Bolt
-    UpgradeId.AEGIS_CAPACITOR -> Icons.Filled.Shield
+    UpgradeId.CIWS_RAILGUNS, UpgradeId.SUPERWEAPON_REACTOR, UpgradeId.OVERCLOCK_FUSION_CATALYST, UpgradeId.OVERCLOCK_TURRET_OVERDRIVE -> Icons.Filled.Bolt
+    UpgradeId.AEGIS_CAPACITOR, UpgradeId.OVERCLOCK_AEGIS_SURGE -> Icons.Filled.Shield
     UpgradeId.REPAIR_NANOBOTS -> Icons.Filled.Build
     UpgradeId.POD_OVERCHARGE -> Icons.Filled.AutoAwesome
 }
@@ -1142,7 +1240,7 @@ fun GameOverOverlay(
     val stackVertically = isPortrait || expandedFontScale
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val installedUpgrades = remember(hud.activeUpgrades) {
-        UpgradeCatalog.all.mapNotNull { def ->
+        (UpgradeCatalog.all + OverclockCatalog.all).mapNotNull { def ->
             val stacks = hud.activeUpgrades[def.id] ?: 0
             if (stacks > 0) def to stacks else null
         }
@@ -1855,11 +1953,7 @@ private fun DebriefUpgradeChip(
     stacks: Int,
     modifier: Modifier = Modifier
 ) {
-    val rarityColor = when (definition.rarity) {
-        UpgradeRarity.COMMON -> AegisCyan
-        UpgradeRarity.RARE -> OrdnanceAmber
-        UpgradeRarity.EPIC -> PrototypeGold
-    }
+    val rarityColor = upgradeRarityColor(definition.rarity)
     Surface(
         modifier = modifier.testTag("debrief_upgrade_${definition.id.name.lowercase()}"),
         color = CarbonElevated,

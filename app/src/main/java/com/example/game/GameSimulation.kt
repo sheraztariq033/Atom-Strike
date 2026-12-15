@@ -6,13 +6,16 @@ import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.BattleMap
 import com.example.data.DifficultyMode
+import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
+import com.example.data.OverclockCatalog
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
+import com.example.data.WaveMutator
 import com.example.data.WeatherPhase
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.atan2
@@ -125,6 +128,19 @@ class GameSimulation(
         internal const val MIN_FLASH_COOLDOWN_SEC = 0.40f
         internal const val MAX_FLASHES_PER_SECOND = 2
         internal const val DEFAULT_MAX_FLASH_ALPHA = 0.45f
+        internal const val MAX_WAVE_SPAWN_CAP = 48
+        internal const val MAX_CONCURRENT_ENEMIES = 32
+        internal const val MAX_WAVE_SPEED_BONUS = 0.35f
+        internal const val MAX_WAVE_CADENCE_BONUS = 0.30f
+
+        internal fun waveSpeedMultiplier(waveNum: Int): Float =
+            1f + ((waveNum - 5).coerceAtLeast(0) * 0.025f).coerceAtMost(MAX_WAVE_SPEED_BONUS)
+
+        internal fun waveAttackCadenceMultiplier(waveNum: Int): Float =
+            1f + ((waveNum - 5).coerceAtLeast(0) * 0.02f).coerceAtMost(MAX_WAVE_CADENCE_BONUS)
+
+        internal fun waveDamageMultiplier(waveNum: Int): Float =
+            1f + ((waveNum - 1).coerceAtLeast(0) / 5) * 0.05f
     }
 
     fun setReducedMotion(enabled: Boolean) {
@@ -280,9 +296,17 @@ class GameSimulation(
     private var laserCharge: Float = 35f
     private var nukeCharge: Float = 20f
 
-    // Spawner bookkeeping
+    private data class SpawnEntry(
+        val archetype: EnemyArchetype,
+        val eliteTrait: EliteTrait? = null
+    )
+
+    // Spawner & wave mutator bookkeeping
     private var nextEntityId: Int = 1
-    private val pendingSpawns = ArrayDeque<EnemyArchetype>()
+    private val pendingSpawns = ArrayDeque<SpawnEntry>()
+    private val pendingVolatileBlasts = ArrayDeque<FloatArray>()
+    private var runMutatorSeed: Int = 0
+    private var activeWaveMutators: List<WaveMutator> = emptyList()
     private var spawnTimer: Float = 0f
     private var supplyPodTimer: Float = 9f
     private var meteorStormActive: Boolean = false
@@ -753,6 +777,7 @@ class GameSimulation(
     private fun applyReturnToTitle() {
         phase = GamePhase.TITLE
         clearDynamicEntities()
+        activeWaveMutators = emptyList()
         currentUpgradeChoices = emptyList()
         draftRerollsRemaining = 0
         orbitalLaserActive = false
@@ -778,6 +803,8 @@ class GameSimulation(
         comboTimer = 0f
         overdriveTimer = 0f
         slowMoTimer = 0f
+        runMutatorSeed = Random.nextInt(WaveMutator.entries.size)
+        activeWaveMutators = emptyList()
         warheadMode = WarheadMode.THERMOBARIC
         maxHull = 100f * selectedMap.hullMultiplier
         hull = maxHull
@@ -830,12 +857,20 @@ class GameSimulation(
     private fun applySelectUpgrade(upgrade: UpgradeDefinition) {
         if (phase != GamePhase.UPGRADE_DRAFT) return
         val prev = upgradeStacks[upgrade.id] ?: 0
-        upgradeStacks[upgrade.id] = (prev + 1).coerceAtMost(upgrade.maxStacks)
+        upgradeStacks[upgrade.id] = if (upgrade.isOverclock) {
+            prev + 1
+        } else {
+            (prev + 1).coerceAtMost(upgrade.maxStacks)
+        }
 
         when (upgrade.id) {
             UpgradeId.AEGIS_CAPACITOR -> {
                 maxShield += 40f
                 shield = (shield + 50f).coerceAtMost(maxShield)
+            }
+            UpgradeId.OVERCLOCK_AEGIS_SURGE -> {
+                maxShield += 30f
+                shield = (shield + 35f).coerceAtMost(maxShield)
             }
             UpgradeId.REPAIR_NANOBOTS -> {
                 maxHull += 25f
@@ -886,13 +921,36 @@ class GameSimulation(
         emitHudNow()
     }
 
-    private fun eligibleUpgrades(): List<UpgradeDefinition> =
+    private fun eligibleStandardUpgrades(): List<UpgradeDefinition> =
         UpgradeCatalog.all.filter { def ->
             (upgradeStacks[def.id] ?: 0) < def.maxStacks
         }
 
+    private fun eligibleUpgrades(): List<UpgradeDefinition> {
+        val standard = eligibleStandardUpgrades()
+        return if (standard.size >= 4) {
+            standard
+        } else {
+            standard + OverclockCatalog.all
+        }
+    }
+
     private fun canRerollCurrentDraft(): Boolean =
         phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining > 0 && eligibleUpgrades().size > 3
+
+    internal fun computeWaveMutators(waveNum: Int): List<WaveMutator> {
+        if (waveNum < 6) return emptyList()
+        val all = WaveMutator.entries
+        val primaryIdx = ((waveNum - 6) + runMutatorSeed).mod(all.size)
+        if (waveNum < 16) {
+            return listOf(all[primaryIdx])
+        }
+        val secondaryOffset = 1 + (((waveNum - 16) / all.size) + runMutatorSeed).mod(all.size - 1)
+        val secondaryIdx = (primaryIdx + secondaryOffset).mod(all.size)
+        return listOf(all[primaryIdx], all[secondaryIdx])
+    }
+
+    private fun hasMutator(mutator: WaveMutator): Boolean = mutator in activeWaveMutators
 
     @VisibleForTesting
     internal fun setShieldForTest(value: Float) {
@@ -909,6 +967,33 @@ class GameSimulation(
         }
         emitHudNow()
     }
+
+    @VisibleForTesting
+    internal fun startWaveForTest(waveNum: Int) {
+        clearDynamicEntities()
+        wave = waveNum
+        phase = GamePhase.PLAYING
+        beginWave(waveNum)
+        emitHudNow()
+    }
+
+    @VisibleForTesting
+    internal fun pendingSpawnCountForTest(): Int = pendingSpawns.size
+
+    @VisibleForTesting
+    internal fun pendingEliteCountForTest(): Int = pendingSpawns.count { it.eliteTrait != null }
+
+    @VisibleForTesting
+    internal fun currentPlayerMissileDamageForTest(): Float = computePlayerMissileDamage()
+
+    @VisibleForTesting
+    internal fun currentTurretDamageForTest(): Float = computeAutoTurretDamage()
+
+    @VisibleForTesting
+    internal fun currentChargeMultiplierForTest(): Float = computeSuperweaponChargeMultiplier()
+
+    @VisibleForTesting
+    internal fun currentShieldRegenRateForTest(): Float = computeShieldRegenRate()
 
     private fun applyActivateSuperweapon(type: SuperweaponType) {
         if (phase != GamePhase.PLAYING) return
@@ -1107,12 +1192,11 @@ class GameSimulation(
             overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
         }
 
-        // Shield regeneration (boosted on Emerald Wasteland)
+        // Shield regeneration (boosted on Emerald Wasteland & Aegis Surge, suppressed by Ion Squall)
         if (shieldRegenDelay > 0f) {
             shieldRegenDelay -= dt
         } else if (shield < maxShield) {
-            val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
-            val regenRate = (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) * mapRegen
+            val regenRate = computeShieldRegenRate()
             shield = (shield + regenRate * dt).coerceAtMost(maxShield)
         }
 
@@ -1151,6 +1235,7 @@ class GameSimulation(
         stepAutoTurrets(dt)
         stepMissiles(dt)
         stepEnemies(dt)
+        processVolatileBlasts()
         stepEnemyShots(dt)
         updateVfx(dt)
 
@@ -1207,32 +1292,69 @@ class GameSimulation(
 
     private fun beginWave(waveNum: Int) {
         pendingSpawns.clear()
+        pendingVolatileBlasts.clear()
         meteorStormActive = false
         spawnWaveFuelDepots()
+
+        activeWaveMutators = computeWaveMutators(waveNum)
 
         val cycleIdx = ((waveNum - 1) / 2) % WeatherPhase.entries.size
         val nextWeather = WeatherPhase.entries[cycleIdx]
         applyWeatherTarget(nextWeather, instant = false)
 
         val isBossWave = waveNum % 5 == 0
-        val countBase = (8 + waveNum * 3)
-        val totalUnits = (countBase * difficulty.spawnRateMultiplier).toInt().coerceAtMost(48)
+        val countBase = 8 + waveNum * 3
+        val rawUnits = (countBase * difficulty.spawnRateMultiplier).toInt()
+        val totalUnits = rawUnits.coerceAtMost(MAX_WAVE_SPAWN_CAP)
+        val excessBudget = (rawUnits - MAX_WAVE_SPAWN_CAP).coerceAtLeast(0)
+
+        val heavyBombardment = hasMutator(WaveMutator.HEAVY_BOMBARDMENT)
+        val mortarThreshold = if (heavyBombardment) 0.28f else 0.16f
+        val viperThreshold = if (heavyBombardment) 0.44f else 0.36f
+        val ironcladThreshold = if (heavyBombardment) 0.64f else 0.58f
+
+        val baseEliteRate = if (waveNum >= 6) {
+            (0.12f + (waveNum - 6) * 0.025f).coerceAtMost(0.45f)
+        } else {
+            0f
+        }
+        val targetElites = if (waveNum >= 6 || excessBudget > 0) {
+            ((totalUnits * baseEliteRate).toInt() + excessBudget).coerceAtMost(totalUnits)
+        } else {
+            0
+        }
+        val eliteIndices = if (targetElites > 0) {
+            (0 until totalUnits).shuffled().take(targetElites).toSet()
+        } else {
+            emptySet()
+        }
+        val traits = EliteTrait.entries
 
         for (i in 0 until totalUnits) {
             val r = Random.nextFloat()
             val archetype = when {
-                waveNum >= 3 && r < 0.16f -> EnemyArchetype.MORTAR
-                waveNum >= 2 && r < 0.36f -> EnemyArchetype.VIPER
-                r < 0.58f -> EnemyArchetype.IRONCLAD
+                waveNum >= 3 && r < mortarThreshold -> EnemyArchetype.MORTAR
+                waveNum >= 2 && r < viperThreshold -> EnemyArchetype.VIPER
+                r < ironcladThreshold -> EnemyArchetype.IRONCLAD
                 else -> EnemyArchetype.ARACHNID
             }
-            pendingSpawns.addLast(archetype)
+            val trait = if (i in eliteIndices) traits[Random.nextInt(traits.size)] else null
+            pendingSpawns.addLast(SpawnEntry(archetype, trait))
         }
         if (isBossWave) {
-            pendingSpawns.addLast(EnemyArchetype.COLOSSUS)
+            pendingSpawns.addLast(SpawnEntry(EnemyArchetype.COLOSSUS, null))
+            if (waveNum >= 10 || excessBudget > 0) {
+                val escortArchetypes = listOf(EnemyArchetype.IRONCLAD, EnemyArchetype.VIPER)
+                for (escort in escortArchetypes) {
+                    pendingSpawns.addLast(SpawnEntry(escort, traits[Random.nextInt(traits.size)]))
+                }
+            }
             waveBannerText = "WAVE $waveNum • COLOSSUS DREADNOUGHT"
             soundEngine.play(SoundEffect.BOSS_ALARM, 0.95f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
+        } else if (activeWaveMutators.isNotEmpty()) {
+            val mutatorBanner = activeWaveMutators.joinToString(" + ") { it.badgeLabel }
+            waveBannerText = "WAVE $waveNum • $mutatorBanner"
         } else {
             waveBannerText = "WAVE $waveNum • ${nextWeather.displayName}"
         }
@@ -1241,7 +1363,9 @@ class GameSimulation(
         supplyPodTimer = 8.0f / selectedMap.supplyPodRateMultiplier
 
         if (waveNum >= 3 || (difficulty == DifficultyMode.OVERDRIVE && waveNum >= 2)) {
-            meteorStormTimer = Random.nextFloat() * 4.5f + 5.5f
+            val lateFactor = ((waveNum - 5).coerceAtLeast(0) * 0.04f).coerceAtMost(0.45f)
+            val mutatorFactor = if (heavyBombardment) 0.65f else 1.0f
+            meteorStormTimer = ((Random.nextFloat() * 4.5f + 5.5f) * (1f - lateFactor) * mutatorFactor).coerceAtLeast(2.4f)
         } else {
             meteorStormTimer = 999f
         }
@@ -1274,16 +1398,18 @@ class GameSimulation(
 
     private fun stepSpawner(dt: Float) {
         if (pendingSpawns.isEmpty()) return
+        if (enemies.size >= MAX_CONCURRENT_ENEMIES) return
         spawnTimer -= dt
         if (spawnTimer <= 0f) {
-            val archetype = pendingSpawns.removeFirst()
-            spawnEnemy(archetype)
+            val entry = pendingSpawns.removeFirst()
+            spawnEnemy(entry.archetype, entry.eliteTrait)
             val baseInterval = (1.45f - wave * 0.055f).coerceAtLeast(0.42f)
-            spawnTimer = baseInterval / difficulty.spawnRateMultiplier
+            val surgeMult = if (hasMutator(WaveMutator.SWARM_SURGE)) 0.75f else 1.0f
+            spawnTimer = ((baseInterval * surgeMult) / difficulty.spawnRateMultiplier).coerceAtLeast(0.32f)
         }
     }
 
-    private fun spawnEnemy(archetype: EnemyArchetype) {
+    private fun spawnEnemy(archetype: EnemyArchetype, eliteTrait: EliteTrait? = null) {
         val x = if (archetype.isBoss) {
             Random.nextFloat() * 8f - 4f
         } else {
@@ -1293,7 +1419,9 @@ class GameSimulation(
         val groundY = TerrainHeightfield.getHeight(x, z)
         val y = if (archetype.isAerial) groundY + 6.5f + Random.nextFloat() * 2.2f else groundY
         val waveScale = 1f + (wave - 1) * 0.16f
-        val hp = archetype.baseHp * waveScale * difficulty.enemyHpMultiplier
+        val armorMutatorMult = if (hasMutator(WaveMutator.ARMORED_PLATING)) 1.25f else 1.0f
+        val eliteHpMult = eliteTrait?.hpMult ?: 1.0f
+        val hp = archetype.baseHp * waveScale * difficulty.enemyHpMultiplier * armorMutatorMult * eliteHpMult
         enemies.add(
             EnemyUnit(
                 id = nextEntityId++,
@@ -1301,8 +1429,9 @@ class GameSimulation(
                 x = x, y = y, z = z,
                 hp = hp, maxHp = hp,
                 animPhase = Random.nextFloat() * 6.28f,
-                attackCooldown = Random.nextFloat() * 1.1f + 0.9f,
-                strafeSign = if (Random.nextBoolean()) 1f else -1f
+                attackCooldown = (Random.nextFloat() * 1.1f + 0.9f) / waveAttackCadenceMultiplier(wave),
+                strafeSign = if (Random.nextBoolean()) 1f else -1f,
+                eliteTrait = eliteTrait
             )
         )
     }
@@ -1485,7 +1614,7 @@ class GameSimulation(
             }
         }
 
-        val baseDamage = 46f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f) * warheadMode.damageMult * selectedMap.damageMultiplier
+        val baseDamage = computePlayerMissileDamage()
         val blastRadius = 4.6f * (1f + stacks(UpgradeId.THERMOBARIC_BLAST) * 0.25f) * warheadMode.radiusMult * selectedMap.blastRadiusMultiplier
         val salvoCount = 1 + stacks(UpgradeId.TWIN_SALVO)
 
@@ -1633,7 +1762,7 @@ class GameSimulation(
             soundEngine.triggerHaptic(HapticEvent.ORBITAL_TICK)
 
             val beamRadius = 5.6f
-            val beamDmg = 36f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.18f)
+            val beamDmg = 36f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.18f + stacks(UpgradeId.OVERCLOCK_WARHEAD_YIELD) * 0.10f)
             damageEnemiesInRadius(orbitalLaserX, groundY, orbitalLaserZ, beamRadius, beamDmg, WarheadKind.STANDARD, allowAir = true)
             checkSupplyPodsInRadius(orbitalLaserX, orbitalLaserZ, beamRadius)
             checkFuelDepotsInRadius(orbitalLaserX, orbitalLaserZ, beamRadius)
@@ -1804,6 +1933,12 @@ class GameSimulation(
                 }
 
                 val isRailCrit = kind == WarheadKind.RAIL && d < radius * 0.7f
+                if (hasMutator(WaveMutator.ARMORED_PLATING) && kind != WarheadKind.RAIL && !isShatterCrit && kind != WarheadKind.NUKE) {
+                    finalDmg *= 0.80f
+                }
+                if (e.eliteTrait == EliteTrait.SHIELDED && e.hp > e.maxHp * 0.5f && kind != WarheadKind.RAIL && kind != WarheadKind.NUKE) {
+                    finalDmg *= 0.75f
+                }
                 e.hp -= finalDmg
                 e.hitFlash = 1f
 
@@ -1842,18 +1977,27 @@ class GameSimulation(
 
         val overdriveScoreMult = if (overdriveTimer > 0f) 2.0f else 1.0f
         val comboMult = 1f + (combo.coerceAtMost(20) - 1) * 0.1f
-        val gained = (e.archetype.scoreValue * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * comboMult * overdriveScoreMult).toInt()
+        val eliteScoreMult = e.eliteTrait?.scoreMult ?: 1.0f
+        val gained = (e.archetype.scoreValue * eliteScoreMult * difficulty.scoreMultiplier * selectedMap.scoreMultiplier * comboMult * overdriveScoreMult).toInt()
         score += gained
 
-        val chargeBase = if (e.archetype.isBoss) 70f else 10f
+        val chargeBase = when {
+            e.archetype.isBoss -> 70f
+            e.isElite -> 18f
+            else -> 10f
+        }
         gainSuperweaponCharge(chargeBase * if (overdriveTimer > 0f) 1.5f else 1f)
 
         spawnExplosionVfx(
             e.x, e.y + 0.6f, e.z,
-            if (e.archetype.isBoss) 8.5f else 2.4f,
+            if (e.archetype.isBoss) 8.5f else if (e.isElite) 3.4f else 2.4f,
             1.0f, 0.48f, 0.14f
         )
-        spawnFloatingText("+$gained", e.x, e.y + 1.9f, e.z, if (overdriveTimer > 0f) 0xFFFFD166 else 0xFFF3F6FA)
+        spawnFloatingText("+$gained", e.x, e.y + 1.9f, e.z, if (overdriveTimer > 0f || e.isElite) 0xFFFFD166 else 0xFFF3F6FA)
+
+        if (e.eliteTrait == EliteTrait.VOLATILE) {
+            pendingVolatileBlasts.addLast(floatArrayOf(e.x, e.y, e.z))
+        }
 
         if (e.archetype.isBoss) {
             bossesDefeated += 1
@@ -1897,11 +2041,42 @@ class GameSimulation(
         }
     }
 
+    private fun processVolatileBlasts() {
+        var safety = 0
+        while (pendingVolatileBlasts.isNotEmpty() && safety < 16) {
+            safety++
+            val pos = pendingVolatileBlasts.removeFirst()
+            val bx = pos[0]
+            val by = pos[1]
+            val bz = pos[2]
+            shockwaves.add(ShockwaveRing(bx, by + 0.5f, bz, 8.2f, 0.55f, 1.0f, 0.36f, 0.14f))
+            spawnExplosionVfx(bx, by + 0.5f, bz, 4.4f, 1.0f, 0.42f, 0.14f)
+            spawnFloatingText("VOLATILE BURST!", bx, by + 2.6f, bz, 0xFFFF5722, isLarge = true)
+            damageEnemiesInRadius(bx, by, bz, 7.2f, 75f * waveDamageMultiplier(wave), WarheadKind.STANDARD, allowAir = true)
+        }
+    }
+
+    private fun computePlayerMissileDamage(): Float =
+        46f * (1f + stacks(UpgradeId.WARHEAD_PAYLOAD) * 0.30f + stacks(UpgradeId.OVERCLOCK_WARHEAD_YIELD) * 0.10f) * warheadMode.damageMult * selectedMap.damageMultiplier
+
+    private fun computeAutoTurretDamage(): Float =
+        14f * (1f + stacks(UpgradeId.CIWS_RAILGUNS) * 0.45f + stacks(UpgradeId.OVERCLOCK_TURRET_OVERDRIVE) * 0.25f) * selectedMap.turretDpsMultiplier
+
+    private fun computeSuperweaponChargeMultiplier(): Float =
+        (1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f + stacks(UpgradeId.OVERCLOCK_FUSION_CATALYST) * 0.20f) * selectedMap.chargeMultiplier
+
+    private fun computeShieldRegenRate(): Float {
+        val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
+        val ocRegenMult = 1f + stacks(UpgradeId.OVERCLOCK_AEGIS_SURGE) * 0.15f
+        val ionSquallMult = if (hasMutator(WaveMutator.ION_SQUALL)) 0.60f else 1.0f
+        return (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) * ocRegenMult * mapRegen * ionSquallMult
+    }
+
     private fun stepAutoTurrets(dt: Float) {
         val turretStacks = stacks(UpgradeId.CIWS_RAILGUNS)
         val overdriveMult = if (overdriveTimer > 0f) 1.5f else 1.0f
         val interval = (0.55f / ((1f + turretStacks * 0.28f) * overdriveMult)).coerceAtLeast(0.15f)
-        val turretDmg = 14f * (1f + turretStacks * 0.45f) * selectedMap.turretDpsMultiplier
+        val turretDmg = computeAutoTurretDamage()
 
         turretCooldownLeft -= dt
         turretCooldownRight -= dt
@@ -1978,7 +2153,10 @@ class GameSimulation(
             val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
             e.yaw = atan2(dx, dz)
 
-            val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * slowMult
+            val speedScale = waveSpeedMultiplier(wave) *
+                (if (hasMutator(WaveMutator.SWARM_SURGE)) 1.15f else 1.0f) *
+                (e.eliteTrait?.speedMult ?: 1.0f)
+            val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * speedScale * slowMult
             if (e.archetype.isAerial) {
                 val strafe = sin(worldTime * 1.8f + e.id) * 4.5f * e.strafeSign
                 val dirX = dx / dist; val dirZ = dz / dist
@@ -2014,13 +2192,15 @@ class GameSimulation(
                     e.telegraphTimer = 0f
                 }
                 if (e.attackCooldown <= 0f) {
-                    e.attackCooldown = when (e.archetype) {
+                    val baseCd = when (e.archetype) {
                         EnemyArchetype.ARACHNID -> 1.35f
                         EnemyArchetype.VIPER -> 1.5f
                         EnemyArchetype.IRONCLAD -> 1.9f
                         EnemyArchetype.MORTAR -> 2.7f
                         EnemyArchetype.COLOSSUS -> 1.95f
                     }
+                    val cadenceMult = waveAttackCadenceMultiplier(wave) * (e.eliteTrait?.cadenceMult ?: 1.0f)
+                    e.attackCooldown = (baseCd / cadenceMult).coerceAtLeast(0.55f)
                     fireEnemyAttack(e)
                 }
             }
@@ -2035,6 +2215,7 @@ class GameSimulation(
         val ty = 1.6f + Random.nextFloat() * 1.4f
         val tz = TerrainHeightfield.SILO_Z + (Random.nextFloat() - 0.5f) * 2.4f
 
+        val scaledDamage = e.archetype.damagePerHit * waveDamageMultiplier(wave)
         if (e.archetype == EnemyArchetype.COLOSSUS || e.archetype == EnemyArchetype.VIPER) {
             tracers.add(
                 BeamTracer(
@@ -2045,7 +2226,7 @@ class GameSimulation(
                     duration = 0.28f
                 )
             )
-            damageSilo(e.archetype.damagePerHit, sx, sy, sz, DefeatSource.fromArchetype(e.archetype))
+            damageSilo(scaledDamage, sx, sy, sz, DefeatSource.fromArchetype(e.archetype))
         } else {
             enemyShots.add(
                 EnemyShot(
@@ -2053,7 +2234,7 @@ class GameSimulation(
                     startX = sx, startY = sy, startZ = sz,
                     targetX = tx, targetY = ty, targetZ = tz,
                     duration = if (e.archetype == EnemyArchetype.MORTAR) 1.35f else 0.55f,
-                    damage = e.archetype.damagePerHit,
+                    damage = scaledDamage,
                     isLaserBolt = e.archetype != EnemyArchetype.MORTAR,
                     source = DefeatSource.fromArchetype(e.archetype)
                 )
@@ -2080,7 +2261,7 @@ class GameSimulation(
 
     private fun damageSilo(amount: Float, fromX: Float, fromY: Float, fromZ: Float, source: DefeatSource) {
         if (phase != GamePhase.PLAYING) return
-        shieldRegenDelay = 3.0f
+        shieldRegenDelay = if (hasMutator(WaveMutator.ION_SQUALL)) 4.0f else 3.0f
 
         val dx = fromX - TerrainHeightfield.SILO_X
         val dy = (fromY - 1.5f).coerceAtLeast(0.4f)
@@ -2160,11 +2341,14 @@ class GameSimulation(
     }
 
     private fun stepMeteors(dt: Float) {
+        val lateMeteorScale = ((wave - 5).coerceAtLeast(0) * 0.035f).coerceAtMost(0.45f)
+        val bombardmentBoost = if (hasMutator(WaveMutator.HEAVY_BOMBARDMENT)) 0.72f else 1.0f
         if (!meteorStormActive) {
             meteorStormTimer -= dt
             if (meteorStormTimer <= 0f && enemies.isNotEmpty()) {
                 meteorStormActive = true
-                meteorStormTimer = 9.5f
+                meteorStormTimer = (9.5f + ((wave - 5).coerceAtLeast(0) * 0.25f).coerceAtMost(4.0f)) *
+                    (if (hasMutator(WaveMutator.HEAVY_BOMBARDMENT)) 1.15f else 1.0f)
                 meteorDropTimer = 0.4f
                 showCallout("METEOR STORM DETECTED")
                 soundEngine.play(SoundEffect.BOSS_ALARM, 0.65f, 0.25f)
@@ -2173,7 +2357,8 @@ class GameSimulation(
             meteorStormTimer -= dt
             meteorDropTimer -= dt
             if (meteorDropTimer <= 0f) {
-                meteorDropTimer = Random.nextFloat() * 0.9f + 0.95f
+                val baseDrop = Random.nextFloat() * 0.9f + 0.95f
+                meteorDropTimer = (baseDrop * (1f - lateMeteorScale * 0.85f) * bombardmentBoost).coerceAtLeast(0.45f)
                 val tx = Random.nextFloat() * 26f - 13f
                 val tz = Random.nextFloat() * -32f + 10f
                 val ty = TerrainHeightfield.getHeight(tx, tz)
@@ -2188,7 +2373,8 @@ class GameSimulation(
             }
             if (meteorStormTimer <= 0f) {
                 meteorStormActive = false
-                meteorStormTimer = Random.nextFloat() * 11f + 13f
+                val baseCooldown = Random.nextFloat() * 11f + 13f
+                meteorStormTimer = (baseCooldown * (1f - lateMeteorScale) * bombardmentBoost).coerceAtLeast(5.5f)
             }
         }
 
@@ -2234,20 +2420,18 @@ class GameSimulation(
 
     @VisibleForTesting
     internal fun openUpgradeDraft() {
-        val eligible = eligibleUpgrades()
-        currentUpgradeChoices = eligible.shuffled().take(3)
-        if (currentUpgradeChoices.isEmpty()) {
-            draftRerollsRemaining = 0
-            wave += 1
-            beginWave(wave)
+        val standard = eligibleStandardUpgrades().shuffled()
+        currentUpgradeChoices = if (standard.size >= 3) {
+            standard.take(3)
         } else {
-            draftRerollsRemaining = 1
-            phase = GamePhase.UPGRADE_DRAFT
-            pointerActive = false
-            orbitalLaserActive = false
-            soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
-            emitHudNow()
+            standard + OverclockCatalog.all.shuffled().take(3 - standard.size)
         }
+        draftRerollsRemaining = 1
+        phase = GamePhase.UPGRADE_DRAFT
+        pointerActive = false
+        orbitalLaserActive = false
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
+        emitHudNow()
     }
 
     private fun triggerGameOver() {
@@ -2364,7 +2548,7 @@ class GameSimulation(
     }
 
     private fun gainSuperweaponCharge(amount: Float) {
-        val mult = (1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f) * selectedMap.chargeMultiplier
+        val mult = computeSuperweaponChargeMultiplier()
         empCharge = (empCharge + amount * mult).coerceAtMost(SuperweaponType.EMP_PULSE.chargeRequired)
         laserCharge = (laserCharge + amount * mult).coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
         nukeCharge = (nukeCharge + amount * mult).coerceAtMost(SuperweaponType.ATOM_STRIKE.chargeRequired)
@@ -2486,6 +2670,7 @@ class GameSimulation(
         reticles.clear()
         floatingTexts.clear()
         pendingSpawns.clear()
+        pendingVolatileBlasts.clear()
     }
 
     fun emitHudNow() {
@@ -2499,7 +2684,7 @@ class GameSimulation(
         val bars = if (projector != null && phase == GamePhase.PLAYING) {
             val out = ArrayList<ProjectedEnemyBar>(12)
             for (e in enemies) {
-                if (e.hp < e.maxHp || e.freezeTimer > 0f || e.archetype.isBoss) {
+                if (e.hp < e.maxHp || e.freezeTimer > 0f || e.archetype.isBoss || e.isElite) {
                     val yOff = if (e.archetype.isBoss) 5.8f else if (e.archetype == EnemyArchetype.IRONCLAD) 3.1f else 1.8f
                     if (projector(e.x, e.y + yOff, e.z, scratchProj)) {
                         out.add(
@@ -2509,11 +2694,13 @@ class GameSimulation(
                                 screenY = scratchProj[1],
                                 hpFraction = (e.hp / e.maxHp).coerceIn(0f, 1f),
                                 isFrozen = e.freezeTimer > 0f,
-                                isBoss = e.archetype.isBoss
+                                isBoss = e.archetype.isBoss,
+                                isElite = e.isElite,
+                                eliteTrait = e.eliteTrait
                             )
                         )
                     }
-                    if (out.size >= 14) break
+                    if (out.size >= 16) break
                 }
             }
             out
@@ -2585,7 +2772,9 @@ class GameSimulation(
             calloutBanner = calloutBanner,
             nukeFlashAlpha = nukeFlashAlpha,
             projectedBars = bars,
-            projectedPopups = popups
+            projectedPopups = popups,
+            activeMutators = activeWaveMutators,
+            nextWaveMutators = computeWaveMutators(wave + 1)
         )
         listener?.onHudSnapshot(snapshot)
     }
