@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -105,8 +104,6 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
-import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private val RailViolet = Color(0xFFB388FF)
@@ -122,7 +119,7 @@ fun CombatHud(
     onSelectWarhead: (WarheadMode) -> Unit,
     onToggleOrbitalAutoSweep: () -> Unit = {}
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     val density = LocalDensity.current
     val reducedMotion = LocalReducedMotion.current
     val freezePulses = reducedMotion || hud.phase == GamePhase.PAUSED
@@ -182,32 +179,27 @@ fun CombatHud(
                     else -> Color(0x88FFFFFF)
                 }
 
-                Box(
+                TacticalProgressBar(
+                    progress = bar.hpFraction,
+                    fillColor = fillColor,
                     modifier = Modifier
                         .offset { IntOffset(xPx, yPx) }
                         .width(barWidthDp)
-                        .height(barHeightDp)
                         .then(
                             if (bar.isElite && !bar.isBoss) {
                                 Modifier.testTag("elite_enemy_bar_${bar.id}")
                             } else {
                                 Modifier
                             }
-                        )
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (bar.isElite && !bar.isBoss) Color(0xE0140E1E) else Color(0xC80A0D12))
-                        .border(
-                            width = borderWidth,
-                            color = borderColor,
-                            shape = RoundedCornerShape(3.dp)
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(bar.hpFraction.coerceIn(0f, 1f))
-                            .height(barHeightDp)
-                            .background(fillColor)
+                        ),
+                    height = barHeightDp,
+                    cornerRadius = 3.dp,
+                    trackColor = if (bar.isElite && !bar.isBoss) Color(0xE0140E1E) else Color(0xC80A0D12),
+                    border = BorderStroke(
+                        width = borderWidth,
+                        color = borderColor
                     )
+                ) {
                     if (bar.isElite && !bar.isBoss) {
                         Box(
                             modifier = Modifier
@@ -385,7 +377,7 @@ fun CombatHud(
                         // Combo-to-Overdrive progress bar or active Overdrive drain meter
                         if (hud.overdriveActive || hud.combo >= 2) {
                             val meterFrac = if (hud.overdriveActive) {
-                                hud.overdriveFraction.coerceIn(0f, 1f)
+                                hud.overdriveFraction
                             } else {
                                 (hud.combo / 8f).coerceIn(0f, 1f)
                             }
@@ -638,24 +630,13 @@ fun CombatHud(
                     iconTint = if (sfxEnabled) OrdnanceAmber else HudTextMuted,
                     testTag = "hud_sfx_toggle"
                 )
-                Surface(
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CarbonBorder)
-                ) {
-                    IconButton(
-                        onClick = onPause,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pause_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = stringResource(R.string.pause_title),
-                            tint = HudTextPrimary
-                        )
-                    }
-                }
+                GlassIconButton(
+                    icon = Icons.Filled.Pause,
+                    contentDescription = stringResource(R.string.pause_title),
+                    tint = HudTextPrimary,
+                    onClick = onPause,
+                    testTag = "pause_button"
+                )
             }
 
             // === BOTTOM BAR: 3-WARHEAD SELECTOR DOCK (LEFT) + 3 SUPERWEAPON PADS (RIGHT) ===

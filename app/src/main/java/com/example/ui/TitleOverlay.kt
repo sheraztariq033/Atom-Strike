@@ -88,8 +88,6 @@ import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SupplyEmerald
-import java.text.NumberFormat
-import java.util.Locale
 
 /**
  * Tactical command deck that adapts cleanly to both landscape and portrait viewports.
@@ -116,7 +114,7 @@ fun TitleOverlay(
     currentEpochDay: Long = currentUtcEpochDay()
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     val dailyBounty = remember(profile, currentEpochDay) {
         DailyBountyCatalog.resolveState(profile, currentEpochDay)
     }
@@ -922,7 +920,7 @@ private fun DailyBountyStrip(
     onClaim: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     val borderAlpha = if (!reducedMotionEnabled && bountyState.isClaimable) {
         val transition = rememberInfiniteTransition(label = "daily_bounty_pulse")
         val animatedAlpha by transition.animateFloat(
