@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,6 +76,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -205,11 +207,13 @@ fun UpgradeDraftOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         OverlayHeading(
-                            text = if (isPureOverclockDraft) {
-                                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
-                            } else {
-                                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}"
-                            },
+                            text = stringResource(
+                                R.string.wave_cleared_draft_header,
+                                hud.wave,
+                                stringResource(
+                                    if (isPureOverclockDraft) R.string.overclock_draft_title else R.string.upgrade_draft_title
+                                )
+                            ),
                             style = if (compactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                             color = if (isPureOverclockDraft) PrototypeGold else OrdnanceAmber,
                             textAlign = TextAlign.Center
@@ -331,9 +335,9 @@ fun UpgradeDraftOverlay(
                                         )
                                         Text(
                                             text = if (def.isOverclock) {
-                                                "${upgradeShortLabel(def.id)} +$stacks"
+                                                "${stringResource(upgradeShortLabelRes(def.id))} +$stacks"
                                             } else {
-                                                "${upgradeShortLabel(def.id)} x$stacks"
+                                                "${stringResource(upgradeShortLabelRes(def.id))} x$stacks"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (def.isOverclock) OverclockViolet else HudTextPrimary,
@@ -345,49 +349,39 @@ fun UpgradeDraftOverlay(
                         }
                     }
                 }
-
-                if (hud.nextWaveMutators.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(CarbonBorder)
+            }
+            val nextWaveMutatorsSection: @Composable (Modifier) -> Unit = { mutatorsModifier ->
+                Column(
+                    modifier = mutatorsModifier.testTag("draft_next_mutators_section"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.next_wave_mutators_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SignalCrimson
                     )
-
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("draft_next_mutators_section"),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.next_wave_mutators_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SignalCrimson
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            hud.nextWaveMutators.forEach { mutator ->
-                                Surface(
-                                    modifier = Modifier.testTag("draft_next_mutator_${mutator.name.lowercase()}"),
-                                    color = SignalCrimson.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, SignalCrimson.copy(alpha = 0.55f))
-                                ) {
-                                    Text(
-                                        text = mutator.badgeLabel,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SignalCrimson,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
+                        hud.nextWaveMutators.forEach { mutator ->
+                            Surface(
+                                modifier = Modifier.testTag("draft_next_mutator_${mutator.name.lowercase()}"),
+                                color = SignalCrimson.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, SignalCrimson.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = mutator.badgeLabel,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SignalCrimson,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -404,6 +398,10 @@ fun UpgradeDraftOverlay(
                     statusBars(Modifier.fillMaxWidth())
                     HorizontalDivider(color = CarbonBorder.copy(alpha = 0.7f))
                     modulesSection(Modifier.fillMaxWidth())
+                    if (hud.nextWaveMutators.isNotEmpty()) {
+                        HorizontalDivider(color = CarbonBorder.copy(alpha = 0.7f))
+                        nextWaveMutatorsSection(Modifier.fillMaxWidth())
+                    }
                 }
             } else {
                 Row(
@@ -422,6 +420,15 @@ fun UpgradeDraftOverlay(
                             .background(CarbonBorder)
                     )
                     modulesSection(Modifier.weight(1f))
+                    if (hud.nextWaveMutators.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(CarbonBorder)
+                        )
+                        nextWaveMutatorsSection(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -639,15 +646,15 @@ private fun UpgradeDraftCard(
             ) {
                 Text(
                     text = if (isOverclock) {
-                        "OC +${currentStack + 1}"
+                        stringResource(R.string.upgrade_overclock_tier_format, currentStack + 1)
                     } else {
-                        "TIER ${currentStack + 1} / ${def.maxStacks}"
+                        stringResource(R.string.upgrade_tier_format, currentStack + 1, def.maxStacks)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isOverclock) HudTextSecondary else HudTextMuted
                 )
                 Text(
-                    text = "INSTALL →",
+                    text = stringResource(R.string.upgrade_install_action),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isOverclock) PrototypeGold else rarityColor,
                     fontWeight = FontWeight.Bold
@@ -664,21 +671,22 @@ private fun upgradeRarityColor(rarity: UpgradeRarity): Color = when (rarity) {
     UpgradeRarity.OVERCLOCK -> OverclockViolet
 }
 
-private fun upgradeShortLabel(id: UpgradeId): String = when (id) {
-    UpgradeId.TWIN_SALVO -> "SALVO"
-    UpgradeId.THERMOBARIC_BLAST -> "BLAST"
-    UpgradeId.WARHEAD_PAYLOAD -> "PAYLOAD"
-    UpgradeId.RAPID_AUTOLOADER -> "RELOAD"
-    UpgradeId.CLUSTER_MUNITIONS -> "CLUSTER"
-    UpgradeId.CIWS_RAILGUNS -> "CIWS"
-    UpgradeId.AEGIS_CAPACITOR -> "AEGIS"
-    UpgradeId.REPAIR_NANOBOTS -> "REPAIR"
-    UpgradeId.POD_OVERCHARGE -> "PODS"
-    UpgradeId.SUPERWEAPON_REACTOR -> "REACTOR"
-    UpgradeId.OVERCLOCK_WARHEAD_YIELD -> "OC YIELD"
-    UpgradeId.OVERCLOCK_AEGIS_SURGE -> "OC AEGIS"
-    UpgradeId.OVERCLOCK_FUSION_CATALYST -> "OC FUSION"
-    UpgradeId.OVERCLOCK_TURRET_OVERDRIVE -> "OC CIWS"
+@StringRes
+private fun upgradeShortLabelRes(id: UpgradeId): Int = when (id) {
+    UpgradeId.TWIN_SALVO -> R.string.upgrade_short_salvo
+    UpgradeId.THERMOBARIC_BLAST -> R.string.upgrade_short_blast
+    UpgradeId.WARHEAD_PAYLOAD -> R.string.upgrade_short_payload
+    UpgradeId.RAPID_AUTOLOADER -> R.string.upgrade_short_reload
+    UpgradeId.CLUSTER_MUNITIONS -> R.string.upgrade_short_cluster
+    UpgradeId.CIWS_RAILGUNS -> R.string.upgrade_short_ciws
+    UpgradeId.AEGIS_CAPACITOR -> R.string.upgrade_short_aegis
+    UpgradeId.REPAIR_NANOBOTS -> R.string.upgrade_short_repair
+    UpgradeId.POD_OVERCHARGE -> R.string.upgrade_short_pods
+    UpgradeId.SUPERWEAPON_REACTOR -> R.string.upgrade_short_reactor
+    UpgradeId.OVERCLOCK_WARHEAD_YIELD -> R.string.upgrade_short_oc_yield
+    UpgradeId.OVERCLOCK_AEGIS_SURGE -> R.string.upgrade_short_oc_aegis
+    UpgradeId.OVERCLOCK_FUSION_CATALYST -> R.string.upgrade_short_oc_fusion
+    UpgradeId.OVERCLOCK_TURRET_OVERDRIVE -> R.string.upgrade_short_oc_ciws
 }
 
 private fun upgradeIcon(id: UpgradeId): ImageVector = when (id) {
@@ -773,7 +781,12 @@ fun ArmoryOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             if (!unlocked) {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = HudTextPrimary, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    Icons.Filled.Lock,
+                                    contentDescription = stringResource(R.string.locked),
+                                    tint = HudTextPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             } else if (equipped) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                             }
@@ -832,7 +845,9 @@ fun ArmoryOverlay(
                                 text = if (equipped) stringResource(R.string.equipped) else stringResource(R.string.equip),
                                 onClick = { onEquipSkin(skin) },
                                 enabled = !equipped,
-                                modifier = Modifier.testTag("equip_skin_${skin.name.lowercase()}"),
+                                modifier = Modifier
+                                    .widthIn(min = MinTouchTargetDp)
+                                    .testTag("equip_skin_${skin.name.lowercase()}"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
                                     contentColor = ObsidianBackdrop,
@@ -878,6 +893,8 @@ fun LeaderboardOverlay(
     }
     val fmt = rememberIntegerFormatter()
     val isPortrait = isPortraitLayout()
+    val expandedFontScale = isExpandedFontScale()
+    val scrollableDifficultyTabs = isPortrait || expandedFontScale
 
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_leaderboard),
@@ -901,91 +918,39 @@ fun LeaderboardOverlay(
             heightFraction = 0.98f,
             surfaceColor = CarbonSurface.copy(alpha = 0.96f)
         ) {
-            val expandedFontScale = isExpandedFontScale()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(OrdnanceAmber.copy(alpha = 0.15f))
-                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.40f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.EmojiEvents,
-                            contentDescription = null,
-                            tint = OrdnanceAmber,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    OverlayHeading(
-                        text = "LOCAL LEADERBOARD",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = HudTextPrimary,
-                        maxLines = if (expandedFontScale) 2 else 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(MinTouchTargetDp)
-                        .testTag("leaderboard_close_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CarbonElevated)
-                            .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.close),
-                            tint = HudTextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                color = CarbonBorder.copy(alpha = 0.7f),
-                modifier = Modifier.padding(top = 10.dp)
+            AdaptiveOverlayHeader(
+                title = stringResource(R.string.local_leaderboard_title),
+                leadingIcon = Icons.Filled.EmojiEvents,
+                leadingIconTint = OrdnanceAmber,
+                closeTag = "leaderboard_close_button",
+                onClose = onClose,
+                isPortrait = isPortrait
             )
 
-        // Primary mode tabs: Top Scores vs Career Milestones (48dp touch targets)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp)
-                .selectableGroup(),
+            // Primary mode tabs: Top Scores vs Career Milestones (48dp touch targets)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .padding(top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LeaderboardTabButton(
+            TacticalTabPill(
                 label = stringResource(R.string.leaderboard_tab_scores),
                 selected = activeTab == LeaderboardTab.TOP_SCORES,
                 accentColor = OrdnanceAmber,
-                tag = "leaderboard_tab_scores",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("leaderboard_tab_scores"),
                 onClick = { activeTab = LeaderboardTab.TOP_SCORES }
             )
-            LeaderboardTabButton(
+            TacticalTabPill(
                 label = "${stringResource(R.string.leaderboard_tab_milestones)} (${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount})",
                 selected = activeTab == LeaderboardTab.MILESTONES,
                 accentColor = AegisCyan,
-                tag = "leaderboard_tab_milestones",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("leaderboard_tab_milestones"),
                 onClick = { activeTab = LeaderboardTab.MILESTONES }
             )
         }
@@ -996,25 +961,30 @@ fun LeaderboardOverlay(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            // Single-row difficulty filter bar
-            AdaptiveFilterChipRow(
+            // Single-row difficulty filter tabs (full-width segmented bar in landscape 1.0x, scrollable in portrait / expanded font scale)
+            Row(
                 modifier = Modifier
-                    .padding(vertical = 8.dp)
-                    .testTag("leaderboard_difficulty_filters")
+                    .fillMaxWidth()
+                    .then(if (scrollableDifficultyTabs) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                    .selectableGroup()
+                    .padding(vertical = 4.dp)
+                    .testTag("leaderboard_difficulty_filters"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChipBox(
-                    label = "ALL",
+                val tabWeightModifier = if (scrollableDifficultyTabs) Modifier else Modifier.weight(1f)
+                TacticalTabPill(
+                    label = stringResource(R.string.filter_all),
                     selected = selectedDifficulty == null,
-                    modifier = Modifier.testTag("leaderboard_filter_all")
-                ) { onSelectDifficulty(null) }
+                    modifier = tabWeightModifier.testTag("leaderboard_filter_all"),
+                    onClick = { onSelectDifficulty(null) }
+                )
                 DifficultyMode.entries.forEach { mode ->
-                    FilterChipBox(
-                        label = mode.displayName.uppercase(Locale.US),
+                    TacticalTabPill(
+                        label = mode.displayName.uppercase(Locale.getDefault()),
                         selected = selectedDifficulty == mode,
-                        modifier = Modifier.testTag("leaderboard_filter_${mode.name.lowercase(Locale.US)}")
-                    ) {
-                        onSelectDifficulty(mode)
-                    }
+                        modifier = tabWeightModifier.testTag("leaderboard_filter_${mode.name.lowercase(Locale.ROOT)}"),
+                        onClick = { onSelectDifficulty(mode) }
+                    )
                 }
             }
 
@@ -1039,7 +1009,7 @@ fun LeaderboardOverlay(
                             text = if (selectedDifficulty != null) {
                                 stringResource(
                                     R.string.no_scores_filtered_title,
-                                    selectedDifficulty.displayName.uppercase(Locale.US)
+                                    selectedDifficulty.displayName.uppercase(Locale.getDefault())
                                 )
                             } else {
                                 stringResource(R.string.no_scores_title)
@@ -1091,7 +1061,22 @@ fun LeaderboardOverlay(
                             else -> HudTextMuted
                         }
                         val battleMap = resolveBattleMap(record.mapName)
-                        val bossLabel = if (record.bossesDefeated == 1) "1 Boss" else "${record.bossesDefeated} Bosses"
+                        val killsText = pluralStringResource(
+                            R.plurals.kills_count,
+                            record.kills,
+                            fmt.format(record.kills)
+                        )
+                        val bossesText = pluralStringResource(
+                            R.plurals.bosses_count,
+                            record.bossesDefeated,
+                            fmt.format(record.bossesDefeated)
+                        )
+                        val summaryText = stringResource(
+                            R.string.leaderboard_record_summary,
+                            record.waveReached,
+                            killsText,
+                            bossesText
+                        )
                         val badgesRow: @Composable () -> Unit = {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1100,7 +1085,7 @@ fun LeaderboardOverlay(
                                 if (battleMap != null) {
                                     val mapAccent = Color(battleMap.accentHex)
                                     ScalableHudBadge(
-                                        text = battleMap.displayName.uppercase(Locale.US),
+                                        text = battleMap.displayName.uppercase(Locale.getDefault()),
                                         textColor = mapAccent,
                                         backgroundColor = mapAccent.copy(alpha = 0.12f),
                                         borderColor = mapAccent.copy(alpha = 0.50f),
@@ -1110,7 +1095,7 @@ fun LeaderboardOverlay(
                                     )
                                 }
                                 ScalableHudBadge(
-                                    text = record.difficultyName.uppercase(Locale.US),
+                                    text = record.difficultyName.uppercase(Locale.getDefault()),
                                     textColor = OrdnanceAmber,
                                     backgroundColor = OrdnanceAmber.copy(alpha = 0.12f),
                                     borderColor = OrdnanceAmber.copy(alpha = 0.45f),
@@ -1157,7 +1142,7 @@ fun LeaderboardOverlay(
                                     badgesRow()
                                 }
                                 Text(
-                                    text = "Wave ${record.waveReached} • ${record.kills} Kills • $bossLabel",
+                                    text = summaryText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = HudTextSecondary
                                 )
@@ -1169,7 +1154,7 @@ fun LeaderboardOverlay(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(CarbonElevated.copy(alpha = 0.90f))
                                     .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -1193,7 +1178,7 @@ fun LeaderboardOverlay(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "Wave ${record.waveReached} • ${record.kills} Kills • $bossLabel",
+                                            text = summaryText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = HudTextSecondary
                                         )
@@ -1206,69 +1191,6 @@ fun LeaderboardOverlay(
                 }
             }
         }
-        }
-    }
-}
-
-@Composable
-private fun FilterChipBox(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    accentColor: Color = OrdnanceAmber,
-    onClick: () -> Unit
-) {
-    ScalableFilterChip(
-        label = label,
-        selected = selected,
-        accentColor = accentColor,
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        horizontalPadding = 14.dp,
-        verticalPadding = 8.dp
-    )
-}
-
-@Composable
-private fun LeaderboardTabButton(
-    label: String,
-    selected: Boolean,
-    accentColor: Color,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = MinTouchTargetDp)
-            .clip(RoundedCornerShape(10.dp))
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .testTag(tag),
-        color = if (selected) accentColor.copy(alpha = 0.20f) else CarbonElevated.copy(alpha = 0.85f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accentColor else CarbonBorder
-        )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) accentColor else HudTextSecondary,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }
@@ -2219,7 +2141,12 @@ fun GameOverOverlay(
         }
     }
     val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
-    val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
+    val subtitle = stringResource(
+        R.string.debrief_subtitle_format,
+        hud.selectedMap.displayName,
+        hud.difficulty.displayName,
+        formatScoreMultiplier(totalScoreMultiplier)
+    )
     val modalContainer: @Composable (@Composable () -> Unit) -> Unit = { modalContent ->
         if (stackVertically) {
             ScalableScrollableModal(
@@ -2283,7 +2210,7 @@ fun GameOverOverlay(
                 ) {
                     AsyncHeroArtImage(
                         resId = hud.selectedMap.bannerRes,
-                        contentDescription = "${hud.selectedMap.displayName} debrief artwork",
+                        contentDescription = stringResource(R.string.debrief_artwork_cd, hud.selectedMap.displayName),
                         modifier = Modifier.matchParentSize()
                     )
                     Box(
@@ -2371,11 +2298,11 @@ fun GameOverOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    DebriefMetric(label = "FINAL SCORE", value = fmt.format(hud.score), color = OrdnanceAmber)
-                                    DebriefMetric(label = "WAVE", value = "${hud.wave}", color = AegisCyan)
-                                    DebriefMetric(label = "KILLS", value = "${hud.kills}", color = HudTextPrimary)
-                                    DebriefMetric(label = "BOSSES", value = "${hud.bossesDefeated}", color = WarheadOrange)
-                                    DebriefMetric(label = "PEAK COMBO", value = "x${hud.peakCombo}", color = PrototypeGold)
+                                    DebriefMetric(label = stringResource(R.string.metric_final_score), value = fmt.format(hud.score), color = OrdnanceAmber)
+                                    DebriefMetric(label = stringResource(R.string.telemetry_wave), value = "${hud.wave}", color = AegisCyan)
+                                    DebriefMetric(label = stringResource(R.string.telemetry_kills), value = "${hud.kills}", color = HudTextPrimary)
+                                    DebriefMetric(label = stringResource(R.string.metric_bosses), value = "${hud.bossesDefeated}", color = WarheadOrange)
+                                    DebriefMetric(label = stringResource(R.string.metric_peak_combo), value = "x${hud.peakCombo}", color = PrototypeGold)
                                 }
                             } else if (isPortrait) {
                                 Column(
@@ -2389,21 +2316,21 @@ fun GameOverOverlay(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         DebriefMetric(
-                                            label = "FINAL SCORE",
+                                            label = stringResource(R.string.metric_final_score),
                                             value = fmt.format(hud.score),
                                             color = OrdnanceAmber,
                                             modifier = Modifier.weight(1.3f)
                                         )
                                         DebriefMetricDivider()
                                         DebriefMetric(
-                                            label = "WAVE",
+                                            label = stringResource(R.string.telemetry_wave),
                                             value = "${hud.wave}",
                                             color = AegisCyan,
                                             modifier = Modifier.weight(0.85f)
                                         )
                                         DebriefMetricDivider()
                                         DebriefMetric(
-                                            label = "KILLS",
+                                            label = stringResource(R.string.telemetry_kills),
                                             value = "${hud.kills}",
                                             color = HudTextPrimary,
                                             modifier = Modifier.weight(0.85f)
@@ -2415,14 +2342,14 @@ fun GameOverOverlay(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         DebriefMetric(
-                                            label = "BOSSES",
+                                            label = stringResource(R.string.metric_bosses),
                                             value = "${hud.bossesDefeated}",
                                             color = WarheadOrange,
                                             modifier = Modifier.weight(1f)
                                         )
                                         DebriefMetricDivider()
                                         DebriefMetric(
-                                            label = "PEAK COMBO",
+                                            label = stringResource(R.string.metric_peak_combo),
                                             value = "x${hud.peakCombo}",
                                             color = PrototypeGold,
                                             modifier = Modifier.weight(1f)
@@ -2437,35 +2364,35 @@ fun GameOverOverlay(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     DebriefMetric(
-                                        label = "FINAL SCORE",
+                                        label = stringResource(R.string.metric_final_score),
                                         value = fmt.format(hud.score),
                                         color = OrdnanceAmber,
                                         modifier = Modifier.weight(1.25f)
                                     )
                                     DebriefMetricDivider()
                                     DebriefMetric(
-                                        label = "WAVE",
+                                        label = stringResource(R.string.telemetry_wave),
                                         value = "${hud.wave}",
                                         color = AegisCyan,
                                         modifier = Modifier.weight(0.85f)
                                     )
                                     DebriefMetricDivider()
                                     DebriefMetric(
-                                        label = "KILLS",
+                                        label = stringResource(R.string.telemetry_kills),
                                         value = "${hud.kills}",
                                         color = HudTextPrimary,
                                         modifier = Modifier.weight(0.9f)
                                     )
                                     DebriefMetricDivider()
                                     DebriefMetric(
-                                        label = "BOSSES",
+                                        label = stringResource(R.string.metric_bosses),
                                         value = "${hud.bossesDefeated}",
                                         color = WarheadOrange,
                                         modifier = Modifier.weight(0.9f)
                                     )
                                     DebriefMetricDivider()
                                     DebriefMetric(
-                                        label = "PEAK COMBO",
+                                        label = stringResource(R.string.metric_peak_combo),
                                         value = "x${hud.peakCombo}",
                                         color = PrototypeGold,
                                         modifier = Modifier.weight(1.1f)
@@ -2485,12 +2412,12 @@ fun GameOverOverlay(
                 val rightPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     Column(
                         modifier = paneModifier,
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         // Installed Build Section
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = "INSTALLED BUILD",
+                                text = stringResource(R.string.installed_build_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HudTextMuted,
                                 fontWeight = FontWeight.Bold
@@ -2505,7 +2432,7 @@ fun GameOverOverlay(
                                     border = BorderStroke(1.dp, CarbonBorder)
                                 ) {
                                     Text(
-                                        text = "No ordnance modules installed yet",
+                                        text = stringResource(R.string.no_ordnance_modules_yet),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = HudTextSecondary,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -2522,7 +2449,7 @@ fun GameOverOverlay(
                                     }
                                 }
                             } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     installedUpgrades.chunked(2).forEach { pair ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2545,9 +2472,9 @@ fun GameOverOverlay(
                         }
 
                         // Skin Milestones Section
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "SKIN MILESTONES",
+                                text = stringResource(R.string.skin_milestones_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HudTextMuted,
                                 fontWeight = FontWeight.Bold
@@ -2580,7 +2507,11 @@ fun GameOverOverlay(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = if (hud.newlyUnlockedSkins.size == 1) "SKIN UNLOCKED" else "SKINS UNLOCKED",
+                                                text = if (hud.newlyUnlockedSkins.size == 1) {
+                                                    stringResource(R.string.skin_unlocked_label)
+                                                } else {
+                                                    stringResource(R.string.skins_unlocked_label)
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SupplyEmerald,
                                                 fontWeight = FontWeight.Bold
@@ -2593,7 +2524,7 @@ fun GameOverOverlay(
                                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                                             ) {
                                                 Text(
-                                                    text = "OPEN ARMORY ▸",
+                                                    text = stringResource(R.string.open_armory_action),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = SupplyEmerald,
                                                     fontWeight = FontWeight.Bold
@@ -2618,7 +2549,7 @@ fun GameOverOverlay(
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 ScalablePrimaryButton(
-                                                    text = if (isEquipped) stringResource(R.string.equipped) else "EQUIP NOW",
+                                                    text = if (isEquipped) stringResource(R.string.equipped) else stringResource(R.string.equip_now),
                                                     onClick = { onEquipSkin(skin) },
                                                     enabled = !isEquipped,
                                                     modifier = Modifier.testTag("debrief_equip_skin_${skin.name.lowercase()}"),
@@ -2661,8 +2592,8 @@ fun GameOverOverlay(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2716,7 +2647,7 @@ fun GameOverOverlay(
                                     border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.45f))
                                 ) {
                                     Text(
-                                        text = "All Silo armor finishes unlocked",
+                                        text = stringResource(R.string.all_skins_unlocked),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = SupplyEmerald,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -2900,9 +2831,10 @@ private fun DefeatCauseCard(
     defeatSource: DefeatSource?,
     modifier: Modifier = Modifier
 ) {
-    val sourceTitle = (defeatSource?.displayName ?: "Hostile Forces").uppercase(Locale.US)
+    val sourceTitle = (defeatSource?.displayName ?: stringResource(R.string.default_defeat_source))
+        .uppercase(Locale.getDefault())
     val tacticalTip = defeatSource?.tacticalTip
-        ?: "Reinforce shields with Aegis Capacitor and clear high-priority threats early."
+        ?: stringResource(R.string.default_tactical_tip)
 
     Surface(
         modifier = modifier.testTag("debrief_defeat_cause_card"),
@@ -2928,7 +2860,7 @@ private fun DefeatCauseCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "DEFEATED BY",
+                    text = stringResource(R.string.defeated_by_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = SignalCrimson,
                     fontWeight = FontWeight.Bold
@@ -2950,7 +2882,7 @@ private fun DefeatCauseCard(
                         if (archetype != null) {
                             AsyncHeroArtImage(
                                 resId = archetype.portraitRes,
-                                contentDescription = "${archetype.label} portrait",
+                                contentDescription = stringResource(R.string.enemy_portrait_cd, archetype.label),
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
@@ -3075,8 +3007,8 @@ private fun DebriefMetricDivider() {
 private fun formatScoreMultiplier(multiplier: Float): String {
     val rounded = kotlin.math.round(multiplier * 100f) / 100f
     return if ((rounded * 10f) % 1f == 0f) {
-        String.format(Locale.US, "%.1f", rounded)
+        String.format(Locale.getDefault(), "%.1f", rounded)
     } else {
-        String.format(Locale.US, "%.2f", rounded)
+        String.format(Locale.getDefault(), "%.2f", rounded)
     }
 }

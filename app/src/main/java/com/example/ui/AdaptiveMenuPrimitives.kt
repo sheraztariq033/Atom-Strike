@@ -88,8 +88,8 @@ internal fun AdaptiveModalSheet(
     } else {
         Modifier
             .fillMaxHeight(heightFraction)
-            .widthIn(max = landscapeMaxWidth)
             .fillMaxWidth(landscapeWidthFraction)
+            .widthIn(max = landscapeMaxWidth)
     }
 
     Box(

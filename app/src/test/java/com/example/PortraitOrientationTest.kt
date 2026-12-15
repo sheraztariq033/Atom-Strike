@@ -209,7 +209,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("SCORES").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("LEADERBOARD").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("PLAY NOW").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
 
         assertEquals(1, sfxToggles)

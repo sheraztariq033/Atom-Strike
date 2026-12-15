@@ -19,4 +19,4 @@ val OverclockVioletContainer = Color(0xFF490080)
 
 val HudTextPrimary = Color(0xFFF3F6FA)
 val HudTextSecondary = Color(0xFFB2BECE)
-val HudTextMuted = Color(0xFF8C9AB0)
+val HudTextMuted = Color(0xFF94A3B8)

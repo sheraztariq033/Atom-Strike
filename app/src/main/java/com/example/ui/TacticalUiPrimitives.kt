@@ -33,8 +33,11 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
-internal fun rememberIntegerFormatter(): NumberFormat = remember {
-    NumberFormat.getIntegerInstance(Locale.US)
+internal fun rememberIntegerFormatter(): NumberFormat {
+    val locale = Locale.getDefault()
+    return remember(locale) {
+        NumberFormat.getIntegerInstance(locale)
+    }
 }
 
 @Composable

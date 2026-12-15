@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MobileOff
 import androidx.compose.material.icons.filled.MotionPhotosAuto
 import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,6 +99,7 @@ import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SupplyEmerald
 import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * Tactical command deck that adapts cleanly to both landscape and portrait viewports.
@@ -140,6 +144,7 @@ fun TitleOverlay(
     val playNowButtonFocus = remember { FocusRequester() }
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
+    val difficultyLabel = stringResource(R.string.difficulty_label)
 
     LaunchedEffect(restoreFocusModal) {
         val target = when (restoreFocusModal) {
@@ -245,9 +250,9 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        TelemetryChip("BEST", fmt.format(profile.highestScore), OrdnanceAmber)
-                                        TelemetryChip("WAVE", "${profile.highestWave}", AegisCyan)
-                                        TelemetryChip("KILLS", fmt.format(profile.totalKills), HudTextPrimary)
+                                        TelemetryChip(stringResource(R.string.telemetry_best), fmt.format(profile.highestScore), OrdnanceAmber)
+                                        TelemetryChip(stringResource(R.string.telemetry_wave), "${profile.highestWave}", AegisCyan)
+                                        TelemetryChip(stringResource(R.string.telemetry_kills), fmt.format(profile.totalKills), HudTextPrimary)
                                     }
                                 } else {
                                     Row(
@@ -257,7 +262,7 @@ fun TitleOverlay(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         TelemetryChip(
-                                            label = "BEST",
+                                            label = stringResource(R.string.telemetry_best),
                                             value = fmt.format(profile.highestScore),
                                             color = OrdnanceAmber,
                                             modifier = Modifier.weight(1f)
@@ -269,7 +274,7 @@ fun TitleOverlay(
                                                 .background(CarbonBorder.copy(alpha = 0.6f))
                                         )
                                         TelemetryChip(
-                                            label = "WAVE",
+                                            label = stringResource(R.string.telemetry_wave),
                                             value = "${profile.highestWave}",
                                             color = AegisCyan,
                                             modifier = Modifier.weight(1f)
@@ -281,7 +286,7 @@ fun TitleOverlay(
                                                 .background(CarbonBorder.copy(alpha = 0.6f))
                                         )
                                         TelemetryChip(
-                                            label = "KILLS",
+                                            label = stringResource(R.string.telemetry_kills),
                                             value = fmt.format(profile.totalKills),
                                             color = HudTextPrimary,
                                             modifier = Modifier.weight(1f)
@@ -329,7 +334,8 @@ fun TitleOverlay(
                                 FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .selectableGroup(),
+                                        .selectableGroup()
+                                        .semantics { contentDescription = difficultyLabel },
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -346,7 +352,8 @@ fun TitleOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .selectableGroup(),
+                                        .selectableGroup()
+                                        .semantics { contentDescription = difficultyLabel },
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     DifficultyMode.entries.forEach { mode ->
@@ -377,7 +384,7 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
-                                        label = "INTEL",
+                                        label = stringResource(R.string.intel),
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
                                         highlighted = false,
@@ -386,7 +393,7 @@ fun TitleOverlay(
                                         onClick = onOpenCodex
                                     )
                                     DockActionButton(
-                                        label = "SCORES",
+                                        label = stringResource(R.string.leaderboard),
                                         icon = Icons.Filled.EmojiEvents,
                                         accent = HudTextPrimary,
                                         highlighted = false,
@@ -414,7 +421,7 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
-                                        label = "INTEL",
+                                        label = stringResource(R.string.intel),
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
                                         highlighted = false,
@@ -425,7 +432,7 @@ fun TitleOverlay(
                                         onClick = onOpenCodex
                                     )
                                     DockActionButton(
-                                        label = "SCORES",
+                                        label = stringResource(R.string.leaderboard),
                                         icon = Icons.Filled.EmojiEvents,
                                         accent = HudTextPrimary,
                                         highlighted = false,
@@ -571,21 +578,21 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        TelemetryChip("BEST", fmt.format(profile.highestScore), OrdnanceAmber)
+                                        TelemetryChip(stringResource(R.string.telemetry_best), fmt.format(profile.highestScore), OrdnanceAmber)
                                         Box(
                                             modifier = Modifier
                                                 .width(1.dp)
                                                 .height(20.dp)
                                                 .background(CarbonBorder.copy(alpha = 0.6f))
                                         )
-                                        TelemetryChip("WAVE", "${profile.highestWave}", AegisCyan)
+                                        TelemetryChip(stringResource(R.string.telemetry_wave), "${profile.highestWave}", AegisCyan)
                                         Box(
                                             modifier = Modifier
                                                 .width(1.dp)
                                                 .height(20.dp)
                                                 .background(CarbonBorder.copy(alpha = 0.6f))
                                         )
-                                        TelemetryChip("KILLS", fmt.format(profile.totalKills), HudTextPrimary)
+                                        TelemetryChip(stringResource(R.string.telemetry_kills), fmt.format(profile.totalKills), HudTextPrimary)
                                     }
                                 }
 
@@ -640,7 +647,8 @@ fun TitleOverlay(
                                 FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .selectableGroup(),
+                                        .selectableGroup()
+                                        .semantics { contentDescription = difficultyLabel },
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -671,7 +679,8 @@ fun TitleOverlay(
                                     Row(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .selectableGroup(),
+                                            .selectableGroup()
+                                            .semantics { contentDescription = difficultyLabel },
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         DifficultyMode.entries.forEach { mode ->
@@ -703,7 +712,7 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
-                                        label = "INTEL",
+                                        label = stringResource(R.string.intel),
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
                                         highlighted = false,
@@ -712,7 +721,7 @@ fun TitleOverlay(
                                         onClick = onOpenCodex
                                     )
                                     DockActionButton(
-                                        label = "SCORES",
+                                        label = stringResource(R.string.leaderboard),
                                         icon = Icons.Filled.EmojiEvents,
                                         accent = HudTextPrimary,
                                         highlighted = false,
@@ -936,7 +945,7 @@ private fun ActiveCityBannerCard(
             ) {
                 AsyncHeroArtImage(
                     resId = selectedMap.bannerRes,
-                    contentDescription = "${selectedMap.displayName} theater preview",
+                    contentDescription = stringResource(R.string.theater_preview_cd, selectedMap.displayName),
                     modifier = Modifier.fillMaxSize(),
                     maxDimensionPx = 360
                 )
@@ -951,7 +960,9 @@ private fun ActiveCityBannerCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ScalableHudBadge(
-                        text = if (selectedMap.isCity) "3D CITY" else "WILD",
+                        text = stringResource(
+                            if (selectedMap.isCity) R.string.zone_badge_city else R.string.zone_badge_wild
+                        ),
                         textColor = mapAccent,
                         backgroundColor = mapAccent.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(4.dp),
@@ -960,7 +971,7 @@ private fun ActiveCityBannerCard(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = selectedMap.displayName.uppercase(),
+                        text = selectedMap.displayName.uppercase(Locale.getDefault()),
                         style = MaterialTheme.typography.labelLarge,
                         color = HudTextPrimary,
                         fontWeight = FontWeight.Bold
@@ -974,7 +985,7 @@ private fun ActiveCityBannerCard(
             }
 
             ScalableHudBadge(
-                text = "CHANGE ▸",
+                text = stringResource(R.string.change_action),
                 textColor = mapAccent,
                 backgroundColor = mapAccent.copy(alpha = 0.16f),
                 borderColor = mapAccent.copy(alpha = 0.65f),
@@ -1060,7 +1071,7 @@ private fun DifficultyTile(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "${mode.scoreMultiplier}x SCORE",
+                text = stringResource(R.string.score_multiplier_format, mode.scoreMultiplier.toString()),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (active) HudTextPrimary else HudTextMuted,
                 textAlign = TextAlign.Center
@@ -1075,6 +1086,7 @@ private fun BrandTitleLockup(
     mapAccent: Color,
     modifier: Modifier = Modifier
 ) {
+    val locale = Locale.getDefault()
     Row(
         modifier = modifier.height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
@@ -1090,7 +1102,7 @@ private fun BrandTitleLockup(
         )
         Column {
             OverlayHeading(
-                text = "ATOM STRIKE",
+                text = stringResource(R.string.app_name).uppercase(locale),
                 style = MaterialTheme.typography.headlineMedium,
                 color = HudTextPrimary,
                 fontWeight = FontWeight.ExtraBold
@@ -1106,7 +1118,7 @@ private fun BrandTitleLockup(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    text = "${selectedMap.sectorCode} • ${selectedMap.displayName.uppercase()}",
+                    text = "${selectedMap.sectorCode} • ${selectedMap.displayName.uppercase(locale)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = mapAccent,
                     fontWeight = FontWeight.Bold
@@ -1116,6 +1128,7 @@ private fun BrandTitleLockup(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickSettingsToggles(
     profile: CareerProfile,
@@ -1124,22 +1137,29 @@ private fun QuickSettingsToggles(
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TacticalToggleIconButton(
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        TacticalToggleButton(
+            label = stringResource(R.string.sfx_short),
+            accessibilityLabel = stringResource(R.string.sfx_label),
             checked = profile.sfxEnabled,
-            onCheckedChange = onToggleSfx,
-            label = stringResource(R.string.sfx_label),
-            icon = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-            iconTint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
-            testTag = "title_sfx_toggle"
+            checkedIcon = Icons.AutoMirrored.Filled.VolumeUp,
+            uncheckedIcon = Icons.AutoMirrored.Filled.VolumeOff,
+            activeColor = OrdnanceAmber,
+            modifier = Modifier.testTag("title_sfx_toggle"),
+            onToggle = onToggleSfx
         )
-        TacticalToggleIconButton(
+        TacticalToggleButton(
+            label = stringResource(R.string.haptics_short),
+            accessibilityLabel = stringResource(R.string.haptics_label),
             checked = profile.hapticsEnabled,
-            onCheckedChange = onToggleHaptics,
-            label = stringResource(R.string.haptics_label),
-            icon = Icons.Filled.Vibration,
-            iconTint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
-            testTag = "title_haptics_toggle"
+            checkedIcon = Icons.Filled.Vibration,
+            uncheckedIcon = Icons.Filled.MobileOff,
+            activeColor = AegisCyan,
+            modifier = Modifier.testTag("title_haptics_toggle"),
+            onToggle = onToggleHaptics
         )
         TacticalToggleIconButton(
             checked = reducedMotionEnabled,
