@@ -1499,7 +1499,7 @@ fun LeaderboardOverlay(
     val milestoneSummary = remember(profile) {
         CareerMilestoneLadder.evaluate(profile)
     }
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     val isPortrait = isPortraitLayout()
 
     AdaptiveModalSheet(
@@ -1558,9 +1558,23 @@ fun LeaderboardOverlay(
             AdaptiveFilterChipRow(
                 modifier = Modifier.padding(bottom = 4.dp)
             ) {
-                AdaptiveFilterChip("ALL", difficultyFilter == null) { difficultyFilter = null }
+                TacticalPillTab(
+                    label = "ALL",
+                    selected = difficultyFilter == null,
+                    onClick = { difficultyFilter = null },
+                    height = MinTouchTargetDp,
+                    horizontalPadding = 12.dp,
+                    verticalPadding = 8.dp
+                )
                 DifficultyMode.entries.forEach { mode ->
-                    AdaptiveFilterChip(mode.displayName, difficultyFilter == mode) { difficultyFilter = mode }
+                    TacticalPillTab(
+                        label = mode.displayName,
+                        selected = difficultyFilter == mode,
+                        onClick = { difficultyFilter = mode },
+                        height = MinTouchTargetDp,
+                        horizontalPadding = 12.dp,
+                        verticalPadding = 8.dp
+                    )
                 }
             }
 
@@ -1570,17 +1584,25 @@ fun LeaderboardOverlay(
                     .padding(bottom = 4.dp)
                     .testTag("leaderboard_map_filters")
             ) {
-                AdaptiveFilterChip(
+                TacticalPillTab(
                     label = "ALL MAPS",
                     selected = mapFilter == null,
-                    accentColor = AegisCyan
-                ) { mapFilter = null }
+                    onClick = { mapFilter = null },
+                    accent = AegisCyan,
+                    height = MinTouchTargetDp,
+                    horizontalPadding = 12.dp,
+                    verticalPadding = 8.dp
+                )
                 BattleMap.entries.forEach { map ->
-                    AdaptiveFilterChip(
+                    TacticalPillTab(
                         label = map.displayName,
                         selected = mapFilter == map,
-                        accentColor = AegisCyan
-                    ) { mapFilter = map }
+                        onClick = { mapFilter = map },
+                        accent = AegisCyan,
+                        height = MinTouchTargetDp,
+                        horizontalPadding = 12.dp,
+                        verticalPadding = 8.dp
+                    )
                 }
             }
 
@@ -1783,7 +1805,7 @@ private fun CareerMilestonesPanel(
     summary: CareerMilestoneSummary,
     modifier: Modifier = Modifier
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -2335,7 +2357,7 @@ fun GameOverOverlay(
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
     val stackVertically = isPortrait || expandedFontScale
-    val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val fmt = rememberIntegerFormatter()
     val installedUpgrades = remember(hud.activeUpgrades) {
         (UpgradeCatalog.all + OverclockCatalog.all).mapNotNull { def ->
             val stacks = hud.activeUpgrades[def.id] ?: 0
@@ -2355,7 +2377,6 @@ fun GameOverOverlay(
     }
     val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
     val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
-
     ScalableScrollableModal(
         scrimAlpha = 0.82f,
         maxWidth = 960.dp,

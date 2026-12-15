@@ -33,6 +33,7 @@ class HangarSimulationProgressionTest {
                         latest = state
                     }
                     override fun onRunEnded(
+                        runId: Long,
                         score: Int, wave: Int, kills: Int, bossesDefeated: Int,
                         difficulty: com.example.data.DifficultyMode,
                         skin: com.example.data.SiloSkin,
@@ -81,6 +82,7 @@ class HangarSimulationProgressionTest {
                     latest = state
                 }
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int, wave: Int, kills: Int, bossesDefeated: Int,
                     difficulty: com.example.data.DifficultyMode,
                     skin: com.example.data.SiloSkin,
@@ -137,19 +139,27 @@ class HangarSimulationProgressionTest {
         try {
             val sim = GameSimulation(soundEngine)
             var latest = GameHudState()
+            var endedRunId = 0L
             sim.listener = object : SimulationListener {
                 override fun onHudSnapshot(state: GameHudState) {
                     latest = state
                 }
                 override fun onRunEnded(
+                    runId: Long,
                     score: Int, wave: Int, kills: Int, bossesDefeated: Int,
                     difficulty: com.example.data.DifficultyMode,
                     skin: com.example.data.SiloSkin,
                     map: BattleMap
-                ) = Unit
+                ) {
+                    endedRunId = runId
+                }
             }
 
-            sim.markRunSaveResult(isNewBest = true, unlocked = emptyList(), alloyEarned = 640)
+            sim.startNewRun()
+            sim.drainPendingCommands()
+            sim.triggerGameOverForTest()
+
+            sim.markRunSaveResult(runId = endedRunId, isNewBest = true, unlocked = emptyList(), alloyEarned = 640)
             sim.drainPendingCommands()
 
             assertTrue(latest.isNewHighScore)
