@@ -15,6 +15,7 @@ import com.example.data.SiloSkin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,7 +92,8 @@ class AtomStrikeDatabaseMigrationTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -128,7 +130,8 @@ class AtomStrikeDatabaseMigrationTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -148,7 +151,7 @@ class AtomStrikeDatabaseMigrationTest {
     }
 
     @Test
-    fun migration3To4_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
+    fun migration3To4_preservesCareerProfileAndAppliesBountyDefaults() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "migration_3_4_test.db"
         context.deleteDatabase(dbName)
@@ -156,7 +159,7 @@ class AtomStrikeDatabaseMigrationTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
-        // Create a version 3 database matching the pre-hangar Room schema
+        // Create a version 3 database matching the pre-migration Room schema
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
             sqlite.execSQL(
                 """
@@ -198,7 +201,98 @@ class AtomStrikeDatabaseMigrationTest {
                     `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
                     `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
                     `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
-                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEO_TOKYO', 1, 1, 1)
+                ) VALUES (1, 610, 6, 15, 134500, 14, 'SOLAR_TITAN', 'OVERDRIVE', 'NEO_TOKYO', 1, 1, 1)
+                """.trimIndent()
+            )
+            sqlite.version = 3
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(610, profile!!.totalKills)
+            assertEquals(6, profile.totalBossesDefeated)
+            assertEquals(15, profile.highestWave)
+            assertEquals(134_500, profile.highestScore)
+            assertEquals(14, profile.totalRuns)
+            assertEquals(true, profile.reducedMotionEnabled)
+            assertEquals(0L, profile.dailyBountyEpochDay)
+            assertEquals(0, profile.dailyBountyProgress)
+            assertFalse(profile.dailyBountyClaimed)
+            assertEquals(0, profile.loginStreakDays)
+            assertEquals(0, profile.alloyBalance)
+            assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration4To5_preservesScoresCountersAndSkinsAndUnlocksStarterShip() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_4_5_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // Create a version 4 database matching the pre-hangar Room schema
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    `dailyBountyEpochDay` INTEGER NOT NULL,
+                    `dailyBountyProgress` INTEGER NOT NULL,
+                    `dailyBountyClaimed` INTEGER NOT NULL,
+                    `loginStreakDays` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
+                    `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`
+                ) VALUES (1, 180, 2, 7, 62000, 5, 'ARCTIC_AEGIS', 'HARDCORE', 'NEO_TOKYO', 1, 1, 1, 20000, 35, 0, 2)
                 """.trimIndent()
             )
             sqlite.execSQL(
@@ -209,14 +303,15 @@ class AtomStrikeDatabaseMigrationTest {
                 ) VALUES (1, 62000, 7, 110, 1, 'HARDCORE', 'ARCTIC_AEGIS', 'NEO_TOKYO', 1700000000000)
                 """.trimIndent()
             )
-            sqlite.version = 3
+            sqlite.version = 4
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -230,6 +325,9 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals(62_000, profile.highestScore)
             assertEquals(5, profile.totalRuns)
             assertEquals(SiloSkin.ARCTIC_AEGIS.name, profile.selectedSkinName)
+            assertEquals(20_000L, profile.dailyBountyEpochDay)
+            assertEquals(35, profile.dailyBountyProgress)
+            assertEquals(2, profile.loginStreakDays)
             assertTrue(SiloSkin.OBSIDIAN_STEALTH.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
             assertTrue(SiloSkin.ARCTIC_AEGIS.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
             assertTrue(SiloSkin.SOLAR_TITAN.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills))
@@ -265,7 +363,8 @@ class AtomStrikeDatabaseMigrationTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()

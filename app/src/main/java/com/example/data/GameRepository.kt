@@ -20,7 +20,8 @@ sealed interface PurchaseResult {
 
 class GameRepository(
     private val highScoreDao: HighScoreDao,
-    private val careerProfileDao: CareerProfileDao
+    private val careerProfileDao: CareerProfileDao,
+    private val epochDayProvider: () -> Long = { currentUtcEpochDay() }
 ) {
     private val writeMutex = Mutex()
 
@@ -125,6 +126,22 @@ class GameRepository(
         PurchaseResult.Success(updated)
     }
 
+    suspend fun claimDailyBounty(): Boolean = writeMutex.withLock {
+        val current = ensureProfileInitialized()
+        val today = epochDayProvider()
+        val state = DailyBountyCatalog.resolveState(current, today)
+        if (!state.isClaimable) return@withLock false
+
+        careerProfileDao.upsertProfile(
+            current.copy(
+                dailyBountyEpochDay = today,
+                dailyBountyProgress = state.progress,
+                dailyBountyClaimed = true
+            )
+        )
+        true
+    }
+
     suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
@@ -141,13 +158,36 @@ class GameRepository(
 
         val alloyEarned = calculateAlloyEarned(waveReached, kills, bossesDefeated, difficulty)
 
+        val today = epochDayProvider()
+        val sameDay = before.dailyBountyEpochDay == today
+        val consecutiveDay = before.dailyBountyEpochDay == today - 1L
+        val nextStreakDays = when {
+            sameDay -> before.loginStreakDays.coerceAtLeast(1)
+            consecutiveDay -> before.loginStreakDays + 1
+            else -> 1
+        }
+        val baseProgress = if (sameDay) before.dailyBountyProgress else 0
+        val alreadyClaimed = sameDay && before.dailyBountyClaimed
+        val todayBounty = DailyBountyCatalog.forEpochDay(today)
+        val nextProgress = todayBounty.advanceProgress(
+            currentProgress = baseProgress,
+            kills = kills,
+            waveReached = waveReached,
+            bossesDefeated = bossesDefeated,
+            score = score
+        )
+
         val updated = before.copy(
             totalKills = before.totalKills + kills,
             totalBossesDefeated = before.totalBossesDefeated + bossesDefeated,
             highestWave = maxOf(before.highestWave, waveReached),
             highestScore = maxOf(before.highestScore, score),
             totalRuns = before.totalRuns + 1,
-            alloyBalance = before.alloyBalance + alloyEarned
+            alloyBalance = before.alloyBalance + alloyEarned,
+            dailyBountyEpochDay = today,
+            dailyBountyProgress = nextProgress,
+            dailyBountyClaimed = alreadyClaimed,
+            loginStreakDays = nextStreakDays
         )
         careerProfileDao.upsertProfile(updated)
 
