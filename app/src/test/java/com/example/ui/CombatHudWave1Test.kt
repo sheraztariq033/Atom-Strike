@@ -68,7 +68,7 @@ class CombatHudWave1Test {
         composeRule.runOnIdle {
             hudState = hudState.copy(orbitalLaserActive = true)
         }
-        composeRule.onNodeWithText("DRAG ACROSS BATTLEFIELD TO SWEEP ORBITAL BEAM").assertIsDisplayed()
+        composeRule.onNodeWithText("TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM").assertIsDisplayed()
 
         // After clearing warnings and firing 2 salvos, Wave 1 hint dismisses
         composeRule.runOnIdle {

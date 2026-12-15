@@ -197,6 +197,9 @@ class GameSimulationWave1AndInputBufferTest {
 
         // Verify launched missile uses exact same apex
         simulation.startNewRun()
+        simulation.drainPendingCommands()
+        simulation.enemies.clear()
+        simulation.fuelDepots.clear()
         simulation.selectWarheadMode(WarheadMode.RAIL_LANCE)
         simulation.onBattlefieldTouchDown(tx, ty, tz)
         simulation.onBattlefieldTouchUp()
