@@ -244,6 +244,7 @@ class AtomStrikeRenderer(
     private val unprojectNear = FloatArray(4)
     private val unprojectFar = FloatArray(4)
     private val scratchRay = FloatArray(6)
+    private val scratchArcPos = FloatArray(3)
 
     private var camEyeX = 0f
     private var camEyeY = 16.2f
@@ -1674,6 +1675,7 @@ class AtomStrikeRenderer(
             drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
             setTransform(simulation.pointerTargetX, simulation.pointerTargetY + 0.18f, simulation.pointerTargetZ, -simulation.worldTime * 110f, rPreview * 0.42f, 1f, rPreview * 0.42f)
             drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
+            drawAimTrajectoryArc(pr, pg, pb)
         }
         if (simulation.phase == GamePhase.PLAYING && simulation.reticleActive) {
             val isLocked = simulation.lockedTargetId != null
@@ -1825,6 +1827,36 @@ class AtomStrikeRenderer(
             GLES30.glBindVertexArray(weatherVao)
             GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, 6, GLES30.GL_UNSIGNED_INT, 0, count)
             GLES30.glBindVertexArray(0)
+        }
+    }
+
+    /** Renders a lightweight dotted 3D parabolic trajectory preview arc from the silo to the live aim target. */
+    private fun drawAimTrajectoryArc(r: Float, g: Float, b: Float) {
+        val sx = TerrainHeightfield.SILO_X
+        val sy = 3.4f
+        val sz = TerrainHeightfield.SILO_Z - 0.4f
+        val tx = simulation.pointerTargetX
+        val ty = simulation.pointerTargetY
+        val tz = simulation.pointerTargetZ
+
+        val kind = when (simulation.warheadMode) {
+            WarheadMode.CRYO_SHATTER -> WarheadKind.CRYO
+            WarheadMode.RAIL_LANCE -> WarheadKind.RAIL
+            WarheadMode.THERMOBARIC -> WarheadKind.STANDARD
+        }
+        val apex = RayPickingMath.computeMissileApex(sx, sz, tx, tz, kind)
+        val dotCount = 12
+        val flowOffset = if (simulation.reducedMotionEnabled) 0f else (simulation.worldTime * 0.85f) % 1f
+        val baseScale = if (kind == WarheadKind.RAIL) 0.24f else 0.30f
+
+        for (i in 0 until dotCount) {
+            val t = ((i + flowOffset) / dotCount).coerceIn(0.02f, 0.98f)
+            RayPickingMath.sampleParabolaPoint(sx, sy, sz, tx, ty, tz, apex, t, scratchArcPos)
+            val edgeFade = (t * 8f).coerceAtMost(1f) * ((1f - t) * 8f).coerceAtMost(1f)
+            val dotScale = baseScale * (0.78f + 0.34f * edgeFade)
+            val alpha = 0.28f + 0.62f * edgeFade
+            setTransform(scratchArcPos[0], scratchArcPos[1], scratchArcPos[2], 0f, dotScale, dotScale, dotScale)
+            drawMeshVfx(sphereMesh, r, g, b, alpha, 0.9f)
         }
     }
 

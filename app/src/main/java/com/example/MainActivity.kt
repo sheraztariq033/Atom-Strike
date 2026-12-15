@@ -119,6 +119,7 @@ private fun AtomStrikeScreen(
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
@@ -308,6 +309,8 @@ private fun AtomStrikeScreen(
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
+                            selectedDifficulty = leaderboardDifficulty,
+                            onSelectDifficulty = viewModel::selectLeaderboardDifficulty,
                             profile = profile,
                             onClose = viewModel::closeModal
                         )

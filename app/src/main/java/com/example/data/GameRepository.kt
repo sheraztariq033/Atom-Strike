@@ -41,6 +41,13 @@ open class GameRepository(
 
     open val topScores: Flow<List<HighScoreRecord>> = highScoreDao.observeTopScores()
 
+    open fun observeScores(difficulty: DifficultyMode?): Flow<List<HighScoreRecord>> =
+        if (difficulty == null) {
+            highScoreDao.observeTopScores()
+        } else {
+            highScoreDao.observeScoresByDifficulty(difficulty.name)
+        }
+
     open val careerProfile: Flow<CareerProfile> = careerProfileDao.observeProfile()
         .map { it ?: CareerProfile() }
 

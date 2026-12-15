@@ -35,11 +35,13 @@ import com.example.monetization.VerifiedPurchase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,6 +102,9 @@ class GameViewModel internal constructor(
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
 
+    private val _leaderboardDifficultyFilter = MutableStateFlow<DifficultyMode?>(null)
+    val leaderboardDifficultyFilter: StateFlow<DifficultyMode?> = _leaderboardDifficultyFilter.asStateFlow()
+
     private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
     val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
 
@@ -144,11 +149,7 @@ class GameViewModel internal constructor(
                     }
             }
             launch {
-                repository.topScores
-                    .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
-                    .collect { scores ->
-                        _topScores.value = scores
-                    }
+                observeLeaderboardScores()
             }
             launch {
                 monetizationGateway.grantedPurchases.collect { purchase ->
@@ -177,6 +178,16 @@ class GameViewModel internal constructor(
                 Log.e(TAG, "Persistence operation failed: $operation", e)
             }
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun observeLeaderboardScores() {
+        _leaderboardDifficultyFilter
+            .flatMapLatest { difficulty -> repository.observeScores(difficulty) }
+            .catch { e -> Log.e(TAG, "Failed to observe top scores", e) }
+            .collect { scores ->
+                _topScores.value = scores
+            }
     }
 
     private fun syncProfileToEngine(profile: CareerProfile) {
@@ -364,6 +375,12 @@ class GameViewModel internal constructor(
     fun openLeaderboard() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         _activeModal.value = ActiveModal.LEADERBOARD
+    }
+
+    fun selectLeaderboardDifficulty(difficulty: DifficultyMode?) {
+        if (_leaderboardDifficultyFilter.value == difficulty) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        _leaderboardDifficultyFilter.value = difficulty
     }
 
     fun selectMap(map: BattleMap) {

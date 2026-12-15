@@ -11,7 +11,7 @@ interface HighScoreDao {
     @Query("SELECT * FROM high_scores ORDER BY score DESC, waveReached DESC LIMIT 50")
     fun observeTopScores(): Flow<List<HighScoreRecord>>
 
-    @Query("SELECT * FROM high_scores WHERE difficultyName = :difficulty ORDER BY score DESC, waveReached DESC LIMIT 30")
+    @Query("SELECT * FROM high_scores WHERE difficultyName = :difficulty ORDER BY score DESC, waveReached DESC LIMIT 50")
     fun observeScoresByDifficulty(difficulty: String): Flow<List<HighScoreRecord>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
