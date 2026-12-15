@@ -108,3 +108,18 @@ interface RunCheckpointDao {
     @Query("DELETE FROM saved_run_checkpoint")
     suspend fun clearCheckpoint()
 }
+
+@Dao
+interface MonetizationCacheDao {
+    @Query("SELECT * FROM monetization_cache WHERE id = 1")
+    fun observeCache(): Flow<MonetizationCacheEntity?>
+
+    @Query("SELECT * FROM monetization_cache WHERE id = 1")
+    suspend fun getCacheOnce(): MonetizationCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCache(cache: MonetizationCacheEntity)
+
+    @Query("DELETE FROM monetization_cache")
+    suspend fun clearCache()
+}

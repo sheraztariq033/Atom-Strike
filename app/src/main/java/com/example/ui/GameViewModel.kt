@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.util.Log
@@ -26,6 +27,11 @@ import com.example.game.GameSimulation
 import com.example.game.ProjectedOverlayState
 import com.example.game.ScreenRouteState
 import com.example.game.SimulationListener
+import com.example.monetization.CloudMonetizationRepository
+import com.example.monetization.MonetizationGateway
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.RewardOutcome
+import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +51,7 @@ enum class ActiveModal {
     NONE,
     MAPS,
     ARMORY,
+    SHOP,
     CODEX,
     LEADERBOARD
 }
@@ -53,7 +60,13 @@ class GameViewModel internal constructor(
     application: Application,
     repositoryProvider: () -> GameRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val bootstrapDelayMs: Long = 140L
+    private val bootstrapDelayMs: Long = 140L,
+    monetizationGatewayProvider: () -> MonetizationGateway = {
+        CloudMonetizationRepository(
+            application,
+            AtomStrikeDatabase.getInstance(application).monetizationCacheDao()
+        )
+    }
 ) : AndroidViewModel(application), SimulationListener {
 
     constructor(application: Application) : this(
@@ -67,6 +80,7 @@ class GameViewModel internal constructor(
     val simulation = GameSimulation(soundEngine)
 
     private val repository: GameRepository by lazy(repositoryProvider)
+    private val monetizationGateway: MonetizationGateway by lazy(monetizationGatewayProvider)
     private val writeMutex = Mutex()
 
     private val _screenRouteState = MutableStateFlow(ScreenRouteState())
@@ -89,6 +103,15 @@ class GameViewModel internal constructor(
 
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
+
+    private val _monetizationState = MutableStateFlow(MonetizationUiState())
+    val monetizationState: StateFlow<MonetizationUiState> = _monetizationState.asStateFlow()
+
+    private val _debriefDoubledRunId = MutableStateFlow<String?>(null)
+    val debriefDoubledRunId: StateFlow<String?> = _debriefDoubledRunId.asStateFlow()
+
+    @Volatile
+    private var monetizationBootstrapped = false
 
     private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
     val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
@@ -135,6 +158,13 @@ class GameViewModel internal constructor(
                 observeLeaderboardScores()
             }
             launch {
+                monetizationGateway.uiState
+                    .catch { e -> Log.e(TAG, "Failed to observe monetization state", e) }
+                    .collect { state ->
+                        _monetizationState.value = state
+                    }
+            }
+            launch {
                 repository.savedCheckpoint
                     .catch { e -> Log.e(TAG, "Failed to observe saved checkpoint", e) }
                     .collect { checkpoint ->
@@ -158,6 +188,18 @@ class GameViewModel internal constructor(
         }
     }
 
+    /**
+     * Initializes Firebase Auth, App Check, Firestore, Remote Config, Play Billing v7,
+     * and AdMob mediation strictly after startup frame commit.
+     */
+    fun initializeMonetizationPostFrame() {
+        if (monetizationBootstrapped) return
+        monetizationBootstrapped = true
+        viewModelScope.launch(Dispatchers.IO) {
+            monetizationGateway.initializePostFirstFrame()
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun observeLeaderboardScores() {
         _leaderboardDifficultyFilter
@@ -171,7 +213,7 @@ class GameViewModel internal constructor(
     private fun syncProfileToEngine(profile: CareerProfile) {
         val skin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
-        val map = BattleMap.entries.firstOrNull { it.name == profile.selectedMapName } ?: BattleMap.NEO_TOKYO
+        val map = BattleMap.fromSavedName(profile.selectedMapName)
         soundEngine.sfxEnabled = profile.sfxEnabled
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
@@ -280,6 +322,81 @@ class GameViewModel internal constructor(
         _activeModal.value = ActiveModal.ARMORY
     }
 
+    fun openShop() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
+        monetizationGateway.clearStatusMessage()
+        _activeModal.value = ActiveModal.SHOP
+    }
+
+    fun signInOrSyncCloud(activity: Activity?) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.signInOrSyncWithGoogle(activity)
+        }
+    }
+
+    fun purchaseShopProduct(activity: Activity?, productId: String) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.purchaseProduct(activity, productId)
+        }
+    }
+
+    fun dismissMonetizationStatus() {
+        monetizationGateway.clearStatusMessage()
+    }
+
+    fun requestRewardedDraftReroll(activity: Activity?) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        val runId = _hudState.value.runId
+        viewModelScope.launch {
+            val outcome = monetizationGateway.requestRewardedPlacement(
+                activity = activity,
+                placement = RewardedPlacement.BONUS_DRAFT_REROLL,
+                runId = runId
+            )
+            if (outcome is RewardOutcome.Granted) {
+                simulation.grantBonusDraftReroll()
+            }
+        }
+    }
+
+    fun requestSecondWindRevive(activity: Activity?) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        val runId = _hudState.value.runId
+        viewModelScope.launch {
+            val outcome = monetizationGateway.requestRewardedPlacement(
+                activity = activity,
+                placement = RewardedPlacement.SECOND_WIND_REVIVE,
+                runId = runId
+            )
+            if (outcome is RewardOutcome.Granted) {
+                simulation.reviveSecondWind()
+            }
+        }
+    }
+
+    fun requestDoubleDebriefCores(activity: Activity?) {
+        val hud = _hudState.value
+        if (_debriefDoubledRunId.value == hud.runId) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            val outcome = monetizationGateway.requestRewardedPlacement(
+                activity = activity,
+                placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                runId = hud.runId,
+                baseDebriefCores = hud.debriefAtomCoresEarned
+            )
+            if (outcome is RewardOutcome.Granted) {
+                _debriefDoubledRunId.value = hud.runId
+                monetizationGateway.syncCloudEntitlements()
+            }
+        }
+    }
+
     fun openCodex() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         _activeModal.value = ActiveModal.CODEX
@@ -302,6 +419,15 @@ class GameViewModel internal constructor(
         launchPersistence("selectMap") {
             repository.selectMap(map)
         }
+    }
+
+    fun rerollDistrict() {
+        simulation.rerollDistrict()
+    }
+
+    fun setAutoRandomizeDistrict(enabled: Boolean) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.04f)
+        simulation.setAutoRandomizeDistrict(enabled)
     }
 
     fun closeModal() {
@@ -508,6 +634,9 @@ class GameViewModel internal constructor(
         simulation.screenProjector = null
         simulation.screenRaycaster = null
         simulation.screenRayUnprojector = null
+        if (monetizationBootstrapped) {
+            monetizationGateway.release()
+        }
         soundEngine.release()
     }
 

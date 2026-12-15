@@ -34,7 +34,7 @@ class TitleOverlayCheckpointUiTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = CareerProfile(highestScore = 48920, highestWave = 12, totalKills = 412),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     savedCheckpoint = null,
                     onSelectDifficulty = {},
@@ -62,7 +62,7 @@ class TitleOverlayCheckpointUiTest {
         var resumeClicks = 0
         var newRunClicks = 0
         val checkpoint = RunCheckpoint(
-            map = BattleMap.NEO_TOKYO,
+            map = BattleMap.TOKYO,
             skin = SiloSkin.DESERT_VANGUARD,
             difficulty = DifficultyMode.HARDCORE,
             warheadMode = WarheadMode.THERMOBARIC,
@@ -86,7 +86,7 @@ class TitleOverlayCheckpointUiTest {
             AtomStrikeTheme {
                 TitleOverlay(
                     profile = CareerProfile(highestScore = 48920, highestWave = 12, totalKills = 412),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.HARDCORE,
                     savedCheckpoint = checkpoint,
                     onSelectDifficulty = {},
@@ -124,7 +124,7 @@ class TitleOverlayCheckpointUiTest {
         var confirmed = 0
         var dismissed = 0
         val checkpoint = RunCheckpoint(
-            map = BattleMap.NEO_TOKYO,
+            map = BattleMap.TOKYO,
             skin = SiloSkin.DESERT_VANGUARD,
             difficulty = DifficultyMode.HARDCORE,
             warheadMode = WarheadMode.THERMOBARIC,
