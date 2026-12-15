@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -66,8 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,8 +87,6 @@ import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SupplyEmerald
-import java.text.NumberFormat
-import java.util.Locale
 
 /**
  * Tactical command deck that adapts cleanly to both landscape and portrait viewports.
@@ -118,7 +113,7 @@ fun TitleOverlay(
     currentEpochDay: Long = currentUtcEpochDay()
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     val dailyBounty = remember(profile, currentEpochDay) {
         DailyBountyCatalog.resolveState(profile, currentEpochDay)
     }
@@ -883,73 +878,36 @@ private fun QuickSettingsToggles(
     onToggleReducedMotion: () -> Unit
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(
-            color = CarbonGlass,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, CarbonBorder)
-        ) {
-            IconButton(
-                onClick = onToggleSfx,
-                modifier = Modifier
-                    .size(MinTouchTargetDp)
-                    .testTag("title_sfx_toggle")
-            ) {
-                Icon(
-                    imageVector = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = stringResource(R.string.sfx_label),
-                    tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted
-                )
-            }
-        }
-        Surface(
-            color = CarbonGlass,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, CarbonBorder)
-        ) {
-            IconButton(
-                onClick = onToggleHaptics,
-                modifier = Modifier
-                    .size(MinTouchTargetDp)
-                    .testTag("title_haptics_toggle")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Vibration,
-                    contentDescription = stringResource(R.string.haptics_label),
-                    tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted
-                )
-            }
-        }
+        GlassIconButton(
+            icon = if (profile.sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+            contentDescription = stringResource(R.string.sfx_label),
+            tint = if (profile.sfxEnabled) OrdnanceAmber else HudTextMuted,
+            onClick = onToggleSfx,
+            testTag = "title_sfx_toggle"
+        )
+        GlassIconButton(
+            icon = Icons.Filled.Vibration,
+            contentDescription = stringResource(R.string.haptics_label),
+            tint = if (profile.hapticsEnabled) AegisCyan else HudTextMuted,
+            onClick = onToggleHaptics,
+            testTag = "title_haptics_toggle"
+        )
         val reducedMotionStateLabel = stringResource(
             if (reducedMotionEnabled) R.string.state_on else R.string.state_off
         )
-        Surface(
-            color = CarbonGlass,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (reducedMotionEnabled) AegisCyan else CarbonBorder
-            )
-        ) {
-            IconButton(
-                onClick = onToggleReducedMotion,
-                modifier = Modifier
-                    .size(MinTouchTargetDp)
-                    .testTag("title_reduced_motion_toggle")
-                    .semantics {
-                        stateDescription = reducedMotionStateLabel
-                    }
-            ) {
-                Icon(
-                    imageVector = if (reducedMotionEnabled) {
-                        Icons.Filled.MotionPhotosOff
-                    } else {
-                        Icons.Filled.MotionPhotosAuto
-                    },
-                    contentDescription = stringResource(R.string.reduced_motion_label),
-                    tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted
-                )
-            }
-        }
+        GlassIconButton(
+            icon = if (reducedMotionEnabled) {
+                Icons.Filled.MotionPhotosOff
+            } else {
+                Icons.Filled.MotionPhotosAuto
+            },
+            contentDescription = stringResource(R.string.reduced_motion_label),
+            tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
+            onClick = onToggleReducedMotion,
+            testTag = "title_reduced_motion_toggle",
+            borderColor = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
+            stateDescription = reducedMotionStateLabel
+        )
     }
 }
 
@@ -960,7 +918,7 @@ private fun DailyBountyStrip(
     onClaim: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+    val fmt = rememberIntegerFormatter()
     val borderAlpha = if (!reducedMotionEnabled && bountyState.isClaimable) {
         val transition = rememberInfiniteTransition(label = "daily_bounty_pulse")
         val animatedAlpha by transition.animateFloat(
