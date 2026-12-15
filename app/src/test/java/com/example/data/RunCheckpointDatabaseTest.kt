@@ -39,7 +39,7 @@ class RunCheckpointDatabaseTest {
     }
 
     @Test
-    fun `migration from v1 to v4 preserves high_scores and career_profile and creates saved_run_checkpoint`() = runTest {
+    fun `migration from v1 to v5 preserves high_scores and career_profile and creates saved_run_checkpoint`() = runTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
@@ -91,12 +91,13 @@ class RunCheckpointDatabaseTest {
             sqlite.version = 1
         }
 
-        // Open with Room v4 + explicit MIGRATION_1_2, MIGRATION_2_3, and MIGRATION_3_4
+        // Open with Room v5 + explicit MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, and MIGRATION_4_5
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -134,7 +135,7 @@ class RunCheckpointDatabaseTest {
     }
 
     @Test
-    fun `migration from v2 to v4 preserves selectedMapName and mapName and creates saved_run_checkpoint`() = runTest {
+    fun `migration from v2 to v5 preserves selectedMapName and mapName and creates saved_run_checkpoint`() = runTest {
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
 
@@ -192,7 +193,8 @@ class RunCheckpointDatabaseTest {
             .addMigrations(
                 AtomStrikeDatabase.MIGRATION_1_2,
                 AtomStrikeDatabase.MIGRATION_2_3,
-                AtomStrikeDatabase.MIGRATION_3_4
+                AtomStrikeDatabase.MIGRATION_3_4,
+                AtomStrikeDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()

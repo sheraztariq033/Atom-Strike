@@ -10,23 +10,41 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -51,7 +69,12 @@ import com.example.ui.PauseOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
+import com.example.ui.theme.CarbonElevated
+import com.example.ui.theme.HudTextPrimary
+import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
+import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.SignalCrimson
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -105,6 +128,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     }
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
+    val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -114,6 +138,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     // ViewRootImpl's initial SurfaceSyncGroup (wmsSync-VRI) finishes in <30ms without EGL contention.
     var glMounted by remember { mutableStateOf(false) }
     var glView by remember { mutableStateOf<AtomStrikeGlView?>(null) }
+    var glMountGeneration by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -129,21 +154,22 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
 
     // Lifecycle binding for GLSurfaceView & auto-pause on background
     DisposableEffect(lifecycleOwner, glView) {
+        val currentGlView = glView
         var wasPaused = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshSystemMotionScale()
                     if (wasPaused) {
-                        glView?.onResume()
+                        currentGlView?.onResume()
                         wasPaused = false
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     wasPaused = true
                     viewModel.pauseIfPlaying()
-                    glView?.queueEvent { viewModel.simulation.drainPendingCommands() }
-                    glView?.onPause()
+                    currentGlView?.queueEvent { viewModel.simulation.drainPendingCommands() }
+                    currentGlView?.onPause()
                 }
                 else -> Unit
             }
@@ -151,6 +177,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            currentGlView?.dispose()
         }
     }
 
@@ -159,7 +186,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         when {
             showOverwriteDialog -> showOverwriteDialog = false
             activeModal != ActiveModal.NONE -> viewModel.closeModal()
-            hud.phase == GamePhase.PLAYING -> viewModel.togglePause()
+            hud.phase == GamePhase.PLAYING || hud.phase == GamePhase.UPGRADE_DRAFT -> viewModel.togglePause()
             hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
             hud.phase == GamePhase.GAME_OVER -> viewModel.returnToMenu()
             else -> Unit
@@ -175,15 +202,21 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         ) {
             // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
             if (glMounted) {
-                AndroidView(
-                    factory = { ctx ->
-                        AtomStrikeGlView(ctx, viewModel.simulation).also { created ->
-                            created.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
-                            glView = created
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                key(glMountGeneration) {
+                    AndroidView(
+                        factory = { ctx ->
+                            AtomStrikeGlView(
+                                context = ctx,
+                                simulation = viewModel.simulation,
+                                onCoreShaderFailure = viewModel::onCoreShaderFailure
+                            ).also { created ->
+                                created.renderer.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
+                                glView = created
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
             // Reusable keyboard, D-pad, Switch Access, and TalkBack command layer over the GL viewport
@@ -237,7 +270,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             onOpenLeaderboard = viewModel::openLeaderboard,
                             onToggleSfx = viewModel::toggleSfx,
                             onToggleHaptics = viewModel::toggleHaptics,
-                            onToggleReducedMotion = viewModel::toggleReducedMotion
+                            onToggleReducedMotion = viewModel::toggleReducedMotion,
+                            onClaimDailyBounty = viewModel::claimDailyBounty
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
@@ -257,6 +291,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
+                            profile = profile,
                             onClose = viewModel::closeModal
                         )
                     }
@@ -318,18 +353,86 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     )
                 }
             }
-        }
 
-        val checkpointToOverwrite = savedCheckpoint
-        if (showOverwriteDialog && checkpointToOverwrite != null) {
-            OverwriteCheckpointDialog(
-                checkpoint = checkpointToOverwrite,
-                onConfirm = {
-                    showOverwriteDialog = false
-                    viewModel.startGame()
-                },
-                onDismiss = { showOverwriteDialog = false }
-            )
+            if (graphicsErrorVisible) {
+                GraphicsRecoveryBanner(
+                    onRetry = {
+                        viewModel.clearGraphicsError()
+                        glView = null
+                        glMountGeneration += 1
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+
+            val checkpointToOverwrite = savedCheckpoint
+            if (showOverwriteDialog && checkpointToOverwrite != null) {
+                OverwriteCheckpointDialog(
+                    checkpoint = checkpointToOverwrite,
+                    onConfirm = {
+                        showOverwriteDialog = false
+                        viewModel.startGame()
+                    },
+                    onDismiss = { showOverwriteDialog = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GraphicsRecoveryBanner(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("graphics_recovery_banner"),
+        shape = RoundedCornerShape(12.dp),
+        color = CarbonElevated,
+        border = BorderStroke(1.dp, SignalCrimson),
+        tonalElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Display issue detected",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HudTextPrimary
+                )
+                Text(
+                    text = "3D graphics couldn't load properly. Tap Retry to reload the battlefield.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HudTextSecondary
+                )
+            }
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.testTag("graphics_recovery_retry_button"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = OrdnanceAmber,
+                    contentColor = ObsidianBackdrop
+                )
+            ) {
+                Text(
+                    text = "Retry",
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
