@@ -116,6 +116,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
     val profile by viewModel.careerProfile.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
+    val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
     val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
     val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
@@ -295,6 +296,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
+                            selectedDifficulty = leaderboardDifficulty,
+                            onSelectDifficulty = viewModel::selectLeaderboardDifficulty,
                             profile = profile,
                             onClose = viewModel::closeModal
                         )
