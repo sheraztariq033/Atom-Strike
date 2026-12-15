@@ -10,7 +10,6 @@ import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
 import com.example.data.WaveMutator
-import com.example.data.WeatherPhase
 
 enum class GamePhase {
     TITLE,
@@ -113,7 +112,6 @@ data class GameHudState(
     val bossesDefeated: Int = 0,
     val combo: Int = 0,
     val peakCombo: Int = 0,
-    val comboTimerFraction: Float = 0f,
     val overdriveActive: Boolean = false,
     val overdriveFraction: Float = 0f,
     val warheadMode: WarheadMode = WarheadMode.THERMOBARIC,
@@ -126,7 +124,6 @@ data class GameHudState(
     val laserCharge: Float = 0f,
     val nukeCharge: Float = 0f,
     val orbitalLaserActive: Boolean = false,
-    val orbitalLaserRemaining: Float = 0f,
     val orbitalLaserAutoSweep: Boolean = false,
     val reticleActive: Boolean = false,
     val reticleX: Float = 0f,
@@ -137,7 +134,6 @@ data class GameHudState(
     val activeBossName: String? = null,
     val activeBossHpFraction: Float = 0f,
     val meteorStormActive: Boolean = false,
-    val weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON,
     val waveEnemiesRemaining: Int = 0,
     val waveBannerText: String? = null,
     val upgradeChoices: List<UpgradeDefinition> = emptyList(),
@@ -168,8 +164,6 @@ class EnemyUnit(
     var x: Float,
     var y: Float,
     var z: Float,
-    var vx: Float = 0f,
-    var vz: Float = 0f,
     var yaw: Float = 0f,
     var hp: Float,
     val maxHp: Float,
@@ -288,8 +282,7 @@ class MeteorStrike(
     var elapsed: Float = 0f,
     var x: Float = startX,
     var y: Float = startY,
-    var z: Float = startZ,
-    var hp: Float = 30f
+    var z: Float = startZ
 )
 
 class ExplosionVfx(
