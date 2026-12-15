@@ -462,96 +462,33 @@ fun CodexOverlay(
                         unit.isAerial -> AegisCyan
                         else -> OrdnanceAmber
                     }
-                    Surface(
-                        color = CarbonElevated.copy(alpha = 0.92f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-                    ) {
-                        val details: @Composable (Modifier) -> Unit = { colModifier ->
-                            Column(
-                                modifier = colModifier,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = unit.label.uppercase(Locale.getDefault()),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = HudTextPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    TacticalBadge(
-                                        text = stringResource(
-                                            when {
-                                                unit.isBoss -> R.string.unit_role_boss
-                                                unit.isAerial -> R.string.unit_role_aerial
-                                                else -> R.string.unit_role_ground
-                                            }
-                                        ),
-                                        accent = accent,
-                                        fillAlpha = 0.20f,
-                                        borderAlpha = 0.55f
-                                    )
-                                }
-                                Text(
-                                    text = unit.tacticalTip,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = HudTextSecondary
-                                )
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    IntelStatChip(stringResource(R.string.stat_hp), "${unit.baseHp.toInt()}", SignalCrimson)
-                                    IntelStatChip(stringResource(R.string.stat_spd), "${unit.speed}", AegisCyan)
-                                    IntelStatChip(stringResource(R.string.stat_dmg), "${unit.damagePerHit.toInt()}", WarheadOrange)
-                                    IntelStatChip(stringResource(R.string.stat_bounty), "+${unit.scoreValue}", PrototypeGold)
-                                }
-                            }
+                    val badge = stringResource(
+                        when {
+                            unit.isBoss -> R.string.unit_role_boss
+                            unit.isAerial -> R.string.unit_role_aerial
+                            else -> R.string.unit_role_ground
                         }
-
-                        if (isPortrait) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AsyncHeroArtImage(
-                                    resId = unit.portraitRes,
-                                    contentDescription = stringResource(R.string.codex_unit_portrait_cd, unit.label),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(140.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                    maxDimensionPx = 480
-                                )
-                                details(Modifier.fillMaxWidth())
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AsyncHeroArtImage(
-                                    resId = unit.portraitRes,
-                                    contentDescription = stringResource(R.string.codex_unit_portrait_cd, unit.label),
-                                    modifier = Modifier
-                                        .width(146.dp)
-                                        .height(106.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                    maxDimensionPx = 480
-                                )
-                                details(Modifier.weight(1f))
-                            }
+                    )
+                    CodexDossierCard(
+                        title = unit.label,
+                        badge = badge,
+                        accent = accent,
+                        imageRes = unit.portraitRes,
+                        imageContentDescription = stringResource(R.string.codex_unit_portrait_cd, unit.label),
+                        body = unit.tacticalTip,
+                        borderAlpha = 0.55f,
+                        badgeAlpha = 0.2f,
+                        isPortrait = isPortrait
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            IntelStatChip(stringResource(R.string.stat_hp), "${unit.baseHp.toInt()}", SignalCrimson)
+                            IntelStatChip(stringResource(R.string.stat_spd), "${unit.speed}", AegisCyan)
+                            IntelStatChip(stringResource(R.string.stat_dmg), "${unit.damagePerHit.toInt()}", WarheadOrange)
+                            IntelStatChip(stringResource(R.string.stat_bounty), "+${unit.scoreValue}", PrototypeGold)
                         }
                     }
                 }
@@ -563,89 +500,118 @@ fun CodexOverlay(
             ) {
                 items(arsenalIntelEntries, key = { it.id }) { entry ->
                     val entryTitle = stringResource(entry.titleRes)
-                    Surface(
-                        color = CarbonElevated.copy(alpha = 0.92f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, entry.accent.copy(alpha = 0.6f))
+                    CodexDossierCard(
+                        title = entryTitle,
+                        badge = stringResource(entry.badgeRes),
+                        accent = entry.accent,
+                        imageRes = entry.imageRes,
+                        imageContentDescription = stringResource(R.string.codex_arsenal_art_cd, entryTitle),
+                        body = stringResource(entry.summaryRes),
+                        borderAlpha = 0.6f,
+                        badgeAlpha = 0.18f,
+                        isPortrait = isPortrait
                     ) {
-                        val details: @Composable (Modifier) -> Unit = { colModifier ->
-                            Column(
-                                modifier = colModifier,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = entryTitle.uppercase(Locale.getDefault()),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = HudTextPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    TacticalBadge(
-                                        text = stringResource(entry.badgeRes),
-                                        accent = entry.accent,
-                                        fillAlpha = 0.18f,
-                                        borderAlpha = 0.55f
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(entry.summaryRes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = HudTextSecondary
-                                )
-                                Text(
-                                    text = stringResource(entry.statsLineRes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = entry.accent,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        if (isPortrait) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AsyncHeroArtImage(
-                                    resId = entry.imageRes,
-                                    contentDescription = stringResource(R.string.codex_arsenal_art_cd, entryTitle),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(140.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                    maxDimensionPx = 480
-                                )
-                                details(Modifier.fillMaxWidth())
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AsyncHeroArtImage(
-                                    resId = entry.imageRes,
-                                    contentDescription = stringResource(R.string.codex_arsenal_art_cd, entryTitle),
-                                    modifier = Modifier
-                                        .width(146.dp)
-                                        .height(106.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, entry.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
-                                    maxDimensionPx = 480
-                                )
-                                details(Modifier.weight(1f))
-                            }
-                        }
+                        Text(
+                            text = stringResource(entry.statsLineRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = entry.accent,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CodexDossierCard(
+    title: String,
+    badge: String,
+    accent: Color,
+    @DrawableRes imageRes: Int,
+    imageContentDescription: String,
+    body: String,
+    borderAlpha: Float,
+    badgeAlpha: Float,
+    isPortrait: Boolean,
+    footer: @Composable () -> Unit
+) {
+    Surface(
+        color = CarbonElevated.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = borderAlpha))
+    ) {
+        val details: @Composable (Modifier) -> Unit = { colModifier ->
+            Column(
+                modifier = colModifier,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title.uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = HudTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TacticalBadge(
+                        text = badge,
+                        accent = accent,
+                        fillAlpha = badgeAlpha,
+                        borderAlpha = 0.55f
+                    )
+                }
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HudTextSecondary
+                )
+                footer()
+            }
+        }
+
+        if (isPortrait) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AsyncHeroArtImage(
+                    resId = imageRes,
+                    contentDescription = imageContentDescription,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                    maxDimensionPx = 480
+                )
+                details(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AsyncHeroArtImage(
+                    resId = imageRes,
+                    contentDescription = imageContentDescription,
+                    modifier = Modifier
+                        .width(146.dp)
+                        .height(106.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                    maxDimensionPx = 480
+                )
+                details(Modifier.weight(1f))
             }
         }
     }

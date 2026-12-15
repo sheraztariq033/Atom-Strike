@@ -704,20 +704,13 @@ fun ArmoryOverlay(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(CarbonSurface)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(prog)
-                                                .height(4.dp)
-                                                .background(OrdnanceAmber)
-                                        )
-                                    }
+                                    TacticalProgressBar(
+                                        progress = prog,
+                                        fillColor = OrdnanceAmber,
+                                        modifier = Modifier.weight(1f),
+                                        height = 4.dp,
+                                        cornerRadius = 2.dp
+                                    )
                                     Text(
                                         text = skin.unlockProgressLabel(
                                             profile.highestWave,
@@ -793,7 +786,7 @@ fun LeaderboardOverlay(
     val milestoneSummary = remember(profile) {
         CareerMilestoneLadder.evaluate(profile)
     }
-    val fmt = NumberFormat.getIntegerInstance(Locale.getDefault())
+    val fmt = rememberIntegerFormatter()
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
     val scrollableDifficultyTabs = isPortrait || expandedFontScale
@@ -1086,7 +1079,7 @@ private fun CareerMilestonesPanel(
     summary: CareerMilestoneSummary,
     modifier: Modifier = Modifier
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.getDefault())
+    val fmt = rememberIntegerFormatter()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1638,8 +1631,7 @@ fun GameOverOverlay(
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
     val stackVertically = isPortrait || expandedFontScale
-    val locale = Locale.getDefault()
-    val fmt = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val fmt = rememberIntegerFormatter()
     val installedUpgrades = remember(hud.activeUpgrades) {
         (UpgradeCatalog.all + OverclockCatalog.all).mapNotNull { def ->
             val stacks = hud.activeUpgrades[def.id] ?: 0
@@ -1664,7 +1656,6 @@ fun GameOverOverlay(
         hud.difficulty.displayName,
         formatScoreMultiplier(totalScoreMultiplier)
     )
-
     ScalableScrollableModal(
         scrimAlpha = 0.82f,
         maxWidth = 960.dp,

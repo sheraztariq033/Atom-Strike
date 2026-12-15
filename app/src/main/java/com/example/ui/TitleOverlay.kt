@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -72,7 +71,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,7 +93,6 @@ import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SupplyEmerald
-import java.text.NumberFormat
 import java.util.Locale
 
 /**
@@ -123,8 +120,7 @@ fun TitleOverlay(
     currentEpochDay: Long = currentUtcEpochDay()
 ) {
     val mapAccent = Color(selectedMap.accentHex.toInt())
-    val locale = Locale.getDefault()
-    val fmt = NumberFormat.getIntegerInstance(locale)
+    val fmt = rememberIntegerFormatter()
     val dailyBounty = remember(profile, currentEpochDay) {
         DailyBountyCatalog.resolveState(profile, currentEpochDay)
     }
@@ -928,34 +924,19 @@ private fun QuickSettingsToggles(
         val reducedMotionStateLabel = stringResource(
             if (reducedMotionEnabled) R.string.state_on else R.string.state_off
         )
-        Surface(
-            color = CarbonGlass,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (reducedMotionEnabled) AegisCyan else CarbonBorder
-            )
-        ) {
-            IconButton(
-                onClick = onToggleReducedMotion,
-                modifier = Modifier
-                    .size(MinTouchTargetDp)
-                    .testTag("title_reduced_motion_toggle")
-                    .semantics {
-                        stateDescription = reducedMotionStateLabel
-                    }
-            ) {
-                Icon(
-                    imageVector = if (reducedMotionEnabled) {
-                        Icons.Filled.MotionPhotosOff
-                    } else {
-                        Icons.Filled.MotionPhotosAuto
-                    },
-                    contentDescription = stringResource(R.string.reduced_motion_label),
-                    tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted
-                )
-            }
-        }
+        GlassIconButton(
+            icon = if (reducedMotionEnabled) {
+                Icons.Filled.MotionPhotosOff
+            } else {
+                Icons.Filled.MotionPhotosAuto
+            },
+            contentDescription = stringResource(R.string.reduced_motion_label),
+            tint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
+            onClick = onToggleReducedMotion,
+            testTag = "title_reduced_motion_toggle",
+            borderColor = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
+            stateDescription = reducedMotionStateLabel
+        )
     }
 }
 
@@ -966,7 +947,7 @@ private fun DailyBountyStrip(
     onClaim: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fmt = NumberFormat.getIntegerInstance(Locale.getDefault())
+    val fmt = rememberIntegerFormatter()
     val borderAlpha = if (!reducedMotionEnabled && bountyState.isClaimable) {
         val transition = rememberInfiniteTransition(label = "daily_bounty_pulse")
         val animatedAlpha by transition.animateFloat(
