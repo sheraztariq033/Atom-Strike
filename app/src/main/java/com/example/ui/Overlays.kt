@@ -1309,7 +1309,113 @@ fun PauseOverlay(
                 )
 
                 val activeConfirmation = pendingAction
-                if (activeConfirmation == null) {
+                if (activeConfirmation != null) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_confirm_panel"),
+                        color = CarbonElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SignalCrimson)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val titleRes = when (activeConfirmation) {
+                                PauseConfirmAction.RESTART -> R.string.pause_confirm_redeploy_title
+                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_abandon_title
+                            }
+                            val confirmLabelRes = when (activeConfirmation) {
+                                PauseConfirmAction.RESTART -> R.string.restart
+                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_leave
+                            }
+
+                            Text(
+                                text = stringResource(titleRes),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SignalCrimson
+                            )
+                            Text(
+                                text = stringResource(R.string.pause_confirm_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HudTextSecondary
+                            )
+
+                            val onConfirmAction = {
+                                pendingAction = null
+                                when (activeConfirmation) {
+                                    PauseConfirmAction.RESTART -> onRestart()
+                                    PauseConfirmAction.RETURN_MENU -> onReturnMenu()
+                                }
+                            }
+
+                            if (expandedFontScale) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.pause_confirm_cancel),
+                                        onClick = { pendingAction = null },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("pause_confirm_cancel_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                    ScalablePrimaryButton(
+                                        text = stringResource(confirmLabelRes),
+                                        onClick = onConfirmAction,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("pause_confirm_action_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SignalCrimson,
+                                            contentColor = HudTextPrimary
+                                        ),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.pause_confirm_cancel),
+                                        onClick = { pendingAction = null },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pause_confirm_cancel_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                    ScalablePrimaryButton(
+                                        text = stringResource(confirmLabelRes),
+                                        onClick = onConfirmAction,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pause_confirm_action_button"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SignalCrimson,
+                                            contentColor = HudTextPrimary
+                                        ),
+                                        textStyle = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = CarbonBorder)
+                }
+
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
@@ -1491,6 +1597,7 @@ fun PauseOverlay(
                     }
                 }
 
+                if (activeConfirmation == null) {
                     ScalablePrimaryButton(
                         text = stringResource(R.string.resume),
                         onClick = onResume,
@@ -1566,111 +1673,6 @@ fun PauseOverlay(
                                 textColor = HudTextPrimary,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                             )
-                        }
-                    }
-                } else {
-                    HorizontalDivider(color = CarbonBorder)
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pause_confirm_panel"),
-                        color = CarbonElevated,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SignalCrimson)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            val titleRes = when (activeConfirmation) {
-                                PauseConfirmAction.RESTART -> R.string.pause_confirm_redeploy_title
-                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_abandon_title
-                            }
-                            val confirmLabelRes = when (activeConfirmation) {
-                                PauseConfirmAction.RESTART -> R.string.restart
-                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_leave
-                            }
-
-                            Text(
-                                text = stringResource(titleRes),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = SignalCrimson
-                            )
-                            Text(
-                                text = stringResource(R.string.pause_confirm_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = HudTextSecondary
-                            )
-
-                            val onConfirmAction = {
-                                pendingAction = null
-                                when (activeConfirmation) {
-                                    PauseConfirmAction.RESTART -> onRestart()
-                                    PauseConfirmAction.RETURN_MENU -> onReturnMenu()
-                                }
-                            }
-
-                            if (expandedFontScale) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.pause_confirm_cancel),
-                                        onClick = { pendingAction = null },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("pause_confirm_cancel_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                    ScalablePrimaryButton(
-                                        text = stringResource(confirmLabelRes),
-                                        onClick = onConfirmAction,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("pause_confirm_action_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = SignalCrimson,
-                                            contentColor = HudTextPrimary
-                                        ),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.pause_confirm_cancel),
-                                        onClick = { pendingAction = null },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("pause_confirm_cancel_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                    ScalablePrimaryButton(
-                                        text = stringResource(confirmLabelRes),
-                                        onClick = onConfirmAction,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("pause_confirm_action_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = SignalCrimson,
-                                            contentColor = HudTextPrimary
-                                        ),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            }
                         }
                     }
                 }
