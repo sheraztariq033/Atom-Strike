@@ -329,7 +329,8 @@ internal fun AtomStrikeScreen(
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.CODEX -> CodexOverlay(
-                            onClose = viewModel::closeModal
+                            onClose = viewModel::closeModal,
+                            onReplayTraining = viewModel::replayTraining
                         )
                         ActiveModal.LEADERBOARD -> LeaderboardOverlay(
                             scores = topScores,
@@ -352,6 +353,7 @@ internal fun AtomStrikeScreen(
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
                         pauseButtonFocusRequester = combatPauseFocusRequester,
+                        onSkipOnboarding = viewModel::skipOnboarding,
                         onToggleOrbitalAutoSweep = viewModel::toggleOrbitalLaserAutoSweep
                     )
                     if (route.phase == GamePhase.PAUSED) {
@@ -376,7 +378,8 @@ internal fun AtomStrikeScreen(
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
                             onRestart = requestNewRun,
-                            onReturnMenu = viewModel::returnToMenu
+                            onReturnMenu = viewModel::returnToMenu,
+                            onReplayTraining = viewModel::replayTraining
                         )
                     }
                 }
@@ -548,6 +551,7 @@ private fun CombatHudHost(
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit,
     pauseButtonFocusRequester: FocusRequester? = null,
+    onSkipOnboarding: () -> Unit = {},
     onToggleOrbitalAutoSweep: () -> Unit
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -559,6 +563,7 @@ private fun CombatHudHost(
         onFireSuperweapon = onFireSuperweapon,
         onSelectWarhead = onSelectWarhead,
         pauseButtonFocusRequester = pauseButtonFocusRequester,
+        onSkipOnboarding = onSkipOnboarding,
         onToggleOrbitalAutoSweep = onToggleOrbitalAutoSweep,
         isPaused = isPaused,
         projectedOverlayStateFlow = projectedOverlayStateFlow

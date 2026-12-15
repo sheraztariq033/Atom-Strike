@@ -92,7 +92,7 @@ class AtomStrikeMigrationTest {
             v4Db.close()
         }
 
-        // Open with Room v6 and explicit migrations (no destructive fallback so schema mismatches fail)
+        // Open with latest Room schema and full migration registry (no destructive fallback so schema mismatches fail)
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
             .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
             .allowMainThreadQueries()

@@ -36,7 +36,8 @@ data class CareerProfile(
     val dailyBountyClaimed: Boolean = false,
     val loginStreakDays: Int = 0,
     val sfxVolume: Float = 1.0f,
-    val reducedFlashAndShake: Boolean = false
+    val reducedFlashAndShake: Boolean = false,
+    val tutorialCompleted: Boolean = false
 )
 
 @Entity(tableName = "saved_run_checkpoint")

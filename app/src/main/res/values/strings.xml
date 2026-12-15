@@ -85,6 +85,9 @@
     <string name="cancel">CANCEL</string>
     <string name="haptics_short">HAPTICS</string>
     <string name="toggle_pill_format">%1$s %2$s</string>
+    <string name="onboarding_step_format">STEP %1$d OF %2$d</string>
+    <string name="onboarding_skip">SKIP</string>
+    <string name="replay_training">REPLAY TRAINING</string>
     <string name="reduced_flash_shake_label">Reduce Flash &amp; Shake</string>
     <string name="a11y_state_on">On</string>
     <string name="a11y_state_off">Off</string>

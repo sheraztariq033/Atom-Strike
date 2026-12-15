@@ -123,6 +123,7 @@ class GameViewModelTest {
         override suspend fun updateSfxVolume(volume: Float) = Unit
         override suspend fun updateReducedFlashAndShake(enabled: Boolean) = Unit
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
+        override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
         override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) = Unit
         override suspend fun recordRunAggregates(
             score: Int,

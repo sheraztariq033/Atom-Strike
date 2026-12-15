@@ -57,6 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -1391,7 +1392,8 @@ fun PauseOverlay(
     onToggleReducedMotion: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
-    onReturnMenu: () -> Unit
+    onReturnMenu: () -> Unit,
+    onReplayTraining: () -> Unit = {}
 ) {
     val expandedFontScale = isExpandedFontScale()
     var sliderVolume by remember(sfxVolume) { mutableFloatStateOf(sfxVolume.coerceIn(0f, 1f)) }
@@ -1923,6 +1925,28 @@ fun PauseOverlay(
                         ) {
                             pauseActions()
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onReplayTraining,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("pause_replay_training_button"),
+                        border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = AegisCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.replay_training),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AegisCyan
+                        )
                     }
                 }
             }

@@ -62,6 +62,7 @@ class GameSimulationCombatTest {
                 map: BattleMap
             ) = Unit
         }
+        simulation.setTutorialCompleted(true)
         simulation.selectMap(BattleMap.NEO_TOKYO)
         simulation.startNewRun()
         simulation.drainPendingCommands()
