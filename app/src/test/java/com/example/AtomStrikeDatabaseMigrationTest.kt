@@ -87,12 +87,8 @@ class AtomStrikeDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(
-                        AtomStrikeDatabase.MIGRATION_1_2,
-                        AtomStrikeDatabase.MIGRATION_2_3,
-                        AtomStrikeDatabase.MIGRATION_3_4,
-                        AtomStrikeDatabase.MIGRATION_4_5,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -126,12 +122,8 @@ class AtomStrikeDatabaseMigrationTest {
             val reopenedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(
-                        AtomStrikeDatabase.MIGRATION_1_2,
-                        AtomStrikeDatabase.MIGRATION_2_3,
-                        AtomStrikeDatabase.MIGRATION_3_4,
-                        AtomStrikeDatabase.MIGRATION_4_5,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -272,6 +264,7 @@ class AtomStrikeDatabaseMigrationTest {
                     .addMigrations(
                         AtomStrikeDatabase.MIGRATION_3_4,
                         AtomStrikeDatabase.MIGRATION_4_5,
+                        AtomStrikeDatabase.MIGRATION_5_6,
                     ).allowMainThreadQueries()
                     .build()
 

@@ -92,16 +92,12 @@ class AtomStrikeMigrationTest {
                 v4Db.close()
             }
 
-            // Open with Room v5 and MIGRATION_4_5 (no destructive fallback so schema mismatches fail)
+            // Open with Room v6 and explicit migrations (no destructive fallback so schema mismatches fail)
             val migratedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(
-                        AtomStrikeDatabase.MIGRATION_1_2,
-                        AtomStrikeDatabase.MIGRATION_2_3,
-                        AtomStrikeDatabase.MIGRATION_3_4,
-                        AtomStrikeDatabase.MIGRATION_4_5,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -205,12 +201,8 @@ class AtomStrikeMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-                    .addMigrations(
-                        AtomStrikeDatabase.MIGRATION_1_2,
-                        AtomStrikeDatabase.MIGRATION_2_3,
-                        AtomStrikeDatabase.MIGRATION_3_4,
-                        AtomStrikeDatabase.MIGRATION_4_5,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {

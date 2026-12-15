@@ -9,6 +9,7 @@ import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
 import com.example.data.OverclockCatalog
+import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
@@ -37,6 +38,8 @@ interface SimulationListener {
         skin: SiloSkin,
         map: BattleMap,
     )
+
+    fun onCheckpointReady(checkpoint: RunCheckpoint) {}
 }
 
 class GameSimulation(
@@ -72,6 +75,12 @@ class GameSimulation(
         data object ReturnToTitle : SimulationCommand
 
         data object StartNewRun : SimulationCommand
+
+        data class RestoreCheckpoint(
+            val checkpoint: RunCheckpoint,
+        ) : SimulationCommand
+
+        data object RequestCheckpoint : SimulationCommand
 
         data object TogglePause : SimulationCommand
 
@@ -739,6 +748,14 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.StartNewRun)
     }
 
+    fun restoreCheckpoint(checkpoint: RunCheckpoint) {
+        commandQueue.offer(SimulationCommand.RestoreCheckpoint(checkpoint))
+    }
+
+    fun requestCheckpoint() {
+        commandQueue.offer(SimulationCommand.RequestCheckpoint)
+    }
+
     fun togglePause() {
         commandQueue.offer(SimulationCommand.TogglePause)
     }
@@ -938,6 +955,14 @@ class GameSimulation(
 
             SimulationCommand.StartNewRun -> {
                 applyStartNewRun()
+            }
+
+            is SimulationCommand.RestoreCheckpoint -> {
+                applyRestoreCheckpoint(command.checkpoint)
+            }
+
+            SimulationCommand.RequestCheckpoint -> {
+                captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
             }
 
             SimulationCommand.TogglePause -> {
@@ -1254,6 +1279,112 @@ class GameSimulation(
         emitHudNow()
     }
 
+    @VisibleForTesting
+    fun captureCheckpoint(): RunCheckpoint? = captureCheckpointLocked()
+
+    private fun captureCheckpointLocked(): RunCheckpoint? {
+        if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED && phase != GamePhase.UPGRADE_DRAFT) {
+            return null
+        }
+        return RunCheckpoint(
+            map = selectedMap,
+            skin = selectedSkin,
+            difficulty = difficulty,
+            warheadMode = warheadMode,
+            wave = wave,
+            score = score,
+            kills = kills,
+            bossesDefeated = bossesDefeated,
+            hull = hull,
+            maxHull = maxHull,
+            shield = shield,
+            maxShield = maxShield,
+            empCharge = empCharge,
+            laserCharge = laserCharge,
+            nukeCharge = nukeCharge,
+            upgradeStacks = upgradeStacks.toMap(),
+            activePhase = phase,
+            pendingUpgradeChoices =
+                if (phase == GamePhase.UPGRADE_DRAFT) {
+                    currentUpgradeChoices.map { it.id }
+                } else {
+                    emptyList()
+                },
+        )
+    }
+
+    private fun applyRestoreCheckpoint(checkpoint: RunCheckpoint) {
+        activeRunId += 1L
+        clearDynamicEntities()
+        selectedMap = checkpoint.map
+        TerrainHeightfield.activeMap = checkpoint.map
+        canyonProps = buildCanyonProps()
+        craters.clear()
+        selectedSkin = checkpoint.skin
+        difficulty = checkpoint.difficulty
+        warheadMode = checkpoint.warheadMode
+        wave = checkpoint.wave.coerceAtLeast(1)
+        score = checkpoint.score.coerceAtLeast(0)
+        kills = checkpoint.kills.coerceAtLeast(0)
+        bossesDefeated = checkpoint.bossesDefeated.coerceAtLeast(0)
+        combo = 0
+        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
+        peakCombo = 0
+        comboTimer = 0f
+        overdriveTimer = 0f
+        slowMoTimer = 0f
+        phaseBeforePause = GamePhase.PLAYING
+        maxHull = checkpoint.maxHull.coerceAtLeast(1f)
+        hull = checkpoint.hull.coerceIn(1f, maxHull)
+        maxShield = checkpoint.maxShield.coerceAtLeast(0f)
+        shield = checkpoint.shield.coerceIn(0f, maxShield)
+        shieldRegenDelay = 0f
+        upgradeStacks.clear()
+        upgradeStacks.putAll(checkpoint.upgradeStacks)
+        fireCooldown = 0f
+        salvosFiredInRun = if (wave > 1) 1 else 0
+        clearBufferedFire()
+        bufferedInputSeq = 0
+        chargingNotice = null
+        chargingNoticeTimer = 0f
+        empCharge = checkpoint.empCharge.coerceAtLeast(0f)
+        laserCharge = checkpoint.laserCharge.coerceAtLeast(0f)
+        nukeCharge = checkpoint.nukeCharge.coerceAtLeast(0f)
+        orbitalLaserActive = false
+        orbitalLaserRemaining = 0f
+        pointerActive = false
+        pointerLockedAerial = false
+        hasPointerRay = false
+        isNewHighScore = false
+        newlyUnlockedSkins = emptyList()
+        defeatSource = null
+        waveBannerText = null
+        calloutBanner = null
+
+        if (checkpoint.activePhase == GamePhase.UPGRADE_DRAFT) {
+            val catalogById = (UpgradeCatalog.all + OverclockCatalog.all).associateBy { it.id }
+            val restoredChoices = checkpoint.pendingUpgradeChoices.mapNotNull { catalogById[it] }
+            if (restoredChoices.isNotEmpty()) {
+                currentUpgradeChoices = restoredChoices
+                draftRerollsRemaining = 1
+                phase = GamePhase.UPGRADE_DRAFT
+                val cycleIdx = ((wave - 1) / 2) % WeatherPhase.entries.size
+                applyWeatherTarget(WeatherPhase.entries[cycleIdx], instant = true)
+            } else {
+                currentUpgradeChoices = emptyList()
+                draftRerollsRemaining = 0
+                phase = GamePhase.PLAYING
+                beginWave(wave)
+            }
+        } else {
+            currentUpgradeChoices = emptyList()
+            draftRerollsRemaining = 0
+            phase = GamePhase.PLAYING
+            beginWave(wave)
+        }
+        emitHudNow()
+    }
+
     private fun applyTogglePause() {
         when (phase) {
             GamePhase.PLAYING, GamePhase.UPGRADE_DRAFT -> {
@@ -1324,6 +1455,7 @@ class GameSimulation(
         wave += 1
         beginWave(wave)
         emitHudNow()
+        captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
     }
 
     private fun applyRerollUpgradeDraft() {
@@ -1357,6 +1489,7 @@ class GameSimulation(
         wave += 1
         beginWave(wave)
         emitHudNow()
+        captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
     }
 
     private fun eligibleStandardUpgrades(): List<UpgradeDefinition> =
@@ -2156,6 +2289,7 @@ class GameSimulation(
                 x = x,
                 y = y,
                 z = z,
+                groundY = groundY,
                 hp = hp,
                 maxHp = hp,
                 animPhase = Random.nextFloat() * 6.28f,
@@ -3118,6 +3252,7 @@ class GameSimulation(
                     )
                 e.z += dirZ * moveZ * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
                 e.y = gY + 5.8f + sin(worldTime * 3.1f + e.id) * 0.8f
 
                 if (particles.size < 220 && Random.nextFloat() < 0.6f) {
@@ -3141,9 +3276,13 @@ class GameSimulation(
             } else if (dist > e.archetype.attackRange) {
                 e.x = (e.x + (dx / dist) * speed * dt).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
                 e.z += (dz / dist) * speed * dt
-                e.y = TerrainHeightfield.getHeight(e.x, e.z)
+                val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
+                e.y = gY
             } else {
-                e.y = TerrainHeightfield.getHeight(e.x, e.z)
+                val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
+                e.y = gY
             }
 
             if (dist <= e.archetype.attackRange + 1.2f) {
@@ -3436,6 +3575,7 @@ class GameSimulation(
         orbitalLaserActive = false
         soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.75f, 0.05f)
         emitHudNow()
+        captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
     }
 
     @VisibleForTesting
