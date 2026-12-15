@@ -34,6 +34,7 @@ import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.monetization.MonetizationUiState
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,7 +84,7 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = {},
                     onClose = {}
@@ -120,6 +121,25 @@ class TacticalModalDialogTest {
     }
 
     @Test
+    fun shopOverlay_exposesDialogSemanticsAndPaneTitle() {
+        composeRule.setContent {
+            AtomStrikeTheme {
+                ShopOverlay(
+                    state = MonetizationUiState(),
+                    profile = CareerProfile(),
+                    onSignInOrSync = {},
+                    onPurchaseProduct = {},
+                    onEquipSkin = {},
+                    onDismissStatus = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        assertDialogSemanticsAndPaneTitle("shop_modal")
+    }
+
+    @Test
     fun codexOverlay_exposesDialogSemanticsAndPaneTitle() {
         composeRule.setContent {
             AtomStrikeTheme {
@@ -144,7 +164,7 @@ class TacticalModalDialogTest {
                             bossesDefeated = 1,
                             difficultyName = DifficultyMode.STANDARD.name,
                             skinName = SiloSkin.DESERT_VANGUARD.name,
-                            mapName = BattleMap.NEO_TOKYO.name
+                            mapName = BattleMap.TOKYO.name
                         )
                     ),
                     onClose = {}
@@ -282,7 +302,7 @@ class TacticalModalDialogTest {
             AtomStrikeTheme {
                 when (activeOverlay) {
                     0 -> MapsOverlay(
-                        selectedMap = BattleMap.NEO_TOKYO,
+                        selectedMap = BattleMap.TOKYO,
                         onSelectMap = {},
                         onDeployNow = {},
                         onClose = { dismissedCount++ }
@@ -470,7 +490,7 @@ class TacticalModalDialogTest {
                 when (activeModal) {
                     ActiveModal.NONE -> TitleOverlay(
                         profile = CareerProfile(),
-                        selectedMap = BattleMap.NEO_TOKYO,
+                        selectedMap = BattleMap.TOKYO,
                         selectedDifficulty = DifficultyMode.STANDARD,
                         onSelectDifficulty = {},
                         onPlayNow = {},
@@ -484,7 +504,7 @@ class TacticalModalDialogTest {
                         onFocusRestored = { restoreModal = null }
                     )
                     ActiveModal.MAPS -> MapsOverlay(
-                        selectedMap = BattleMap.NEO_TOKYO,
+                        selectedMap = BattleMap.TOKYO,
                         onSelectMap = {},
                         onDeployNow = {},
                         onClose = { activeModal = ActiveModal.NONE }

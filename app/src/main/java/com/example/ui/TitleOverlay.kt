@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -114,6 +115,7 @@ fun TitleOverlay(
     onResumeRun: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
+    onOpenShop: () -> Unit = {},
     onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
@@ -134,6 +136,7 @@ fun TitleOverlay(
     }
     val mapsButtonFocus = remember { FocusRequester() }
     val armoryButtonFocus = remember { FocusRequester() }
+    val shopButtonFocus = remember { FocusRequester() }
     val codexButtonFocus = remember { FocusRequester() }
     val leaderboardButtonFocus = remember { FocusRequester() }
     val playNowButtonFocus = remember { FocusRequester() }
@@ -144,6 +147,7 @@ fun TitleOverlay(
         val target = when (restoreFocusModal) {
             ActiveModal.MAPS -> mapsButtonFocus
             ActiveModal.ARMORY -> armoryButtonFocus
+            ActiveModal.SHOP -> shopButtonFocus
             ActiveModal.CODEX -> codexButtonFocus
             ActiveModal.LEADERBOARD -> leaderboardButtonFocus
             ActiveModal.NONE -> playNowButtonFocus
@@ -371,6 +375,15 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
+                                        label = stringResource(R.string.shop),
+                                        icon = Icons.Filled.Storefront,
+                                        accent = OrdnanceAmber,
+                                        highlighted = true,
+                                        tag = "shop_button",
+                                        modifier = Modifier.focusRequester(shopButtonFocus),
+                                        onClick = onOpenShop
+                                    )
+                                    DockActionButton(
                                         label = "INTEL",
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
@@ -392,45 +405,66 @@ fun TitleOverlay(
                                     )
                                 }
                             } else {
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    DockActionButton(
-                                        label = stringResource(R.string.armory),
-                                        icon = Icons.Filled.Shield,
-                                        accent = AegisCyan,
-                                        highlighted = false,
-                                        tag = "armory_button",
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .focusRequester(armoryButtonFocus),
-                                        onClick = onOpenArmory
-                                    )
-                                    DockActionButton(
-                                        label = "INTEL",
-                                        icon = Icons.Filled.MenuBook,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "codex_button",
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .focusRequester(codexButtonFocus),
-                                        onClick = onOpenCodex
-                                    )
-                                    DockActionButton(
-                                        label = "SCORES",
-                                        icon = Icons.Filled.EmojiEvents,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "leaderboard_button",
-                                        badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                        badgeTag = "scores_milestone_badge",
-                                        modifier = Modifier
-                                            .weight(1.22f)
-                                            .focusRequester(leaderboardButtonFocus),
-                                        onClick = onOpenLeaderboard
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        DockActionButton(
+                                            label = stringResource(R.string.armory),
+                                            icon = Icons.Filled.Shield,
+                                            accent = AegisCyan,
+                                            highlighted = false,
+                                            tag = "armory_button",
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(armoryButtonFocus),
+                                            onClick = onOpenArmory
+                                        )
+                                        DockActionButton(
+                                            label = stringResource(R.string.shop),
+                                            icon = Icons.Filled.Storefront,
+                                            accent = OrdnanceAmber,
+                                            highlighted = true,
+                                            tag = "shop_button",
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(shopButtonFocus),
+                                            onClick = onOpenShop
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        DockActionButton(
+                                            label = "INTEL",
+                                            icon = Icons.Filled.MenuBook,
+                                            accent = HudTextPrimary,
+                                            highlighted = false,
+                                            tag = "codex_button",
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(codexButtonFocus),
+                                            onClick = onOpenCodex
+                                        )
+                                        DockActionButton(
+                                            label = "SCORES",
+                                            icon = Icons.Filled.EmojiEvents,
+                                            accent = HudTextPrimary,
+                                            highlighted = false,
+                                            tag = "leaderboard_button",
+                                            badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
+                                            badgeTag = "scores_milestone_badge",
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .focusRequester(leaderboardButtonFocus),
+                                            onClick = onOpenLeaderboard
+                                        )
+                                    }
                                 }
                             }
 
@@ -693,6 +727,15 @@ fun TitleOverlay(
                                         onClick = onOpenArmory
                                     )
                                     DockActionButton(
+                                        label = stringResource(R.string.shop),
+                                        icon = Icons.Filled.Storefront,
+                                        accent = OrdnanceAmber,
+                                        highlighted = true,
+                                        tag = "shop_button",
+                                        modifier = Modifier.focusRequester(shopButtonFocus),
+                                        onClick = onOpenShop
+                                    )
+                                    DockActionButton(
                                         label = "INTEL",
                                         icon = Icons.Filled.MenuBook,
                                         accent = HudTextPrimary,
@@ -785,9 +828,20 @@ fun TitleOverlay(
                                             highlighted = false,
                                             tag = "armory_button",
                                             modifier = Modifier
-                                                .weight(1f)
+                                                .weight(0.95f)
                                                 .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory
+                                        )
+                                        DockActionButton(
+                                            label = stringResource(R.string.shop),
+                                            icon = Icons.Filled.Storefront,
+                                            accent = OrdnanceAmber,
+                                            highlighted = true,
+                                            tag = "shop_button",
+                                            modifier = Modifier
+                                                .weight(0.92f)
+                                                .focusRequester(shopButtonFocus),
+                                            onClick = onOpenShop
                                         )
                                         DockActionButton(
                                             label = "INTEL",
@@ -796,7 +850,7 @@ fun TitleOverlay(
                                             highlighted = false,
                                             tag = "codex_button",
                                             modifier = Modifier
-                                                .weight(1f)
+                                                .weight(0.88f)
                                                 .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex
                                         )
