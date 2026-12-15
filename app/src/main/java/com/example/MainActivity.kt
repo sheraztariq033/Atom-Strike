@@ -168,6 +168,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshSystemMotionScale()
+                    viewModel.onAppForegrounded()
                     if (wasPaused) {
                         currentGlView?.onResume()
                         wasPaused = false
@@ -176,6 +177,7 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 Lifecycle.Event.ON_PAUSE -> {
                     wasPaused = true
                     viewModel.pauseIfPlaying()
+                    viewModel.onAppBackgrounded()
                     currentGlView?.queueEvent { viewModel.simulation.drainPendingCommands() }
                     currentGlView?.onPause()
                 }
