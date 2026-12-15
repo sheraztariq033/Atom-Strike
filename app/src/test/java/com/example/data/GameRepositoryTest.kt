@@ -150,7 +150,7 @@ class GameRepositoryTest {
         val contentV7 = schemaV7.readText()
         assertTrue(contentV7.contains("\"tableName\": \"high_scores\""))
         assertTrue(contentV7.contains("\"tableName\": \"career_profile\""))
-        assertTrue(contentV7.contains("\"columnName\": \"tutorialCompleted\""))
+        assertTrue(contentV7.contains("\"tableName\": \"monetization_cache\""))
 
         val schemaV8 = File("schemas/com.example.data.AtomStrikeDatabase/8.json")
         assertTrue(
@@ -158,9 +158,8 @@ class GameRepositoryTest {
             schemaV8.exists(),
         )
         val contentV8 = schemaV8.readText()
-        assertTrue(contentV8.contains("\"columnName\": \"alloyBalance\""))
-        assertTrue(contentV8.contains("\"columnName\": \"selectedShipName\""))
-        assertTrue(contentV8.contains("\"columnName\": \"unlockedShipNames\""))
+        assertTrue(contentV8.contains("\"tableName\": \"monetization_cache\""))
+        assertTrue(contentV8.contains("\"columnName\": \"tutorialCompleted\""))
 
         val schemaV9 = File("schemas/com.example.data.AtomStrikeDatabase/9.json")
         assertTrue(
@@ -168,9 +167,9 @@ class GameRepositoryTest {
             schemaV9.exists(),
         )
         val contentV9 = schemaV9.readText()
-        assertTrue(contentV9.contains("\"tableName\": \"daily_contracts\""))
-        assertTrue(contentV9.contains("\"tableName\": \"daily_operations\""))
-        assertTrue(contentV9.contains("\"columnName\": \"commandCredits\""))
+        assertTrue(contentV9.contains("\"columnName\": \"alloyBalance\""))
+        assertTrue(contentV9.contains("\"columnName\": \"selectedShipName\""))
+        assertTrue(contentV9.contains("\"columnName\": \"unlockedShipNames\""))
 
         val schemaV10 = File("schemas/com.example.data.AtomStrikeDatabase/10.json")
         assertTrue(
@@ -180,6 +179,9 @@ class GameRepositoryTest {
         val contentV10 = schemaV10.readText()
         assertTrue(contentV10.contains("\"tableName\": \"saved_run_checkpoint\""))
         assertTrue(contentV10.contains("\"tableName\": \"monetization_cache\""))
+        assertTrue(contentV10.contains("\"tableName\": \"daily_contracts\""))
+        assertTrue(contentV10.contains("\"tableName\": \"daily_operations\""))
+        assertTrue(contentV10.contains("\"columnName\": \"commandCredits\""))
 
         assertEquals(9, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))

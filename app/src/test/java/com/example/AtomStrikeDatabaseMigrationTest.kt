@@ -490,4 +490,152 @@ class AtomStrikeDatabaseMigrationTest {
                 context.deleteDatabase(dbName)
             }
         }
+
+    @Test
+    fun migration8To10_preservesMainV8MonetizationAndOnboardingData() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "migration_8_10_test.db"
+            context.deleteDatabase(dbName)
+
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
+
+            // Create a version 8 database matching origin/main's v8 schema
+            // (saved_run_checkpoint from v6, monetization_cache from v7, tutorialCompleted from v8)
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+                sqlite.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `high_scores` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `waveReached` INTEGER NOT NULL,
+                        `kills` INTEGER NOT NULL,
+                        `bossesDefeated` INTEGER NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `skinName` TEXT NOT NULL,
+                        `mapName` TEXT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `career_profile` (
+                        `id` INTEGER NOT NULL,
+                        `totalKills` INTEGER NOT NULL,
+                        `totalBossesDefeated` INTEGER NOT NULL,
+                        `highestWave` INTEGER NOT NULL,
+                        `highestScore` INTEGER NOT NULL,
+                        `totalRuns` INTEGER NOT NULL,
+                        `selectedSkinName` TEXT NOT NULL,
+                        `selectedDifficultyName` TEXT NOT NULL,
+                        `selectedMapName` TEXT NOT NULL,
+                        `sfxEnabled` INTEGER NOT NULL,
+                        `hapticsEnabled` INTEGER NOT NULL,
+                        `reducedMotionEnabled` INTEGER NOT NULL,
+                        `dailyBountyEpochDay` INTEGER NOT NULL,
+                        `dailyBountyProgress` INTEGER NOT NULL,
+                        `dailyBountyClaimed` INTEGER NOT NULL,
+                        `loginStreakDays` INTEGER NOT NULL,
+                        `sfxVolume` REAL NOT NULL,
+                        `reducedFlashAndShake` INTEGER NOT NULL,
+                        `tutorialCompleted` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_run_checkpoint` (
+                        `id` INTEGER NOT NULL,
+                        `mapName` TEXT NOT NULL,
+                        `skinName` TEXT NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `warheadModeName` TEXT NOT NULL,
+                        `wave` INTEGER NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `kills` INTEGER NOT NULL,
+                        `bossesDefeated` INTEGER NOT NULL,
+                        `hull` REAL NOT NULL,
+                        `maxHull` REAL NOT NULL,
+                        `shield` REAL NOT NULL,
+                        `maxShield` REAL NOT NULL,
+                        `empCharge` REAL NOT NULL,
+                        `laserCharge` REAL NOT NULL,
+                        `nukeCharge` REAL NOT NULL,
+                        `upgradeStacksEncoded` TEXT NOT NULL,
+                        `activePhaseName` TEXT NOT NULL,
+                        `pendingUpgradeChoicesEncoded` TEXT NOT NULL,
+                        `savedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `monetization_cache` (
+                        `id` INTEGER NOT NULL,
+                        `uid` TEXT NOT NULL DEFAULT '',
+                        `pilotDisplayName` TEXT NOT NULL DEFAULT '',
+                        `isSignedIn` INTEGER NOT NULL DEFAULT 0,
+                        `atomCores` INTEGER NOT NULL DEFAULT 0,
+                        `removeAdsOwned` INTEGER NOT NULL DEFAULT 0,
+                        `ownedSkinsCsv` TEXT NOT NULL DEFAULT '',
+                        `bonusDraftRerolls` INTEGER NOT NULL DEFAULT 0,
+                        `lastSyncedEpochMs` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    INSERT INTO `career_profile` (
+                        `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                        `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                        `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
+                        `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                        `sfxVolume`, `reducedFlashAndShake`, `tutorialCompleted`
+                    ) VALUES (1, 310, 4, 11, 88000, 9, 'ARCTIC_AEGIS', 'HARDCORE', 'TOKYO', 1, 1, 0, 20500, 40, 1, 3, 0.85, 0, 1)
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
+                    INSERT INTO `monetization_cache` (
+                        `id`, `uid`, `pilotDisplayName`, `isSignedIn`, `atomCores`,
+                        `removeAdsOwned`, `ownedSkinsCsv`, `bonusDraftRerolls`, `lastSyncedEpochMs`
+                    ) VALUES (1, 'pilot-main-v8', 'AcePilot', 1, 2200, 1, 'SOLAR_TITAN', 2, 1750000000000)
+                    """.trimIndent(),
+                )
+                sqlite.version = 8
+            }
+
+            val migratedDb =
+                Room
+                    .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+                    .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+
+            try {
+                val profile = migratedDb.careerProfileDao().getProfileOnce()
+                assertNotNull(profile)
+                assertEquals(310, profile!!.totalKills)
+                assertTrue(profile.tutorialCompleted)
+                assertEquals(0, profile.alloyBalance)
+                assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
+                assertEquals(0, profile.commandCredits)
+                assertEquals(0, profile.currentStreak)
+
+                val cache = migratedDb.monetizationCacheDao().getCacheOnce()
+                assertNotNull(cache)
+                assertEquals("pilot-main-v8", cache!!.uid)
+                assertEquals(2200, cache.atomCores)
+                assertTrue(cache.removeAdsOwned)
+                assertEquals(setOf("SOLAR_TITAN"), cache.ownedSkinsSet())
+            } finally {
+                migratedDb.close()
+                context.deleteDatabase(dbName)
+            }
+        }
 }
