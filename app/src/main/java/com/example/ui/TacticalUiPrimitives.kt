@@ -51,7 +51,7 @@ internal fun TacticalPillTab(
     horizontalPadding: Dp = 12.dp,
     verticalPadding: Dp = 8.dp,
     testTag: String? = null,
-    maxLines: Int = Int.MAX_VALUE
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     TacticalTabChip(
         label = label,
@@ -62,7 +62,7 @@ internal fun TacticalPillTab(
         minHeight = height,
         horizontalPadding = horizontalPadding,
         verticalPadding = verticalPadding,
-        maxLines = maxLines
+        maxLines = maxLines,
     )
 }
 
@@ -75,21 +75,23 @@ internal fun TacticalProgressBar(
     cornerRadius: Dp = 3.dp,
     trackColor: Color = CarbonSurface,
     border: BorderStroke? = null,
-    overlayContent: @Composable BoxScope.() -> Unit = {}
+    overlayContent: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
-        modifier = modifier
-            .height(height)
-            .clip(shape)
-            .background(trackColor)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+        modifier =
+            modifier
+                .height(height)
+                .clip(shape)
+                .background(trackColor)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(height)
-                .background(fillColor)
+            modifier =
+                Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(height)
+                    .background(fillColor),
         )
         overlayContent()
     }
@@ -105,40 +107,40 @@ internal fun GlassIconButton(
     modifier: Modifier = Modifier,
     borderColor: Color = CarbonBorder,
     stateDescription: String? = null,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
 ) {
     Surface(
         modifier = modifier,
         color = CarbonGlass,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(1.dp, borderColor),
     ) {
         IconButton(
             onClick = onClick,
-            modifier = Modifier
-                .size(48.dp)
-                .then(
-                    if (focusRequester != null) {
-                        Modifier.focusRequester(focusRequester)
-                    } else {
-                        Modifier
-                    }
-                )
-                .testTag(testTag)
-                .then(
-                    if (stateDescription != null) {
-                        Modifier.semantics {
-                            this.stateDescription = stateDescription
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .then(
+                        if (focusRequester != null) {
+                            Modifier.focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).testTag(testTag)
+                    .then(
+                        if (stateDescription != null) {
+                            Modifier.semantics {
+                                this.stateDescription = stateDescription
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = tint
+                tint = tint,
             )
         }
     }

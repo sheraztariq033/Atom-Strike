@@ -19,7 +19,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationRunGuardTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
@@ -30,24 +29,25 @@ class GameSimulationRunGuardTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         soundEngine = ProceduralSoundEngine(context)
         simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
-            }
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) {
-                endedRunIds.add(runId)
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) {
+                    endedRunIds.add(runId)
+                }
             }
-        }
     }
 
     @After
@@ -67,7 +67,7 @@ class GameSimulationRunGuardTest {
         simulation.markRunSaveResult(
             runId = runId,
             isNewBest = true,
-            unlocked = listOf(SiloSkin.OBSIDIAN_STEALTH)
+            unlocked = listOf(SiloSkin.OBSIDIAN_STEALTH),
         )
         simulation.drainPendingCommands()
 
@@ -88,7 +88,7 @@ class GameSimulationRunGuardTest {
         simulation.markRunSaveResult(
             runId = firstRunId,
             isNewBest = true,
-            unlocked = listOf(SiloSkin.ARCTIC_AEGIS)
+            unlocked = listOf(SiloSkin.ARCTIC_AEGIS),
         )
         simulation.drainPendingCommands()
 
@@ -104,7 +104,7 @@ class GameSimulationRunGuardTest {
         simulation.markRunSaveResult(
             runId = firstRunId,
             isNewBest = true,
-            unlocked = listOf(SiloSkin.SOLAR_TITAN)
+            unlocked = listOf(SiloSkin.SOLAR_TITAN),
         )
         simulation.drainPendingCommands()
 
@@ -125,7 +125,7 @@ class GameSimulationRunGuardTest {
         simulation.markRunSaveResult(
             runId = firstRunId,
             isNewBest = true,
-            unlocked = listOf(SiloSkin.SOLAR_TITAN)
+            unlocked = listOf(SiloSkin.SOLAR_TITAN),
         )
         simulation.drainPendingCommands()
 

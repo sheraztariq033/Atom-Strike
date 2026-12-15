@@ -22,7 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class UpgradeDraftSimulationTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
@@ -30,27 +29,29 @@ class UpgradeDraftSimulationTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
         simulation.startNewRun()
         simulation.drainPendingCommands()
     }
@@ -88,7 +89,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(3, rerolledIds.size)
         assertTrue(
             "Expected rerolled cards ($rerolledIds) to avoid previous draw ($initialIds)",
-            rerolledIds.intersect(initialIds).isEmpty()
+            rerolledIds.intersect(initialIds).isEmpty(),
         )
 
         // Calling reroll again should be a no-op
@@ -109,7 +110,11 @@ class UpgradeDraftSimulationTest {
         simulation.openUpgradeDraft()
         assertTrue(latestHud.canRerollDraft)
         val initialIds = latestHud.upgradeChoices.map { it.id }.toSet()
-        val remainingFourthId = UpgradeCatalog.all.take(4).map { it.id }.first { it !in initialIds }
+        val remainingFourthId =
+            UpgradeCatalog.all
+                .take(4)
+                .map { it.id }
+                .first { it !in initialIds }
 
         simulation.rerollUpgradeDraft()
         simulation.drainPendingCommands()
@@ -120,7 +125,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(3, rerolledIds.size)
         assertTrue(
             "Expected the unshown eligible upgrade ($remainingFourthId) to appear on reroll",
-            remainingFourthId in rerolledIds
+            remainingFourthId in rerolledIds,
         )
     }
 
@@ -147,11 +152,11 @@ class UpgradeDraftSimulationTest {
         assertEquals(3, latestHud.upgradeChoices.size)
         assertTrue(
             "Expected reroll to draw overclock cards when <=3 standard upgrades remain",
-            latestHud.upgradeChoices.any { it.isOverclock }
+            latestHud.upgradeChoices.any { it.isOverclock },
         )
         assertTrue(
             "Expected reroll to change at least one offered card",
-            latestHud.upgradeChoices.map { it.id }.toSet() != choicesBefore
+            latestHud.upgradeChoices.map { it.id }.toSet() != choicesBefore,
         )
     }
 
@@ -170,7 +175,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(3, latestHud.upgradeChoices.size)
         assertTrue(
             "Expected all 3 cards to be Overclock cards after all 37 standard stacks fill",
-            latestHud.upgradeChoices.all { it.isOverclock }
+            latestHud.upgradeChoices.all { it.isOverclock },
         )
         assertEquals(1, latestHud.draftRerollsRemaining)
         assertTrue("Expected reroll to remain enabled in Overclock Draft", latestHud.canRerollDraft)
@@ -186,7 +191,7 @@ class UpgradeDraftSimulationTest {
         val missingFourth = OverclockCatalog.all.map { it.id }.first { it !in initialIds }
         assertTrue(
             "Expected unshown overclock card ($missingFourth) to appear on reroll",
-            latestHud.upgradeChoices.any { it.id == missingFourth }
+            latestHud.upgradeChoices.any { it.id == missingFourth },
         )
     }
 
@@ -216,7 +221,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(2, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_WARHEAD_YIELD])
         assertTrue(
             "Expected Warhead Yield Overclock to increase missile damage",
-            simulation.currentPlayerMissileDamageForTest() > dmgBefore
+            simulation.currentPlayerMissileDamageForTest() > dmgBefore,
         )
 
         // Pick Aegis Surge
@@ -227,7 +232,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(maxShieldBefore + 30f, latestHud.maxShield, 0.01f)
         assertTrue(
             "Expected Aegis Surge Overclock to boost shield regen rate",
-            simulation.currentShieldRegenRateForTest() > regenBefore
+            simulation.currentShieldRegenRateForTest() > regenBefore,
         )
 
         // Pick Fusion Catalyst
@@ -237,7 +242,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(1, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_FUSION_CATALYST])
         assertTrue(
             "Expected Fusion Catalyst Overclock to boost superweapon charge speed",
-            simulation.currentChargeMultiplierForTest() > chargeBefore
+            simulation.currentChargeMultiplierForTest() > chargeBefore,
         )
 
         // Pick Turret Overdrive
@@ -247,7 +252,7 @@ class UpgradeDraftSimulationTest {
         assertEquals(1, latestHud.activeUpgrades[UpgradeId.OVERCLOCK_TURRET_OVERDRIVE])
         assertTrue(
             "Expected Turret Overdrive Overclock to boost CIWS turret DPS",
-            simulation.currentTurretDamageForTest() > turretBefore
+            simulation.currentTurretDamageForTest() > turretBefore,
         )
     }
 

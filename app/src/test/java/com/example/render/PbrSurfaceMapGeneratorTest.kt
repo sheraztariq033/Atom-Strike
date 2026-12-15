@@ -5,9 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PbrSurfaceMapGeneratorTest {
-
-    private fun rgb(r: Int, g: Int, b: Int): Int =
-        (0xFF shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
+    private fun rgb(
+        r: Int,
+        g: Int,
+        b: Int,
+    ): Int = (0xFF shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
 
     @Test
     fun flatTextureProducesNeutralNormalAndBaseRoughness() {
@@ -15,14 +17,15 @@ class PbrSurfaceMapGeneratorTest {
         val h = 8
         val src = IntArray(w * h) { rgb(120, 120, 120) }
 
-        val out = PbrSurfaceMapGenerator.generateSurfacePixels(
-            argbPixels = src,
-            width = w,
-            height = h,
-            normalStrength = 2.2f,
-            baseRoughness = 0.34f,
-            roughnessScale = 3.1f
-        )
+        val out =
+            PbrSurfaceMapGenerator.generateSurfacePixels(
+                argbPixels = src,
+                width = w,
+                height = h,
+                normalStrength = 2.2f,
+                baseRoughness = 0.34f,
+                roughnessScale = 3.1f,
+            )
 
         for (px in out) {
             val r = (px ushr 16) and 0xFF
@@ -40,10 +43,11 @@ class PbrSurfaceMapGeneratorTest {
         val w = 8
         val h = 8
         // Left half dark (20), right half bright (235)
-        val src = IntArray(w * h) { idx ->
-            val x = idx % w
-            if (x < 4) rgb(20, 20, 20) else rgb(235, 235, 235)
-        }
+        val src =
+            IntArray(w * h) { idx ->
+                val x = idx % w
+                if (x < 4) rgb(20, 20, 20) else rgb(235, 235, 235)
+            }
 
         val out = PbrSurfaceMapGenerator.generateSurfacePixels(src, w, h)
 
@@ -61,7 +65,7 @@ class PbrSurfaceMapGeneratorTest {
         assertTrue("Pure horizontal step should keep normal Y neutral (~128), got $edgeG", edgeG in 127..128)
         assertTrue(
             "High-variance edge pixel roughness ($edgeRough) should exceed flat region roughness ($flatRough)",
-            edgeRough > flatRough + 40
+            edgeRough > flatRough + 40,
         )
     }
 
@@ -70,10 +74,11 @@ class PbrSurfaceMapGeneratorTest {
         val w = 8
         val h = 8
         // Top half dark, bottom half bright
-        val src = IntArray(w * h) { idx ->
-            val y = idx / w
-            if (y < 4) rgb(30, 30, 30) else rgb(220, 220, 220)
-        }
+        val src =
+            IntArray(w * h) { idx ->
+                val y = idx / w
+                if (y < 4) rgb(30, 30, 30) else rgb(220, 220, 220)
+            }
 
         val out = PbrSurfaceMapGenerator.generateSurfacePixels(src, w, h)
         val edgePixel = out[3 * w + 4]

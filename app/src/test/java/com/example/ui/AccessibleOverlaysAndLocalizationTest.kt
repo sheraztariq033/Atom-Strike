@@ -36,12 +36,6 @@ import com.example.ui.theme.AtomStrikeTheme
 import com.example.ui.theme.AtomStrikeTypography
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.HudTextMuted
-import java.io.File
-import java.io.FileOutputStream
-import java.util.Locale
-import javax.xml.parsers.DocumentBuilderFactory
-import kotlin.math.max
-import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,17 +45,21 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.max
+import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class AccessibleOverlaysAndLocalizationTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun hasRole(expected: Role): SemanticsMatcher =
-        SemanticsMatcher.expectValue(SemanticsProperties.Role, expected)
+    private fun hasRole(expected: Role): SemanticsMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, expected)
 
     private fun hasStateDescription(expected: String): SemanticsMatcher =
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expected)
@@ -94,15 +92,15 @@ class AccessibleOverlaysAndLocalizationTest {
 
         assertTrue(
             "Expected HudTextMuted on CarbonElevated contrast >= 4.5:1, got $contrastRatio",
-            contrastRatio >= 4.5f
+            contrastRatio >= 4.5f,
         )
         assertTrue(
             "Expected labelSmall fontSize >= 12.sp, got ${AtomStrikeTypography.labelSmall.fontSize}",
-            AtomStrikeTypography.labelSmall.fontSize >= 12.sp
+            AtomStrikeTypography.labelSmall.fontSize >= 12.sp,
         )
         assertTrue(
             "Expected labelSmall lineHeight >= 16.sp, got ${AtomStrikeTypography.labelSmall.lineHeight}",
-            AtomStrikeTypography.labelSmall.lineHeight >= 16.sp
+            AtomStrikeTypography.labelSmall.lineHeight >= 16.sp,
         )
     }
 
@@ -115,13 +113,14 @@ class AccessibleOverlaysAndLocalizationTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 TitleOverlay(
-                    profile = CareerProfile(
-                        highestScore = 42_850,
-                        highestWave = 14,
-                        totalKills = 318,
-                        sfxEnabled = true,
-                        hapticsEnabled = false
-                    ),
+                    profile =
+                        CareerProfile(
+                            highestScore = 42_850,
+                            highestWave = 14,
+                            totalKills = 318,
+                            sfxEnabled = true,
+                            hapticsEnabled = false,
+                        ),
                     selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = selectedDifficulty,
                     onSelectDifficulty = { selectedDifficulty = it },
@@ -131,14 +130,15 @@ class AccessibleOverlaysAndLocalizationTest {
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = { sfxClicks++ },
-                    onToggleHaptics = { hapticsClicks++ }
+                    onToggleHaptics = { hapticsClicks++ },
                 )
             }
         }
 
         captureScreenshotIfRequested("captureTitleScreenshot")
 
-        composeRule.onNodeWithTag("title_sfx_toggle")
+        composeRule
+            .onNodeWithTag("title_sfx_toggle")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -147,7 +147,8 @@ class AccessibleOverlaysAndLocalizationTest {
             .assert(hasStateDescription("On"))
             .performClick()
 
-        composeRule.onNodeWithTag("title_haptics_toggle")
+        composeRule
+            .onNodeWithTag("title_haptics_toggle")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -160,14 +161,16 @@ class AccessibleOverlaysAndLocalizationTest {
         assertEquals(1, hapticsClicks)
 
         // RadioButton semantics on difficulty tiles
-        composeRule.onNodeWithTag("difficulty_standard")
+        composeRule
+            .onNodeWithTag("difficulty_standard")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .assert(hasRole(Role.RadioButton))
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("difficulty_hardcore")
+        composeRule
+            .onNodeWithTag("difficulty_hardcore")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -177,7 +180,8 @@ class AccessibleOverlaysAndLocalizationTest {
 
         assertEquals(DifficultyMode.HARDCORE, selectedDifficulty)
 
-        composeRule.onNodeWithTag("difficulty_overdrive")
+        composeRule
+            .onNodeWithTag("difficulty_overdrive")
             .assertIsDisplayed()
             .assert(hasRole(Role.RadioButton))
             .assertIsNotSelected()
@@ -185,12 +189,13 @@ class AccessibleOverlaysAndLocalizationTest {
 
     @Test
     fun armoryOverlayEquipButtonsMeet48dpMinimumTarget() {
-        val profile = CareerProfile(
-            highestWave = 10,
-            totalBossesDefeated = 2,
-            totalKills = 200,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
+        val profile =
+            CareerProfile(
+                highestWave = 10,
+                totalBossesDefeated = 2,
+                totalKills = 200,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -199,17 +204,19 @@ class AccessibleOverlaysAndLocalizationTest {
                     previewedSkin = SiloSkin.DESERT_VANGUARD,
                     onPreviewSkin = {},
                     onEquipSkin = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
 
-        composeRule.onNodeWithTag("equip_skin_desert_vanguard")
+        composeRule
+            .onNodeWithTag("equip_skin_desert_vanguard")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
 
-        composeRule.onNodeWithTag("equip_skin_arctic_aegis")
+        composeRule
+            .onNodeWithTag("equip_skin_arctic_aegis")
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -221,38 +228,39 @@ class AccessibleOverlaysAndLocalizationTest {
         val originalLocale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
-            val scores = listOf(
-                HighScoreRecord(
-                    id = 1,
-                    score = 42_850,
-                    waveReached = 14,
-                    kills = 2,
-                    bossesDefeated = 2,
-                    difficultyName = DifficultyMode.OVERDRIVE.name,
-                    skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.TOKYO.name
-                ),
-                HighScoreRecord(
-                    id = 2,
-                    score = 18_400,
-                    waveReached = 8,
-                    kills = 1,
-                    bossesDefeated = 1,
-                    difficultyName = DifficultyMode.HARDCORE.name,
-                    skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.LONDON.name
-                ),
-                HighScoreRecord(
-                    id = 3,
-                    score = 6_250,
-                    waveReached = 3,
-                    kills = 0,
-                    bossesDefeated = 0,
-                    difficultyName = DifficultyMode.STANDARD.name,
-                    skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.RED_CANYON.name
+            val scores =
+                listOf(
+                    HighScoreRecord(
+                        id = 1,
+                        score = 42_850,
+                        waveReached = 14,
+                        kills = 2,
+                        bossesDefeated = 2,
+                        difficultyName = DifficultyMode.OVERDRIVE.name,
+                        skinName = SiloSkin.DESERT_VANGUARD.name,
+                        mapName = BattleMap.TOKYO.name,
+                    ),
+                    HighScoreRecord(
+                        id = 2,
+                        score = 18_400,
+                        waveReached = 8,
+                        kills = 1,
+                        bossesDefeated = 1,
+                        difficultyName = DifficultyMode.HARDCORE.name,
+                        skinName = SiloSkin.DESERT_VANGUARD.name,
+                        mapName = BattleMap.LONDON.name,
+                    ),
+                    HighScoreRecord(
+                        id = 3,
+                        score = 6_250,
+                        waveReached = 3,
+                        kills = 0,
+                        bossesDefeated = 0,
+                        difficultyName = DifficultyMode.STANDARD.name,
+                        skinName = SiloSkin.DESERT_VANGUARD.name,
+                        mapName = BattleMap.RED_CANYON.name,
+                    ),
                 )
-            )
 
             composeRule.setContent {
                 var selectedDifficulty by androidx.compose.runtime.remember {
@@ -263,7 +271,7 @@ class AccessibleOverlaysAndLocalizationTest {
                         scores = scores,
                         selectedDifficulty = selectedDifficulty,
                         onSelectDifficulty = { selectedDifficulty = it },
-                        onClose = {}
+                        onClose = {},
                     )
                 }
             }
@@ -271,14 +279,16 @@ class AccessibleOverlaysAndLocalizationTest {
             captureScreenshotIfRequested("captureLeaderboardScreenshot")
 
             // 48dp touch targets and Role.Tab + Selected semantics
-            composeRule.onNodeWithTag("leaderboard_filter_all")
+            composeRule
+                .onNodeWithTag("leaderboard_filter_all")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertWidthIsAtLeast(48.dp)
                 .assert(hasRole(Role.Tab))
                 .assertIsSelected()
 
-            composeRule.onNodeWithTag("leaderboard_filter_hardcore")
+            composeRule
+                .onNodeWithTag("leaderboard_filter_hardcore")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertWidthIsAtLeast(48.dp)
@@ -304,18 +314,19 @@ class AccessibleOverlaysAndLocalizationTest {
         val originalLocale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.GERMANY)
-            val scores = listOf(
-                HighScoreRecord(
-                    id = 1,
-                    score = 42_850,
-                    waveReached = 14,
-                    kills = 1_250,
-                    bossesDefeated = 3,
-                    difficultyName = DifficultyMode.OVERDRIVE.name,
-                    skinName = SiloSkin.DESERT_VANGUARD.name,
-                    mapName = BattleMap.TOKYO.name
+            val scores =
+                listOf(
+                    HighScoreRecord(
+                        id = 1,
+                        score = 42_850,
+                        waveReached = 14,
+                        kills = 1_250,
+                        bossesDefeated = 3,
+                        difficultyName = DifficultyMode.OVERDRIVE.name,
+                        skinName = SiloSkin.DESERT_VANGUARD.name,
+                        mapName = BattleMap.TOKYO.name,
+                    ),
                 )
-            )
 
             composeRule.setContent {
                 AtomStrikeTheme {
@@ -339,19 +350,21 @@ class AccessibleOverlaysAndLocalizationTest {
                     selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
 
-        composeRule.onNodeWithTag("maps_filter_all")
+        composeRule
+            .onNodeWithTag("maps_filter_all")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .assert(hasRole(Role.Tab))
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("maps_filter_cities")
+        composeRule
+            .onNodeWithTag("maps_filter_cities")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -371,14 +384,16 @@ class AccessibleOverlaysAndLocalizationTest {
             }
         }
 
-        composeRule.onNodeWithTag("codex_tab_hostiles")
+        composeRule
+            .onNodeWithTag("codex_tab_hostiles")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .assert(hasRole(Role.Tab))
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("codex_tab_arsenal")
+        composeRule
+            .onNodeWithTag("codex_tab_arsenal")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -400,7 +415,7 @@ class AccessibleOverlaysAndLocalizationTest {
         val stringsContent = stringsFile.readText()
         assertFalse(
             "strings.xml should not contain stale 'canyon' wording",
-            stringsContent.contains("canyon", ignoreCase = true)
+            stringsContent.contains("canyon", ignoreCase = true),
         )
 
         // Check overlay UI files for stale canyon copy
@@ -408,13 +423,13 @@ class AccessibleOverlaysAndLocalizationTest {
             "java/com/example/ui/TitleOverlay.kt",
             "java/com/example/ui/Overlays.kt",
             "java/com/example/ui/MapsAndCodexOverlays.kt",
-            "java/com/example/ui/AccessibleComponents.kt"
+            "java/com/example/ui/AccessibleComponents.kt",
         ).forEach { relPath ->
             val file = File(mainDir, relPath)
             assertTrue("Expected UI file ${file.absolutePath}", file.exists())
             assertFalse(
                 "$relPath should not contain stale 'canyon' wording",
-                file.readText().contains("canyon", ignoreCase = true)
+                file.readText().contains("canyon", ignoreCase = true),
             )
         }
 
@@ -423,24 +438,40 @@ class AccessibleOverlaysAndLocalizationTest {
         val stringKeys = mutableListOf<String>()
         val stringNodes = doc.getElementsByTagName("string")
         for (i in 0 until stringNodes.length) {
-            stringKeys.add(stringNodes.item(i).attributes.getNamedItem("name").nodeValue)
+            stringKeys.add(
+                stringNodes
+                    .item(i)
+                    .attributes
+                    .getNamedItem("name")
+                    .nodeValue,
+            )
         }
         val pluralKeys = mutableListOf<String>()
         val pluralNodes = doc.getElementsByTagName("plurals")
         for (i in 0 until pluralNodes.length) {
-            pluralKeys.add(pluralNodes.item(i).attributes.getNamedItem("name").nodeValue)
+            pluralKeys.add(
+                pluralNodes
+                    .item(i)
+                    .attributes
+                    .getNamedItem("name")
+                    .nodeValue,
+            )
         }
 
-        val allSourceText = mainDir.walkTopDown()
-            .filter { it.isFile && (it.extension == "kt" || it.extension == "xml") && it != stringsFile }
-            .joinToString("\n") { it.readText() }
+        val allSourceText =
+            mainDir
+                .walkTopDown()
+                .filter { it.isFile && (it.extension == "kt" || it.extension == "xml") && it != stringsFile }
+                .joinToString("\n") { it.readText() }
 
-        val unusedStrings = stringKeys.filter { key ->
-            !Regex("""(R\.string\.|@string/)$key\b""").containsMatchIn(allSourceText)
-        }
-        val unusedPlurals = pluralKeys.filter { key ->
-            !Regex("""(R\.plurals\.|@plurals/)$key\b""").containsMatchIn(allSourceText)
-        }
+        val unusedStrings =
+            stringKeys.filter { key ->
+                !Regex("""(R\.string\.|@string/)$key\b""").containsMatchIn(allSourceText)
+            }
+        val unusedPlurals =
+            pluralKeys.filter { key ->
+                !Regex("""(R\.plurals\.|@plurals/)$key\b""").containsMatchIn(allSourceText)
+            }
 
         assertEquals("Unused <string> keys in strings.xml: $unusedStrings", emptyList<String>(), unusedStrings)
         assertEquals("Unused <plurals> keys in strings.xml: $unusedPlurals", emptyList<String>(), unusedPlurals)

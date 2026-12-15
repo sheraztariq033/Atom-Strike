@@ -72,7 +72,7 @@ fun TacticalToggleIconButton(
     iconTint: Color,
     testTag: String,
     modifier: Modifier = Modifier,
-    borderColor: Color = CarbonBorder
+    borderColor: Color = CarbonBorder,
 ) {
     val stateText = stringResource(if (checked) R.string.a11y_state_on else R.string.a11y_state_off)
     val shape = RoundedCornerShape(10.dp)
@@ -80,28 +80,27 @@ fun TacticalToggleIconButton(
         modifier = modifier,
         color = CarbonGlass,
         shape = shape,
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(shape)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = label
-                    stateDescription = stateText
-                }
-                .toggleable(
-                    value = checked,
-                    role = Role.Switch,
-                    onValueChange = { onCheckedChange() }
-                )
-                .testTag(testTag),
-            contentAlignment = Alignment.Center
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(shape)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = label
+                        stateDescription = stateText
+                    }.toggleable(
+                        value = checked,
+                        role = Role.Switch,
+                        onValueChange = { onCheckedChange() },
+                    ).testTag(testTag),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = iconTint
+                tint = iconTint,
             )
         }
     }
@@ -116,41 +115,41 @@ fun TacticalSwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true,
     colors: SwitchColors = SwitchDefaults.colors(),
-    testTag: String? = null
+    testTag: String? = null,
 ) {
     val stateText = stringResource(if (checked) R.string.a11y_state_on else R.string.a11y_state_off)
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                stateDescription = stateText
-            }
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = { onCheckedChange() }
-            )
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    stateDescription = stateText
+                }.toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = { onCheckedChange() },
+                ).then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (subtitle != null) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = HudTextPrimary
+                    color = HudTextPrimary,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = HudTextMuted
+                    color = HudTextMuted,
                 )
             }
         } else {
@@ -158,16 +157,17 @@ fun TacticalSwitchRow(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 color = HudTextPrimary,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp)
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = colors
+            colors = colors,
         )
     }
 }
@@ -182,23 +182,24 @@ fun TacticalSelectableItem(
     border: BorderStroke? = null,
     shape: Shape = RoundedCornerShape(10.dp),
     contentAlignment: Alignment = Alignment.TopStart,
-    content: @Composable BoxScope.() -> Unit
+    content: @Composable BoxScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier
-            .clip(shape)
-            .selectable(
-                selected = selected,
-                role = role,
-                onClick = onClick
-            ),
+        modifier =
+            modifier
+                .clip(shape)
+                .selectable(
+                    selected = selected,
+                    role = role,
+                    onClick = onClick,
+                ),
         color = containerColor,
         shape = shape,
-        border = border
+        border = border,
     ) {
         Box(
             contentAlignment = contentAlignment,
-            content = content
+            content = content,
         )
     }
 }
@@ -213,22 +214,22 @@ fun TacticalTabChip(
     minHeight: Dp = MinTouchTargetDp,
     horizontalPadding: Dp = 12.dp,
     verticalPadding: Dp = 8.dp,
-    maxLines: Int = Int.MAX_VALUE
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier = modifier
-            .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accent else CarbonBorder, shape)
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = minHeight)
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .clip(shape)
+                .background(if (selected) accent.copy(alpha = 0.22f) else CarbonElevated)
+                .border(1.dp, if (selected) accent else CarbonBorder, shape)
+                .selectable(
+                    selected = selected,
+                    role = Role.Tab,
+                    onClick = onClick,
+                ).defaultMinSize(minWidth = MinTouchTargetDp, minHeight = minHeight)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
@@ -236,7 +237,7 @@ fun TacticalTabChip(
             color = if (selected) HudTextPrimary else HudTextSecondary,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            maxLines = maxLines
+            maxLines = maxLines,
         )
     }
 }
@@ -249,21 +250,22 @@ fun TacticalActionCard(
     containerColor: Color = CarbonSurface,
     shape: Shape = RoundedCornerShape(12.dp),
     border: BorderStroke? = null,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     Surface(
-        modifier = modifier
-            .clip(shape)
-            .semantics(mergeDescendants = true) {}
-            .clickable(
-                role = Role.Button,
-                onClickLabel = onClickLabel,
-                onClick = onClick
-            ),
+        modifier =
+            modifier
+                .clip(shape)
+                .semantics(mergeDescendants = true) {}
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = onClickLabel,
+                    onClick = onClick,
+                ),
         color = containerColor,
         shape = shape,
         border = border,
-        content = content
+        content = content,
     )
 }
 
@@ -280,7 +282,7 @@ fun TacticalProgressMeter(
     trackColor: Color = CarbonSurface,
     border: BorderStroke? = null,
     headerSpacing: Dp = 2.dp,
-    header: (@Composable () -> Unit)? = null
+    header: (@Composable () -> Unit)? = null,
 ) {
     val safeMax = max.coerceAtLeast(1f)
     val clampedCurrent = current.coerceIn(0f, safeMax)
@@ -288,50 +290,55 @@ fun TacticalProgressMeter(
     val barShape = RoundedCornerShape(cornerRadius)
     val borderModifier = if (border != null) Modifier.border(border, barShape) else Modifier
 
-    val semanticModifier = Modifier.semantics(mergeDescendants = true) {
-        progressBarRangeInfo = ProgressBarRangeInfo(clampedCurrent, 0f..safeMax)
-        if (label != null) {
-            contentDescription = label
+    val semanticModifier =
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = ProgressBarRangeInfo(clampedCurrent, 0f..safeMax)
+            if (label != null) {
+                contentDescription = label
+            }
+            if (stateText != null) {
+                stateDescription = stateText
+            }
         }
-        if (stateText != null) {
-            stateDescription = stateText
-        }
-    }
 
     if (header != null) {
         Column(modifier = modifier.then(semanticModifier)) {
             header()
             Spacer(modifier = Modifier.height(headerSpacing))
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(barHeight)
-                    .clip(barShape)
-                    .background(trackColor)
-                    .then(borderModifier)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(trackColor)
+                        .then(borderModifier),
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(barHeight)
-                        .background(barColor)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(fraction)
+                            .height(barHeight)
+                            .background(barColor),
                 )
             }
         }
     } else {
         Box(
-            modifier = modifier
-                .then(semanticModifier)
-                .height(barHeight)
-                .clip(barShape)
-                .background(trackColor)
-                .then(borderModifier)
+            modifier =
+                modifier
+                    .then(semanticModifier)
+                    .height(barHeight)
+                    .clip(barShape)
+                    .background(trackColor)
+                    .then(borderModifier),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(barHeight)
-                    .background(barColor)
+                modifier =
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .height(barHeight)
+                        .background(barColor),
             )
         }
     }
@@ -346,7 +353,7 @@ fun OverlayHeading(
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
     Text(
         text = text,
@@ -356,6 +363,6 @@ fun OverlayHeading(
         textAlign = textAlign,
         maxLines = maxLines,
         overflow = overflow,
-        modifier = modifier.semantics { heading() }
+        modifier = modifier.semantics { heading() },
     )
 }

@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StaticSceneryBakingTest {
-
     private lateinit var context: Context
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
@@ -33,10 +32,11 @@ class StaticSceneryBakingTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
         simulation = GameSimulation(soundEngine)
     }
 
@@ -73,30 +73,30 @@ class StaticSceneryBakingTest {
             assertEquals(
                 "Cliff float array length must be vertexCount * 17 for $map",
                 baked.cliffBuilder.vertexCount * StaticPbrMeshBuilder.VERTEX_FLOATS,
-                cliffRaw.vertices.size
+                cliffRaw.vertices.size,
             )
             assertEquals(
                 "Armor float array length must be vertexCount * 17 for $map",
                 baked.armorBuilder.vertexCount * StaticPbrMeshBuilder.VERTEX_FLOATS,
-                armorRaw.vertices.size
+                armorRaw.vertices.size,
             )
             assertEquals(
                 "Shadow float array length must be vertexCount * 6 for $map",
                 baked.shadowBuilder.vertexCount * StaticShadowMeshBuilder.VERTEX_FLOATS,
-                shadowRaw.vertices.size
+                shadowRaw.vertices.size,
             )
 
             assertTrue(
                 "All cliff indices must be in bounds for $map",
-                cliffRaw.indices.all { it in 0 until baked.cliffBuilder.vertexCount }
+                cliffRaw.indices.all { it in 0 until baked.cliffBuilder.vertexCount },
             )
             assertTrue(
                 "All armor indices must be in bounds for $map",
-                armorRaw.indices.all { it in 0 until baked.armorBuilder.vertexCount }
+                armorRaw.indices.all { it in 0 until baked.armorBuilder.vertexCount },
             )
             assertTrue(
                 "All shadow indices must be in bounds for $map",
-                shadowRaw.indices.all { it in 0 until baked.shadowBuilder.vertexCount }
+                shadowRaw.indices.all { it in 0 until baked.shadowBuilder.vertexCount },
             )
 
             // Verify exact expected index counts from prop composition
@@ -107,18 +107,28 @@ class StaticSceneryBakingTest {
                 expectedShadowDiscs += if (p.kind == PropKind.BRIDGE_ARCH) 2 else 1
                 when (p.kind) {
                     PropKind.SKYSCRAPER -> expectedCliffIdx += 5 * box.indices.size + cyl.indices.size
+
                     PropKind.BOULDER -> expectedCliffIdx += boulder.indices.size
+
                     PropKind.CRYSTAL_SPIRE -> expectedCliffIdx += 3 * cone.indices.size
+
                     PropKind.LAVA_VENT -> Unit
+
                     PropKind.ANCIENT_RUIN -> expectedCliffIdx += box.indices.size + hull.indices.size
+
                     PropKind.RADAR_TOWER -> expectedArmorIdx += 2 * hull.indices.size
+
                     PropKind.BRIDGE_ARCH -> expectedArmorIdx += 2 * hull.indices.size + 5 * box.indices.size
+
                     PropKind.STREET_PYLON -> expectedArmorIdx += hull.indices.size + cyl.indices.size + 2 * box.indices.size
+
                     PropKind.INDUSTRIAL_STACK -> expectedArmorIdx += hull.indices.size + cyl.indices.size
+
                     PropKind.EMPIRE_SPIRE,
                     PropKind.BIG_BEN_TOWER,
                     PropKind.TOKYO_TOWER,
-                    PropKind.EIFFEL_TOWER -> Unit
+                    PropKind.EIFFEL_TOWER,
+                    -> Unit
                 }
             }
 
@@ -128,20 +138,20 @@ class StaticSceneryBakingTest {
             assertEquals(
                 "Shadow index count mismatch on $map",
                 expectedShadowDiscs * disc.indices.size,
-                baked.shadowBuilder.indexCount
+                baked.shadowBuilder.indexCount,
             )
 
             val beforeCalls = StaticSceneryBaker.countUnbatchedSceneryAndShadowDrawCalls(props)
             val dynamicCalls = StaticSceneryBaker.countDynamicSceneryDrawCalls(props)
             val bakedStaticCalls =
                 (if (!baked.cliffBuilder.isEmpty()) 1 else 0) +
-                (if (!baked.armorBuilder.isEmpty()) 1 else 0) +
-                (if (!baked.shadowBuilder.isEmpty()) 1 else 0)
+                    (if (!baked.armorBuilder.isEmpty()) 1 else 0) +
+                    (if (!baked.shadowBuilder.isEmpty()) 1 else 0)
             val afterCalls = bakedStaticCalls + dynamicCalls
 
             assertTrue(
                 "Baked draw calls ($afterCalls) must be strictly fewer than unbatched ($beforeCalls) on $map",
-                afterCalls < beforeCalls
+                afterCalls < beforeCalls,
             )
         }
     }
@@ -243,9 +253,10 @@ class StaticSceneryBakingTest {
 
     @Test
     fun emptyStaticBuckets_areHandledGracefullyWithoutGlAllocation() {
-        val onlyLavaVents = listOf(
-            CanyonProp(5f, 0f, -10f, 2f, 3f, 2f, 0f, PropKind.LAVA_VENT)
-        )
+        val onlyLavaVents =
+            listOf(
+                CanyonProp(5f, 0f, -10f, 2f, 3f, 2f, 0f, PropKind.LAVA_VENT),
+            )
         val baked = StaticSceneryBaker.bakeMap(onlyLavaVents, BattleMap.OBSIDIAN_CALDERA)
 
         assertTrue("Cliff bucket should be empty when only LAVA_VENT props exist", baked.cliffBuilder.isEmpty())
@@ -265,25 +276,27 @@ class StaticSceneryBakingTest {
         val viperStartX = -10f
         val viperStartZ = -30f
         val initialGroundY = TerrainHeightfield.getHeight(viperStartX, viperStartZ)
-        val viper = EnemyUnit(
-            id = 9001,
-            archetype = EnemyArchetype.VIPER,
-            x = viperStartX,
-            y = initialGroundY + 6.5f,
-            z = viperStartZ,
-            groundY = initialGroundY,
-            hp = 100f,
-            maxHp = 100f
-        )
-        val arachnid = EnemyUnit(
-            id = 9002,
-            archetype = EnemyArchetype.ARACHNID,
-            x = 8f,
-            y = TerrainHeightfield.getHeight(8f, -28f),
-            z = -28f,
-            hp = 100f,
-            maxHp = 100f
-        )
+        val viper =
+            EnemyUnit(
+                id = 9001,
+                archetype = EnemyArchetype.VIPER,
+                x = viperStartX,
+                y = initialGroundY + 6.5f,
+                z = viperStartZ,
+                groundY = initialGroundY,
+                hp = 100f,
+                maxHp = 100f,
+            )
+        val arachnid =
+            EnemyUnit(
+                id = 9002,
+                archetype = EnemyArchetype.ARACHNID,
+                x = 8f,
+                y = TerrainHeightfield.getHeight(8f, -28f),
+                z = -28f,
+                hp = 100f,
+                maxHp = 100f,
+            )
 
         simulation.enemies.clear()
         simulation.enemies.add(viper)
@@ -353,7 +366,9 @@ class StaticSceneryBakingTest {
     @Test
     fun benchmarkAllEightMaps_recordsBeforeAndAfterDrawCallsAndHeightQueries() {
         val summary = StringBuilder()
-        summary.appendLine("Map | Before Calls | After Calls | Baked Static | Dynamic Scenery | Static Shadow Height Queries (Before -> After)")
+        summary.appendLine(
+            "Map | Before Calls | After Calls | Baked Static | Dynamic Scenery | Static Shadow Height Queries (Before -> After)",
+        )
         for (map in BattleMap.entries) {
             simulation.setMap(map)
             simulation.drainPendingCommands()
@@ -364,14 +379,14 @@ class StaticSceneryBakingTest {
             val dynamicScenery = StaticSceneryBaker.countDynamicSceneryDrawCalls(props)
             val bakedStatic =
                 (if (!baked.cliffBuilder.isEmpty()) 1 else 0) +
-                (if (!baked.armorBuilder.isEmpty()) 1 else 0) +
-                (if (!baked.shadowBuilder.isEmpty()) 1 else 0)
+                    (if (!baked.armorBuilder.isEmpty()) 1 else 0) +
+                    (if (!baked.shadowBuilder.isEmpty()) 1 else 0)
             val afterCalls = bakedStatic + dynamicScenery
             val beforeStaticHeightQueries = baked.shadowBuilder.discCount
             val afterStaticHeightQueries = 0
 
             summary.appendLine(
-                "$map | $beforeCalls | $afterCalls | $bakedStatic | $dynamicScenery | $beforeStaticHeightQueries -> $afterStaticHeightQueries"
+                "$map | $beforeCalls | $afterCalls | $bakedStatic | $dynamicScenery | $beforeStaticHeightQueries -> $afterStaticHeightQueries",
             )
 
             assertTrue("Expected draw call reduction on $map", afterCalls < beforeCalls)

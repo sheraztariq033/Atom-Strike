@@ -23,8 +23,6 @@ import com.example.data.SiloSkin
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.ui.theme.AtomStrikeTheme
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,12 +31,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class HangarOverlayTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -68,8 +67,8 @@ class HangarOverlayTest {
                 highestWave = 4,
                 selectedShipName = DefenseShip.VANGUARD_SILO.name,
                 unlockedShipNames = DefenseShip.VANGUARD_SILO.name,
-                selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-            )
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            ),
         )
         var previewedShip by mutableStateOf(DefenseShip.VALKYRIE_GUNSHIP)
         var previewedSkin by mutableStateOf(SiloSkin.DESERT_VANGUARD)
@@ -84,10 +83,11 @@ class HangarOverlayTest {
                     previewedSkin = previewedSkin,
                     onPreviewShip = { previewedShip = it },
                     onUnlockShip = { ship ->
-                        profile = profile.copy(
-                            alloyBalance = profile.alloyBalance - ship.alloyCost,
-                            unlockedShipNames = (profile.unlockedShips() + ship).joinToString(",") { it.name }
-                        )
+                        profile =
+                            profile.copy(
+                                alloyBalance = profile.alloyBalance - ship.alloyCost,
+                                unlockedShipNames = (profile.unlockedShips() + ship).joinToString(",") { it.name },
+                            )
                     },
                     onEquipShip = { ship ->
                         profile = profile.copy(selectedShipName = ship.name)
@@ -99,7 +99,7 @@ class HangarOverlayTest {
                         previewedSkin = skin
                         profile = profile.copy(selectedSkinName = skin.name)
                     },
-                    onClose = { closed = true }
+                    onClose = { closed = true },
                 )
             }
         }
@@ -121,10 +121,22 @@ class HangarOverlayTest {
         composeRule.onNodeWithTag("paint_swatch_desert_vanguard").assertHeightIsAtLeast(48.dp)
 
         // Unlock -> Equip -> Deploy Valkyrie Gunship
-        composeRule.onNodeWithTag("ship_unlock_valkyrie_gunship").performScrollTo().assertIsEnabled().performClick()
+        composeRule
+            .onNodeWithTag("ship_unlock_valkyrie_gunship")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
         composeRule.onNodeWithText("250 ALLOY").assertIsDisplayed()
-        composeRule.onNodeWithTag("ship_equip_valkyrie_gunship").performScrollTo().assertIsEnabled().performClick()
-        composeRule.onNodeWithTag("ship_deploy_valkyrie_gunship").performScrollTo().assertIsEnabled().performClick()
+        composeRule
+            .onNodeWithTag("ship_equip_valkyrie_gunship")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule
+            .onNodeWithTag("ship_deploy_valkyrie_gunship")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
         assertEquals(DefenseShip.VALKYRIE_GUNSHIP, deployedShip)
 
         // Unlocked cosmetic paint swatch equips without changing selected ship
@@ -144,8 +156,8 @@ class HangarOverlayTest {
                 alloyBalance = 600,
                 hullUpgradeRank = 5, // Maxed
                 shieldUpgradeRank = 0,
-                turretUpgradeRank = 1
-            )
+                turretUpgradeRank = 1,
+            ),
         )
 
         composeRule.setContent {
@@ -163,14 +175,15 @@ class HangarOverlayTest {
                         val rank = profile.upgradeRank(upgrade)
                         val cost = upgrade.costForNextRank(rank) ?: return@HangarOverlay
                         if (profile.alloyBalance >= cost) {
-                            profile = profile
-                                .withUpgradeRank(upgrade, rank + 1)
-                                .copy(alloyBalance = profile.alloyBalance - cost)
+                            profile =
+                                profile
+                                    .withUpgradeRank(upgrade, rank + 1)
+                                    .copy(alloyBalance = profile.alloyBalance - cost)
                         }
                     },
                     onPreviewSkin = {},
                     onEquipSkin = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -182,26 +195,37 @@ class HangarOverlayTest {
         composeRule.onNodeWithText("MAXED").assertIsDisplayed()
 
         // Purchase Aegis Capacitor (150 Alloy) and Turret Servos rank 2 (290 Alloy)
-        composeRule.onNodeWithTag("buy_upgrade_aegis_capacitor").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsEnabled().performClick()
+        composeRule
+            .onNodeWithTag(
+                "buy_upgrade_aegis_capacitor",
+            ).performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
         assertEquals(1, profile.shieldUpgradeRank)
         assertEquals(450, profile.alloyBalance)
 
-        composeRule.onNodeWithTag("buy_upgrade_turret_servos").performScrollTo().assertIsEnabled().performClick()
+        composeRule
+            .onNodeWithTag("buy_upgrade_turret_servos")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
         assertEquals(2, profile.turretUpgradeRank)
         assertEquals(160, profile.alloyBalance)
     }
 
     @Test
     fun gameOverOverlayDisplaysAlloyEarnedBadge() {
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 6,
-            score = 42000,
-            kills = 110,
-            bossesDefeated = 1,
-            peakCombo = 12,
-            lastRunAlloyEarned = 550
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 6,
+                score = 42000,
+                kills = 110,
+                bossesDefeated = 1,
+                peakCombo = 12,
+                lastRunAlloyEarned = 550,
+            )
         composeRule.setContent {
             AtomStrikeTheme {
                 GameOverOverlay(
@@ -210,7 +234,7 @@ class HangarOverlayTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }

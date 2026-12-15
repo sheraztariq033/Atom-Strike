@@ -23,7 +23,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w800dp-h400dp-land")
 class TitleOverlayDailyBountyTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -31,16 +30,17 @@ class TitleOverlayDailyBountyTest {
     fun titleOverlay_displaysDailyBountyStreakClaimButtonWith48dpTargetAndScoresBadge() {
         var claimedClicks = 0
         // Epoch day 20000 -> INTERCEPT 80 HOSTILES (target 80)
-        val claimableProfile = CareerProfile(
-            totalKills = 600,          // Silver (2)
-            totalBossesDefeated = 5,   // Silver (2)
-            highestWave = 10,          // Silver (2)
-            totalRuns = 10,            // Silver (2) -> 8/16 total
-            dailyBountyEpochDay = 20_000L,
-            dailyBountyProgress = 80,
-            dailyBountyClaimed = false,
-            loginStreakDays = 4
-        )
+        val claimableProfile =
+            CareerProfile(
+                totalKills = 600, // Silver (2)
+                totalBossesDefeated = 5, // Silver (2)
+                highestWave = 10, // Silver (2)
+                totalRuns = 10, // Silver (2) -> 8/16 total
+                dailyBountyEpochDay = 20_000L,
+                dailyBountyProgress = 80,
+                dailyBountyClaimed = false,
+                loginStreakDays = 4,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -59,7 +59,7 @@ class TitleOverlayDailyBountyTest {
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
                     onClaimDailyBounty = { claimedClicks++ },
-                    currentEpochDay = 20_000L
+                    currentEpochDay = 20_000L,
                 )
             }
         }
@@ -67,7 +67,8 @@ class TitleOverlayDailyBountyTest {
         composeRule.onNodeWithTag("daily_bounty_strip").assertIsDisplayed()
         composeRule.onNodeWithText("DAY 4 STREAK").assertIsDisplayed()
         composeRule.onNodeWithText("80 / 80").assertIsDisplayed()
-        composeRule.onNodeWithTag("daily_bounty_claim_button")
+        composeRule
+            .onNodeWithTag("daily_bounty_claim_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -80,12 +81,13 @@ class TitleOverlayDailyBountyTest {
 
     @Test
     fun titleOverlay_displaysClaimedBadgeAfterDailyBountyIsClaimed() {
-        val claimedProfile = CareerProfile(
-            dailyBountyEpochDay = 20_000L,
-            dailyBountyProgress = 80,
-            dailyBountyClaimed = true,
-            loginStreakDays = 5
-        )
+        val claimedProfile =
+            CareerProfile(
+                dailyBountyEpochDay = 20_000L,
+                dailyBountyProgress = 80,
+                dailyBountyClaimed = true,
+                loginStreakDays = 5,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -104,7 +106,7 @@ class TitleOverlayDailyBountyTest {
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
                     onClaimDailyBounty = {},
-                    currentEpochDay = 20_000L
+                    currentEpochDay = 20_000L,
                 )
             }
         }

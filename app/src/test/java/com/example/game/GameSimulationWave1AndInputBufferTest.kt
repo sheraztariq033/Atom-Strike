@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GameSimulationWave1AndInputBufferTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private val latestHud = AtomicReference<GameHudState?>(null)
@@ -32,27 +31,29 @@ class GameSimulationWave1AndInputBufferTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simulation = GameSimulation(soundEngine)
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud.set(state)
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
+        simulation = GameSimulation(soundEngine)
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud.set(state)
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
     }
 
     @After

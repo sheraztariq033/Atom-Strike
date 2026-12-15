@@ -31,15 +31,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameViewModelTest {
-
     private class RecordingRepository(
         private val failOnBootstrap: Boolean = false,
-        private val failOnWrites: Boolean = false
+        private val failOnWrites: Boolean = false,
     ) : GameRepository(
-        database = null,
-        highScoreDao = NoOpHighScoreDao,
-        careerProfileDao = NoOpCareerProfileDao
-    ) {
+            database = null,
+            highScoreDao = NoOpHighScoreDao,
+            careerProfileDao = NoOpCareerProfileDao,
+        ) {
         val sfxWriteHistory = mutableListOf<Boolean>()
         val hapticsWriteHistory = mutableListOf<Boolean>()
         val profileFlow = MutableStateFlow(CareerProfile())
@@ -98,7 +97,7 @@ class GameViewModelTest {
             difficulty: DifficultyMode,
             skin: SiloSkin,
             map: BattleMap,
-            dailyOperationEpochDay: Long?
+            dailyOperationEpochDay: Long?,
         ): RunSaveResult {
             if (failOnWrites) throw SQLiteException("Simulated recordCompletedRun failure")
             return RunSaveResult(isNewHighScore = true, newlyUnlockedSkins = emptyList())
@@ -107,27 +106,51 @@ class GameViewModelTest {
 
     private object NoOpHighScoreDao : HighScoreDao {
         override fun observeTopScores(): Flow<List<HighScoreRecord>> = emptyFlow()
+
         override fun observeScoresByDifficulty(difficulty: String): Flow<List<HighScoreRecord>> = emptyFlow()
+
         override suspend fun insertScore(record: HighScoreRecord): Long = 0L
+
         override suspend fun clearAll() = Unit
     }
 
     private object NoOpCareerProfileDao : CareerProfileDao {
         override fun observeProfile(): Flow<CareerProfile?> = emptyFlow()
+
         override suspend fun getProfileOnce(): CareerProfile? = null
+
         override suspend fun insertProfileIfMissing(profile: CareerProfile): Long = 0L
+
         override suspend fun updateSelectedSkin(skinName: String) = Unit
+
         override suspend fun updateSelectedDifficulty(difficultyName: String) = Unit
+
         override suspend fun updateSelectedMap(mapName: String) = Unit
+
         override suspend fun updateSfxEnabled(enabled: Boolean) = Unit
+
         override suspend fun updateHapticsEnabled(enabled: Boolean) = Unit
+
         override suspend fun updateSfxVolume(volume: Float) = Unit
+
         override suspend fun updateReducedFlashAndShake(enabled: Boolean) = Unit
+
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
+
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
-        override suspend fun updateDailyBountyClaimed(epochDay: Long, progress: Int) = Unit
+
+        override suspend fun updateDailyBountyClaimed(
+            epochDay: Long,
+            progress: Int,
+        ) = Unit
+
         override suspend fun updateSelectedShip(shipName: String) = Unit
-        override suspend fun updateShipUnlock(alloyBalance: Int, unlockedShipNames: String) = Unit
+
+        override suspend fun updateShipUnlock(
+            alloyBalance: Int,
+            unlockedShipNames: String,
+        ) = Unit
+
         override suspend fun updateHangarUpgrades(
             alloyBalance: Int,
             hullUpgradeRank: Int,
@@ -135,8 +158,9 @@ class GameViewModelTest {
             fireRateUpgradeRank: Int,
             turretUpgradeRank: Int,
             warheadUpgradeRank: Int,
-            reactorUpgradeRank: Int
+            reactorUpgradeRank: Int,
         ) = Unit
+
         override suspend fun recordRunAggregates(
             score: Int,
             waveReached: Int,
@@ -146,120 +170,128 @@ class GameViewModelTest {
             dailyBountyEpochDay: Long,
             dailyBountyProgress: Int,
             dailyBountyClaimed: Boolean,
-            loginStreakDays: Int
+            loginStreakDays: Int,
         ) = Unit
+
         override suspend fun resetCurrentStreak() = Unit
+
         override suspend fun applyStreakRewardClaim(
             creditsDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
-            unlockedBadges: String
+            unlockedBadges: String,
         ) = Unit
+
         override suspend fun applyContractRewardClaim(
             creditsDelta: Int,
-            unlockedBadges: String
+            unlockedBadges: String,
         ) = Unit
+
         override suspend fun applyDailyOpsRunUpdates(
             creditsDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
             completedDailyOpsDelta: Int,
-            unlockedBadges: String
+            unlockedBadges: String,
         ) = Unit
     }
 
     @Test
-    fun `rapid toggleSfx and toggleHaptics compute alternating states from optimistic profile`() = runTest {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val repo = RecordingRepository()
-        val viewModel = GameViewModel(
-            application = app,
-            repositoryProvider = { repo },
-            ioDispatcher = dispatcher,
-            bootstrapDelayMs = 0L
-        )
-        advanceUntilIdle()
+    fun `rapid toggleSfx and toggleHaptics compute alternating states from optimistic profile`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
 
-        // Initial defaults are true
-        assertTrue(viewModel.careerProfile.value.sfxEnabled)
-        assertTrue(viewModel.careerProfile.value.hapticsEnabled)
+            // Initial defaults are true
+            assertTrue(viewModel.careerProfile.value.sfxEnabled)
+            assertTrue(viewModel.careerProfile.value.hapticsEnabled)
 
-        // Rapidly toggle SFX 3 times before coroutines execute
-        viewModel.toggleSfx()
-        assertFalse(viewModel.careerProfile.value.sfxEnabled)
-        viewModel.toggleSfx()
-        assertTrue(viewModel.careerProfile.value.sfxEnabled)
-        viewModel.toggleSfx()
-        assertFalse(viewModel.careerProfile.value.sfxEnabled)
+            // Rapidly toggle SFX 3 times before coroutines execute
+            viewModel.toggleSfx()
+            assertFalse(viewModel.careerProfile.value.sfxEnabled)
+            viewModel.toggleSfx()
+            assertTrue(viewModel.careerProfile.value.sfxEnabled)
+            viewModel.toggleSfx()
+            assertFalse(viewModel.careerProfile.value.sfxEnabled)
 
-        // Rapidly toggle Haptics 2 times before coroutines execute
-        viewModel.toggleHaptics()
-        assertFalse(viewModel.careerProfile.value.hapticsEnabled)
-        viewModel.toggleHaptics()
-        assertTrue(viewModel.careerProfile.value.hapticsEnabled)
+            // Rapidly toggle Haptics 2 times before coroutines execute
+            viewModel.toggleHaptics()
+            assertFalse(viewModel.careerProfile.value.hapticsEnabled)
+            viewModel.toggleHaptics()
+            assertTrue(viewModel.careerProfile.value.hapticsEnabled)
 
-        advanceUntilIdle()
+            advanceUntilIdle()
 
-        assertEquals(listOf(false, true, false), repo.sfxWriteHistory)
-        assertEquals(listOf(false, true), repo.hapticsWriteHistory)
-        assertFalse(viewModel.careerProfile.value.sfxEnabled)
-        assertTrue(viewModel.careerProfile.value.hapticsEnabled)
+            assertEquals(listOf(false, true, false), repo.sfxWriteHistory)
+            assertEquals(listOf(false, true), repo.hapticsWriteHistory)
+            assertFalse(viewModel.careerProfile.value.sfxEnabled)
+            assertTrue(viewModel.careerProfile.value.hapticsEnabled)
 
-        viewModel.soundEngine.release()
-    }
+            viewModel.soundEngine.release()
+        }
 
     @Test
-    fun `viewModel survives SQLiteException during bootstrap and writes without crashing`() = runTest {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val repo = RecordingRepository(failOnBootstrap = true, failOnWrites = true)
-        val viewModel = GameViewModel(
-            application = app,
-            repositoryProvider = { repo },
-            ioDispatcher = dispatcher,
-            bootstrapDelayMs = 0L
-        )
+    fun `viewModel survives SQLiteException during bootstrap and writes without crashing`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository(failOnBootstrap = true, failOnWrites = true)
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
 
-        // Bootstrap fails with SQLiteException, must not crash
-        advanceUntilIdle()
+            // Bootstrap fails with SQLiteException, must not crash
+            advanceUntilIdle()
 
-        // Rapid preference toggles and run-end writes fail with SQLiteException, must not crash
-        viewModel.toggleSfx()
-        assertFalse(viewModel.careerProfile.value.sfxEnabled)
-        viewModel.toggleSfx()
-        assertTrue(viewModel.careerProfile.value.sfxEnabled)
+            // Rapid preference toggles and run-end writes fail with SQLiteException, must not crash
+            viewModel.toggleSfx()
+            assertFalse(viewModel.careerProfile.value.sfxEnabled)
+            viewModel.toggleSfx()
+            assertTrue(viewModel.careerProfile.value.sfxEnabled)
 
-        viewModel.toggleHaptics()
-        assertFalse(viewModel.careerProfile.value.hapticsEnabled)
+            viewModel.toggleHaptics()
+            assertFalse(viewModel.careerProfile.value.hapticsEnabled)
 
-        viewModel.equipSkin(SiloSkin.ARCTIC_AEGIS)
-        assertEquals(SiloSkin.ARCTIC_AEGIS.name, viewModel.careerProfile.value.selectedSkinName)
+            viewModel.equipSkin(SiloSkin.ARCTIC_AEGIS)
+            assertEquals(SiloSkin.ARCTIC_AEGIS.name, viewModel.careerProfile.value.selectedSkinName)
 
-        viewModel.selectDifficulty(DifficultyMode.HARDCORE)
-        assertEquals(DifficultyMode.HARDCORE.name, viewModel.careerProfile.value.selectedDifficultyName)
+            viewModel.selectDifficulty(DifficultyMode.HARDCORE)
+            assertEquals(DifficultyMode.HARDCORE.name, viewModel.careerProfile.value.selectedDifficultyName)
 
-        viewModel.selectMap(BattleMap.GLACIER_OUTPOST)
-        assertEquals(BattleMap.GLACIER_OUTPOST.name, viewModel.careerProfile.value.selectedMapName)
+            viewModel.selectMap(BattleMap.GLACIER_OUTPOST)
+            assertEquals(BattleMap.GLACIER_OUTPOST.name, viewModel.careerProfile.value.selectedMapName)
 
-        viewModel.onRunEnded(
-            runId = 1L,
-            score = 5000,
-            wave = 4,
-            kills = 30,
-            bossesDefeated = 1,
-            difficulty = DifficultyMode.HARDCORE,
-            skin = SiloSkin.ARCTIC_AEGIS,
-            map = BattleMap.GLACIER_OUTPOST
-        )
+            viewModel.onRunEnded(
+                runId = 1L,
+                score = 5000,
+                wave = 4,
+                kills = 30,
+                bossesDefeated = 1,
+                difficulty = DifficultyMode.HARDCORE,
+                skin = SiloSkin.ARCTIC_AEGIS,
+                map = BattleMap.GLACIER_OUTPOST,
+            )
 
-        advanceUntilIdle()
+            advanceUntilIdle()
 
-        assertEquals(listOf(false, true), repo.sfxWriteHistory)
-        assertEquals(listOf(false), repo.hapticsWriteHistory)
+            assertEquals(listOf(false, true), repo.sfxWriteHistory)
+            assertEquals(listOf(false), repo.hapticsWriteHistory)
 
-        viewModel.soundEngine.release()
-    }
+            viewModel.soundEngine.release()
+        }
 }

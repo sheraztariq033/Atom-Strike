@@ -46,7 +46,7 @@ enum class TacticalModalStyle {
     CENTERED,
 
     /** Left-docked side drawer with zero window dim so the live 3D battlefield preview stays bright. */
-    SIDE_DRAWER
+    SIDE_DRAWER,
 }
 
 /**
@@ -65,14 +65,15 @@ fun TacticalModalDialog(
     dismissOnBackPress: Boolean = true,
     dismissOnClickOutside: Boolean = true,
     scrimColor: Color = ObsidianBackdrop.copy(alpha = 0.80f),
-    contentAlignment: Alignment = if (style == TacticalModalStyle.SIDE_DRAWER) {
-        Alignment.CenterStart
-    } else {
-        Alignment.Center
-    },
+    contentAlignment: Alignment =
+        if (style == TacticalModalStyle.SIDE_DRAWER) {
+            Alignment.CenterStart
+        } else {
+            Alignment.Center
+        },
     contentPadding: PaddingValues = PaddingValues(0.dp),
     testTag: String? = null,
-    content: @Composable BoxScope.() -> Unit
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val dialogFocusRequester = remember { FocusRequester() }
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
@@ -80,9 +81,10 @@ fun TacticalModalDialog(
     // Block pointer events on the host window underneath the dialog (prevents touch leaks
     // during dialog mount/dismiss and guarantees pointer isolation in single-window test hosts).
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .consumeModalBackdropPointers()
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .consumeModalBackdropPointers(),
     )
 
     Dialog(
@@ -91,12 +93,13 @@ fun TacticalModalDialog(
                 onDismissRequest()
             }
         },
-        properties = DialogProperties(
-            dismissOnBackPress = dismissOnBackPress,
-            dismissOnClickOutside = dismissOnClickOutside,
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties =
+            DialogProperties(
+                dismissOnBackPress = dismissOnBackPress,
+                dismissOnClickOutside = dismissOnClickOutside,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
 
@@ -119,52 +122,54 @@ fun TacticalModalDialog(
             runCatching { dialogFocusRequester.requestFocus() }
         }
 
-        val containerModifier = Modifier
-            .fillMaxSize()
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .semantics { this.paneTitle = paneTitle }
-            .focusRequester(dialogFocusRequester)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.key == Key.Escape) {
-                    if (event.type == KeyEventType.KeyDown && dismissOnBackPress) {
-                        onDismissRequest()
+        val containerModifier =
+            Modifier
+                .fillMaxSize()
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                .semantics { this.paneTitle = paneTitle }
+                .focusRequester(dialogFocusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (event.key == Key.Escape) {
+                        if (event.type == KeyEventType.KeyDown && dismissOnBackPress) {
+                            onDismissRequest()
+                        }
+                        true
+                    } else {
+                        false
                     }
-                    true
-                } else {
-                    false
                 }
-            }
 
         Box(modifier = containerModifier) {
             // Non-focusable backdrop scrim so keyboard Tab and TalkBack never land on the scrim
-            val backdropModifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (style == TacticalModalStyle.CENTERED) {
-                        Modifier.background(scrimColor)
-                    } else {
-                        Modifier
-                    }
-                )
-                .then(
-                    if (dismissOnClickOutside) {
-                        Modifier.pointerInput(Unit) {
-                            detectTapGestures(onTap = { currentOnDismissRequest() })
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+            val backdropModifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (style == TacticalModalStyle.CENTERED) {
+                            Modifier.background(scrimColor)
+                        } else {
+                            Modifier
+                        },
+                    ).then(
+                        if (dismissOnClickOutside) {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures(onTap = { currentOnDismissRequest() })
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
             Box(modifier = backdropModifier)
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(contentPadding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(contentPadding),
                 contentAlignment = contentAlignment,
-                content = content
+                content = content,
             )
         }
     }

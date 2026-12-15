@@ -16,8 +16,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.data.BattleMap
 import com.example.ui.theme.AtomStrikeTheme
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,12 +25,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class MapsOverlayTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -57,7 +56,7 @@ class MapsOverlayTest {
                     },
                     onToggleAutoRandomize = { autoRandomize = it },
                     onDeployNow = { deployed = true },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }

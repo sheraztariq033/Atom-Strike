@@ -18,7 +18,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ReducedMotionPolicyAndSimulationTest {
-
     @Test
     fun `resolveReducedMotion combines system and user preference`() {
         assertFalse(resolveReducedMotion(systemReducedMotion = false, userReducedMotionEnabled = false))
@@ -71,7 +70,7 @@ class ReducedMotionPolicyAndSimulationTest {
                     triggeredCount++
                     assertTrue(
                         "Flash alpha must be capped to DEFAULT_MAX_FLASH_ALPHA",
-                        sim.nukeFlashAlpha <= GameSimulation.DEFAULT_MAX_FLASH_ALPHA + 0.0001f
+                        sim.nukeFlashAlpha <= GameSimulation.DEFAULT_MAX_FLASH_ALPHA + 0.0001f,
                     )
                 }
                 sim.step(0.05f)
@@ -79,7 +78,7 @@ class ReducedMotionPolicyAndSimulationTest {
 
             assertTrue(
                 "WCAG 2.3.1 G19 requires fewer than 3 flashes per second, got $triggeredCount",
-                triggeredCount < 3
+                triggeredCount < 3,
             )
             assertEquals(2, triggeredCount)
 

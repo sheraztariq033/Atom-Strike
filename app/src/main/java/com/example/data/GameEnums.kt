@@ -8,29 +8,29 @@ enum class DifficultyMode(
     val enemyHpMultiplier: Float,
     val enemySpeedMultiplier: Float,
     val spawnRateMultiplier: Float,
-    val scoreMultiplier: Float
+    val scoreMultiplier: Float,
 ) {
     STANDARD(
         displayName = "STANDARD",
         enemyHpMultiplier = 1.0f,
         enemySpeedMultiplier = 1.0f,
         spawnRateMultiplier = 1.0f,
-        scoreMultiplier = 1.0f
+        scoreMultiplier = 1.0f,
     ),
     HARDCORE(
         displayName = "HARDCORE",
         enemyHpMultiplier = 1.45f,
         enemySpeedMultiplier = 1.15f,
         spawnRateMultiplier = 1.25f,
-        scoreMultiplier = 1.5f
+        scoreMultiplier = 1.5f,
     ),
     OVERDRIVE(
         displayName = "OVERDRIVE",
         enemyHpMultiplier = 1.75f,
         enemySpeedMultiplier = 1.3f,
         spawnRateMultiplier = 1.55f,
-        scoreMultiplier = 2.0f
-    )
+        scoreMultiplier = 2.0f,
+    ),
 }
 
 enum class SiloSkin(
@@ -47,65 +47,109 @@ enum class SiloSkin(
     val shieldG: Float,
     val shieldB: Float,
     val metallic: Float,
-    val roughness: Float
+    val roughness: Float,
 ) {
     DESERT_VANGUARD(
         displayName = "Desert Vanguard",
         description = "Standard gunmetal bunker plating with cyan geodesic dome.",
         unlockRuleText = "Unlocked by default",
-        armorR = 0.42f, armorG = 0.46f, armorB = 0.50f,
-        trimR = 0.88f, trimG = 0.54f, trimB = 0.16f,
-        shieldR = 0.18f, shieldG = 0.88f, shieldB = 1.0f,
-        metallic = 0.72f, roughness = 0.36f
+        armorR = 0.42f,
+        armorG = 0.46f,
+        armorB = 0.50f,
+        trimR = 0.88f,
+        trimG = 0.54f,
+        trimB = 0.16f,
+        shieldR = 0.18f,
+        shieldG = 0.88f,
+        shieldB = 1.0f,
+        metallic = 0.72f,
+        roughness = 0.36f,
     ),
     OBSIDIAN_STEALTH(
         displayName = "Obsidian Stealth",
         description = "Matte radar-absorbing carbon armor with crimson shield lattice.",
         unlockRuleText = "Reach Wave 4 in any mode",
-        armorR = 0.14f, armorG = 0.16f, armorB = 0.20f,
-        trimR = 0.98f, trimG = 0.22f, trimB = 0.28f,
-        shieldR = 1.0f, shieldG = 0.28f, shieldB = 0.36f,
-        metallic = 0.85f, roughness = 0.28f
+        armorR = 0.14f,
+        armorG = 0.16f,
+        armorB = 0.20f,
+        trimR = 0.98f,
+        trimG = 0.22f,
+        trimB = 0.28f,
+        shieldR = 1.0f,
+        shieldG = 0.28f,
+        shieldB = 0.36f,
+        metallic = 0.85f,
+        roughness = 0.28f,
     ),
     ARCTIC_AEGIS(
         displayName = "Arctic Aegis",
         description = "Ceramic-titanium composite alloy with emerald plasma dome.",
         unlockRuleText = "Defeat 1 Colossus Boss",
-        armorR = 0.82f, armorG = 0.86f, armorB = 0.90f,
-        trimR = 0.15f, trimG = 0.78f, trimB = 0.62f,
-        shieldR = 0.22f, shieldG = 1.0f, shieldB = 0.74f,
-        metallic = 0.55f, roughness = 0.25f
+        armorR = 0.82f,
+        armorG = 0.86f,
+        armorB = 0.90f,
+        trimR = 0.15f,
+        trimG = 0.78f,
+        trimB = 0.62f,
+        shieldR = 0.22f,
+        shieldG = 1.0f,
+        shieldB = 0.74f,
+        metallic = 0.55f,
+        roughness = 0.25f,
     ),
     SOLAR_TITAN(
         displayName = "Solar Titan",
         description = "Gilded alloy reactor fortress with incandescent amber barrier.",
         unlockRuleText = "Destroy 150 robotic invaders",
-        armorR = 0.88f, armorG = 0.68f, armorB = 0.24f,
-        trimR = 1.0f, trimG = 0.86f, trimB = 0.42f,
-        shieldR = 1.0f, shieldG = 0.76f, shieldB = 0.22f,
-        metallic = 0.92f, roughness = 0.22f
-    );
+        armorR = 0.88f,
+        armorG = 0.68f,
+        armorB = 0.24f,
+        trimR = 1.0f,
+        trimG = 0.86f,
+        trimB = 0.42f,
+        shieldR = 1.0f,
+        shieldG = 0.76f,
+        shieldB = 0.22f,
+        metallic = 0.92f,
+        roughness = 0.22f,
+    ),
+    ;
 
-    fun isUnlocked(bestWave: Int, totalBosses: Int, totalKills: Int): Boolean = when (this) {
-        DESERT_VANGUARD -> true
-        OBSIDIAN_STEALTH -> bestWave >= 4
-        ARCTIC_AEGIS -> totalBosses >= 1
-        SOLAR_TITAN -> totalKills >= 150
-    }
+    fun isUnlocked(
+        bestWave: Int,
+        totalBosses: Int,
+        totalKills: Int,
+    ): Boolean =
+        when (this) {
+            DESERT_VANGUARD -> true
+            OBSIDIAN_STEALTH -> bestWave >= 4
+            ARCTIC_AEGIS -> totalBosses >= 1
+            SOLAR_TITAN -> totalKills >= 150
+        }
 
-    fun unlockProgressFraction(bestWave: Int, totalBosses: Int, totalKills: Int): Float = when (this) {
-        DESERT_VANGUARD -> 1f
-        OBSIDIAN_STEALTH -> (bestWave / 4f).coerceIn(0f, 1f)
-        ARCTIC_AEGIS -> (totalBosses / 1f).coerceIn(0f, 1f)
-        SOLAR_TITAN -> (totalKills / 150f).coerceIn(0f, 1f)
-    }
+    fun unlockProgressFraction(
+        bestWave: Int,
+        totalBosses: Int,
+        totalKills: Int,
+    ): Float =
+        when (this) {
+            DESERT_VANGUARD -> 1f
+            OBSIDIAN_STEALTH -> (bestWave / 4f).coerceIn(0f, 1f)
+            ARCTIC_AEGIS -> (totalBosses / 1f).coerceIn(0f, 1f)
+            SOLAR_TITAN -> (totalKills / 150f).coerceIn(0f, 1f)
+        }
 
-    fun unlockProgressLabel(bestWave: Int, totalBosses: Int, totalKills: Int): String = when (this) {
-        DESERT_VANGUARD -> "Ready"
-        OBSIDIAN_STEALTH -> "Wave ${bestWave.coerceAtMost(4)} / 4"
-        ARCTIC_AEGIS -> "Bosses ${totalBosses.coerceAtMost(1)} / 1"
-        SOLAR_TITAN -> "Kills ${totalKills.coerceAtMost(150)} / 150"
-    }
+    fun unlockProgressLabel(
+        bestWave: Int,
+        totalBosses: Int,
+        totalKills: Int,
+    ): String =
+        when (this) {
+            DESERT_VANGUARD -> "Ready"
+            OBSIDIAN_STEALTH -> "Wave ${bestWave.coerceAtMost(4)} / 4"
+            ARCTIC_AEGIS -> "Bosses ${totalBosses.coerceAtMost(1)} / 1"
+            SOLAR_TITAN -> "Kills ${totalKills.coerceAtMost(150)} / 150"
+        }
 }
 
 enum class DefenseShip(
@@ -122,7 +166,7 @@ enum class DefenseShip(
     val startingBonusSalvo: Int = 0,
     val shieldRegenMultiplier: Float = 1.0f,
     val warheadDamageMultiplier: Float = 1.0f,
-    val startingChargeBonusFraction: Float = 0f
+    val startingChargeBonusFraction: Float = 0f,
 ) {
     VANGUARD_SILO(
         displayName = "Vanguard Silo",
@@ -135,7 +179,7 @@ enum class DefenseShip(
         fireRateMultiplier = 1.00f,
         turretDpsMultiplier = 1.00f,
         chargeMultiplier = 1.00f,
-        startingChargeBonusFraction = 0.15f
+        startingChargeBonusFraction = 0.15f,
     ),
     VALKYRIE_GUNSHIP(
         displayName = "Valkyrie Gunship",
@@ -148,7 +192,7 @@ enum class DefenseShip(
         fireRateMultiplier = 1.20f,
         turretDpsMultiplier = 1.25f,
         chargeMultiplier = 1.10f,
-        startingBonusSalvo = 1
+        startingBonusSalvo = 1,
     ),
     AEGIS_CRUISER(
         displayName = "Aegis Cruiser",
@@ -161,7 +205,7 @@ enum class DefenseShip(
         fireRateMultiplier = 1.05f,
         turretDpsMultiplier = 1.15f,
         chargeMultiplier = 1.20f,
-        shieldRegenMultiplier = 1.50f
+        shieldRegenMultiplier = 1.50f,
     ),
     TITAN_DREADNOUGHT(
         displayName = "Titan Dreadnought",
@@ -174,8 +218,8 @@ enum class DefenseShip(
         fireRateMultiplier = 1.10f,
         turretDpsMultiplier = 1.45f,
         chargeMultiplier = 1.35f,
-        warheadDamageMultiplier = 1.25f
-    )
+        warheadDamageMultiplier = 1.25f,
+    ),
 }
 
 enum class HangarUpgrade(
@@ -185,7 +229,7 @@ enum class HangarUpgrade(
     val baseCost: Int,
     val costStep: Int,
     val maxRank: Int = 5,
-    val bonusPerRank: Float
+    val bonusPerRank: Float,
 ) {
     REINFORCED_HULL(
         displayName = "Reinforced Hull",
@@ -194,7 +238,7 @@ enum class HangarUpgrade(
         baseCost = 150,
         costStep = 120,
         maxRank = 5,
-        bonusPerRank = 0.12f
+        bonusPerRank = 0.12f,
     ),
     AEGIS_CAPACITOR(
         displayName = "Aegis Capacitor",
@@ -203,7 +247,7 @@ enum class HangarUpgrade(
         baseCost = 150,
         costStep = 120,
         maxRank = 5,
-        bonusPerRank = 0.12f
+        bonusPerRank = 0.12f,
     ),
     AUTOLOADER_SERVOS(
         displayName = "Autoloader Rig",
@@ -212,7 +256,7 @@ enum class HangarUpgrade(
         baseCost = 180,
         costStep = 140,
         maxRank = 5,
-        bonusPerRank = 0.06f
+        bonusPerRank = 0.06f,
     ),
     TURRET_SERVOS(
         displayName = "Turret Servos",
@@ -221,7 +265,7 @@ enum class HangarUpgrade(
         baseCost = 160,
         costStep = 130,
         maxRank = 5,
-        bonusPerRank = 0.14f
+        bonusPerRank = 0.14f,
     ),
     WARHEAD_ALLOY(
         displayName = "Tungsten Munitions",
@@ -230,7 +274,7 @@ enum class HangarUpgrade(
         baseCost = 200,
         costStep = 150,
         maxRank = 5,
-        bonusPerRank = 0.10f
+        bonusPerRank = 0.10f,
     ),
     REACTOR_CORE(
         displayName = "Reactor Overclock",
@@ -239,8 +283,9 @@ enum class HangarUpgrade(
         baseCost = 180,
         costStep = 140,
         maxRank = 5,
-        bonusPerRank = 0.12f
-    );
+        bonusPerRank = 0.12f,
+    ),
+    ;
 
     fun costForNextRank(currentRank: Int): Int? {
         if (currentRank >= maxRank) return null
@@ -256,21 +301,28 @@ data class HangarUpgradeRanks(
     val fireRateRank: Int = 0,
     val turretRank: Int = 0,
     val warheadRank: Int = 0,
-    val reactorRank: Int = 0
+    val reactorRank: Int = 0,
 ) {
     fun hullBonus(): Float = HangarUpgrade.REINFORCED_HULL.totalBonus(hullRank)
+
     fun shieldBonus(): Float = HangarUpgrade.AEGIS_CAPACITOR.totalBonus(shieldRank)
+
     fun fireRateBonus(): Float = HangarUpgrade.AUTOLOADER_SERVOS.totalBonus(fireRateRank)
+
     fun turretBonus(): Float = HangarUpgrade.TURRET_SERVOS.totalBonus(turretRank)
+
     fun warheadBonus(): Float = HangarUpgrade.WARHEAD_ALLOY.totalBonus(warheadRank)
+
     fun reactorBonus(): Float = HangarUpgrade.REACTOR_CORE.totalBonus(reactorRank)
 }
 
-enum class WeatherPhase(val displayName: String) {
+enum class WeatherPhase(
+    val displayName: String,
+) {
     CANYON_NOON("HIGH NOON"),
     CRIMSON_DUSK("CRIMSON DUSK"),
     SANDSTORM("SANDSTORM"),
-    TACTICAL_NIGHT("NIGHT OPS")
+    TACTICAL_NIGHT("NIGHT OPS"),
 }
 
 enum class BattleMap(
@@ -287,12 +339,24 @@ enum class BattleMap(
     @DrawableRes val bannerRes: Int,
     @DrawableRes val groundTexRes: Int,
     @DrawableRes val cliffTexRes: Int,
-    val fallbackGroundR: Int, val fallbackGroundG: Int, val fallbackGroundB: Int,
-    val fallbackCliffR: Int, val fallbackCliffG: Int, val fallbackCliffB: Int,
-    val boulderR: Float, val boulderG: Float, val boulderB: Float,
-    val neonR: Float, val neonG: Float, val neonB: Float,
-    val skyTintR: Float, val skyTintG: Float, val skyTintB: Float,
-    val fogTintR: Float, val fogTintG: Float, val fogTintB: Float,
+    val fallbackGroundR: Int,
+    val fallbackGroundG: Int,
+    val fallbackGroundB: Int,
+    val fallbackCliffR: Int,
+    val fallbackCliffG: Int,
+    val fallbackCliffB: Int,
+    val boulderR: Float,
+    val boulderG: Float,
+    val boulderB: Float,
+    val neonR: Float,
+    val neonG: Float,
+    val neonB: Float,
+    val skyTintR: Float,
+    val skyTintG: Float,
+    val skyTintB: Float,
+    val fogTintR: Float,
+    val fogTintG: Float,
+    val fogTintB: Float,
     val damageMultiplier: Float = 1.0f,
     val blastRadiusMultiplier: Float = 1.0f,
     val fireRateMultiplier: Float = 1.0f,
@@ -303,7 +367,7 @@ enum class BattleMap(
     val chargeMultiplier: Float = 1.0f,
     val extraFuelDepots: Int = 0,
     val supplyPodRateMultiplier: Float = 1.0f,
-    val scoreMultiplier: Float = 1.0f
+    val scoreMultiplier: Float = 1.0f,
 ) {
     // ===== 4 REAL-WORLD PROCEDURAL 3D CITIES =====
     NEW_YORK(
@@ -320,15 +384,27 @@ enum class BattleMap(
         bannerRes = R.drawable.img_city_tokyo_1797099722396,
         groundTexRes = R.drawable.img_tex_city_road_1797099768163,
         cliffTexRes = R.drawable.img_tex_city_facade_1797099766213,
-        fallbackGroundR = 44, fallbackGroundG = 50, fallbackGroundB = 62,
-        fallbackCliffR = 32, fallbackCliffG = 46, fallbackCliffB = 68,
-        boulderR = 0.24f, boulderG = 0.30f, boulderB = 0.40f,
-        neonR = 0.08f, neonG = 0.92f, neonB = 1.0f,
-        skyTintR = 0.52f, skyTintG = 0.66f, skyTintB = 1.18f,
-        fogTintR = 0.40f, fogTintG = 0.56f, fogTintB = 1.04f,
+        fallbackGroundR = 44,
+        fallbackGroundG = 50,
+        fallbackGroundB = 62,
+        fallbackCliffR = 32,
+        fallbackCliffG = 46,
+        fallbackCliffB = 68,
+        boulderR = 0.24f,
+        boulderG = 0.30f,
+        boulderB = 0.40f,
+        neonR = 0.08f,
+        neonG = 0.92f,
+        neonB = 1.0f,
+        skyTintR = 0.52f,
+        skyTintG = 0.66f,
+        skyTintB = 1.18f,
+        fogTintR = 0.40f,
+        fogTintG = 0.56f,
+        fogTintB = 1.04f,
         fireRateMultiplier = 1.15f,
         turretDpsMultiplier = 1.25f,
-        scoreMultiplier = 1.20f
+        scoreMultiplier = 1.20f,
     ),
     TOKYO(
         sectorCode = "CITY 02",
@@ -344,15 +420,27 @@ enum class BattleMap(
         bannerRes = R.drawable.img_city_citadel_1797099721847,
         groundTexRes = R.drawable.img_tex_city_road_1797099768163,
         cliffTexRes = R.drawable.img_tex_city_facade_1797099766213,
-        fallbackGroundR = 48, fallbackGroundG = 46, fallbackGroundB = 56,
-        fallbackCliffR = 54, fallbackCliffG = 44, fallbackCliffB = 68,
-        boulderR = 0.36f, boulderG = 0.34f, boulderB = 0.44f,
-        neonR = 1.0f, neonG = 0.42f, neonB = 0.22f,
-        skyTintR = 0.78f, skyTintG = 0.62f, skyTintB = 1.12f,
-        fogTintR = 0.66f, fogTintG = 0.52f, fogTintB = 0.96f,
+        fallbackGroundR = 48,
+        fallbackGroundG = 46,
+        fallbackGroundB = 56,
+        fallbackCliffR = 54,
+        fallbackCliffG = 44,
+        fallbackCliffB = 68,
+        boulderR = 0.36f,
+        boulderG = 0.34f,
+        boulderB = 0.44f,
+        neonR = 1.0f,
+        neonG = 0.42f,
+        neonB = 0.22f,
+        skyTintR = 0.78f,
+        skyTintG = 0.62f,
+        skyTintB = 1.12f,
+        fogTintR = 0.66f,
+        fogTintG = 0.52f,
+        fogTintB = 0.96f,
         fireRateMultiplier = 1.15f,
         shieldMultiplier = 1.25f,
-        scoreMultiplier = 1.20f
+        scoreMultiplier = 1.20f,
     ),
     LONDON(
         sectorCode = "CITY 03",
@@ -368,16 +456,28 @@ enum class BattleMap(
         bannerRes = R.drawable.img_city_iron_1797099726320,
         groundTexRes = R.drawable.img_tex_cyber_ground_1796905936535,
         cliffTexRes = R.drawable.img_tex_cyber_cliff_1796907520299,
-        fallbackGroundR = 52, fallbackGroundG = 56, fallbackGroundB = 60,
-        fallbackCliffR = 68, fallbackCliffG = 64, fallbackCliffB = 58,
-        boulderR = 0.42f, boulderG = 0.40f, boulderB = 0.36f,
-        neonR = 1.0f, neonG = 0.72f, neonB = 0.28f,
-        skyTintR = 0.74f, skyTintG = 0.76f, skyTintB = 0.86f,
-        fogTintR = 0.64f, fogTintG = 0.68f, fogTintB = 0.78f,
+        fallbackGroundR = 52,
+        fallbackGroundG = 56,
+        fallbackGroundB = 60,
+        fallbackCliffR = 68,
+        fallbackCliffG = 64,
+        fallbackCliffB = 58,
+        boulderR = 0.42f,
+        boulderG = 0.40f,
+        boulderB = 0.36f,
+        neonR = 1.0f,
+        neonG = 0.72f,
+        neonB = 0.28f,
+        skyTintR = 0.74f,
+        skyTintG = 0.76f,
+        skyTintB = 0.86f,
+        fogTintR = 0.64f,
+        fogTintG = 0.68f,
+        fogTintB = 0.78f,
         damageMultiplier = 1.20f,
         hullMultiplier = 1.30f,
         extraFuelDepots = 1,
-        scoreMultiplier = 1.25f
+        scoreMultiplier = 1.25f,
     ),
     PARIS(
         sectorCode = "CITY 04",
@@ -393,15 +493,27 @@ enum class BattleMap(
         bannerRes = R.drawable.img_map_cyber_1796906318820,
         groundTexRes = R.drawable.img_tex_city_road_1797099768163,
         cliffTexRes = R.drawable.img_tex_city_facade_1797099766213,
-        fallbackGroundR = 58, fallbackGroundG = 56, fallbackGroundB = 64,
-        fallbackCliffR = 112, fallbackCliffG = 104, fallbackCliffB = 92,
-        boulderR = 0.56f, boulderG = 0.52f, boulderB = 0.46f,
-        neonR = 1.0f, neonG = 0.82f, neonB = 0.42f,
-        skyTintR = 0.66f, skyTintG = 0.60f, skyTintB = 1.10f,
-        fogTintR = 0.58f, fogTintG = 0.52f, fogTintB = 0.94f,
+        fallbackGroundR = 58,
+        fallbackGroundG = 56,
+        fallbackGroundB = 64,
+        fallbackCliffR = 112,
+        fallbackCliffG = 104,
+        fallbackCliffB = 92,
+        boulderR = 0.56f,
+        boulderG = 0.52f,
+        boulderB = 0.46f,
+        neonR = 1.0f,
+        neonG = 0.82f,
+        neonB = 0.42f,
+        skyTintR = 0.66f,
+        skyTintG = 0.60f,
+        skyTintB = 1.10f,
+        fogTintR = 0.58f,
+        fogTintG = 0.52f,
+        fogTintB = 0.94f,
         shieldMultiplier = 1.30f,
         chargeMultiplier = 1.35f,
-        scoreMultiplier = 1.15f
+        scoreMultiplier = 1.15f,
     ),
 
     // ===== 4 FRONTIER WILDERNESS THEATERS =====
@@ -419,14 +531,26 @@ enum class BattleMap(
         bannerRes = R.drawable.img_hero_keyart_1796818482314,
         groundTexRes = R.drawable.img_tex_canyon_rock_1796816561510,
         cliffTexRes = R.drawable.img_tex_cliff_strata_1796816587200,
-        fallbackGroundR = 186, fallbackGroundG = 114, fallbackGroundB = 72,
-        fallbackCliffR = 152, fallbackCliffG = 82, fallbackCliffB = 54,
-        boulderR = 0.76f, boulderG = 0.44f, boulderB = 0.28f,
-        neonR = 1.0f, neonG = 0.68f, neonB = 0.20f,
-        skyTintR = 1.0f, skyTintG = 1.0f, skyTintB = 1.0f,
-        fogTintR = 1.0f, fogTintG = 1.0f, fogTintB = 1.0f,
+        fallbackGroundR = 186,
+        fallbackGroundG = 114,
+        fallbackGroundB = 72,
+        fallbackCliffR = 152,
+        fallbackCliffG = 82,
+        fallbackCliffB = 54,
+        boulderR = 0.76f,
+        boulderG = 0.44f,
+        boulderB = 0.28f,
+        neonR = 1.0f,
+        neonG = 0.68f,
+        neonB = 0.20f,
+        skyTintR = 1.0f,
+        skyTintG = 1.0f,
+        skyTintB = 1.0f,
+        fogTintR = 1.0f,
+        fogTintG = 1.0f,
+        fogTintB = 1.0f,
         extraFuelDepots = 1,
-        scoreMultiplier = 1.0f
+        scoreMultiplier = 1.0f,
     ),
     GLACIER_OUTPOST(
         sectorCode = "WILD 02",
@@ -442,15 +566,27 @@ enum class BattleMap(
         bannerRes = R.drawable.img_map_arctic_1796905603476,
         groundTexRes = R.drawable.img_tex_arctic_ground_1796905663350,
         cliffTexRes = R.drawable.img_tex_arctic_cliff_1796905626352,
-        fallbackGroundR = 195, fallbackGroundG = 216, fallbackGroundB = 232,
-        fallbackCliffR = 110, fallbackCliffG = 148, fallbackCliffB = 178,
-        boulderR = 0.72f, boulderG = 0.86f, boulderB = 0.96f,
-        neonR = 0.30f, neonG = 0.92f, neonB = 1.0f,
-        skyTintR = 0.58f, skyTintG = 1.08f, skyTintB = 1.28f,
-        fogTintR = 0.62f, fogTintG = 0.92f, fogTintB = 1.22f,
+        fallbackGroundR = 195,
+        fallbackGroundG = 216,
+        fallbackGroundB = 232,
+        fallbackCliffR = 110,
+        fallbackCliffG = 148,
+        fallbackCliffB = 178,
+        boulderR = 0.72f,
+        boulderG = 0.86f,
+        boulderB = 0.96f,
+        neonR = 0.30f,
+        neonG = 0.92f,
+        neonB = 1.0f,
+        skyTintR = 0.58f,
+        skyTintG = 1.08f,
+        skyTintB = 1.28f,
+        fogTintR = 0.62f,
+        fogTintG = 0.92f,
+        fogTintB = 1.22f,
         fireRateMultiplier = 1.15f,
         cryoBonusMultiplier = 1.40f,
-        scoreMultiplier = 1.10f
+        scoreMultiplier = 1.10f,
     ),
     OBSIDIAN_CALDERA(
         sectorCode = "WILD 03",
@@ -466,16 +602,28 @@ enum class BattleMap(
         bannerRes = R.drawable.img_map_volcano_1796905603780,
         groundTexRes = R.drawable.img_tex_lava_ground_1796905617597,
         cliffTexRes = R.drawable.img_tex_lava_cliff_1796906269328,
-        fallbackGroundR = 46, fallbackGroundG = 32, fallbackGroundB = 30,
-        fallbackCliffR = 38, fallbackCliffG = 28, fallbackCliffB = 26,
-        boulderR = 0.28f, boulderG = 0.22f, boulderB = 0.21f,
-        neonR = 1.0f, neonG = 0.36f, neonB = 0.08f,
-        skyTintR = 1.18f, skyTintG = 0.54f, skyTintB = 0.34f,
-        fogTintR = 1.15f, fogTintG = 0.45f, fogTintB = 0.24f,
+        fallbackGroundR = 46,
+        fallbackGroundG = 32,
+        fallbackGroundB = 30,
+        fallbackCliffR = 38,
+        fallbackCliffG = 28,
+        fallbackCliffB = 26,
+        boulderR = 0.28f,
+        boulderG = 0.22f,
+        boulderB = 0.21f,
+        neonR = 1.0f,
+        neonG = 0.36f,
+        neonB = 0.08f,
+        skyTintR = 1.18f,
+        skyTintG = 0.54f,
+        skyTintB = 0.34f,
+        fogTintR = 1.15f,
+        fogTintG = 0.45f,
+        fogTintB = 0.24f,
         damageMultiplier = 1.20f,
         blastRadiusMultiplier = 1.20f,
         extraFuelDepots = 1,
-        scoreMultiplier = 1.25f
+        scoreMultiplier = 1.25f,
     ),
     EMERALD_WASTELAND(
         sectorCode = "WILD 04",
@@ -491,15 +639,28 @@ enum class BattleMap(
         bannerRes = R.drawable.img_map_jungle_1796906329898,
         groundTexRes = R.drawable.img_tex_jungle_ground_1796907555503,
         cliffTexRes = R.drawable.img_tex_jungle_cliff_1796907555971,
-        fallbackGroundR = 54, fallbackGroundG = 86, fallbackGroundB = 50,
-        fallbackCliffR = 44, fallbackCliffG = 74, fallbackCliffB = 46,
-        boulderR = 0.42f, boulderG = 0.56f, boulderB = 0.40f,
-        neonR = 0.22f, neonG = 0.96f, neonB = 0.62f,
-        skyTintR = 0.62f, skyTintG = 1.04f, skyTintB = 0.78f,
-        fogTintR = 0.56f, fogTintG = 0.92f, fogTintB = 0.68f,
+        fallbackGroundR = 54,
+        fallbackGroundG = 86,
+        fallbackGroundB = 50,
+        fallbackCliffR = 44,
+        fallbackCliffG = 74,
+        fallbackCliffB = 46,
+        boulderR = 0.42f,
+        boulderG = 0.56f,
+        boulderB = 0.40f,
+        neonR = 0.22f,
+        neonG = 0.96f,
+        neonB = 0.62f,
+        skyTintR = 0.62f,
+        skyTintG = 1.04f,
+        skyTintB = 0.78f,
+        fogTintR = 0.56f,
+        fogTintG = 0.92f,
+        fogTintB = 0.68f,
         supplyPodRateMultiplier = 1.50f,
-        scoreMultiplier = 1.15f
-    );
+        scoreMultiplier = 1.15f,
+    ),
+    ;
 
     companion object {
         fun fromSavedNameOrNull(name: String?): BattleMap? {
@@ -529,39 +690,77 @@ enum class EnemyArchetype(
     val isAerial: Boolean = false,
     val isBoss: Boolean = false,
     @DrawableRes val portraitRes: Int,
-    val tacticalTip: String
+    val tacticalTip: String,
 ) {
     ARACHNID(
-        "Arachnid Stalker", 38f, 4.6f, 25, 6f, 1.15f, 5.2f,
+        "Arachnid Stalker",
+        38f,
+        4.6f,
+        25,
+        6f,
+        1.15f,
+        5.2f,
         portraitRes = R.drawable.img_unit_arachnid_1796907602485,
-        tacticalTip = "Fast six-legged swarmers. Sweep groups with Thermobaric HE or chain Fuel Depots."
+        tacticalTip = "Fast six-legged swarmers. Sweep groups with Thermobaric HE or chain Fuel Depots.",
     ),
     IRONCLAD(
-        "Ironclad Walker", 115f, 2.5f, 65, 14f, 1.65f, 8.0f,
+        "Ironclad Walker",
+        115f,
+        2.5f,
+        65,
+        14f,
+        1.65f,
+        8.0f,
         portraitRes = R.drawable.img_unit_ironclad_1796907636715,
-        tacticalTip = "Heavy armored siege bipedal mech. Freeze with Cryo-Shatter then finish with Rail-Lance."
+        tacticalTip = "Heavy armored siege bipedal mech. Freeze with Cryo-Shatter then finish with Rail-Lance.",
     ),
     VIPER(
-        "Viper Interceptor", 52f, 7.6f, 55, 9f, 1.35f, 7.2f, isAerial = true,
+        "Viper Interceptor",
+        52f,
+        7.6f,
+        55,
+        9f,
+        1.35f,
+        7.2f,
+        isAerial = true,
         portraitRes = R.drawable.img_unit_viper_1796907635410,
-        tacticalTip = "High-speed aerial strike drone. Lead your shots with Rail-Lance or let CIWS turrets shred it."
+        tacticalTip = "High-speed aerial strike drone. Lead your shots with Rail-Lance or let CIWS turrets shred it.",
     ),
     MORTAR(
-        "Siege Mortar", 95f, 1.9f, 85, 18f, 1.55f, 18.5f,
+        "Siege Mortar",
+        95f,
+        1.9f,
+        85,
+        18f,
+        1.55f,
+        18.5f,
         portraitRes = R.drawable.img_unit_mortar_1796907649690,
-        tacticalTip = "Long-range plasma artillery walker. Snipe immediately from range with Rail-Lance before it sets up."
+        tacticalTip = "Long-range plasma artillery walker. Snipe immediately from range with Rail-Lance before it sets up.",
     ),
     COLOSSUS(
-        "Colossus Dreadnought", 780f, 1.35f, 650, 28f, 3.3f, 12.5f, isBoss = true,
+        "Colossus Dreadnought",
+        780f,
+        1.35f,
+        650,
+        28f,
+        3.3f,
+        12.5f,
+        isBoss = true,
         portraitRes = R.drawable.img_unit_colossus_1796907683988,
-        tacticalTip = "Apex Titan Boss appearing every 5 waves. Freeze with Cryo, interrupt red laser telegraphs with EMP, and unleash Orbital Beam."
-    )
+        tacticalTip =
+            "Apex Titan Boss appearing every 5 waves. Freeze with Cryo, " +
+                "interrupt red laser telegraphs with EMP, and unleash Orbital Beam.",
+    ),
 }
 
-enum class SuperweaponType(val label: String, val shortCode: String, val chargeRequired: Float) {
+enum class SuperweaponType(
+    val label: String,
+    val shortCode: String,
+    val chargeRequired: Float,
+) {
     EMP_PULSE("EMP PULSE", "EMP", 100f),
     ORBITAL_LASER("ORBITAL BEAM", "BEAM", 140f),
-    ATOM_STRIKE("ATOM STRIKE", "NUKE", 220f)
+    ATOM_STRIKE("ATOM STRIKE", "NUKE", 220f),
 }
 
 enum class WarheadMode(
@@ -570,43 +769,43 @@ enum class WarheadMode(
     val tagline: String,
     val damageMult: Float,
     val radiusMult: Float,
-    val cooldownMult: Float
+    val cooldownMult: Float,
 ) {
     THERMOBARIC("THERMOBARIC HE", "HE", "Heavy Blast", 1.0f, 1.15f, 1.0f),
     CRYO_SHATTER("CRYO-SHATTER", "CRYO", "Freeze +50% Crit", 0.62f, 1.35f, 1.05f),
-    RAIL_LANCE("RAIL-LANCE", "RAIL", "2.2x Precision", 2.15f, 0.56f, 0.85f)
+    RAIL_LANCE("RAIL-LANCE", "RAIL", "2.2x Precision", 2.15f, 0.56f, 0.85f),
 }
 
 enum class WaveMutator(
     val displayName: String,
     val badgeLabel: String,
     val shortEffect: String,
-    val accentHex: Long
+    val accentHex: Long,
 ) {
     ARMORED_PLATING(
         displayName = "Armored Plating",
         badgeLabel = "ARMORED PLATING",
         shortEffect = "+25% enemy armor; Rail-Lance & Shatter pierce",
-        accentHex = 0xFFFF9E2C
+        accentHex = 0xFFFF9E2C,
     ),
     ION_SQUALL(
         displayName = "Ion Squall",
         badgeLabel = "ION SQUALL",
         shortEffect = "-40% shield regen & longer recharge delay",
-        accentHex = 0xFF4CD7F6
+        accentHex = 0xFF4CD7F6,
     ),
     SWARM_SURGE(
         displayName = "Swarm Surge",
         badgeLabel = "SWARM SURGE",
         shortEffect = "+15% enemy speed & faster wave spawns",
-        accentHex = 0xFFFF5722
+        accentHex = 0xFFFF5722,
     ),
     HEAVY_BOMBARDMENT(
         displayName = "Heavy Bombardment",
         badgeLabel = "HEAVY BOMBARDMENT",
         shortEffect = "Frequent meteor storms & extra Siege Mortars",
-        accentHex = 0xFFFF3652
-    )
+        accentHex = 0xFFFF3652,
+    ),
 }
 
 enum class EliteTrait(
@@ -617,7 +816,7 @@ enum class EliteTrait(
     val scoreMult: Float,
     val tintR: Float,
     val tintG: Float,
-    val tintB: Float
+    val tintB: Float,
 ) {
     SHIELDED(
         label = "SHIELDED",
@@ -627,7 +826,7 @@ enum class EliteTrait(
         scoreMult = 1.75f,
         tintR = 0.18f,
         tintG = 0.85f,
-        tintB = 1.15f
+        tintB = 1.15f,
     ),
     SWIFT(
         label = "SWIFT",
@@ -637,7 +836,7 @@ enum class EliteTrait(
         scoreMult = 1.60f,
         tintR = 0.86f,
         tintG = 0.34f,
-        tintB = 1.15f
+        tintB = 1.15f,
     ),
     VOLATILE(
         label = "VOLATILE",
@@ -647,15 +846,17 @@ enum class EliteTrait(
         scoreMult = 1.75f,
         tintR = 1.20f,
         tintG = 0.42f,
-        tintB = 0.16f
-    )
+        tintB = 0.16f,
+    ),
 }
 
-enum class UpgradeRarity(val label: String) {
+enum class UpgradeRarity(
+    val label: String,
+) {
     COMMON("STANDARD"),
     RARE("TACTICAL"),
     EPIC("PROTOTYPE"),
-    OVERCLOCK("OVERCLOCK")
+    OVERCLOCK("OVERCLOCK"),
 }
 
 enum class UpgradeId {
@@ -672,7 +873,7 @@ enum class UpgradeId {
     OVERCLOCK_WARHEAD_YIELD,
     OVERCLOCK_AEGIS_SURGE,
     OVERCLOCK_FUSION_CATALYST,
-    OVERCLOCK_TURRET_OVERDRIVE
+    OVERCLOCK_TURRET_OVERDRIVE,
 }
 
 data class UpgradeDefinition(
@@ -682,131 +883,133 @@ data class UpgradeDefinition(
     val statDelta: String,
     val rarity: UpgradeRarity,
     val maxStacks: Int,
-    val isOverclock: Boolean = false
+    val isOverclock: Boolean = false,
 )
 
 object OverclockCatalog {
-    val all: List<UpgradeDefinition> = listOf(
-        UpgradeDefinition(
-            id = UpgradeId.OVERCLOCK_WARHEAD_YIELD,
-            title = "Warhead Yield Overclock",
-            description = "Amplifies direct and splash detonation damage across all warhead modes.",
-            statDelta = "+10% Missile Damage",
-            rarity = UpgradeRarity.OVERCLOCK,
-            maxStacks = Int.MAX_VALUE,
-            isOverclock = true
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.OVERCLOCK_AEGIS_SURGE,
-            title = "Aegis Capacitor Surge",
-            description = "Expands geodesic shield dome capacity and accelerates recharge.",
-            statDelta = "+30 Shield & +15% Regen",
-            rarity = UpgradeRarity.OVERCLOCK,
-            maxStacks = Int.MAX_VALUE,
-            isOverclock = true
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.OVERCLOCK_FUSION_CATALYST,
-            title = "Fusion Reactor Catalyst",
-            description = "Boosts charge gain for EMP Pulse, Orbital Beam, and Atom Strike.",
-            statDelta = "+20% Charge Speed",
-            rarity = UpgradeRarity.OVERCLOCK,
-            maxStacks = Int.MAX_VALUE,
-            isOverclock = true
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.OVERCLOCK_TURRET_OVERDRIVE,
-            title = "CIWS Turret Overdrive",
-            description = "Overclocks automated flank railguns for relentless point-defense fire.",
-            statDelta = "+25% CIWS DPS",
-            rarity = UpgradeRarity.OVERCLOCK,
-            maxStacks = Int.MAX_VALUE,
-            isOverclock = true
+    val all: List<UpgradeDefinition> =
+        listOf(
+            UpgradeDefinition(
+                id = UpgradeId.OVERCLOCK_WARHEAD_YIELD,
+                title = "Warhead Yield Overclock",
+                description = "Amplifies direct and splash detonation damage across all warhead modes.",
+                statDelta = "+10% Missile Damage",
+                rarity = UpgradeRarity.OVERCLOCK,
+                maxStacks = Int.MAX_VALUE,
+                isOverclock = true,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.OVERCLOCK_AEGIS_SURGE,
+                title = "Aegis Capacitor Surge",
+                description = "Expands geodesic shield dome capacity and accelerates recharge.",
+                statDelta = "+30 Shield & +15% Regen",
+                rarity = UpgradeRarity.OVERCLOCK,
+                maxStacks = Int.MAX_VALUE,
+                isOverclock = true,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.OVERCLOCK_FUSION_CATALYST,
+                title = "Fusion Reactor Catalyst",
+                description = "Boosts charge gain for EMP Pulse, Orbital Beam, and Atom Strike.",
+                statDelta = "+20% Charge Speed",
+                rarity = UpgradeRarity.OVERCLOCK,
+                maxStacks = Int.MAX_VALUE,
+                isOverclock = true,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.OVERCLOCK_TURRET_OVERDRIVE,
+                title = "CIWS Turret Overdrive",
+                description = "Overclocks automated flank railguns for relentless point-defense fire.",
+                statDelta = "+25% CIWS DPS",
+                rarity = UpgradeRarity.OVERCLOCK,
+                maxStacks = Int.MAX_VALUE,
+                isOverclock = true,
+            ),
         )
-    )
 }
 
 object UpgradeCatalog {
-    val all: List<UpgradeDefinition> = listOf(
-        UpgradeDefinition(
-            id = UpgradeId.TWIN_SALVO,
-            title = "Multi-Tube Salvo",
-            description = "Fires an additional ballistic warhead per strike toward surrounding hostiles.",
-            statDelta = "+1 Missile / Salvo",
-            rarity = UpgradeRarity.EPIC,
-            maxStacks = 3
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.CLUSTER_MUNITIONS,
-            title = "Cluster Submunitions",
-            description = "Primary warheads split into 3 incendiary bomblets on detonation.",
-            statDelta = "+3 Cluster Bomblets",
-            rarity = UpgradeRarity.EPIC,
-            maxStacks = 2
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.THERMOBARIC_BLAST,
-            title = "Thermobaric Core",
-            description = "Expands warhead detonation radius and scorch shockwave.",
-            statDelta = "+25% Blast Radius",
-            rarity = UpgradeRarity.RARE,
-            maxStacks = 4
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.WARHEAD_PAYLOAD,
-            title = "Depleted Uranium Tip",
-            description = "Boosts direct and splash armor-piercing warhead damage.",
-            statDelta = "+30% Missile Damage",
-            rarity = UpgradeRarity.COMMON,
-            maxStacks = 5
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.RAPID_AUTOLOADER,
-            title = "Hydraulic Autoloader",
-            description = "Reduces missile launch tube cycling delay for faster barrages.",
-            statDelta = "+22% Fire Rate",
-            rarity = UpgradeRarity.COMMON,
-            maxStacks = 4
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.CIWS_RAILGUNS,
-            title = "CIWS Flank Railguns",
-            description = "Supercharges automated flank turrets with faster tracking and higher damage.",
-            statDelta = "+45% Turret DPS",
-            rarity = UpgradeRarity.RARE,
-            maxStacks = 4
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.AEGIS_CAPACITOR,
-            title = "Aegis Shield Capacitor",
-            description = "Increases maximum geodesic shield capacity and recharge rate.",
-            statDelta = "+40 Shield & Regen",
-            rarity = UpgradeRarity.RARE,
-            maxStacks = 4
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.REPAIR_NANOBOTS,
-            title = "Bunker Structural Repair",
-            description = "Immediately restores 45% Silo Hull integrity and boosts max armor.",
-            statDelta = "+45% Hull & +25 Max HP",
-            rarity = UpgradeRarity.COMMON,
-            maxStacks = 5
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.POD_OVERCHARGE,
-            title = "Volatile Supply Pods",
-            description = "Detonating supply pods creates massive EMP blasts and extra superweapon charge.",
-            statDelta = "+50% Pod Blast & Charge",
-            rarity = UpgradeRarity.RARE,
-            maxStacks = 3
-        ),
-        UpgradeDefinition(
-            id = UpgradeId.SUPERWEAPON_REACTOR,
-            title = "Fusion Charge Core",
-            description = "Accelerates charge gain for EMP Pulse, Orbital Beam, and Atom Strike.",
-            statDelta = "+35% Charge Speed",
-            rarity = UpgradeRarity.EPIC,
-            maxStacks = 3
+    val all: List<UpgradeDefinition> =
+        listOf(
+            UpgradeDefinition(
+                id = UpgradeId.TWIN_SALVO,
+                title = "Multi-Tube Salvo",
+                description = "Fires an additional ballistic warhead per strike toward surrounding hostiles.",
+                statDelta = "+1 Missile / Salvo",
+                rarity = UpgradeRarity.EPIC,
+                maxStacks = 3,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.CLUSTER_MUNITIONS,
+                title = "Cluster Submunitions",
+                description = "Primary warheads split into 3 incendiary bomblets on detonation.",
+                statDelta = "+3 Cluster Bomblets",
+                rarity = UpgradeRarity.EPIC,
+                maxStacks = 2,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.THERMOBARIC_BLAST,
+                title = "Thermobaric Core",
+                description = "Expands warhead detonation radius and scorch shockwave.",
+                statDelta = "+25% Blast Radius",
+                rarity = UpgradeRarity.RARE,
+                maxStacks = 4,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.WARHEAD_PAYLOAD,
+                title = "Depleted Uranium Tip",
+                description = "Boosts direct and splash armor-piercing warhead damage.",
+                statDelta = "+30% Missile Damage",
+                rarity = UpgradeRarity.COMMON,
+                maxStacks = 5,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.RAPID_AUTOLOADER,
+                title = "Hydraulic Autoloader",
+                description = "Reduces missile launch tube cycling delay for faster barrages.",
+                statDelta = "+22% Fire Rate",
+                rarity = UpgradeRarity.COMMON,
+                maxStacks = 4,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.CIWS_RAILGUNS,
+                title = "CIWS Flank Railguns",
+                description = "Supercharges automated flank turrets with faster tracking and higher damage.",
+                statDelta = "+45% Turret DPS",
+                rarity = UpgradeRarity.RARE,
+                maxStacks = 4,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.AEGIS_CAPACITOR,
+                title = "Aegis Shield Capacitor",
+                description = "Increases maximum geodesic shield capacity and recharge rate.",
+                statDelta = "+40 Shield & Regen",
+                rarity = UpgradeRarity.RARE,
+                maxStacks = 4,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.REPAIR_NANOBOTS,
+                title = "Bunker Structural Repair",
+                description = "Immediately restores 45% Silo Hull integrity and boosts max armor.",
+                statDelta = "+45% Hull & +25 Max HP",
+                rarity = UpgradeRarity.COMMON,
+                maxStacks = 5,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.POD_OVERCHARGE,
+                title = "Volatile Supply Pods",
+                description = "Detonating supply pods creates massive EMP blasts and extra superweapon charge.",
+                statDelta = "+50% Pod Blast & Charge",
+                rarity = UpgradeRarity.RARE,
+                maxStacks = 3,
+            ),
+            UpgradeDefinition(
+                id = UpgradeId.SUPERWEAPON_REACTOR,
+                title = "Fusion Charge Core",
+                description = "Accelerates charge gain for EMP Pulse, Orbital Beam, and Atom Strike.",
+                statDelta = "+35% Charge Speed",
+                rarity = UpgradeRarity.EPIC,
+                maxStacks = 3,
+            ),
         )
-    )
 }

@@ -21,7 +21,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GameSimulationCombatTest {
-
     private lateinit var soundEngine: ProceduralSoundEngine
     private lateinit var simulation: GameSimulation
     private var latestHud: GameHudState = GameHudState()
@@ -32,36 +31,38 @@ class GameSimulationCombatTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundEngine = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
+        soundEngine =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
+            }
         simulation = GameSimulation(soundEngine)
         simulation.screenProjector = { _, _, _, out ->
             out[0] = 0.5f
             out[1] = 0.5f
             true
         }
-        simulation.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                latestHud = state
-            }
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    latestHud = state
+                }
 
-            override fun onProjectedOverlaySnapshot(state: ProjectedOverlayState) {
-                latestOverlay = state
-            }
+                override fun onProjectedOverlaySnapshot(state: ProjectedOverlayState) {
+                    latestOverlay = state
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
         simulation.setTutorialCompleted(true)
         simulation.selectMap(BattleMap.TOKYO)
         simulation.startNewRun()
@@ -93,12 +94,16 @@ class GameSimulationCombatTest {
                 z = -42f,
                 hp = 100_000f,
                 maxHp = 100_000f,
-                attackCooldown = 999f
-            )
+                attackCooldown = 999f,
+            ),
         )
     }
 
-    private fun killEnemies(count: Int, x: Float = 0f, z: Float = -18f) {
+    private fun killEnemies(
+        count: Int,
+        x: Float = 0f,
+        z: Float = -18f,
+    ) {
         repeat(count) {
             simulation.enemies.add(
                 EnemyUnit(
@@ -109,21 +114,25 @@ class GameSimulationCombatTest {
                     z = z,
                     hp = 10f,
                     maxHp = 10f,
-                    attackCooldown = 99f
-                )
+                    attackCooldown = 99f,
+                ),
             )
         }
         simulation.missiles.add(
             MissileProjectile(
                 id = nextTestId++,
                 kind = WarheadKind.STANDARD,
-                startX = x, startY = 4f, startZ = z,
-                targetX = x, targetY = TerrainHeightfield.getHeight(x, z), targetZ = z,
+                startX = x,
+                startY = 4f,
+                startZ = z,
+                targetX = x,
+                targetY = TerrainHeightfield.getHeight(x, z),
+                targetZ = z,
                 apexHeight = 2f,
                 duration = 0.02f,
                 damage = 100f,
-                blastRadius = 4f
-            )
+                blastRadius = 4f,
+            ),
         )
         simulation.step(0.05f)
     }
@@ -156,13 +165,17 @@ class GameSimulationCombatTest {
             MissileProjectile(
                 id = nextTestId++,
                 kind = WarheadKind.STANDARD,
-                startX = x, startY = 4f, startZ = z,
-                targetX = x, targetY = y, targetZ = z,
+                startX = x,
+                startY = 4f,
+                startZ = z,
+                targetX = x,
+                targetY = y,
+                targetZ = z,
                 apexHeight = 2f,
                 duration = 0.02f,
                 damage = 50f,
-                blastRadius = 4f
-            )
+                blastRadius = 4f,
+            ),
         )
 
         simulation.step(0.05f)
@@ -281,25 +294,33 @@ class GameSimulationCombatTest {
         val y = TerrainHeightfield.getHeight(x, z)
         val baseDamage = 100f
 
-        val normalTarget = EnemyUnit(
-            id = nextTestId++,
-            archetype = EnemyArchetype.COLOSSUS,
-            x = x, y = y, z = z,
-            hp = 1000f, maxHp = 1000f,
-            attackCooldown = 99f
-        )
+        val normalTarget =
+            EnemyUnit(
+                id = nextTestId++,
+                archetype = EnemyArchetype.COLOSSUS,
+                x = x,
+                y = y,
+                z = z,
+                hp = 1000f,
+                maxHp = 1000f,
+                attackCooldown = 99f,
+            )
         simulation.enemies.add(normalTarget)
         simulation.missiles.add(
             MissileProjectile(
                 id = nextTestId++,
                 kind = WarheadKind.RAIL,
-                startX = x, startY = 4f, startZ = z,
-                targetX = x, targetY = y, targetZ = z,
+                startX = x,
+                startY = 4f,
+                startZ = z,
+                targetX = x,
+                targetY = y,
+                targetZ = z,
                 apexHeight = 2f,
                 duration = 0.02f,
                 damage = baseDamage,
-                blastRadius = 4f
-            )
+                blastRadius = 4f,
+            ),
         )
         simulation.step(0.05f)
 
@@ -307,31 +328,39 @@ class GameSimulationCombatTest {
         assertEquals(1000f - expectedCritDamage, normalTarget.hp, 0.05f)
         assertTrue(
             "Expected CRIT popup matching dealt damage",
-            latestOverlay.projectedPopups.any { it.text == "CRIT ${expectedCritDamage.toInt()}!" }
+            latestOverlay.projectedPopups.any { it.text == "CRIT ${expectedCritDamage.toInt()}!" },
         )
 
         // Frozen target hit by Rail Lance center should apply both shatter (1.55x) and rail crit (1.25x)
         // while keeping SHATTER callout priority.
-        val frozenTarget = EnemyUnit(
-            id = nextTestId++,
-            archetype = EnemyArchetype.COLOSSUS,
-            x = x + 12f, y = TerrainHeightfield.getHeight(x + 12f, z), z = z,
-            hp = 1000f, maxHp = 1000f,
-            freezeTimer = 4.0f,
-            attackCooldown = 99f
-        )
+        val frozenTarget =
+            EnemyUnit(
+                id = nextTestId++,
+                archetype = EnemyArchetype.COLOSSUS,
+                x = x + 12f,
+                y = TerrainHeightfield.getHeight(x + 12f, z),
+                z = z,
+                hp = 1000f,
+                maxHp = 1000f,
+                freezeTimer = 4.0f,
+                attackCooldown = 99f,
+            )
         simulation.enemies.add(frozenTarget)
         simulation.missiles.add(
             MissileProjectile(
                 id = nextTestId++,
                 kind = WarheadKind.RAIL,
-                startX = frozenTarget.x, startY = 4f, startZ = z,
-                targetX = frozenTarget.x, targetY = frozenTarget.y, targetZ = z,
+                startX = frozenTarget.x,
+                startY = 4f,
+                startZ = z,
+                targetX = frozenTarget.x,
+                targetY = frozenTarget.y,
+                targetZ = z,
                 apexHeight = 2f,
                 duration = 0.02f,
                 damage = baseDamage,
-                blastRadius = 4f
-            )
+                blastRadius = 4f,
+            ),
         )
         simulation.step(0.05f)
 
@@ -339,7 +368,7 @@ class GameSimulationCombatTest {
         assertEquals(1000f - expectedShatterRailDamage, frozenTarget.hp, 0.05f)
         assertTrue(
             "Expected SHATTER popup priority on frozen Rail Lance crit",
-            latestOverlay.projectedPopups.any { it.text == "SHATTER ${expectedShatterRailDamage.toInt()}!" }
+            latestOverlay.projectedPopups.any { it.text == "SHATTER ${expectedShatterRailDamage.toInt()}!" },
         )
     }
 
@@ -372,7 +401,7 @@ class GameSimulationCombatTest {
             assertEquals("Pod should spawn on attempt $attempt", 1, simulation.supplyPods.size)
             assertTrue(
                 "Respawn $attempt took ${respawnElapsed}s; expected in [$minExpected, $maxExpected]",
-                respawnElapsed in minExpected..maxExpected
+                respawnElapsed in minExpected..maxExpected,
             )
         }
     }

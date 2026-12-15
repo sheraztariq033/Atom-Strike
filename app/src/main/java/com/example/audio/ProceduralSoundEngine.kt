@@ -43,7 +43,7 @@ enum class SoundEffect {
     SUPPLY_POD,
     BOSS_ALARM,
     UPGRADE_CHIME,
-    UI_CLICK
+    UI_CLICK,
 }
 
 enum class HapticEvent {
@@ -52,7 +52,7 @@ enum class HapticEvent {
     SHIELD_HIT,
     EMP_PULSE,
     ORBITAL_TICK,
-    ATOM_NUKE
+    ATOM_NUKE,
 }
 
 class ProceduralSoundEngine internal constructor(
@@ -61,20 +61,19 @@ class ProceduralSoundEngine internal constructor(
     private val soundPoolFactory: () -> SoundPool = ::createDefaultSoundPool,
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
     audioManagerOverride: AudioManager? = null,
-    vibratorOverride: Vibrator? = null
+    vibratorOverride: Vibrator? = null,
 ) {
-
     constructor(context: Context) : this(
         context = context,
         ioDispatcher = Dispatchers.IO,
         soundPoolFactory = ::createDefaultSoundPool,
-        clockMs = SystemClock::elapsedRealtime
+        clockMs = SystemClock::elapsedRealtime,
     )
 
     internal data class ActiveStream(
         val effect: SoundEffect,
         val baseVolume: Float,
-        val isLooping: Boolean
+        val isLooping: Boolean,
     )
 
     @Volatile
@@ -177,36 +176,39 @@ class ProceduralSoundEngine internal constructor(
         }
     }
 
-    internal val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        handleAudioFocusChange(focusChange)
-    }
+    internal val audioFocusChangeListener =
+        AudioManager.OnAudioFocusChangeListener { focusChange ->
+            handleAudioFocusChange(focusChange)
+        }
 
     init {
-        initJob = scope.launch {
-            if (isReleased || !isActive) return@launch
-            val pool = soundPoolFactory()
-            pool.setOnLoadCompleteListener { _, sampleId, status ->
-                if (status == 0 && !isReleased) {
-                    loadedSoundIds.add(sampleId)
+        initJob =
+            scope.launch {
+                if (isReleased || !isActive) return@launch
+                val pool = soundPoolFactory()
+                pool.setOnLoadCompleteListener { _, sampleId, status ->
+                    if (status == 0 && !isReleased) {
+                        loadedSoundIds.add(sampleId)
+                    }
                 }
-            }
-            val attached = synchronized(poolLock) {
-                if (isReleased) {
-                    false
-                } else {
-                    soundPool = pool
-                    true
+                val attached =
+                    synchronized(poolLock) {
+                        if (isReleased) {
+                            false
+                        } else {
+                            soundPool = pool
+                            true
+                        }
+                    }
+                if (!attached) {
+                    try {
+                        pool.release()
+                    } catch (_: Throwable) {
+                    }
+                    return@launch
                 }
+                generateAndLoadAll(pool)
             }
-            if (!attached) {
-                try {
-                    pool.release()
-                } catch (_: Throwable) {
-                }
-                return@launch
-            }
-            generateAndLoadAll(pool)
-        }
     }
 
     internal fun computeEffectiveVolume(effectVolume: Float): Float {
@@ -215,7 +217,11 @@ class ProceduralSoundEngine internal constructor(
         return (safeEffect * safeMaster).coerceIn(0f, 1f)
     }
 
-    fun play(effect: SoundEffect, volume: Float = 0.85f, pitchVariance: Float = 0.08f) {
+    fun play(
+        effect: SoundEffect,
+        volume: Float = 0.85f,
+        pitchVariance: Float = 0.08f,
+    ) {
         if (!sfxEnabled || isReleased || isLifecyclePaused || isAudioFocusPaused) return
         val scaledVolume = computeEffectiveVolume(volume)
         if (scaledVolume <= 0f) return
@@ -253,13 +259,14 @@ class ProceduralSoundEngine internal constructor(
     }
 
     fun stopOrbitalLaserLoop() {
-        val streamId = synchronized(streamLock) {
-            val current = laserStreamId
-            if (current == 0) return
-            laserStreamId = 0
-            activeStreams.remove(current)
-            current
-        }
+        val streamId =
+            synchronized(streamLock) {
+                val current = laserStreamId
+                if (current == 0) return
+                laserStreamId = 0
+                activeStreams.remove(current)
+                current
+            }
         try {
             soundPool?.stop(streamId)
         } catch (_: Throwable) {
@@ -268,23 +275,24 @@ class ProceduralSoundEngine internal constructor(
 
     fun stopCombatStreams() {
         val pool = soundPool
-        val toStop = synchronized(streamLock) {
-            val ids = ArrayList<Int>()
-            if (laserStreamId != 0) {
-                ids.add(laserStreamId)
-                activeStreams.remove(laserStreamId)
-                laserStreamId = 0
-            }
-            val iterator = activeStreams.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if (entry.value.effect != SoundEffect.UI_CLICK) {
-                    ids.add(entry.key)
-                    iterator.remove()
+        val toStop =
+            synchronized(streamLock) {
+                val ids = ArrayList<Int>()
+                if (laserStreamId != 0) {
+                    ids.add(laserStreamId)
+                    activeStreams.remove(laserStreamId)
+                    laserStreamId = 0
                 }
+                val iterator = activeStreams.entries.iterator()
+                while (iterator.hasNext()) {
+                    val entry = iterator.next()
+                    if (entry.value.effect != SoundEffect.UI_CLICK) {
+                        ids.add(entry.key)
+                        iterator.remove()
+                    }
+                }
+                ids
             }
-            ids
-        }
         for (streamId in toStop) {
             try {
                 pool?.stop(streamId)
@@ -296,17 +304,18 @@ class ProceduralSoundEngine internal constructor(
 
     fun stopAllStreams() {
         val pool = soundPool
-        val toStop = synchronized(streamLock) {
-            val ids = ArrayList<Int>(activeStreams.size + 1)
-            if (laserStreamId != 0) {
-                ids.add(laserStreamId)
-                activeStreams.remove(laserStreamId)
-                laserStreamId = 0
+        val toStop =
+            synchronized(streamLock) {
+                val ids = ArrayList<Int>(activeStreams.size + 1)
+                if (laserStreamId != 0) {
+                    ids.add(laserStreamId)
+                    activeStreams.remove(laserStreamId)
+                    laserStreamId = 0
+                }
+                ids.addAll(activeStreams.keys)
+                activeStreams.clear()
+                ids
             }
-            ids.addAll(activeStreams.keys)
-            activeStreams.clear()
-            ids
-        }
         for (streamId in toStop) {
             try {
                 pool?.stop(streamId)
@@ -353,38 +362,57 @@ class ProceduralSoundEngine internal constructor(
         if (!vib.hasVibrator()) return
         val now = clockMs()
         val cooldown = hapticCooldownMs(event)
-        val allowed = synchronized(hapticLock) {
-            val last = lastHapticTimestampMs[event]
-            if (last != null && now - last < cooldown) {
-                false
-            } else {
-                lastHapticTimestampMs[event] = now
-                true
+        val allowed =
+            synchronized(hapticLock) {
+                val last = lastHapticTimestampMs[event]
+                if (last != null && now - last < cooldown) {
+                    false
+                } else {
+                    lastHapticTimestampMs[event] = now
+                    true
+                }
             }
-        }
         if (!allowed) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = when (event) {
-                    HapticEvent.TAP_FIRE -> VibrationEffect.createOneShot(14L, 70)
-                    HapticEvent.EXPLOSION -> VibrationEffect.createOneShot(32L, 145)
-                    HapticEvent.SHIELD_HIT -> VibrationEffect.createWaveform(
-                        longArrayOf(0, 22, 18, 26),
-                        intArrayOf(0, 120, 0, 95),
-                        -1
-                    )
-                    HapticEvent.EMP_PULSE -> VibrationEffect.createWaveform(
-                        longArrayOf(0, 40, 25, 80),
-                        intArrayOf(0, 180, 40, 220),
-                        -1
-                    )
-                    HapticEvent.ORBITAL_TICK -> VibrationEffect.createOneShot(20L, 110)
-                    HapticEvent.ATOM_NUKE -> VibrationEffect.createWaveform(
-                        longArrayOf(0, 80, 35, 160, 40, 120),
-                        intArrayOf(0, 255, 90, 255, 120, 190),
-                        -1
-                    )
-                }
+                val effect =
+                    when (event) {
+                        HapticEvent.TAP_FIRE -> {
+                            VibrationEffect.createOneShot(14L, 70)
+                        }
+
+                        HapticEvent.EXPLOSION -> {
+                            VibrationEffect.createOneShot(32L, 145)
+                        }
+
+                        HapticEvent.SHIELD_HIT -> {
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0, 22, 18, 26),
+                                intArrayOf(0, 120, 0, 95),
+                                -1,
+                            )
+                        }
+
+                        HapticEvent.EMP_PULSE -> {
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0, 40, 25, 80),
+                                intArrayOf(0, 180, 40, 220),
+                                -1,
+                            )
+                        }
+
+                        HapticEvent.ORBITAL_TICK -> {
+                            VibrationEffect.createOneShot(20L, 110)
+                        }
+
+                        HapticEvent.ATOM_NUKE -> {
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0, 80, 35, 160, 40, 120),
+                                intArrayOf(0, 255, 90, 255, 120, 190),
+                                -1,
+                            )
+                        }
+                    }
                 vib.vibrate(effect)
             } else {
                 @Suppress("DEPRECATION")
@@ -394,7 +422,7 @@ class ProceduralSoundEngine internal constructor(
                         HapticEvent.EXPLOSION -> 30L
                         HapticEvent.ATOM_NUKE -> 220L
                         else -> 35L
-                    }
+                    },
                 )
             }
         } catch (_: Throwable) {
@@ -413,18 +441,22 @@ class ProceduralSoundEngine internal constructor(
         synchronized(hapticLock) {
             lastHapticTimestampMs.clear()
         }
-        val poolToRelease = synchronized(poolLock) {
-            val current = soundPool
-            soundPool = null
-            current
-        }
+        val poolToRelease =
+            synchronized(poolLock) {
+                val current = soundPool
+                soundPool = null
+                current
+            }
         try {
             poolToRelease?.release()
         } catch (_: Throwable) {
         }
     }
 
-    private fun trackActiveStream(streamId: Int, stream: ActiveStream) {
+    private fun trackActiveStream(
+        streamId: Int,
+        stream: ActiveStream,
+    ) {
         synchronized(streamLock) {
             activeStreams.remove(streamId)
             activeStreams[streamId] = stream
@@ -442,9 +474,10 @@ class ProceduralSoundEngine internal constructor(
 
     private fun applyVolumeToActiveStreams() {
         val pool = soundPool ?: return
-        val snapshot = synchronized(streamLock) {
-            activeStreams.entries.map { it.key to it.value }
-        }
+        val snapshot =
+            synchronized(streamLock) {
+                activeStreams.entries.map { it.key to it.value }
+            }
         val multiplier = if (isDucked) DUCK_VOLUME_MULTIPLIER else 1.0f
         for ((streamId, stream) in snapshot) {
             val vol = (computeEffectiveVolume(stream.baseVolume) * multiplier).coerceIn(0f, 1f)
@@ -458,12 +491,14 @@ class ProceduralSoundEngine internal constructor(
     @RequiresApi(Build.VERSION_CODES.O)
     private fun getOrCreateAudioFocusRequest(): AudioFocusRequest {
         audioFocusRequest?.let { return it }
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(createGameAudioAttributes())
-            .setAcceptsDelayedFocusGain(false)
-            .setWillPauseWhenDucked(false)
-            .setOnAudioFocusChangeListener(audioFocusChangeListener)
-            .build()
+        val request =
+            AudioFocusRequest
+                .Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(createGameAudioAttributes())
+                .setAcceptsDelayedFocusGain(false)
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
         audioFocusRequest = request
         return request
     }
@@ -475,20 +510,21 @@ class ProceduralSoundEngine internal constructor(
         return synchronized(audioFocusLock) {
             if (isReleased || !sfxEnabled || isLifecyclePaused) return@synchronized false
             if (hasAudioFocus) return@synchronized true
-            val result = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    am.requestAudioFocus(getOrCreateAudioFocusRequest())
-                } else {
-                    @Suppress("DEPRECATION")
-                    am.requestAudioFocus(
-                        audioFocusChangeListener,
-                        AudioManager.STREAM_MUSIC,
-                        AudioManager.AUDIOFOCUS_GAIN
-                    )
+            val result =
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        am.requestAudioFocus(getOrCreateAudioFocusRequest())
+                    } else {
+                        @Suppress("DEPRECATION")
+                        am.requestAudioFocus(
+                            audioFocusChangeListener,
+                            AudioManager.STREAM_MUSIC,
+                            AudioManager.AUDIOFOCUS_GAIN,
+                        )
+                    }
+                } catch (_: Throwable) {
+                    AudioManager.AUDIOFOCUS_REQUEST_FAILED
                 }
-            } catch (_: Throwable) {
-                AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            }
             val granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             hasAudioFocus = granted
             if (granted) {
@@ -500,11 +536,12 @@ class ProceduralSoundEngine internal constructor(
     }
 
     internal fun abandonAudioFocus() {
-        val am = audioManager ?: run {
-            hasAudioFocus = false
-            isDucked = false
-            return
-        }
+        val am =
+            audioManager ?: run {
+                hasAudioFocus = false
+                isDucked = false
+                return
+            }
         synchronized(audioFocusLock) {
             if (!hasAudioFocus && audioFocusRequest == null) {
                 isDucked = false
@@ -536,6 +573,7 @@ class ProceduralSoundEngine internal constructor(
                 }
                 cancelHaptics()
             }
+
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 hasAudioFocus = false
                 isAudioFocusPaused = true
@@ -546,10 +584,12 @@ class ProceduralSoundEngine internal constructor(
                 }
                 cancelHaptics()
             }
+
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 isDucked = true
                 applyVolumeToActiveStreams()
             }
+
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
                 isDucked = false
@@ -567,8 +607,7 @@ class ProceduralSoundEngine internal constructor(
         }
     }
 
-    internal fun cacheFileFor(effect: SoundEffect): File =
-        File(context.cacheDir, "sfx_v${CACHE_VERSION}_${effect.name.lowercase()}.wav")
+    internal fun cacheFileFor(effect: SoundEffect): File = File(context.cacheDir, "sfx_v${CACHE_VERSION}_${effect.name.lowercase()}.wav")
 
     private fun generateAndLoadAll(pool: SoundPool) {
         val sampleRate = SAMPLE_RATE
@@ -590,7 +629,7 @@ class ProceduralSoundEngine internal constructor(
         pool: SoundPool,
         effect: SoundEffect,
         sampleRate: Int,
-        synthesize: () -> ShortArray
+        synthesize: () -> ShortArray,
     ) {
         if (isReleased || !scope.isActive) return
         val file = ensureCachedWavFile(effect, expectedWavByteSize(effect, sampleRate), sampleRate, synthesize)
@@ -605,7 +644,7 @@ class ProceduralSoundEngine internal constructor(
         effect: SoundEffect,
         expectedSize: Long,
         sampleRate: Int,
-        synthesize: () -> ShortArray
+        synthesize: () -> ShortArray,
     ): File {
         val file = cacheFileFor(effect)
         if (file.isFile && file.length() == expectedSize) {
@@ -655,7 +694,11 @@ class ProceduralSoundEngine internal constructor(
         return out
     }
 
-    private fun synthesizeExplosion(sr: Int, duration: Float, gain: Float): ShortArray {
+    private fun synthesizeExplosion(
+        sr: Int,
+        duration: Float,
+        gain: Float,
+    ): ShortArray {
         val n = (sr * duration).toInt()
         val out = ShortArray(n)
         val rng = Random(202)
@@ -830,23 +873,28 @@ class ProceduralSoundEngine internal constructor(
         return out
     }
 
-    private fun writeWavFile(file: File, pcm: ShortArray, sampleRate: Int): Long {
+    private fun writeWavFile(
+        file: File,
+        pcm: ShortArray,
+        sampleRate: Int,
+    ): Long {
         val dataSize = pcm.size * 2
-        val header = ByteBuffer.allocate(WAV_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray())
-            putInt(36 + dataSize)
-            put("WAVE".toByteArray())
-            put("fmt ".toByteArray())
-            putInt(16)
-            putShort(1) // PCM
-            putShort(1) // Mono
-            putInt(sampleRate)
-            putInt(sampleRate * 2)
-            putShort(2)
-            putShort(16)
-            put("data".toByteArray())
-            putInt(dataSize)
-        }
+        val header =
+            ByteBuffer.allocate(WAV_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray())
+                putInt(36 + dataSize)
+                put("WAVE".toByteArray())
+                put("fmt ".toByteArray())
+                putInt(16)
+                putShort(1) // PCM
+                putShort(1) // Mono
+                putInt(sampleRate)
+                putInt(sampleRate * 2)
+                putShort(2)
+                putShort(16)
+                put("data".toByteArray())
+                putInt(dataSize)
+            }
         val body = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
         for (s in pcm) body.putShort(s)
         FileOutputStream(file).use { fos ->
@@ -863,40 +911,49 @@ class ProceduralSoundEngine internal constructor(
         internal const val DUCK_VOLUME_MULTIPLIER = 0.25f
         internal const val MAX_TRACKED_STREAMS = 32
 
-        internal fun hapticCooldownMs(event: HapticEvent): Long = when (event) {
-            HapticEvent.TAP_FIRE -> 45L
-            HapticEvent.EXPLOSION -> 90L
-            HapticEvent.SHIELD_HIT -> 120L
-            HapticEvent.EMP_PULSE -> 200L
-            HapticEvent.ORBITAL_TICK -> 260L
-            HapticEvent.ATOM_NUKE -> 350L
-        }
+        internal fun hapticCooldownMs(event: HapticEvent): Long =
+            when (event) {
+                HapticEvent.TAP_FIRE -> 45L
+                HapticEvent.EXPLOSION -> 90L
+                HapticEvent.SHIELD_HIT -> 120L
+                HapticEvent.EMP_PULSE -> 200L
+                HapticEvent.ORBITAL_TICK -> 260L
+                HapticEvent.ATOM_NUKE -> 350L
+            }
 
-        internal fun expectedSampleCount(effect: SoundEffect, sampleRate: Int = SAMPLE_RATE): Int = when (effect) {
-            SoundEffect.LAUNCH -> (sampleRate * 0.28f).toInt()
-            SoundEffect.EXPLOSION -> (sampleRate * 0.52f).toInt()
-            SoundEffect.NUKE -> (sampleRate * 1.25f).toInt()
-            SoundEffect.TURRET -> (sampleRate * 0.085f).toInt()
-            SoundEffect.EMP -> (sampleRate * 0.62f).toInt()
-            SoundEffect.LASER -> (sampleRate * 0.45f).toInt()
-            SoundEffect.SHIELD_HIT -> (sampleRate * 0.24f).toInt()
-            SoundEffect.SUPPLY_POD -> (sampleRate * 0.36f).toInt()
-            SoundEffect.BOSS_ALARM -> (sampleRate * 0.85f).toInt()
-            SoundEffect.UPGRADE_CHIME -> (sampleRate * 0.38f).toInt()
-            SoundEffect.UI_CLICK -> (sampleRate * 0.04f).toInt()
-        }
+        internal fun expectedSampleCount(
+            effect: SoundEffect,
+            sampleRate: Int = SAMPLE_RATE,
+        ): Int =
+            when (effect) {
+                SoundEffect.LAUNCH -> (sampleRate * 0.28f).toInt()
+                SoundEffect.EXPLOSION -> (sampleRate * 0.52f).toInt()
+                SoundEffect.NUKE -> (sampleRate * 1.25f).toInt()
+                SoundEffect.TURRET -> (sampleRate * 0.085f).toInt()
+                SoundEffect.EMP -> (sampleRate * 0.62f).toInt()
+                SoundEffect.LASER -> (sampleRate * 0.45f).toInt()
+                SoundEffect.SHIELD_HIT -> (sampleRate * 0.24f).toInt()
+                SoundEffect.SUPPLY_POD -> (sampleRate * 0.36f).toInt()
+                SoundEffect.BOSS_ALARM -> (sampleRate * 0.85f).toInt()
+                SoundEffect.UPGRADE_CHIME -> (sampleRate * 0.38f).toInt()
+                SoundEffect.UI_CLICK -> (sampleRate * 0.04f).toInt()
+            }
 
-        internal fun expectedWavByteSize(effect: SoundEffect, sampleRate: Int = SAMPLE_RATE): Long =
-            WAV_HEADER_SIZE.toLong() + expectedSampleCount(effect, sampleRate).toLong() * 2L
+        internal fun expectedWavByteSize(
+            effect: SoundEffect,
+            sampleRate: Int = SAMPLE_RATE,
+        ): Long = WAV_HEADER_SIZE.toLong() + expectedSampleCount(effect, sampleRate).toLong() * 2L
 
         private fun createGameAudioAttributes(): AudioAttributes =
-            AudioAttributes.Builder()
+            AudioAttributes
+                .Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
 
         private fun createDefaultSoundPool(): SoundPool =
-            SoundPool.Builder()
+            SoundPool
+                .Builder()
                 .setMaxStreams(12)
                 .setAudioAttributes(createGameAudioAttributes())
                 .build()

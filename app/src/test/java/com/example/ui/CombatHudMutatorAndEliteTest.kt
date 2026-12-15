@@ -26,34 +26,36 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w800dp-h360dp-land-xhdpi")
 class CombatHudMutatorAndEliteTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun displaysActiveMutatorBadgesAndEliteHealthBars_inDefaultAndReducedMotionModes() {
-        val hud = GameHudState(
-            phase = GamePhase.PLAYING,
-            wave = 16,
-            score = 42500,
-            activeMutators = listOf(WaveMutator.ARMORED_PLATING, WaveMutator.ION_SQUALL)
-        )
-        val projectedOverlayFlow = MutableStateFlow(
-            ProjectedOverlayState(
-                projectedBars = listOf(
-                    ProjectedEnemyBar(
-                        id = 42,
-                        screenX = 0.5f,
-                        screenY = 0.5f,
-                        hpFraction = 0.75f,
-                        isFrozen = false,
-                        isBoss = false,
-                        isElite = true,
-                        eliteTrait = EliteTrait.SHIELDED
-                    )
-                )
+        val hud =
+            GameHudState(
+                phase = GamePhase.PLAYING,
+                wave = 16,
+                score = 42500,
+                activeMutators = listOf(WaveMutator.ARMORED_PLATING, WaveMutator.ION_SQUALL),
             )
-        )
+        val projectedOverlayFlow =
+            MutableStateFlow(
+                ProjectedOverlayState(
+                    projectedBars =
+                        listOf(
+                            ProjectedEnemyBar(
+                                id = 42,
+                                screenX = 0.5f,
+                                screenY = 0.5f,
+                                hpFraction = 0.75f,
+                                isFrozen = false,
+                                isBoss = false,
+                                isElite = true,
+                                eliteTrait = EliteTrait.SHIELDED,
+                            ),
+                        ),
+                ),
+            )
 
         composeRule.setContent {
             CompositionLocalProvider(LocalReducedMotion provides true) {
@@ -66,7 +68,7 @@ class CombatHudMutatorAndEliteTest {
                             onToggleSfx = {},
                             onFireSuperweapon = {},
                             onSelectWarhead = {},
-                            projectedOverlayStateFlow = projectedOverlayFlow
+                            projectedOverlayStateFlow = projectedOverlayFlow,
                         )
                     }
                 }

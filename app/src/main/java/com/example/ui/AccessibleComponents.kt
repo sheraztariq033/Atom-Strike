@@ -51,44 +51,44 @@ fun TacticalToggleButton(
     uncheckedIcon: ImageVector,
     activeColor: Color = OrdnanceAmber,
     modifier: Modifier = Modifier,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
 ) {
     val stateText = stringResource(if (checked) R.string.state_on else R.string.state_off)
-    val badgeText = stringResource(
-        R.string.toggle_pill_format,
-        label,
-        stateText.uppercase(Locale.getDefault())
-    )
+    val badgeText =
+        stringResource(
+            R.string.toggle_pill_format,
+            label,
+            stateText.uppercase(Locale.getDefault()),
+        )
     val containerColor = if (checked) activeColor else CarbonElevated.copy(alpha = 0.92f)
     val contentColor = if (checked) ObsidianBackdrop else HudTextSecondary
     val borderColor = if (checked) activeColor else CarbonBorder
     val shape = RoundedCornerShape(10.dp)
 
     Row(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
-            .clip(shape)
-            .background(containerColor)
-            .border(1.dp, borderColor, shape)
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = { onToggle() }
-            )
-            .semantics {
-                contentDescription = accessibilityLabel
-                stateDescription = stateText
-            }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .clip(shape)
+                .background(containerColor)
+                .border(1.dp, borderColor, shape)
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = { onToggle() },
+                ).semantics {
+                    contentDescription = accessibilityLabel
+                    stateDescription = stateText
+                }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             imageVector = if (checked) checkedIcon else uncheckedIcon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
         )
         Text(
             text = badgeText,
@@ -97,7 +97,7 @@ fun TacticalToggleButton(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -112,7 +112,7 @@ fun TacticalTabPill(
     selected: Boolean,
     accentColor: Color = OrdnanceAmber,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(10.dp)
     val containerColor = if (selected) accentColor else CarbonElevated.copy(alpha = 0.85f)
@@ -120,27 +120,27 @@ fun TacticalTabPill(
     val borderColor = if (selected) accentColor else CarbonBorder
 
     Row(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
-            .clip(shape)
-            .background(containerColor)
-            .border(1.dp, borderColor, shape)
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .padding(horizontal = 12.dp),
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .clip(shape)
+                .background(containerColor)
+                .border(1.dp, borderColor, shape)
+                .selectable(
+                    selected = selected,
+                    role = Role.Tab,
+                    onClick = onClick,
+                ).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
     ) {
         if (selected) {
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(16.dp),
             )
         }
         Text(
@@ -150,7 +150,7 @@ fun TacticalTabPill(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

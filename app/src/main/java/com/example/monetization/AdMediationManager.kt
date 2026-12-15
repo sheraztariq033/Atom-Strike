@@ -20,12 +20,13 @@ import kotlin.coroutines.resume
 
 interface RewardedAdGateway {
     suspend fun initialize(): List<String>
+
     suspend fun showRewardedAd(
         activity: Activity?,
         placement: RewardedPlacement,
         userId: String,
         runId: String,
-        baseDebriefCores: Int
+        baseDebriefCores: Int,
     ): RewardOutcome
 }
 
@@ -34,33 +35,35 @@ interface RewardedAdGateway {
  * and Server-Side Verification (SSV) rewarded video placements.
  */
 class AdMediationManager(
-    private val context: Context
+    private val context: Context,
 ) : RewardedAdGateway {
-
     private val cachedAds = ConcurrentHashMap<RewardedPlacement, RewardedAd>()
+
     @Volatile
     private var initialized = false
 
-    override suspend fun initialize(): List<String> = withContext(Dispatchers.Main) {
-        if (initialized) return@withContext emptyList()
-        runCatching {
-            val adapters = suspendCancellableCoroutine { cont ->
-                MobileAds.initialize(context) { initStatus ->
-                    val activeAdapters = initStatus.adapterStatusMap
-                        .filterValues { status ->
-                            status.initializationState.name == "READY"
+    override suspend fun initialize(): List<String> =
+        withContext(Dispatchers.Main) {
+            if (initialized) return@withContext emptyList()
+            runCatching {
+                val adapters =
+                    suspendCancellableCoroutine { cont ->
+                        MobileAds.initialize(context) { initStatus ->
+                            val activeAdapters =
+                                initStatus.adapterStatusMap
+                                    .filterValues { status ->
+                                        status.initializationState.name == "READY"
+                                    }.keys
+                                    .sorted()
+                            if (cont.isActive) cont.resume(activeAdapters)
                         }
-                        .keys
-                        .sorted()
-                    if (cont.isActive) cont.resume(activeAdapters)
-                }
-            }
-            initialized = true
-            preloadPlacement(RewardedPlacement.BONUS_DRAFT_REROLL)
-            preloadPlacement(RewardedPlacement.SECOND_WIND_REVIVE)
-            adapters
-        }.getOrDefault(emptyList())
-    }
+                    }
+                initialized = true
+                preloadPlacement(RewardedPlacement.BONUS_DRAFT_REROLL)
+                preloadPlacement(RewardedPlacement.SECOND_WIND_REVIVE)
+                adapters
+            }.getOrDefault(emptyList())
+        }
 
     private fun preloadPlacement(placement: RewardedPlacement) {
         runCatching {
@@ -77,7 +80,7 @@ class AdMediationManager(
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         cachedAds.remove(placement)
                     }
-                }
+                },
             )
         }
     }
@@ -87,12 +90,12 @@ class AdMediationManager(
         placement: RewardedPlacement,
         userId: String,
         runId: String,
-        baseDebriefCores: Int
+        baseDebriefCores: Int,
     ): RewardOutcome {
         if (activity == null) {
             return RewardOutcome.FailedClosed(
                 placement = placement,
-                reason = "Rewarded ad unavailable right now. Please try again."
+                reason = "Rewarded ad unavailable right now. Please try again.",
             )
         }
 
@@ -100,66 +103,71 @@ class AdMediationManager(
         if (ad == null) {
             return RewardOutcome.FailedClosed(
                 placement = placement,
-                reason = "No mediated ad available. Check your connection and tap to retry."
+                reason = "No mediated ad available. Check your connection and tap to retry.",
             )
         }
 
-        val customDataJson = JSONObject()
-            .put("placement", placement.id)
-            .put("runId", runId)
-            .put("baseDebriefCores", baseDebriefCores)
-            .toString()
+        val customDataJson =
+            JSONObject()
+                .put("placement", placement.id)
+                .put("runId", runId)
+                .put("baseDebriefCores", baseDebriefCores)
+                .toString()
 
         return withContext(Dispatchers.Main) {
-            val ssvOptions = ServerSideVerificationOptions.Builder()
-                .setUserId(userId)
-                .setCustomData(customDataJson)
-                .build()
+            val ssvOptions =
+                ServerSideVerificationOptions
+                    .Builder()
+                    .setUserId(userId)
+                    .setCustomData(customDataJson)
+                    .build()
             ad.setServerSideVerificationOptions(ssvOptions)
 
             val resultDeferred = CompletableDeferred<RewardOutcome>()
             var earnedReward = false
 
-            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-                override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                    if (!resultDeferred.isCompleted) {
-                        resultDeferred.complete(
-                            RewardOutcome.FailedClosed(
-                                placement = placement,
-                                reason = "Ad playback interrupted (${adError.message}). Please retry."
-                            )
-                        )
-                    }
-                    preloadPlacement(placement)
-                }
-
-                override fun onAdDismissedFullScreenContent() {
-                    if (!resultDeferred.isCompleted) {
-                        if (earnedReward) {
-                            resultDeferred.complete(
-                                RewardOutcome.Granted(
-                                    placement = placement,
-                                    atomCoresAwarded = if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
-                                        baseDebriefCores
-                                    } else {
-                                        0
-                                    },
-                                    instantClaim = false,
-                                    message = "${placement.displayTitle} verified via AdMob SSV."
-                                )
-                            )
-                        } else {
+            ad.fullScreenContentCallback =
+                object : FullScreenContentCallback() {
+                    override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                        if (!resultDeferred.isCompleted) {
                             resultDeferred.complete(
                                 RewardOutcome.FailedClosed(
                                     placement = placement,
-                                    reason = "Watch the full video to verify and claim ${placement.displayTitle}."
-                                )
+                                    reason = "Ad playback interrupted (${adError.message}). Please retry.",
+                                ),
                             )
                         }
+                        preloadPlacement(placement)
                     }
-                    preloadPlacement(placement)
+
+                    override fun onAdDismissedFullScreenContent() {
+                        if (!resultDeferred.isCompleted) {
+                            if (earnedReward) {
+                                resultDeferred.complete(
+                                    RewardOutcome.Granted(
+                                        placement = placement,
+                                        atomCoresAwarded =
+                                            if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
+                                                baseDebriefCores
+                                            } else {
+                                                0
+                                            },
+                                        instantClaim = false,
+                                        message = "${placement.displayTitle} verified via AdMob SSV.",
+                                    ),
+                                )
+                            } else {
+                                resultDeferred.complete(
+                                    RewardOutcome.FailedClosed(
+                                        placement = placement,
+                                        reason = "Watch the full video to verify and claim ${placement.displayTitle}.",
+                                    ),
+                                )
+                            }
+                        }
+                        preloadPlacement(placement)
+                    }
                 }
-            }
 
             ad.show(activity) {
                 earnedReward = true
@@ -186,7 +194,7 @@ class AdMediationManager(
                             override fun onAdFailedToLoad(error: LoadAdError) {
                                 if (cont.isActive) cont.resume(null)
                             }
-                        }
+                        },
                     )
                 }
             }.getOrNull()

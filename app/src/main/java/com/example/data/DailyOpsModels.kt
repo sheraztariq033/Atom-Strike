@@ -10,7 +10,7 @@ enum class ContractMetricType {
     WAVE_REACHED,
     BOSSES_DEFEATED,
     MAP_WAVE_REACHED,
-    MAP_KILLS
+    MAP_KILLS,
 }
 
 enum class DailyOpModifier(
@@ -20,65 +20,65 @@ enum class DailyOpModifier(
     val aerialSpeedMult: Float = 1.0f,
     val armorHpMult: Float = 1.0f,
     val spawnRateMult: Float = 1.0f,
-    val earlyMeteorStorms: Boolean = false
+    val earlyMeteorStorms: Boolean = false,
 ) {
     FAST_AERIAL_WAVES(
         displayName = "Fast Aerial Waves",
         scoreBonusPercent = 25,
         aerialSpawnBias = 0.14f,
-        aerialSpeedMult = 1.18f
+        aerialSpeedMult = 1.18f,
     ),
     HEAVY_ARMOR_SURGE(
         displayName = "Heavy Armor Surge",
         scoreBonusPercent = 30,
-        armorHpMult = 1.18f
+        armorHpMult = 1.18f,
     ),
     METEOR_BARRAGE(
         displayName = "Meteor Barrage",
         scoreBonusPercent = 25,
-        earlyMeteorStorms = true
+        earlyMeteorStorms = true,
     ),
     SWARM_BLITZ(
         displayName = "Swarm Blitz",
         scoreBonusPercent = 20,
-        spawnRateMult = 1.16f
-    )
+        spawnRateMult = 1.16f,
+    ),
 }
 
 enum class MilestoneBadge(
     val title: String,
     val description: String,
-    val shortLabel: String
+    val shortLabel: String,
 ) {
     STREAK_7_SILO(
         title = "7-Day Vanguard",
         description = "Completed a full 7-day login streak cycle",
-        shortLabel = "7D SILO"
+        shortLabel = "7D SILO",
     ),
     DAILY_OP_VICTOR(
         title = "Operation Specialist",
         description = "Completed a Seeded Daily Operation",
-        shortLabel = "DAILY OP"
+        shortLabel = "DAILY OP",
     ),
     CONTRACT_HUNTER(
         title = "Contract Enforcer",
         description = "Claimed 3 Daily Contracts",
-        shortLabel = "CONTRACTS"
-    );
+        shortLabel = "CONTRACTS",
+    ),
+    ;
 
     companion object {
         fun parseSet(serialized: String): Set<MilestoneBadge> {
             if (serialized.isBlank()) return emptySet()
-            return serialized.split(",")
+            return serialized
+                .split(",")
                 .mapNotNull { token ->
                     val trimmed = token.trim()
                     entries.firstOrNull { it.name == trimmed }
-                }
-                .toSet()
+                }.toSet()
         }
 
-        fun serializeSet(badges: Set<MilestoneBadge>): String =
-            entries.filter { it in badges }.joinToString(",") { it.name }
+        fun serializeSet(badges: Set<MilestoneBadge>): String = entries.filter { it in badges }.joinToString(",") { it.name }
     }
 }
 
@@ -90,33 +90,33 @@ data class DailyOperationConfig(
     val map: BattleMap,
     val difficulty: DifficultyMode,
     val modifier: DailyOpModifier,
-    val scoreBonusPercent: Int
+    val scoreBonusPercent: Int,
 )
 
 enum class StreakDayStatus {
     COMPLETED,
     READY_TO_CLAIM,
-    LOCKED
+    LOCKED,
 }
 
 data class StreakDayState(
     val dayNumber: Int,
     val rewardCredits: Int,
     val isMilestoneDay: Boolean,
-    val status: StreakDayStatus
+    val status: StreakDayStatus,
 )
 
 data class StreakClaimResult(
     val dayNumber: Int,
     val creditsAwarded: Int,
     val newStreak: Int,
-    val unlockedBadge: MilestoneBadge?
+    val unlockedBadge: MilestoneBadge?,
 )
 
 data class ContractClaimResult(
     val contractId: String,
     val creditsAwarded: Int,
-    val unlockedBadge: MilestoneBadge?
+    val unlockedBadge: MilestoneBadge?,
 )
 
 object DailyOpsGenerator {
@@ -124,37 +124,40 @@ object DailyOpsGenerator {
 
     private val streakRewards = intArrayOf(50, 75, 100, 150, 200, 250, 500)
 
-    private val operationCodeNames = listOf(
-        "OPERATION IRON SKY",
-        "OPERATION AEGIS DAWN",
-        "OPERATION CRIMSON VORTEX",
-        "OPERATION SOLAR LANCE",
-        "OPERATION ZERO HOUR",
-        "OPERATION PHANTOM GRID",
-        "OPERATION TITAN FALL",
-        "OPERATION OBSIDIAN SHIELD"
-    )
+    private val operationCodeNames =
+        listOf(
+            "OPERATION IRON SKY",
+            "OPERATION AEGIS DAWN",
+            "OPERATION CRIMSON VORTEX",
+            "OPERATION SOLAR LANCE",
+            "OPERATION ZERO HOUR",
+            "OPERATION PHANTOM GRID",
+            "OPERATION TITAN FALL",
+            "OPERATION OBSIDIAN SHIELD",
+        )
 
-    private val killTargets = listOf(
-        Pair(80, 100),
-        Pair(120, 100),
-        Pair(150, 125)
-    )
+    private val killTargets =
+        listOf(
+            Pair(80, 100),
+            Pair(120, 100),
+            Pair(150, 125),
+        )
 
-    private val waveTargets = listOf(
-        Pair(5, 150),
-        Pair(6, 150),
-        Pair(8, 175)
-    )
+    private val waveTargets =
+        listOf(
+            Pair(5, 150),
+            Pair(6, 150),
+            Pair(8, 175),
+        )
 
-    private val bossTargets = listOf(
-        Pair(1, 175),
-        Pair(2, 200),
-        Pair(3, 250)
-    )
+    private val bossTargets =
+        listOf(
+            Pair(1, 175),
+            Pair(2, 200),
+            Pair(3, 250),
+        )
 
-    fun currentUtcEpochDay(nowMillis: Long = System.currentTimeMillis()): Long =
-        Math.floorDiv(nowMillis, MILLIS_PER_DAY)
+    fun currentUtcEpochDay(nowMillis: Long = System.currentTimeMillis()): Long = Math.floorDiv(nowMillis, MILLIS_PER_DAY)
 
     fun millisUntilNextUtcMidnight(nowMillis: Long = System.currentTimeMillis()): Long {
         val nextDayStart = (currentUtcEpochDay(nowMillis) + 1L) * MILLIS_PER_DAY
@@ -185,30 +188,32 @@ object DailyOpsGenerator {
 
     fun computeStreakDayStates(
         profile: CareerProfile,
-        todayEpochDay: Long
+        todayEpochDay: Long,
     ): List<StreakDayState> {
         val isTodayClaimed = profile.lastStreakRewardClaimedEpochDay == todayEpochDay
         val isTodayActive = profile.lastStreakEpochDay == todayEpochDay
         val isStreakContinuing = profile.lastStreakEpochDay == todayEpochDay - 1L
-        val effectiveStreak = when {
-            isTodayActive -> profile.currentStreak.coerceAtLeast(1)
-            isStreakContinuing -> profile.currentStreak + 1
-            else -> 1
-        }
+        val effectiveStreak =
+            when {
+                isTodayActive -> profile.currentStreak.coerceAtLeast(1)
+                isStreakContinuing -> profile.currentStreak + 1
+                else -> 1
+            }
         val todayCycleDay = ((effectiveStreak - 1) % 7) + 1
 
         return (1..7).map { day ->
-            val status = when {
-                day < todayCycleDay -> StreakDayStatus.COMPLETED
-                day == todayCycleDay && isTodayClaimed -> StreakDayStatus.COMPLETED
-                day == todayCycleDay -> StreakDayStatus.READY_TO_CLAIM
-                else -> StreakDayStatus.LOCKED
-            }
+            val status =
+                when {
+                    day < todayCycleDay -> StreakDayStatus.COMPLETED
+                    day == todayCycleDay && isTodayClaimed -> StreakDayStatus.COMPLETED
+                    day == todayCycleDay -> StreakDayStatus.READY_TO_CLAIM
+                    else -> StreakDayStatus.LOCKED
+                }
             StreakDayState(
                 dayNumber = day,
                 rewardCredits = streakRewardCredits(day),
                 isMilestoneDay = day == 7,
-                status = status
+                status = status,
             )
         }
     }
@@ -218,53 +223,56 @@ object DailyOpsGenerator {
 
         // Slot 0: Hostile Interception (cumulative kills)
         val (killTarget, killReward) = killTargets[rng.nextInt(killTargets.size)]
-        val slot0 = DailyContractRecord(
-            id = "${epochDay}_0",
-            epochDay = epochDay,
-            slotIndex = 0,
-            templateId = "INTERCEPT_HOSTILES",
-            title = "INTERCEPT $killTarget HOSTILES",
-            metricType = ContractMetricType.KILLS.name,
-            targetMapName = null,
-            targetValue = killTarget,
-            progress = 0,
-            rewardCredits = killReward,
-            isClaimed = false
-        )
+        val slot0 =
+            DailyContractRecord(
+                id = "${epochDay}_0",
+                epochDay = epochDay,
+                slotIndex = 0,
+                templateId = "INTERCEPT_HOSTILES",
+                title = "INTERCEPT $killTarget HOSTILES",
+                metricType = ContractMetricType.KILLS.name,
+                targetMapName = null,
+                targetValue = killTarget,
+                progress = 0,
+                rewardCredits = killReward,
+                isClaimed = false,
+            )
 
         // Slot 1: Map-specific Wave Survival
         val targetMap = BattleMap.entries[rng.nextInt(BattleMap.entries.size)]
         val (waveTarget, waveReward) = waveTargets[rng.nextInt(waveTargets.size)]
-        val slot1 = DailyContractRecord(
-            id = "${epochDay}_1",
-            epochDay = epochDay,
-            slotIndex = 1,
-            templateId = "SURVIVE_WAVE_MAP",
-            title = "SURVIVE TO WAVE $waveTarget IN ${targetMap.displayName.uppercase(Locale.US)}",
-            metricType = ContractMetricType.MAP_WAVE_REACHED.name,
-            targetMapName = targetMap.name,
-            targetValue = waveTarget,
-            progress = 0,
-            rewardCredits = waveReward,
-            isClaimed = false
-        )
+        val slot1 =
+            DailyContractRecord(
+                id = "${epochDay}_1",
+                epochDay = epochDay,
+                slotIndex = 1,
+                templateId = "SURVIVE_WAVE_MAP",
+                title = "SURVIVE TO WAVE $waveTarget IN ${targetMap.displayName.uppercase(Locale.US)}",
+                metricType = ContractMetricType.MAP_WAVE_REACHED.name,
+                targetMapName = targetMap.name,
+                targetValue = waveTarget,
+                progress = 0,
+                rewardCredits = waveReward,
+                isClaimed = false,
+            )
 
         // Slot 2: Boss Elimination
         val (bossTarget, bossReward) = bossTargets[rng.nextInt(bossTargets.size)]
         val bossNoun = if (bossTarget == 1) "BOSS UNIT" else "BOSS UNITS"
-        val slot2 = DailyContractRecord(
-            id = "${epochDay}_2",
-            epochDay = epochDay,
-            slotIndex = 2,
-            templateId = "DEFEAT_BOSSES",
-            title = "DEFEAT $bossTarget $bossNoun",
-            metricType = ContractMetricType.BOSSES_DEFEATED.name,
-            targetMapName = null,
-            targetValue = bossTarget,
-            progress = 0,
-            rewardCredits = bossReward,
-            isClaimed = false
-        )
+        val slot2 =
+            DailyContractRecord(
+                id = "${epochDay}_2",
+                epochDay = epochDay,
+                slotIndex = 2,
+                templateId = "DEFEAT_BOSSES",
+                title = "DEFEAT $bossTarget $bossNoun",
+                metricType = ContractMetricType.BOSSES_DEFEATED.name,
+                targetMapName = null,
+                targetValue = bossTarget,
+                progress = 0,
+                rewardCredits = bossReward,
+                isClaimed = false,
+            )
 
         return listOf(slot0, slot1, slot2)
     }
@@ -293,15 +301,16 @@ object DailyOpsGenerator {
             bestWave = 0,
             attempts = 0,
             isCompleted = false,
-            completionRewardClaimed = false
+            completionRewardClaimed = false,
         )
     }
 
     fun toOperationConfig(record: DailyOperationRecord): DailyOperationConfig {
         val map = BattleMap.fromSavedName(record.mapName)
         val difficulty = DifficultyMode.entries.firstOrNull { it.name == record.difficultyName } ?: DifficultyMode.HARDCORE
-        val modifier = DailyOpModifier.entries.firstOrNull { it.name == record.modifierId }
-            ?: DailyOpModifier.FAST_AERIAL_WAVES
+        val modifier =
+            DailyOpModifier.entries.firstOrNull { it.name == record.modifierId }
+                ?: DailyOpModifier.FAST_AERIAL_WAVES
         return DailyOperationConfig(
             epochDay = record.epochDay,
             codeName = record.codeName,
@@ -310,7 +319,7 @@ object DailyOpsGenerator {
             map = map,
             difficulty = difficulty,
             modifier = modifier,
-            scoreBonusPercent = record.scoreBonusPercent
+            scoreBonusPercent = record.scoreBonusPercent,
         )
     }
 }

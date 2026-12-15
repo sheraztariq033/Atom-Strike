@@ -47,26 +47,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h480dp-land")
 class OverlaySemanticsTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun hasRole(expected: Role): SemanticsMatcher =
-        SemanticsMatcher.expectValue(SemanticsProperties.Role, expected)
+    private fun hasRole(expected: Role): SemanticsMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, expected)
 
     private fun hasOnClickLabel(expected: String): SemanticsMatcher =
         SemanticsMatcher("onClickLabel == '$expected'") { node ->
             node.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == expected
         }
 
-    private fun hasProgressRange(current: Float, range: ClosedFloatingPointRange<Float>): SemanticsMatcher =
+    private fun hasProgressRange(
+        current: Float,
+        range: ClosedFloatingPointRange<Float>,
+    ): SemanticsMatcher =
         SemanticsMatcher.expectValue(
             SemanticsProperties.ProgressBarRangeInfo,
-            ProgressBarRangeInfo(current, range)
+            ProgressBarRangeInfo(current, range),
         )
 
-    private fun isInSelectableGroup(): SemanticsMatcher =
-        hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+    private fun isInSelectableGroup(): SemanticsMatcher = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
 
     @Test
     fun titleOverlay_exposesHeadingTogglesActionCardAndDifficultyGroup() {
@@ -91,7 +91,7 @@ class OverlaySemanticsTest {
                     onOpenLeaderboard = {},
                     onToggleSfx = { sfxToggled = true },
                     onToggleHaptics = { hapticsToggled = true },
-                    onToggleReducedMotion = { reducedMotionToggled = true }
+                    onToggleReducedMotion = { reducedMotionToggled = true },
                 )
             }
         }
@@ -100,7 +100,8 @@ class OverlaySemanticsTest {
         composeRule.onNodeWithText("ATOM STRIKE").assert(isHeading())
 
         // Toggles: Role.Switch, ToggleableState, StateDescription, ContentDescription
-        composeRule.onNodeWithTag("title_sfx_toggle")
+        composeRule
+            .onNodeWithTag("title_sfx_toggle")
             .assert(hasRole(Role.Switch))
             .assertIsOn()
             .assert(hasStateDescription("On"))
@@ -108,7 +109,8 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(sfxToggled)
 
-        composeRule.onNodeWithTag("title_haptics_toggle")
+        composeRule
+            .onNodeWithTag("title_haptics_toggle")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -116,7 +118,8 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(hapticsToggled)
 
-        composeRule.onNodeWithTag("title_reduced_motion_toggle")
+        composeRule
+            .onNodeWithTag("title_reduced_motion_toggle")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -125,22 +128,26 @@ class OverlaySemanticsTest {
         assertTrue(reducedMotionToggled)
 
         // Action card: Role.Button + onClickLabel
-        composeRule.onNodeWithTag("title_map_banner")
+        composeRule
+            .onNodeWithTag("title_map_banner")
             .assert(hasRole(Role.Button))
             .assert(hasOnClickLabel("Change battle map"))
             .performClick()
         assertTrue(mapsOpened)
 
         // Difficulty radio group
-        composeRule.onNodeWithTag("difficulty_standard")
+        composeRule
+            .onNodeWithTag("difficulty_standard")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
-        composeRule.onNodeWithTag("difficulty_hardcore")
+        composeRule
+            .onNodeWithTag("difficulty_hardcore")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
-        composeRule.onNodeWithTag("difficulty_overdrive")
+        composeRule
+            .onNodeWithTag("difficulty_overdrive")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
@@ -156,25 +163,26 @@ class OverlaySemanticsTest {
         var selectedWarhead: WarheadMode? = null
         var firedSuperweapon: SuperweaponType? = null
 
-        val hudState = GameHudState(
-            wave = 5,
-            score = 12500,
-            combo = 4,
-            overdriveActive = true,
-            overdriveFraction = 0.6f,
-            warheadMode = WarheadMode.CRYO_SHATTER,
-            shield = 75f,
-            maxShield = 100f,
-            hull = 40f,
-            maxHull = 100f,
-            reloadProgress = 0.5f,
-            empCharge = 0.45f,
-            laserCharge = 1.0f,
-            orbitalLaserActive = true,
-            nukeCharge = 1.0f,
-            activeBossName = "Colossus Dreadnought",
-            activeBossHpFraction = 0.55f
-        )
+        val hudState =
+            GameHudState(
+                wave = 5,
+                score = 12500,
+                combo = 4,
+                overdriveActive = true,
+                overdriveFraction = 0.6f,
+                warheadMode = WarheadMode.CRYO_SHATTER,
+                shield = 75f,
+                maxShield = 100f,
+                hull = 40f,
+                maxHull = 100f,
+                reloadProgress = 0.5f,
+                empCharge = 0.45f,
+                laserCharge = 1.0f,
+                orbitalLaserActive = true,
+                nukeCharge = 1.0f,
+                activeBossName = "Colossus Dreadnought",
+                activeBossHpFraction = 0.55f,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -184,14 +192,15 @@ class OverlaySemanticsTest {
                     onPause = {},
                     onToggleSfx = { sfxToggled = true },
                     onFireSuperweapon = { firedSuperweapon = it },
-                    onSelectWarhead = { selectedWarhead = it }
+                    onSelectWarhead = { selectedWarhead = it },
                 )
             }
         }
         composeRule.mainClock.advanceTimeByFrame()
 
         // HUD SFX toggle
-        composeRule.onNodeWithTag("hud_sfx_toggle")
+        composeRule
+            .onNodeWithTag("hud_sfx_toggle")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -200,40 +209,48 @@ class OverlaySemanticsTest {
         assertTrue(sfxToggled)
 
         // Shield & Hull status meters
-        composeRule.onNodeWithTag("hud_shield_meter")
+        composeRule
+            .onNodeWithTag("hud_shield_meter")
             .assert(hasProgressRange(75f, 0f..100f))
             .assert(hasText("AEGIS SHIELD", substring = true))
-        composeRule.onNodeWithTag("hud_hull_meter")
+        composeRule
+            .onNodeWithTag("hud_hull_meter")
             .assert(hasProgressRange(40f, 0f..100f))
             .assert(hasText("SILO HULL", substring = true))
 
         // Overdrive meter
-        composeRule.onNodeWithTag("hud_overdrive_meter")
+        composeRule
+            .onNodeWithTag("hud_overdrive_meter")
             .assert(hasProgressRange(0.6f, 0f..1f))
             .assertContentDescriptionContains("Overdrive energy")
             .assert(hasStateDescription("60%"))
 
         // Boss HP meter
-        composeRule.onNodeWithTag("hud_boss_hp_meter")
+        composeRule
+            .onNodeWithTag("hud_boss_hp_meter")
             .assert(hasProgressRange(0.55f, 0f..1f))
             .assertContentDescriptionContains("COLOSSUS DREADNOUGHT")
 
         // Reload strip meter
-        composeRule.onNodeWithTag("hud_reload_meter")
+        composeRule
+            .onNodeWithTag("hud_reload_meter")
             .assert(hasProgressRange(0.5f, 0f..1f))
             .assertContentDescriptionContains("Reload progress")
             .assert(hasStateDescription("50%"))
 
         // Warhead radio group
-        composeRule.onNodeWithTag("warhead_thermobaric")
+        composeRule
+            .onNodeWithTag("warhead_thermobaric")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
-        composeRule.onNodeWithTag("warhead_cryo_shatter")
+        composeRule
+            .onNodeWithTag("warhead_cryo_shatter")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
-        composeRule.onNodeWithTag("warhead_rail_lance")
+        composeRule
+            .onNodeWithTag("warhead_rail_lance")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
@@ -241,21 +258,24 @@ class OverlaySemanticsTest {
         assertEquals(WarheadMode.RAIL_LANCE, selectedWarhead)
 
         // Superweapon pads: charging (clickable for charging toast feedback), active, ready
-        composeRule.onNodeWithTag("superweapon_emp_pulse")
+        composeRule
+            .onNodeWithTag("superweapon_emp_pulse")
             .assert(hasRole(Role.Button))
             .assert(hasOnClickLabel("Activate EMP PULSE"))
             .assert(hasProgressRange(0.45f, 0f..1f))
             .assert(hasStateDescription("Charging 45%"))
             .assertIsEnabled()
 
-        composeRule.onNodeWithTag("superweapon_orbital_laser")
+        composeRule
+            .onNodeWithTag("superweapon_orbital_laser")
             .assert(hasRole(Role.Button))
             .assert(hasOnClickLabel("Activate ORBITAL BEAM"))
             .assert(hasProgressRange(1f, 0f..1f))
             .assert(hasStateDescription("Active"))
             .assertIsEnabled()
 
-        composeRule.onNodeWithTag("superweapon_atom_strike")
+        composeRule
+            .onNodeWithTag("superweapon_atom_strike")
             .assert(hasRole(Role.Button))
             .assert(hasOnClickLabel("Activate ATOM STRIKE"))
             .assert(hasProgressRange(1f, 0f..1f))
@@ -273,21 +293,23 @@ class OverlaySemanticsTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 UpgradeDraftOverlay(
-                    hud = GameHudState(
-                        wave = 3,
-                        upgradeChoices = choices,
-                        activeUpgrades = emptyMap()
-                    ),
+                    hud =
+                        GameHudState(
+                            wave = 3,
+                            upgradeChoices = choices,
+                            activeUpgrades = emptyMap(),
+                        ),
                     onPickUpgrade = { pickedTitle = it.title },
                     onReroll = {},
-                    onSkip = {}
+                    onSkip = {},
                 )
             }
         }
 
         composeRule.onNodeWithText("WAVE 3 CLEARED", substring = true).assert(isHeading())
 
-        composeRule.onNodeWithTag("upgrade_card_0")
+        composeRule
+            .onNodeWithTag("upgrade_card_0")
             .assert(hasRole(Role.Button))
             .assert(hasOnClickLabel("Install ${choices[0].title}"))
             .performClick()
@@ -300,12 +322,13 @@ class OverlaySemanticsTest {
         var equipped: SiloSkin? = null
 
         // highestWave = 4 unlocks OBSIDIAN_STEALTH; ARCTIC_AEGIS & SOLAR_TITAN remain locked
-        val profile = CareerProfile(
-            highestWave = 4,
-            totalBossesDefeated = 0,
-            totalKills = 75,
-            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
-        )
+        val profile =
+            CareerProfile(
+                highestWave = 4,
+                totalBossesDefeated = 0,
+                totalKills = 75,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -314,7 +337,7 @@ class OverlaySemanticsTest {
                     previewedSkin = SiloSkin.DESERT_VANGUARD,
                     onPreviewSkin = { previewed = it },
                     onEquipSkin = { equipped = it },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -322,12 +345,14 @@ class OverlaySemanticsTest {
         composeRule.onNodeWithText("SILO ARMORY").assert(isHeading())
 
         // Selectable skin items inside selectableGroup
-        composeRule.onNodeWithTag("skin_item_desert_vanguard")
+        composeRule
+            .onNodeWithTag("skin_item_desert_vanguard")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("skin_item_obsidian_stealth")
+        composeRule
+            .onNodeWithTag("skin_item_obsidian_stealth")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
@@ -335,7 +360,8 @@ class OverlaySemanticsTest {
         assertEquals(SiloSkin.OBSIDIAN_STEALTH, previewed)
 
         // Nested Equip button remains independently reachable and clickable
-        composeRule.onNodeWithTag("equip_skin_obsidian_stealth")
+        composeRule
+            .onNodeWithTag("equip_skin_obsidian_stealth")
             .assert(hasRole(Role.Button))
             .assertIsEnabled()
             .assertHasClickAction()
@@ -343,7 +369,8 @@ class OverlaySemanticsTest {
         assertEquals(SiloSkin.OBSIDIAN_STEALTH, equipped)
 
         // Locked skin unlock progress meter
-        composeRule.onNodeWithTag("skin_unlock_progress_solar_titan")
+        composeRule
+            .onNodeWithTag("skin_unlock_progress_solar_titan")
             .assert(hasProgressRange(0.5f, 0f..1f))
             .assertContentDescriptionContains("Solar Titan unlock progress")
             .assert(hasStateDescription("Kills 75 / 150"))
@@ -359,29 +386,33 @@ class OverlaySemanticsTest {
                     scores = emptyList(),
                     selectedDifficulty = selectedDifficulty,
                     onSelectDifficulty = { selectedDifficulty = it },
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
 
         composeRule.onNodeWithText("LOCAL LEADERBOARD").assert(isHeading())
 
-        composeRule.onNodeWithTag("leaderboard_tab_scores")
+        composeRule
+            .onNodeWithTag("leaderboard_tab_scores")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("leaderboard_tab_milestones")
+        composeRule
+            .onNodeWithTag("leaderboard_tab_milestones")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
 
-        composeRule.onNodeWithText("ALL")
+        composeRule
+            .onNodeWithText("ALL")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
-        composeRule.onNodeWithText("HARDCORE")
+        composeRule
+            .onNodeWithText("HARDCORE")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
@@ -412,14 +443,15 @@ class OverlaySemanticsTest {
                     onToggleReducedMotion = { reducedMotionToggled = true },
                     onResume = {},
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
 
         composeRule.onNodeWithText("COMMAND PAUSED").assert(isHeading())
 
-        composeRule.onNodeWithTag("pause_sfx_switch")
+        composeRule
+            .onNodeWithTag("pause_sfx_switch")
             .assert(hasRole(Role.Switch))
             .assertIsOn()
             .assert(hasStateDescription("On"))
@@ -427,7 +459,8 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(sfxToggled)
 
-        composeRule.onNodeWithTag("pause_haptics_switch")
+        composeRule
+            .onNodeWithTag("pause_haptics_switch")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -435,7 +468,8 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(hapticsToggled)
 
-        composeRule.onNodeWithTag("pause_reduced_flash_switch")
+        composeRule
+            .onNodeWithTag("pause_reduced_flash_switch")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -443,7 +477,8 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedFlashToggled)
 
-        composeRule.onNodeWithTag("pause_reduced_motion_switch")
+        composeRule
+            .onNodeWithTag("pause_reduced_motion_switch")
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -452,9 +487,11 @@ class OverlaySemanticsTest {
         assertTrue(reducedMotionToggled)
 
         // Ensure there are only 4 switch nodes total (no duplicate nested Switch semantics)
-        val switchNodes = composeRule.onAllNodes(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
-        ).fetchSemanticsNodes()
+        val switchNodes =
+            composeRule
+                .onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
+                ).fetchSemanticsNodes()
         assertEquals(4, switchNodes.size)
     }
 
@@ -468,7 +505,7 @@ class OverlaySemanticsTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -486,30 +523,34 @@ class OverlaySemanticsTest {
                     selectedMap = BattleMap.TOKYO,
                     onSelectMap = { selected = it },
                     onDeployNow = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
 
         composeRule.onNodeWithText("CITIES & ZONES").assert(isHeading())
 
-        composeRule.onNodeWithTag("maps_filter_all")
+        composeRule
+            .onNodeWithTag("maps_filter_all")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsSelected()
-        composeRule.onNodeWithTag("maps_filter_cities")
+        composeRule
+            .onNodeWithTag("maps_filter_cities")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
             .performClick()
         composeRule.onNodeWithTag("maps_filter_cities").assertIsSelected()
 
-        composeRule.onNodeWithTag("map_card_neo_tokyo")
+        composeRule
+            .onNodeWithTag("map_card_neo_tokyo")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("map_card_solar_citadel")
+        composeRule
+            .onNodeWithTag("map_card_solar_citadel")
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
@@ -527,12 +568,14 @@ class OverlaySemanticsTest {
 
         composeRule.onNodeWithText("TACTICAL FIELD INTEL").assert(isHeading())
 
-        composeRule.onNodeWithTag("codex_tab_hostiles")
+        composeRule
+            .onNodeWithTag("codex_tab_hostiles")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsSelected()
 
-        composeRule.onNodeWithTag("codex_tab_arsenal")
+        composeRule
+            .onNodeWithTag("codex_tab_arsenal")
             .assert(hasRole(Role.Tab))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()

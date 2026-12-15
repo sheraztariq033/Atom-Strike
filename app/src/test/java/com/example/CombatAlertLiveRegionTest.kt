@@ -30,17 +30,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class CombatAlertLiveRegionTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun hasLiveRegion(mode: LiveRegionMode): SemanticsMatcher =
-        SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, mode)
+    private fun hasLiveRegion(mode: LiveRegionMode): SemanticsMatcher = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, mode)
 
-    private fun hasNoLiveRegion(): SemanticsMatcher =
-        SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+    private fun hasNoLiveRegion(): SemanticsMatcher = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
 
-    private fun setCombatHudContent(hud: GameHudState, reducedMotion: Boolean = true) {
+    private fun setCombatHudContent(
+        hud: GameHudState,
+        reducedMotion: Boolean = true,
+    ) {
         composeRule.setContent {
             AtomStrikeTheme {
                 CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
@@ -50,7 +50,7 @@ class CombatAlertLiveRegionTest {
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},
-                        onSelectWarhead = {}
+                        onSelectWarhead = {},
                     )
                 }
             }
@@ -62,11 +62,12 @@ class CombatAlertLiveRegionTest {
         setCombatHudContent(
             GameHudState(
                 phase = GamePhase.PAUSED,
-                meteorStormActive = true
-            )
+                meteorStormActive = true,
+            ),
         )
 
-        composeRule.onNodeWithText("METEOR STORM DETECTED")
+        composeRule
+            .onNodeWithText("METEOR STORM DETECTED")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
     }
@@ -76,11 +77,12 @@ class CombatAlertLiveRegionTest {
         setCombatHudContent(
             GameHudState(
                 phase = GamePhase.PAUSED,
-                orbitalLaserActive = true
-            )
+                orbitalLaserActive = true,
+            ),
         )
 
-        composeRule.onNodeWithText("TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM")
+        composeRule
+            .onNodeWithText("TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
     }
@@ -90,11 +92,12 @@ class CombatAlertLiveRegionTest {
         setCombatHudContent(
             GameHudState(
                 phase = GamePhase.PAUSED,
-                waveBannerText = "WAVE 3 INCOMING"
-            )
+                waveBannerText = "WAVE 3 INCOMING",
+            ),
         )
 
-        composeRule.onNodeWithText("WAVE 3 INCOMING")
+        composeRule
+            .onNodeWithText("WAVE 3 INCOMING")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
     }
@@ -104,11 +107,12 @@ class CombatAlertLiveRegionTest {
         setCombatHudContent(
             GameHudState(
                 phase = GamePhase.PAUSED,
-                calloutBanner = "SUPPLY DROP INBOUND"
-            )
+                calloutBanner = "SUPPLY DROP INBOUND",
+            ),
         )
 
-        composeRule.onNodeWithText("SUPPLY DROP INBOUND")
+        composeRule
+            .onNodeWithText("SUPPLY DROP INBOUND")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
     }
@@ -119,11 +123,12 @@ class CombatAlertLiveRegionTest {
             GameHudState(
                 phase = GamePhase.PAUSED,
                 overdriveActive = true,
-                overdriveFraction = 0.75f
-            )
+                overdriveFraction = 0.75f,
+            ),
         )
 
-        composeRule.onNodeWithText("OVERDRIVE 2X")
+        composeRule
+            .onNodeWithText("OVERDRIVE 2X")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
     }
@@ -134,15 +139,17 @@ class CombatAlertLiveRegionTest {
             GameHudState(
                 phase = GamePhase.PAUSED,
                 activeBossName = "Colossus Dreadnought",
-                activeBossHpFraction = 0.75f
-            )
+                activeBossHpFraction = 0.75f,
+            ),
         )
 
-        composeRule.onNodeWithText("COLOSSUS DREADNOUGHT")
+        composeRule
+            .onNodeWithText("COLOSSUS DREADNOUGHT")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
 
-        composeRule.onNodeWithText("75%")
+        composeRule
+            .onNodeWithText("75%")
             .assertIsDisplayed()
             .assert(hasNoLiveRegion())
     }
@@ -152,8 +159,8 @@ class CombatAlertLiveRegionTest {
         var hudState by mutableStateOf(
             GameHudState(
                 phase = GamePhase.PAUSED,
-                calloutBanner = "REINFORCEMENTS DEPLOYED"
-            )
+                calloutBanner = "REINFORCEMENTS DEPLOYED",
+            ),
         )
 
         composeRule.setContent {
@@ -165,13 +172,14 @@ class CombatAlertLiveRegionTest {
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},
-                        onSelectWarhead = {}
+                        onSelectWarhead = {},
                     )
                 }
             }
         }
 
-        composeRule.onNodeWithText("REINFORCEMENTS DEPLOYED")
+        composeRule
+            .onNodeWithText("REINFORCEMENTS DEPLOYED")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
 
@@ -180,7 +188,8 @@ class CombatAlertLiveRegionTest {
         composeRule.mainClock.advanceTimeBy(50L)
 
         // Mid-fade-out, the banner retains its last non-null text rather than emitting ""
-        composeRule.onNodeWithText("REINFORCEMENTS DEPLOYED")
+        composeRule
+            .onNodeWithText("REINFORCEMENTS DEPLOYED")
             .assert(hasLiveRegion(LiveRegionMode.Polite))
         composeRule.onNodeWithText("").assertDoesNotExist()
 
@@ -190,10 +199,11 @@ class CombatAlertLiveRegionTest {
 
     @Test
     fun `skin unlocked banner in game over overlay uses polite live region`() {
-        val hud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS)
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS),
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -203,12 +213,13 @@ class CombatAlertLiveRegionTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
 
-        composeRule.onNodeWithTag("debrief_unlocked_skin_arctic_aegis")
+        composeRule
+            .onNodeWithTag("debrief_unlocked_skin_arctic_aegis")
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))

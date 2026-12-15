@@ -20,7 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DailyOperationDeterminismTest {
-
     private lateinit var soundA: ProceduralSoundEngine
     private lateinit var soundB: ProceduralSoundEngine
     private lateinit var simA: GameSimulation
@@ -31,44 +30,56 @@ class DailyOperationDeterminismTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        soundA = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        soundB = ProceduralSoundEngine(context).apply {
-            sfxEnabled = false
-            hapticsEnabled = false
-        }
-        simA = GameSimulation(soundA).apply {
-            listener = object : SimulationListener {
-                override fun onHudSnapshot(state: GameHudState) { hudA = state }
-                override fun onRunEnded(
-                    runId: Long,
-                    score: Int,
-                    wave: Int,
-                    kills: Int,
-                    bossesDefeated: Int,
-                    difficulty: DifficultyMode,
-                    skin: SiloSkin,
-                    map: BattleMap
-                ) = Unit
+        soundA =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
-        }
-        simB = GameSimulation(soundB).apply {
-            listener = object : SimulationListener {
-                override fun onHudSnapshot(state: GameHudState) { hudB = state }
-                override fun onRunEnded(
-                    runId: Long,
-                    score: Int,
-                    wave: Int,
-                    kills: Int,
-                    bossesDefeated: Int,
-                    difficulty: DifficultyMode,
-                    skin: SiloSkin,
-                    map: BattleMap
-                ) = Unit
+        soundB =
+            ProceduralSoundEngine(context).apply {
+                sfxEnabled = false
+                hapticsEnabled = false
             }
-        }
+        simA =
+            GameSimulation(soundA).apply {
+                listener =
+                    object : SimulationListener {
+                        override fun onHudSnapshot(state: GameHudState) {
+                            hudA = state
+                        }
+
+                        override fun onRunEnded(
+                            runId: Long,
+                            score: Int,
+                            wave: Int,
+                            kills: Int,
+                            bossesDefeated: Int,
+                            difficulty: DifficultyMode,
+                            skin: SiloSkin,
+                            map: BattleMap,
+                        ) = Unit
+                    }
+            }
+        simB =
+            GameSimulation(soundB).apply {
+                listener =
+                    object : SimulationListener {
+                        override fun onHudSnapshot(state: GameHudState) {
+                            hudB = state
+                        }
+
+                        override fun onRunEnded(
+                            runId: Long,
+                            score: Int,
+                            wave: Int,
+                            kills: Int,
+                            bossesDefeated: Int,
+                            difficulty: DifficultyMode,
+                            skin: SiloSkin,
+                            map: BattleMap,
+                        ) = Unit
+                    }
+            }
     }
 
     @After
@@ -125,7 +136,7 @@ class DailyOperationDeterminismTest {
         assertEquals(GamePhase.UPGRADE_DRAFT, hudB.phase)
         assertEquals(
             hudA.upgradeChoices.map { it.id },
-            hudB.upgradeChoices.map { it.id }
+            hudB.upgradeChoices.map { it.id },
         )
 
         // Reroll draft must also be deterministic
@@ -135,7 +146,7 @@ class DailyOperationDeterminismTest {
         simB.drainPendingCommands()
         assertEquals(
             hudA.upgradeChoices.map { it.id },
-            hudB.upgradeChoices.map { it.id }
+            hudB.upgradeChoices.map { it.id },
         )
     }
 }

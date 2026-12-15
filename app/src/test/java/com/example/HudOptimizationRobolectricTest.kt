@@ -58,7 +58,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w800dp-h360dp-land-xhdpi")
 class HudOptimizationRobolectricTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -66,10 +65,11 @@ class HudOptimizationRobolectricTest {
     fun `root AtomStrikeScreen does not recompose across 60 simulated 50ms gameplay ticks`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val viewModelStore = ViewModelStore()
-        val viewModel = ViewModelProvider(
-            viewModelStore,
-            ViewModelProvider.AndroidViewModelFactory.getInstance(app)
-        )[GameViewModel::class.java]
+        val viewModel =
+            ViewModelProvider(
+                viewModelStore,
+                ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+            )[GameViewModel::class.java]
 
         try {
             // Transition to PLAYING before mounting so initial composition is in active combat
@@ -84,8 +84,8 @@ class HudOptimizationRobolectricTest {
                     maxShield = 100f,
                     empCharge = 0.4f,
                     laserCharge = 0.5f,
-                    nukeCharge = 0.2f
-                )
+                    nukeCharge = 0.2f,
+                ),
             )
 
             var rootComposeCount = 0
@@ -94,7 +94,7 @@ class HudOptimizationRobolectricTest {
                     AtomStrikeScreen(
                         viewModel = viewModel,
                         mountGlView = false,
-                        onRootCompose = { rootComposeCount++ }
+                        onRootCompose = { rootComposeCount++ },
                     )
                 }
             }
@@ -115,8 +115,8 @@ class HudOptimizationRobolectricTest {
                         reloadProgress = (tick % 10) / 10f,
                         empCharge = (tick / 80f).coerceAtMost(0.95f),
                         laserCharge = (tick / 90f).coerceAtMost(0.95f),
-                        nukeCharge = (tick / 100f).coerceAtMost(0.95f)
-                    )
+                        nukeCharge = (tick / 100f).coerceAtMost(0.95f),
+                    ),
                 )
                 viewModel.onProjectedOverlaySnapshot(sampleProjectedOverlay(tick))
                 viewModel.onNukeFlashAlpha(if (tick in 10..20) (21 - tick) * 0.04f else 0f)
@@ -126,7 +126,7 @@ class HudOptimizationRobolectricTest {
             assertEquals(
                 "AtomStrikeScreen must not recompose on steady 20 Hz gameplay HUD, overlay, or flash updates",
                 baselineRootCount,
-                rootComposeCount
+                rootComposeCount,
             )
 
             // Verify HUD telemetry and projected overlays still updated on screen
@@ -141,14 +141,15 @@ class HudOptimizationRobolectricTest {
 
     @Test
     fun `CombatHud does not recompose when only projected overlays update and batches 14 bars in one Canvas`() {
-        val hud = GameHudState(
-            phase = GamePhase.PLAYING,
-            wave = 4,
-            score = 4200,
-            empCharge = 0.3f,
-            laserCharge = 0.4f,
-            nukeCharge = 0.5f
-        )
+        val hud =
+            GameHudState(
+                phase = GamePhase.PLAYING,
+                wave = 4,
+                score = 4200,
+                empCharge = 0.3f,
+                laserCharge = 0.4f,
+                nukeCharge = 0.5f,
+            )
         val overlayFlow = MutableStateFlow(sampleProjectedOverlay(0))
         var hudScopeComposeCount = 0
 
@@ -164,7 +165,7 @@ class HudOptimizationRobolectricTest {
                         onFireSuperweapon = {},
                         onSelectWarhead = {},
                         isPaused = false,
-                        projectedOverlayStateFlow = overlayFlow
+                        projectedOverlayStateFlow = overlayFlow,
                     )
                 }
             }
@@ -180,7 +181,7 @@ class HudOptimizationRobolectricTest {
         assertEquals(
             "CombatHud must not recompose when only ProjectedOverlayState emits",
             baselineHudCount,
-            hudScopeComposeCount
+            hudScopeComposeCount,
         )
 
         // Single Canvas node renders all 14 enemy health bars
@@ -209,7 +210,7 @@ class HudOptimizationRobolectricTest {
                         accentColor = AegisCyan,
                         isActive = false,
                         freezePulses = freezePulses,
-                        onActivate = {}
+                        onActivate = {},
                     )
                 }
             }
@@ -241,7 +242,7 @@ class HudOptimizationRobolectricTest {
         assertEquals(
             "Ready SuperweaponPad must isolate pulse reads to drawBehind without recomposing",
             readyBaseline,
-            padComposeCount
+            padComposeCount,
         )
 
         // 3. Paused while ready: freezePulses = true stops transition -> zero recompositions
@@ -270,8 +271,8 @@ class HudOptimizationRobolectricTest {
                 overdriveFraction = 0f,
                 empCharge = 0.2f,
                 laserCharge = 0.3f,
-                nukeCharge = 0.4f
-            )
+                nukeCharge = 0.4f,
+            ),
         )
         var isPaused by mutableStateOf(false)
         var siblingComposeCount = 0
@@ -287,7 +288,7 @@ class HudOptimizationRobolectricTest {
                         onToggleSfx = {},
                         onFireSuperweapon = {},
                         onSelectWarhead = {},
-                        isPaused = isPaused
+                        isPaused = isPaused,
                     )
                 }
             }
@@ -316,7 +317,7 @@ class HudOptimizationRobolectricTest {
         assertEquals(
             "Active Overdrive pulse must not recompose CombatHud or sibling panels",
             activeBaseline,
-            siblingComposeCount
+            siblingComposeCount,
         )
 
         // Paused while Overdrive ON: freezes animations cleanly
@@ -342,17 +343,18 @@ class HudOptimizationRobolectricTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 CombatHud(
-                    hud = GameHudState(
-                        phase = GamePhase.PLAYING,
-                        empCharge = 1.0f,
-                        laserCharge = 1.0f,
-                        nukeCharge = 1.0f
-                    ),
+                    hud =
+                        GameHudState(
+                            phase = GamePhase.PLAYING,
+                            empCharge = 1.0f,
+                            laserCharge = 1.0f,
+                            nukeCharge = 1.0f,
+                        ),
                     sfxEnabled = true,
                     onPause = { pauseClicks++ },
                     onToggleSfx = { sfxClicks++ },
                     onFireSuperweapon = { firedSuperweapons.add(it) },
-                    onSelectWarhead = { selectedWarheads.add(it) }
+                    onSelectWarhead = { selectedWarheads.add(it) },
                 )
             }
         }
@@ -370,11 +372,11 @@ class HudOptimizationRobolectricTest {
         assertEquals(1, pauseClicks)
         assertEquals(
             listOf(WarheadMode.THERMOBARIC, WarheadMode.CRYO_SHATTER, WarheadMode.RAIL_LANCE),
-            selectedWarheads
+            selectedWarheads,
         )
         assertEquals(
             listOf(SuperweaponType.EMP_PULSE, SuperweaponType.ORBITAL_LASER, SuperweaponType.ATOM_STRIKE),
-            firedSuperweapons
+            firedSuperweapons,
         )
     }
 
@@ -385,22 +387,23 @@ class HudOptimizationRobolectricTest {
         val sim = GameSimulation(soundEngine)
         val snapshots = mutableListOf<GameHudState>()
 
-        sim.listener = object : SimulationListener {
-            override fun onHudSnapshot(state: GameHudState) {
-                snapshots.add(state)
-            }
+        sim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    snapshots.add(state)
+                }
 
-            override fun onRunEnded(
-                runId: Long,
-                score: Int,
-                wave: Int,
-                kills: Int,
-                bossesDefeated: Int,
-                difficulty: DifficultyMode,
-                skin: SiloSkin,
-                map: BattleMap
-            ) = Unit
-        }
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
 
         try {
             sim.startNewRun()
@@ -416,7 +419,7 @@ class HudOptimizationRobolectricTest {
             assertSame(
                 "Steady PLAYING ticks must reuse cached activeUpgradesSnapshot instance",
                 snapshots[0].activeUpgrades,
-                snapshots[1].activeUpgrades
+                snapshots[1].activeUpgrades,
             )
             assertSame(snapshots[1].activeUpgrades, snapshots[2].activeUpgrades)
 
@@ -431,7 +434,7 @@ class HudOptimizationRobolectricTest {
             assertSame(
                 "Steady ticks after upgrade must reuse the new cached snapshot",
                 afterUpgrade,
-                snapshots.last().activeUpgrades
+                snapshots.last().activeUpgrades,
             )
         } finally {
             soundEngine.release()
@@ -439,27 +442,29 @@ class HudOptimizationRobolectricTest {
     }
 
     private fun sampleProjectedOverlay(tick: Int): ProjectedOverlayState {
-        val bars = (1..14).map { idx ->
-            ProjectedEnemyBar(
-                id = idx,
-                screenX = ((idx * 0.06f) + tick * 0.002f).coerceIn(0.05f, 0.95f),
-                screenY = (0.20f + (idx % 5) * 0.12f).coerceIn(0.1f, 0.85f),
-                hpFraction = (1f - (idx * 0.05f) - tick * 0.003f).coerceIn(0.05f, 1f),
-                isFrozen = idx % 4 == 0,
-                isBoss = idx == 14
-            )
-        }
-        val popups = (1..14).map { idx ->
-            ProjectedFloatingText(
-                id = idx,
-                text = if (idx == 14) "CRIT 14" else "+${100 + tick}",
-                screenX = (0.10f + idx * 0.055f).coerceIn(0.05f, 0.95f),
-                screenY = (0.30f + (idx % 4) * 0.10f - tick * 0.001f).coerceIn(0.1f, 0.85f),
-                alpha = (1f - tick * 0.01f).coerceIn(0.2f, 1f),
-                colorHex = if (idx == 14) 0xFFFFD166 else 0xFFF3F6FA,
-                isLarge = idx == 14
-            )
-        }
+        val bars =
+            (1..14).map { idx ->
+                ProjectedEnemyBar(
+                    id = idx,
+                    screenX = ((idx * 0.06f) + tick * 0.002f).coerceIn(0.05f, 0.95f),
+                    screenY = (0.20f + (idx % 5) * 0.12f).coerceIn(0.1f, 0.85f),
+                    hpFraction = (1f - (idx * 0.05f) - tick * 0.003f).coerceIn(0.05f, 1f),
+                    isFrozen = idx % 4 == 0,
+                    isBoss = idx == 14,
+                )
+            }
+        val popups =
+            (1..14).map { idx ->
+                ProjectedFloatingText(
+                    id = idx,
+                    text = if (idx == 14) "CRIT 14" else "+${100 + tick}",
+                    screenX = (0.10f + idx * 0.055f).coerceIn(0.05f, 0.95f),
+                    screenY = (0.30f + (idx % 4) * 0.10f - tick * 0.001f).coerceIn(0.1f, 0.85f),
+                    alpha = (1f - tick * 0.01f).coerceIn(0.2f, 1f),
+                    colorHex = if (idx == 14) 0xFFFFD166 else 0xFFF3F6FA,
+                    isLarge = idx == 14,
+                )
+            }
         return ProjectedOverlayState(projectedBars = bars, projectedPopups = popups)
     }
 }

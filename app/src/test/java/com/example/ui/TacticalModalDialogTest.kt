@@ -50,26 +50,28 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class TacticalModalDialogTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val isDialogMatcher = SemanticsMatcher.expectValue(SemanticsProperties.IsDialog, Unit)
 
-    private val hasNonEmptyPaneTitle = SemanticsMatcher("has non-empty paneTitle") { node ->
-        node.config.contains(SemanticsProperties.PaneTitle) &&
-            node.config[SemanticsProperties.PaneTitle].isNotBlank()
-    }
+    private val hasNonEmptyPaneTitle =
+        SemanticsMatcher("has non-empty paneTitle") { node ->
+            node.config.contains(SemanticsProperties.PaneTitle) &&
+                node.config[SemanticsProperties.PaneTitle].isNotBlank()
+        }
 
-    private val sampleUpgrades: List<UpgradeDefinition> = listOf(
-        UpgradeCatalog.all.first { it.id == UpgradeId.REPAIR_NANOBOTS },
-        UpgradeCatalog.all.first { it.id == UpgradeId.AEGIS_CAPACITOR },
-        UpgradeCatalog.all.first { it.id == UpgradeId.CLUSTER_MUNITIONS }
-    )
+    private val sampleUpgrades: List<UpgradeDefinition> =
+        listOf(
+            UpgradeCatalog.all.first { it.id == UpgradeId.REPAIR_NANOBOTS },
+            UpgradeCatalog.all.first { it.id == UpgradeId.AEGIS_CAPACITOR },
+            UpgradeCatalog.all.first { it.id == UpgradeId.CLUSTER_MUNITIONS },
+        )
 
     private fun assertDialogSemanticsAndPaneTitle(modalTag: String) {
         composeRule.onNode(isDialogMatcher).assertExists()
-        composeRule.onNodeWithTag(modalTag)
+        composeRule
+            .onNodeWithTag(modalTag)
             .assertIsDisplayed()
             .assert(hasNonEmptyPaneTitle)
     }
@@ -86,7 +88,7 @@ class TacticalModalDialogTest {
                     selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -107,7 +109,7 @@ class TacticalModalDialogTest {
                     previewedSkin = SiloSkin.DESERT_VANGUARD,
                     onPreviewSkin = {},
                     onEquipSkin = {},
-                    onClose = {}
+                    onClose = {},
                 )
             }
         }
@@ -135,19 +137,20 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 LeaderboardOverlay(
-                    scores = listOf(
-                        HighScoreRecord(
-                            id = 1,
-                            score = 42_000,
-                            waveReached = 6,
-                            kills = 90,
-                            bossesDefeated = 1,
-                            difficultyName = DifficultyMode.STANDARD.name,
-                            skinName = SiloSkin.DESERT_VANGUARD.name,
-                            mapName = BattleMap.TOKYO.name
-                        )
-                    ),
-                    onClose = {}
+                    scores =
+                        listOf(
+                            HighScoreRecord(
+                                id = 1,
+                                score = 42_000,
+                                waveReached = 6,
+                                kills = 90,
+                                bossesDefeated = 1,
+                                difficultyName = DifficultyMode.STANDARD.name,
+                                skinName = SiloSkin.DESERT_VANGUARD.name,
+                                mapName = BattleMap.TOKYO.name,
+                            ),
+                        ),
+                    onClose = {},
                 )
             }
         }
@@ -166,7 +169,7 @@ class TacticalModalDialogTest {
                     onToggleHaptics = {},
                     onResume = {},
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -179,14 +182,15 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 UpgradeDraftOverlay(
-                    hud = GameHudState(
-                        phase = GamePhase.UPGRADE_DRAFT,
-                        wave = 2,
-                        upgradeChoices = sampleUpgrades
-                    ),
+                    hud =
+                        GameHudState(
+                            phase = GamePhase.UPGRADE_DRAFT,
+                            wave = 2,
+                            upgradeChoices = sampleUpgrades,
+                        ),
                     onPickUpgrade = {},
                     onReroll = {},
-                    onSkip = {}
+                    onSkip = {},
                 )
             }
         }
@@ -204,7 +208,7 @@ class TacticalModalDialogTest {
                     onEquipSkin = {},
                     onRestart = {},
                     onOpenArmory = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -218,12 +222,13 @@ class TacticalModalDialogTest {
 
     @Test
     fun pausedPhase_tabTraversalStaysInsidePauseOverlayAndNeverReachesCombatHud() {
-        val pausedHud = GameHudState(
-            phase = GamePhase.PAUSED,
-            empCharge = 1f,
-            laserCharge = 1f,
-            nukeCharge = 1f
-        )
+        val pausedHud =
+            GameHudState(
+                phase = GamePhase.PAUSED,
+                empCharge = 1f,
+                laserCharge = 1f,
+                nukeCharge = 1f,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -233,7 +238,7 @@ class TacticalModalDialogTest {
                     onPause = {},
                     onToggleSfx = {},
                     onFireSuperweapon = {},
-                    onSelectWarhead = {}
+                    onSelectWarhead = {},
                 )
                 PauseOverlay(
                     sfxEnabled = true,
@@ -242,7 +247,7 @@ class TacticalModalDialogTest {
                     onToggleHaptics = {},
                     onResume = {},
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -251,13 +256,14 @@ class TacticalModalDialogTest {
         // Initial focus lands inside PauseOverlay dialog container
         composeRule.onNodeWithTag("pause_modal").assertIsFocused()
 
-        val combatHudControlTags = listOf(
-            "hud_sfx_toggle",
-            "pause_button",
-            "superweapon_emp_pulse",
-            "superweapon_orbital_laser",
-            "superweapon_atom_strike"
-        )
+        val combatHudControlTags =
+            listOf(
+                "hud_sfx_toggle",
+                "pause_button",
+                "superweapon_emp_pulse",
+                "superweapon_orbital_laser",
+                "superweapon_atom_strike",
+            )
 
         // Cycle Tab 12 times (more than all focusable items inside PauseOverlay)
         repeat(12) {
@@ -281,50 +287,68 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 when (activeOverlay) {
-                    0 -> MapsOverlay(
-                        selectedMap = BattleMap.TOKYO,
-                        onSelectMap = {},
-                        onDeployNow = {},
-                        onClose = { dismissedCount++ }
-                    )
-                    1 -> ArmoryOverlay(
-                        profile = CareerProfile(),
-                        previewedSkin = SiloSkin.DESERT_VANGUARD,
-                        onPreviewSkin = {},
-                        onEquipSkin = {},
-                        onClose = { dismissedCount++ }
-                    )
-                    2 -> CodexOverlay(onClose = { dismissedCount++ })
-                    3 -> LeaderboardOverlay(scores = emptyList(), onClose = { dismissedCount++ })
-                    4 -> PauseOverlay(
-                        sfxEnabled = true,
-                        hapticsEnabled = true,
-                        onToggleSfx = {},
-                        onToggleHaptics = {},
-                        onResume = { dismissedCount++ },
-                        onRestart = {},
-                        onReturnMenu = {}
-                    )
-                    5 -> GameOverOverlay(
-                        hud = GameHudState(phase = GamePhase.GAME_OVER),
-                        profile = CareerProfile(),
-                        onEquipSkin = {},
-                        onRestart = {},
-                        onOpenArmory = {},
-                        onReturnMenu = { dismissedCount++ }
-                    )
+                    0 -> {
+                        MapsOverlay(
+                            selectedMap = BattleMap.TOKYO,
+                            onSelectMap = {},
+                            onDeployNow = {},
+                            onClose = { dismissedCount++ },
+                        )
+                    }
+
+                    1 -> {
+                        ArmoryOverlay(
+                            profile = CareerProfile(),
+                            previewedSkin = SiloSkin.DESERT_VANGUARD,
+                            onPreviewSkin = {},
+                            onEquipSkin = {},
+                            onClose = { dismissedCount++ },
+                        )
+                    }
+
+                    2 -> {
+                        CodexOverlay(onClose = { dismissedCount++ })
+                    }
+
+                    3 -> {
+                        LeaderboardOverlay(scores = emptyList(), onClose = { dismissedCount++ })
+                    }
+
+                    4 -> {
+                        PauseOverlay(
+                            sfxEnabled = true,
+                            hapticsEnabled = true,
+                            onToggleSfx = {},
+                            onToggleHaptics = {},
+                            onResume = { dismissedCount++ },
+                            onRestart = {},
+                            onReturnMenu = {},
+                        )
+                    }
+
+                    5 -> {
+                        GameOverOverlay(
+                            hud = GameHudState(phase = GamePhase.GAME_OVER),
+                            profile = CareerProfile(),
+                            onEquipSkin = {},
+                            onRestart = {},
+                            onOpenArmory = {},
+                            onReturnMenu = { dismissedCount++ },
+                        )
+                    }
                 }
             }
         }
 
-        val modalTags = listOf(
-            "maps_modal",
-            "armory_modal",
-            "codex_modal",
-            "leaderboard_modal",
-            "pause_modal",
-            "game_over_modal"
-        )
+        val modalTags =
+            listOf(
+                "maps_modal",
+                "armory_modal",
+                "codex_modal",
+                "leaderboard_modal",
+                "pause_modal",
+                "game_over_modal",
+            )
 
         modalTags.forEachIndexed { index, tag ->
             activeOverlay = index
@@ -352,14 +376,15 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 UpgradeDraftOverlay(
-                    hud = GameHudState(
-                        phase = GamePhase.UPGRADE_DRAFT,
-                        wave = 3,
-                        upgradeChoices = sampleUpgrades
-                    ),
+                    hud =
+                        GameHudState(
+                            phase = GamePhase.UPGRADE_DRAFT,
+                            wave = 3,
+                            upgradeChoices = sampleUpgrades,
+                        ),
                     onPickUpgrade = { picked = it },
                     onReroll = {},
-                    onSkip = { skipped = true }
+                    onSkip = { skipped = true },
                 )
             }
         }
@@ -377,7 +402,8 @@ class TacticalModalDialogTest {
 
         // All 3 upgrade cards are focusable and activatable
         for (i in 0..2) {
-            composeRule.onNode(hasTestTag("upgrade_card_$i") and isFocusable())
+            composeRule
+                .onNode(hasTestTag("upgrade_card_$i") and isFocusable())
                 .assertIsDisplayed()
         }
         composeRule.onNodeWithTag("upgrade_card_1").performClick()
@@ -391,15 +417,16 @@ class TacticalModalDialogTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 UpgradeDraftOverlay(
-                    hud = GameHudState(
-                        phase = GamePhase.UPGRADE_DRAFT,
-                        wave = 3,
-                        upgradeChoices = sampleUpgrades
-                    ),
+                    hud =
+                        GameHudState(
+                            phase = GamePhase.UPGRADE_DRAFT,
+                            wave = 3,
+                            upgradeChoices = sampleUpgrades,
+                        ),
                     onPickUpgrade = {},
                     onReroll = {},
                     onSkip = {},
-                    onPause = { pauseCount++ }
+                    onPause = { pauseCount++ },
                 )
             }
         }
@@ -429,7 +456,7 @@ class TacticalModalDialogTest {
                     onToggleHaptics = {},
                     onResume = { resumeCount++ },
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -468,28 +495,36 @@ class TacticalModalDialogTest {
 
             AtomStrikeTheme {
                 when (activeModal) {
-                    ActiveModal.NONE -> TitleOverlay(
-                        profile = CareerProfile(),
-                        selectedMap = BattleMap.TOKYO,
-                        selectedDifficulty = DifficultyMode.STANDARD,
-                        onSelectDifficulty = {},
-                        onPlayNow = {},
-                        onOpenMaps = { activeModal = ActiveModal.MAPS },
-                        onOpenArmory = { activeModal = ActiveModal.ARMORY },
-                        onOpenCodex = { activeModal = ActiveModal.CODEX },
-                        onOpenLeaderboard = { activeModal = ActiveModal.LEADERBOARD },
-                        onToggleSfx = {},
-                        onToggleHaptics = {},
-                        restoreFocusModal = restoreModal,
-                        onFocusRestored = { restoreModal = null }
-                    )
-                    ActiveModal.MAPS -> MapsOverlay(
-                        selectedMap = BattleMap.TOKYO,
-                        onSelectMap = {},
-                        onDeployNow = {},
-                        onClose = { activeModal = ActiveModal.NONE }
-                    )
-                    else -> Unit
+                    ActiveModal.NONE -> {
+                        TitleOverlay(
+                            profile = CareerProfile(),
+                            selectedMap = BattleMap.TOKYO,
+                            selectedDifficulty = DifficultyMode.STANDARD,
+                            onSelectDifficulty = {},
+                            onPlayNow = {},
+                            onOpenMaps = { activeModal = ActiveModal.MAPS },
+                            onOpenArmory = { activeModal = ActiveModal.ARMORY },
+                            onOpenCodex = { activeModal = ActiveModal.CODEX },
+                            onOpenLeaderboard = { activeModal = ActiveModal.LEADERBOARD },
+                            onToggleSfx = {},
+                            onToggleHaptics = {},
+                            restoreFocusModal = restoreModal,
+                            onFocusRestored = { restoreModal = null },
+                        )
+                    }
+
+                    ActiveModal.MAPS -> {
+                        MapsOverlay(
+                            selectedMap = BattleMap.TOKYO,
+                            onSelectMap = {},
+                            onDeployNow = {},
+                            onClose = { activeModal = ActiveModal.NONE },
+                        )
+                    }
+
+                    else -> {
+                        Unit
+                    }
                 }
             }
         }
@@ -529,7 +564,7 @@ class TacticalModalDialogTest {
                     onToggleSfx = {},
                     onFireSuperweapon = {},
                     onSelectWarhead = {},
-                    pauseButtonFocusRequester = pauseFocusRequester
+                    pauseButtonFocusRequester = pauseFocusRequester,
                 )
                 if (phase == GamePhase.PAUSED) {
                     PauseOverlay(
@@ -539,7 +574,7 @@ class TacticalModalDialogTest {
                         onToggleHaptics = {},
                         onResume = { phase = GamePhase.PLAYING },
                         onRestart = {},
-                        onReturnMenu = {}
+                        onReturnMenu = {},
                     )
                 }
             }

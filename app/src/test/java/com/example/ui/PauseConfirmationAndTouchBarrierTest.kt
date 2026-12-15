@@ -34,7 +34,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PauseConfirmationAndTouchBarrierTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -55,7 +54,7 @@ class PauseConfirmationAndTouchBarrierTest {
                     onToggleHaptics = {},
                     onResume = {},
                     onRestart = { restarts++ },
-                    onReturnMenu = { menuExits++ }
+                    onReturnMenu = { menuExits++ },
                 )
             }
         }
@@ -71,7 +70,8 @@ class PauseConfirmationAndTouchBarrierTest {
         composeRule.onNodeWithText("5").assertIsDisplayed()
         composeRule.onNodeWithText("14,850").assertIsDisplayed()
         composeRule.onNodeWithText("64").assertIsDisplayed()
-        composeRule.onNodeWithText("Earned kills, wave record, and score will be saved to your career profile.")
+        composeRule
+            .onNodeWithText("Earned kills, wave record, and score will be saved to your career profile.")
             .assertIsDisplayed()
         composeRule.onNodeWithText("CONFIRM REDEPLOY").assertIsDisplayed()
 
@@ -101,7 +101,7 @@ class PauseConfirmationAndTouchBarrierTest {
                     onToggleHaptics = {},
                     onResume = {},
                     onRestart = { restarts++ },
-                    onReturnMenu = { menuExits++ }
+                    onReturnMenu = { menuExits++ },
                 )
             }
         }
@@ -149,7 +149,7 @@ class PauseConfirmationAndTouchBarrierTest {
                     onToggleHaptics = {},
                     onResume = { resumeCalls++ },
                     onRestart = {},
-                    onReturnMenu = {}
+                    onReturnMenu = {},
                 )
             }
         }
@@ -178,61 +178,78 @@ class PauseConfirmationAndTouchBarrierTest {
         var leakedClicks = 0
         var activeOverlay by mutableStateOf(0)
 
-        val draftHud = GameHudState(
-            phase = GamePhase.UPGRADE_DRAFT,
-            wave = 2,
-            upgradeChoices = UpgradeCatalog.all.take(3),
-            draftRerollsRemaining = 1
-        )
-        val gameOverHud = GameHudState(
-            phase = GamePhase.GAME_OVER,
-            wave = 5,
-            score = 12_000,
-            kills = 48
-        )
+        val draftHud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 2,
+                upgradeChoices = UpgradeCatalog.all.take(3),
+                draftRerollsRemaining = 1,
+            )
+        val gameOverHud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 5,
+                score = 12_000,
+                kills = 48,
+            )
 
         composeRule.setContent {
             AtomStrikeTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Simulated underlying CombatHud / AtomStrikeGlView touch target
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("underlying_touch_layer")
-                            .clickable { leakedClicks++ }
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .testTag("underlying_touch_layer")
+                                .clickable { leakedClicks++ },
                     )
 
                     when (activeOverlay) {
-                        0 -> PauseOverlay(
-                            sfxEnabled = true,
-                            hapticsEnabled = true,
-                            onToggleSfx = {},
-                            onToggleHaptics = {},
-                            onResume = {},
-                            onRestart = {},
-                            onReturnMenu = {}
-                        )
-                        1 -> UpgradeDraftOverlay(
-                            hud = draftHud,
-                            onPickUpgrade = {},
-                            onReroll = {},
-                            onSkip = {}
-                        )
-                        2 -> LeaderboardOverlay(
-                            scores = emptyList(),
-                            onClose = {}
-                        )
-                        3 -> GameOverOverlay(
-                            hud = gameOverHud,
-                            profile = CareerProfile(),
-                            onEquipSkin = {},
-                            onRestart = {},
-                            onOpenArmory = {},
-                            onReturnMenu = {}
-                        )
-                        4 -> CodexOverlay(
-                            onClose = {}
-                        )
+                        0 -> {
+                            PauseOverlay(
+                                sfxEnabled = true,
+                                hapticsEnabled = true,
+                                onToggleSfx = {},
+                                onToggleHaptics = {},
+                                onResume = {},
+                                onRestart = {},
+                                onReturnMenu = {},
+                            )
+                        }
+
+                        1 -> {
+                            UpgradeDraftOverlay(
+                                hud = draftHud,
+                                onPickUpgrade = {},
+                                onReroll = {},
+                                onSkip = {},
+                            )
+                        }
+
+                        2 -> {
+                            LeaderboardOverlay(
+                                scores = emptyList(),
+                                onClose = {},
+                            )
+                        }
+
+                        3 -> {
+                            GameOverOverlay(
+                                hud = gameOverHud,
+                                profile = CareerProfile(),
+                                onEquipSkin = {},
+                                onRestart = {},
+                                onOpenArmory = {},
+                                onReturnMenu = {},
+                            )
+                        }
+
+                        4 -> {
+                            CodexOverlay(
+                                onClose = {},
+                            )
+                        }
                     }
                 }
             }
@@ -249,7 +266,7 @@ class PauseConfirmationAndTouchBarrierTest {
             assertEquals(
                 "Expected overlay $overlayIndex backdrop to consume touch without leaking to underlying layer",
                 0,
-                leakedClicks
+                leakedClicks,
             )
         }
     }

@@ -20,8 +20,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
-import java.io.File
-import java.io.FileOutputStream
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -44,12 +42,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ResponsiveHudAndOverlaysTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -61,19 +60,20 @@ class ResponsiveHudAndOverlaysTest {
         fontScale: Float = 1f,
         horizontalInsetDp: Dp = 0.dp,
         verticalInsetDp: Dp = 0.dp,
-        content: @Composable () -> Unit
+        content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
             rootView = LocalView.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale)
+                LocalDensity provides Density(density = 1f, fontScale = fontScale),
             ) {
                 AtomStrikeTheme {
                     Box(modifier = Modifier.size(widthDp, heightDp)) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = horizontalInsetDp, vertical = verticalInsetDp)
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = horizontalInsetDp, vertical = verticalInsetDp),
                         ) {
                             content()
                         }
@@ -84,29 +84,39 @@ class ResponsiveHudAndOverlaysTest {
         composeRule.waitForIdle()
     }
 
-    private fun assertInsideViewport(bounds: DpRect, widthDp: Dp, heightDp: Dp, label: String) {
+    private fun assertInsideViewport(
+        bounds: DpRect,
+        widthDp: Dp,
+        heightDp: Dp,
+        label: String,
+    ) {
         assertTrue(
             "$label left (${bounds.left}) should be >= 0.dp",
-            bounds.left >= -0.5.dp
+            bounds.left >= -0.5.dp,
         )
         assertTrue(
             "$label top (${bounds.top}) should be >= 0.dp",
-            bounds.top >= -0.5.dp
+            bounds.top >= -0.5.dp,
         )
         assertTrue(
             "$label right (${bounds.right}) should be <= $widthDp",
-            bounds.right <= widthDp + 0.5.dp
+            bounds.right <= widthDp + 0.5.dp,
         )
         assertTrue(
             "$label bottom (${bounds.bottom}) should be <= $heightDp",
-            bounds.bottom <= heightDp + 0.5.dp
+            bounds.bottom <= heightDp + 0.5.dp,
         )
     }
 
-    private fun assertNoHorizontalOverlap(left: DpRect, right: DpRect, leftLabel: String, rightLabel: String) {
+    private fun assertNoHorizontalOverlap(
+        left: DpRect,
+        right: DpRect,
+        leftLabel: String,
+        rightLabel: String,
+    ) {
         assertTrue(
             "$leftLabel right (${left.right}) overlaps $rightLabel left (${right.left})",
-            left.right <= right.left + 0.5.dp
+            left.right <= right.left + 0.5.dp,
         )
     }
 
@@ -126,7 +136,11 @@ class ResponsiveHudAndOverlaysTest {
         }
     }
 
-    private fun assertNoTextTruncation(node: SemanticsNodeInteraction, expectedText: String, label: String) {
+    private fun assertNoTextTruncation(
+        node: SemanticsNodeInteraction,
+        expectedText: String,
+        label: String,
+    ) {
         val results = mutableListOf<TextLayoutResult>()
         val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
         action?.invoke(results)
@@ -135,29 +149,30 @@ class ResponsiveHudAndOverlaysTest {
         assertTrue("$label should have positive width (was ${layout.size.width})", layout.size.width > 0)
         assertFalse(
             "$label should not be truncated with ellipsis (width=${layout.size.width}, ellipsized=${layout.isLineEllipsized(0)})",
-            layout.isLineEllipsized(0)
+            layout.isLineEllipsized(0),
         )
         val visibleEnd = layout.getLineEnd(0, visibleEnd = true)
         assertTrue(
             "$label should render all ${expectedText.length} characters (visibleEnd=$visibleEnd)",
-            visibleEnd >= expectedText.length
+            visibleEnd >= expectedText.length,
         )
     }
 
-    private fun sampleBossHud(): GameHudState = GameHudState(
-        phase = GamePhase.PLAYING,
-        wave = 5,
-        score = 14850,
-        combo = 4,
-        hull = 82f,
-        maxHull = 100f,
-        shield = 100f,
-        maxShield = 100f,
-        waveEnemiesRemaining = 4,
-        activeBossName = "Colossus Dreadnought",
-        activeBossHpFraction = 0.68f,
-        selectedMap = BattleMap.TOKYO
-    )
+    private fun sampleBossHud(): GameHudState =
+        GameHudState(
+            phase = GamePhase.PLAYING,
+            wave = 5,
+            score = 14850,
+            combo = 4,
+            hull = 82f,
+            maxHull = 100f,
+            shield = 100f,
+            maxShield = 100f,
+            waveEnemiesRemaining = 4,
+            activeBossName = "Colossus Dreadnought",
+            activeBossHpFraction = 0.68f,
+            selectedMap = BattleMap.TOKYO,
+        )
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land-mdpi")
@@ -168,7 +183,7 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(
             widthDp = viewportW,
             heightDp = viewportH,
-            horizontalInsetDp = 48.dp
+            horizontalInsetDp = 48.dp,
         ) {
             CombatHud(
                 hud = sampleBossHud(),
@@ -176,7 +191,7 @@ class ResponsiveHudAndOverlaysTest {
                 onPause = {},
                 onToggleSfx = {},
                 onFireSuperweapon = {},
-                onSelectWarhead = {}
+                onSelectWarhead = {},
             )
         }
 
@@ -209,7 +224,7 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(
             widthDp = viewportW,
             heightDp = viewportH,
-            fontScale = 1.3f
+            fontScale = 1.3f,
         ) {
             PauseOverlay(
                 sfxEnabled = true,
@@ -218,7 +233,7 @@ class ResponsiveHudAndOverlaysTest {
                 onToggleHaptics = {},
                 onResume = {},
                 onRestart = {},
-                onReturnMenu = {}
+                onReturnMenu = {},
             )
         }
 
@@ -245,26 +260,28 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(
             widthDp = viewportW,
             heightDp = viewportH,
-            fontScale = 1.3f
+            fontScale = 1.3f,
         ) {
             GameOverOverlay(
-                hud = sampleBossHud().copy(
-                    phase = GamePhase.GAME_OVER,
-                    kills = 87,
-                    bossesDefeated = 2,
-                    isNewHighScore = true,
-                    newlyUnlockedSkins = listOf(SiloSkin.OBSIDIAN_STEALTH)
-                ),
-                profile = CareerProfile(
-                    highestScore = 14850,
-                    highestWave = 5,
-                    totalKills = 87,
-                    totalBossesDefeated = 2
-                ),
+                hud =
+                    sampleBossHud().copy(
+                        phase = GamePhase.GAME_OVER,
+                        kills = 87,
+                        bossesDefeated = 2,
+                        isNewHighScore = true,
+                        newlyUnlockedSkins = listOf(SiloSkin.OBSIDIAN_STEALTH),
+                    ),
+                profile =
+                    CareerProfile(
+                        highestScore = 14850,
+                        highestWave = 5,
+                        totalKills = 87,
+                        totalBossesDefeated = 2,
+                    ),
                 onEquipSkin = {},
                 onRestart = {},
                 onOpenArmory = {},
-                onReturnMenu = {}
+                onReturnMenu = {},
             )
         }
 
@@ -292,28 +309,31 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(
             widthDp = viewportW,
             heightDp = viewportH,
-            fontScale = 1.3f
+            fontScale = 1.3f,
         ) {
             UpgradeDraftOverlay(
-                hud = sampleBossHud().copy(
-                    phase = GamePhase.UPGRADE_DRAFT,
-                    wave = 5,
-                    upgradeChoices = choices,
-                    activeUpgrades = emptyMap(),
-                    draftRerollsRemaining = 1,
-                    canRerollDraft = true
-                ),
+                hud =
+                    sampleBossHud().copy(
+                        phase = GamePhase.UPGRADE_DRAFT,
+                        wave = 5,
+                        upgradeChoices = choices,
+                        activeUpgrades = emptyMap(),
+                        draftRerollsRemaining = 1,
+                        canRerollDraft = true,
+                    ),
                 onPickUpgrade = {},
                 onReroll = {},
-                onSkip = {}
+                onSkip = {},
             )
         }
 
         for (idx in choices.indices) {
             val card = composeRule.onNodeWithTag("upgrade_card_$idx").assertIsDisplayed().getUnclippedBoundsInRoot()
-            val footer = composeRule.onNodeWithTag("upgrade_card_footer_$idx", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
+            val footer =
+                composeRule
+                    .onNodeWithTag("upgrade_card_footer_$idx", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
             assertInsideViewport(card, viewportW, viewportH, "upgrade_card_$idx")
             assertInsideViewport(footer, viewportW, viewportH, "upgrade_card_footer_$idx")
         }
@@ -329,7 +349,7 @@ class ResponsiveHudAndOverlaysTest {
         setViewportContent(
             widthDp = viewportW,
             heightDp = viewportH,
-            horizontalInsetDp = 48.dp
+            horizontalInsetDp = 48.dp,
         ) {
             TitleOverlay(
                 profile = CareerProfile(highestScore = 14850, highestWave = 9, totalKills = 342),
@@ -342,7 +362,7 @@ class ResponsiveHudAndOverlaysTest {
                 onOpenCodex = {},
                 onOpenLeaderboard = {},
                 onToggleSfx = {},
-                onToggleHaptics = {}
+                onToggleHaptics = {},
             )
         }
 
@@ -353,12 +373,13 @@ class ResponsiveHudAndOverlaysTest {
         val playNow = composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         assertInsideViewport(mapBanner, viewportW, viewportH, "title_map_banner")
-        val allButtons = listOf(
-            "armory_button" to armory,
-            "codex_button" to codex,
-            "leaderboard_button" to scores,
-            "play_now_button" to playNow
-        )
+        val allButtons =
+            listOf(
+                "armory_button" to armory,
+                "codex_button" to codex,
+                "leaderboard_button" to scores,
+                "play_now_button" to playNow,
+            )
         allButtons.forEach { (name, bounds) ->
             assertInsideViewport(bounds, viewportW, viewportH, name)
             assertTrue("$name height (${bounds.height}) should be >= 48.dp", bounds.height >= 47.5.dp)
@@ -387,7 +408,7 @@ class ResponsiveHudAndOverlaysTest {
                 onPause = {},
                 onToggleSfx = {},
                 onFireSuperweapon = {},
-                onSelectWarhead = {}
+                onSelectWarhead = {},
             )
         }
 
@@ -420,7 +441,7 @@ class ResponsiveHudAndOverlaysTest {
                 onOpenCodex = {},
                 onOpenLeaderboard = {},
                 onToggleSfx = {},
-                onToggleHaptics = {}
+                onToggleHaptics = {},
             )
         }
 
