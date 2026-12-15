@@ -99,9 +99,63 @@ class GlShadersTest {
         assertTrue("ENTITY_FRAGMENT should define srgbToLinear helper", entity.contains("vec3 srgbToLinear(vec3 c)"))
         assertTrue("fresnelSchlick should compute fifth power via x2 * x2 * x", entity.contains("x2 * x2 * x"))
 
-        // Final output gamma encoding must remain unchanged
-        assertTrue("TERRAIN_FRAGMENT should preserve output gamma encoding", terrain.contains("pow(color, vec3(1.0 / 2.2))"))
-        assertTrue("ENTITY_FRAGMENT should preserve output gamma encoding", entity.contains("pow(color, vec3(1.0 / 2.2))"))
+        // Inline ACES and gamma encoding moved to COMPOSITE_FRAGMENT for linear HDR pipeline
+        assertFalse("SKY_FRAGMENT should output linear HDR without inline acesFilm", GlShaders.SKY_FRAGMENT.contains("acesFilm("))
+        assertFalse("SKY_FRAGMENT should output linear HDR without inline gamma", GlShaders.SKY_FRAGMENT.contains("vec3(1.0 / 2.2)"))
+        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline acesFilm", terrain.contains("acesFilm("))
+        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline gamma", terrain.contains("vec3(1.0 / 2.2)"))
+        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline acesFilm", entity.contains("acesFilm("))
+        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline gamma", entity.contains("vec3(1.0 / 2.2)"))
+
+        val composite = GlShaders.COMPOSITE_FRAGMENT
+        assertTrue("COMPOSITE_FRAGMENT should apply acesFilm tone mapping", composite.contains("acesFilm(color)"))
+        assertTrue("COMPOSITE_FRAGMENT should apply output gamma encoding", composite.contains("pow(color, vec3(1.0 / 2.2))"))
+    }
+
+    @Test
+    fun terrainAndEntityShaders_sampleShadowMapWith4TapPcfAndSlopeBias() {
+        for ((name, src) in listOf(
+            "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
+            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT
+        )) {
+            assertTrue("$name should declare uShadowMap sampler", src.contains("uniform sampler2D uShadowMap;"))
+            assertTrue("$name should define sampleShadowPCF", src.contains("float sampleShadowPCF("))
+            assertTrue("$name should compute slope-scaled depth bias", src.contains("1.0 - cosTheta"))
+            val tapCount = Regex("texture\\(uShadowMap,").findAll(src).count()
+            assertEquals("$name should perform exactly 4-tap PCF shadow lookup", 4, tapCount)
+        }
+        assertTrue("TERRAIN_VERTEX should compute vLightSpacePos", GlShaders.TERRAIN_VERTEX.contains("uLightViewProj * vec4(aPos, 1.0)"))
+        assertTrue("ENTITY_VERTEX should compute vLightSpacePos", GlShaders.ENTITY_VERTEX.contains("uLightViewProj * wp"))
+        assertTrue("SHADOW_DEPTH_VERTEX should project via uLightViewProj", GlShaders.SHADOW_DEPTH_VERTEX.contains("uLightViewProj * (uModel * vec4(aPos, 1.0))"))
+    }
+
+    @Test
+    fun terrainAndEntityShaders_bindProceduralPbrSurfaceMapsAndSkyscraperFacade() {
+        val terrain = GlShaders.TERRAIN_FRAGMENT
+        assertTrue("TERRAIN_FRAGMENT should bind uGroundSurfaceTex", terrain.contains("uniform sampler2D uGroundSurfaceTex;"))
+        assertTrue("TERRAIN_FRAGMENT should bind uCliffSurfaceTex", terrain.contains("uniform sampler2D uCliffSurfaceTex;"))
+        assertTrue(
+            "TERRAIN_FRAGMENT should sample uCliffSurfaceTex with explicit gradients",
+            terrain.contains("textureGrad(uCliffSurfaceTex, cliffUv, cliffDdx, cliffDdy)")
+        )
+
+        val entity = GlShaders.ENTITY_FRAGMENT
+        assertTrue("ENTITY_FRAGMENT should bind uArmorSurfaceTex", entity.contains("uniform sampler2D uArmorSurfaceTex;"))
+        assertTrue("ENTITY_FRAGMENT should define procedural skyscraper facade mode", entity.contains("uniform float uFacadeMode;"))
+        assertTrue("ENTITY_FRAGMENT should generate mullions and window grid", entity.contains("mullionX") && entity.contains("isGlass"))
+        assertTrue("ENTITY_FRAGMENT should add facadeEmissive for lit rooms", entity.contains("color += facadeEmissive;"))
+    }
+
+    @Test
+    fun postProcessingAndWeatherShaders_haveValidEs300Contracts() {
+        assertTrue(GlShaders.BLOOM_BRIGHT_FRAGMENT.contains("#version 300 es"))
+        assertTrue(GlShaders.BLOOM_BRIGHT_FRAGMENT.contains("uThreshold"))
+        assertTrue(GlShaders.BLOOM_BLUR_FRAGMENT.contains("#version 300 es"))
+        assertTrue(GlShaders.BLOOM_BLUR_FRAGMENT.contains("uTexelStep"))
+        assertTrue(GlShaders.COMPOSITE_FRAGMENT.contains("uBloomTex"))
+        assertTrue(GlShaders.WEATHER_PARTICLE_VERTEX.contains("aInstancePosScale"))
+        assertTrue(GlShaders.WEATHER_PARTICLE_VERTEX.contains("uParticleVel"))
+        assertTrue(GlShaders.WEATHER_PARTICLE_FRAGMENT.contains("uAlpha"))
     }
 
     @Test
@@ -148,6 +202,14 @@ class GlShadersTest {
         "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
         "ENTITY_VERTEX" to GlShaders.ENTITY_VERTEX,
         "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+        "SHADOW_DEPTH_VERTEX" to GlShaders.SHADOW_DEPTH_VERTEX,
+        "SHADOW_DEPTH_FRAGMENT" to GlShaders.SHADOW_DEPTH_FRAGMENT,
+        "POST_VERTEX" to GlShaders.POST_VERTEX,
+        "BLOOM_BRIGHT_FRAGMENT" to GlShaders.BLOOM_BRIGHT_FRAGMENT,
+        "BLOOM_BLUR_FRAGMENT" to GlShaders.BLOOM_BLUR_FRAGMENT,
+        "COMPOSITE_FRAGMENT" to GlShaders.COMPOSITE_FRAGMENT,
+        "WEATHER_PARTICLE_VERTEX" to GlShaders.WEATHER_PARTICLE_VERTEX,
+        "WEATHER_PARTICLE_FRAGMENT" to GlShaders.WEATHER_PARTICLE_FRAGMENT,
         "SHIELD_VERTEX" to GlShaders.SHIELD_VERTEX,
         "SHIELD_FRAGMENT" to GlShaders.SHIELD_FRAGMENT,
         "VFX_VERTEX" to GlShaders.VFX_VERTEX,
@@ -157,8 +219,8 @@ class GlShadersTest {
     )
 
     @Test
-    fun allTwelveShaders_startWithGlslEs300HeaderOnLineOne() {
-        assertEquals("Expected 12 shader strings", 12, allShaders.size)
+    fun allShaders_startWithGlslEs300HeaderOnLineOne() {
+        assertEquals("Expected 20 shader strings", 20, allShaders.size)
         for ((name, src) in allShaders) {
             assertTrue(
                 "$name must start with '#version 300 es' on line 1 with no leading whitespace",
@@ -170,7 +232,7 @@ class GlShadersTest {
     }
 
     @Test
-    fun allTwelveShaders_haveNoDuplicateFunctionDefinitionsAndBalancedBraces() {
+    fun allShaders_haveNoDuplicateFunctionDefinitionsAndBalancedBraces() {
         val funcDefRegex = Regex("""(?m)^\s*(?:void|float|int|bool|vec[234]|mat[234])\s+([A-Za-z_]\w*)\s*\([^;]*\)\s*\{""")
         for ((name, src) in allShaders) {
             val definedFunctions = funcDefRegex.findAll(src).map { it.groupValues[1] }.toList()
@@ -207,6 +269,11 @@ class GlShadersTest {
             "uniform vec4 uLightPosRad[8];",
             "uniform vec3 uLightCol[8];",
         )
+        val sharedShadowUniforms = listOf(
+            "uniform sampler2D uShadowMap;",
+            "uniform float uShadowEnabled;",
+            "uniform vec2 uShadowTexelSize;",
+        )
 
         val expectedUniformsByShader = mapOf(
             "SKY_FRAGMENT" to listOf(
@@ -219,25 +286,62 @@ class GlShadersTest {
             ),
             "TERRAIN_VERTEX" to listOf(
                 "uniform mat4 uViewProj;",
+                "uniform mat4 uLightViewProj;",
             ),
             "TERRAIN_FRAGMENT" to listOf(
                 "uniform sampler2D uGroundTex;",
                 "uniform sampler2D uCliffTex;",
+                "uniform sampler2D uGroundSurfaceTex;",
+                "uniform sampler2D uCliffSurfaceTex;",
                 "uniform int uNumCraters;",
                 "uniform vec4 uCraters[14];",
-            ) + sharedLightingUniforms,
+            ) + sharedShadowUniforms + sharedLightingUniforms,
             "ENTITY_VERTEX" to listOf(
                 "uniform mat4 uModel;",
                 "uniform mat4 uViewProj;",
+                "uniform mat4 uLightViewProj;",
             ),
             "ENTITY_FRAGMENT" to listOf(
                 "uniform sampler2D uArmorTex;",
+                "uniform sampler2D uArmorSurfaceTex;",
                 "uniform vec3 uAlbedo;",
                 "uniform vec3 uEmissive;",
                 "uniform float uMetallic;",
                 "uniform float uRoughness;",
                 "uniform float uTexMix;",
-            ) + sharedLightingUniforms,
+                "uniform float uFacadeMode;",
+                "uniform vec3 uFacadeParams;",
+                "uniform vec3 uFacadeGlowColor;",
+            ) + sharedShadowUniforms + sharedLightingUniforms,
+            "SHADOW_DEPTH_VERTEX" to listOf(
+                "uniform mat4 uModel;",
+                "uniform mat4 uLightViewProj;",
+            ),
+            "BLOOM_BRIGHT_FRAGMENT" to listOf(
+                "uniform sampler2D uSceneTex;",
+                "uniform float uThreshold;",
+                "uniform float uKnee;",
+            ),
+            "BLOOM_BLUR_FRAGMENT" to listOf(
+                "uniform sampler2D uSourceTex;",
+                "uniform vec2 uTexelStep;",
+            ),
+            "COMPOSITE_FRAGMENT" to listOf(
+                "uniform sampler2D uSceneTex;",
+                "uniform sampler2D uBloomTex;",
+                "uniform float uBloomStrength;",
+            ),
+            "WEATHER_PARTICLE_VERTEX" to listOf(
+                "uniform mat4 uViewProj;",
+                "uniform vec3 uCamRight;",
+                "uniform vec3 uCamUp;",
+                "uniform vec3 uParticleVel;",
+                "uniform vec2 uParticleSize;",
+            ),
+            "WEATHER_PARTICLE_FRAGMENT" to listOf(
+                "uniform vec3 uColor;",
+                "uniform float uAlpha;",
+            ),
             "SHIELD_VERTEX" to listOf(
                 "uniform mat4 uModel;",
                 "uniform mat4 uViewProj;",
@@ -298,41 +402,39 @@ class GlShadersTest {
             assertTrue("$name must declare aUv at location 2", src.contains("layout(location = 2) in vec2 aUv;"))
         }
 
-        // ENTITY_VERTEX: vWorldPos, unnormalized vNormal, vUv; no vLocalDir
+        // ENTITY_VERTEX: vWorldPos, unnormalized vNormal, vUv, vLightSpacePos; no vLocalDir
         assertTrue(GlShaders.ENTITY_VERTEX.contains("out vec3 vWorldPos;"))
         assertTrue(GlShaders.ENTITY_VERTEX.contains("out vec3 vNormal;"))
         assertTrue(GlShaders.ENTITY_VERTEX.contains("out vec2 vUv;"))
+        assertTrue(GlShaders.ENTITY_VERTEX.contains("out vec4 vLightSpacePos;"))
         assertFalse(GlShaders.ENTITY_VERTEX.contains("vLocalDir"))
         assertTrue(GlShaders.ENTITY_VERTEX.contains("vNormal = mat3(uModel) * aNormal;"))
         assertFalse(GlShaders.ENTITY_VERTEX.contains("vNormal = normalize(mat3(uModel) * aNormal);"))
+        assertTrue(GlShaders.ENTITY_VERTEX.contains("vLightSpacePos = uLightViewProj * wp;"))
 
-        // SHIELD_VERTEX: vLocalDir, vWorldPos, normalized vNormal; no vUv
+        // SHIELD_VERTEX: vLocalDir, vWorldPos, normalized vNormal; no vUv or vLightSpacePos
         assertTrue(GlShaders.SHIELD_VERTEX.contains("out vec3 vLocalDir;"))
         assertTrue(GlShaders.SHIELD_VERTEX.contains("out vec3 vWorldPos;"))
         assertTrue(GlShaders.SHIELD_VERTEX.contains("out vec3 vNormal;"))
         assertFalse(GlShaders.SHIELD_VERTEX.contains("vUv"))
+        assertFalse(GlShaders.SHIELD_VERTEX.contains("vLightSpacePos"))
         assertTrue(GlShaders.SHIELD_VERTEX.contains("vLocalDir = normalize(aPos);"))
         assertTrue(GlShaders.SHIELD_VERTEX.contains("vNormal = normalize(mat3(uModel) * aNormal);"))
 
-        // VFX_VERTEX: vWorldPos, normalized vNormal, vUv; no vLocalDir
+        // VFX_VERTEX: vWorldPos, normalized vNormal, vUv; no vLocalDir or vLightSpacePos
         assertTrue(GlShaders.VFX_VERTEX.contains("out vec3 vWorldPos;"))
         assertTrue(GlShaders.VFX_VERTEX.contains("out vec3 vNormal;"))
         assertTrue(GlShaders.VFX_VERTEX.contains("out vec2 vUv;"))
         assertFalse(GlShaders.VFX_VERTEX.contains("vLocalDir"))
+        assertFalse(GlShaders.VFX_VERTEX.contains("vLightSpacePos"))
         assertTrue(GlShaders.VFX_VERTEX.contains("vNormal = normalize(mat3(uModel) * aNormal);"))
     }
 
     @Test
     fun fragmentShaders_reuseSharedToneMapAndPbrMathSnippets() {
-        for ((name, src) in listOf(
-            "SKY_FRAGMENT" to GlShaders.SKY_FRAGMENT,
-            "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
-            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
-        )) {
-            assertTrue("$name must define acesFilm", src.contains("vec3 acesFilm(vec3 x)"))
-            assertTrue("$name must define toneMapAndGamma", src.contains("vec3 toneMapAndGamma(vec3 color)"))
-            assertTrue("$name must call toneMapAndGamma", src.contains("= toneMapAndGamma("))
-        }
+        assertTrue("COMPOSITE_FRAGMENT must define acesFilm", GlShaders.COMPOSITE_FRAGMENT.contains("vec3 acesFilm(vec3 x)"))
+        assertTrue("COMPOSITE_FRAGMENT must define toneMapAndGamma", GlShaders.COMPOSITE_FRAGMENT.contains("vec3 toneMapAndGamma(vec3 color)"))
+        assertTrue("COMPOSITE_FRAGMENT must call toneMapAndGamma", GlShaders.COMPOSITE_FRAGMENT.contains("= toneMapAndGamma("))
 
         for ((name, src) in listOf(
             "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
@@ -342,6 +444,8 @@ class GlShadersTest {
             assertTrue("$name must define distributionGGX", src.contains("float distributionGGX(vec3 N, vec3 H, float roughness)"))
             assertTrue("$name must define pointLightAttenuation", src.contains("float pointLightAttenuation(float dist, float radius)"))
             assertTrue("$name must call pointLightAttenuation(dist, lRad)", src.contains("pointLightAttenuation(dist, lRad)"))
+            assertTrue("$name must define sampleShadowPCF", src.contains("float sampleShadowPCF(vec4 lightSpacePos, vec3 N, vec3 L)"))
+            assertTrue("$name must call sampleShadowPCF", src.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"))
         }
 
         // Distinct point-light BRDF formulas must remain intact
