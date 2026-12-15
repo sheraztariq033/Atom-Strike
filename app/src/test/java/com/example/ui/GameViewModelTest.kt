@@ -130,6 +130,10 @@ class GameViewModelTest {
 
         override suspend fun updateHapticsEnabled(enabled: Boolean) = Unit
 
+        override suspend fun updateSfxVolume(volume: Float) = Unit
+
+        override suspend fun updateReducedFlashAndShake(enabled: Boolean) = Unit
+
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
 
         override suspend fun updateDailyBountyClaimed(

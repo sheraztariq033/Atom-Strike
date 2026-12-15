@@ -73,6 +73,8 @@ class AtomStrikeRenderer(
     private var entityProg = 0
     private var shieldProg = 0
     private var vfxProg = 0
+    private var vfxInstancedProg = 0
+    private var vfxRibbonProg = 0
     private var shadowProg = 0
     private var shadowDepthProg = 0
     private var bloomBrightProg = 0
@@ -154,6 +156,9 @@ class AtomStrikeRenderer(
     private var uVfxColor = -1
     private var uVfxAlpha = -1
     private var uVfxCoreGlow = -1
+    private var uVfxInstViewProj = -1
+    private var uVfxInstCameraPos = -1
+    private var uVfxRibbonViewProj = -1
 
     private var uShadowModel = -1
     private var uShadowViewProj = -1
@@ -199,6 +204,7 @@ class AtomStrikeRenderer(
 
     // Pre-allocated GL handle / draw-buffer scratch arrays (zero per-frame heap allocations)
     private val singleNoneDrawBuffer = intArrayOf(GLES30.GL_NONE)
+    private val emptyAmbientDust = emptyArray<FloatArray>()
     private val lightViewMatrix = FloatArray(16)
     private val lightProjMatrix = FloatArray(16)
     private val lightViewProjMatrix = FloatArray(16)
@@ -224,8 +230,31 @@ class AtomStrikeRenderer(
     private lateinit var cylMesh: GlMesh
     private lateinit var coneMesh: GlMesh
     private lateinit var sphereMesh: GlMesh
+    private lateinit var particleMesh: GlMesh
     private lateinit var ringMesh: GlMesh
     private lateinit var shadowDiscMesh: GlMesh
+
+    // Instanced VFX particles + ambient dust GPU buffer and reusable direct native buffer
+    private var particleInstanceVbo = 0
+    private var particleVboCapacity = 0
+    private var particleBufferCapacity = VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY
+    private var particleInstanceBuffer: FloatBuffer =
+        allocateDirectFloatBuffer(
+            VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY * VfxBatchBuilder.PARTICLE_INSTANCE_FLOATS,
+        )
+
+    // Batched camera-facing missile parabolic ribbon GPU buffers and reusable direct native buffer
+    private var ribbonVao = 0
+    private var ribbonVbo = 0
+    private var ribbonIbo = 0
+    private var ribbonVboMissileCapacity = 0
+    private var ribbonBufferMissileCapacity = VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY
+    private var ribbonVertexBuffer: FloatBuffer =
+        allocateDirectFloatBuffer(
+            VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY *
+                VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                VfxBatchBuilder.RIBBON_VERTEX_FLOATS,
+        )
 
     private var viewportW = 1
     private var viewportH = 1
@@ -341,6 +370,16 @@ class AtomStrikeRenderer(
         // Drain any stale pending texture uploads if EGL context was recreated
         drainPendingTextureUploads()
 
+        // Reset batched VFX GPU handles so Stage 2 cleanly recreates them after EGL context loss
+        vfxInstancedProg = 0
+        vfxRibbonProg = 0
+        particleInstanceVbo = 0
+        particleVboCapacity = 0
+        ribbonVao = 0
+        ribbonVbo = 0
+        ribbonIbo = 0
+        ribbonVboMissileCapacity = 0
+
         // Reset FBO/VAO handles after EGL context creation/loss
         shadowFbo = 0
         shadowDepthTex = 0
@@ -393,12 +432,25 @@ class AtomStrikeRenderer(
                 shadowProg = GlShaders.createProgram(GlShaders.SHADOW_VERTEX, GlShaders.SHADOW_FRAGMENT)
                 shadowDepthProg = GlShaders.createProgram(GlShaders.SHADOW_DEPTH_VERTEX, GlShaders.SHADOW_DEPTH_FRAGMENT)
                 vfxProg = GlShaders.createProgram(GlShaders.VFX_VERTEX, GlShaders.VFX_FRAGMENT)
+                vfxInstancedProg =
+                    GlShaders.createProgram(
+                        GlShaders.VFX_INSTANCED_VERTEX,
+                        GlShaders.VFX_INSTANCED_FRAGMENT,
+                    )
+                vfxRibbonProg =
+                    GlShaders.createProgram(
+                        GlShaders.VFX_RIBBON_VERTEX,
+                        GlShaders.VFX_RIBBON_FRAGMENT,
+                    )
                 cacheStage1Uniforms()
                 boxMesh = MeshBuilders.createUnitBox()
                 cylMesh = MeshBuilders.createCylinder(12)
                 coneMesh = MeshBuilders.createCone(12)
+                particleMesh = MeshBuilders.createIcosahedron()
                 ringMesh = MeshBuilders.createFlatRing(0.76f, 32)
                 shadowDiscMesh = MeshBuilders.createShadowDisc(20)
+                initInstancedParticleBuffer()
+                initMissileRibbonBuffers()
                 initStage = 3
             }
 
@@ -521,6 +573,14 @@ class AtomStrikeRenderer(
             uVfxColor = GLES30.glGetUniformLocation(vfxProg, "uColor")
             uVfxAlpha = GLES30.glGetUniformLocation(vfxProg, "uAlpha")
             uVfxCoreGlow = GLES30.glGetUniformLocation(vfxProg, "uCoreGlow")
+        }
+
+        if (vfxInstancedProg != 0) {
+            uVfxInstViewProj = GLES30.glGetUniformLocation(vfxInstancedProg, "uViewProj")
+            uVfxInstCameraPos = GLES30.glGetUniformLocation(vfxInstancedProg, "uCameraPos")
+        }
+        if (vfxRibbonProg != 0) {
+            uVfxRibbonViewProj = GLES30.glGetUniformLocation(vfxRibbonProg, "uViewProj")
         }
 
         if (shadowProg != 0) {
@@ -817,7 +877,12 @@ class AtomStrikeRenderer(
         currentLookY += (camTargetY - currentLookY) * lerpK
         currentLookZ += (camTargetZ - currentLookZ) * lerpK
 
-        val (shakeX, shakeY) = computeCameraShakeOffset(t, simulation.cameraShake, reducedMotion)
+        val (shakeX, shakeY) =
+            computeCameraShakeOffset(
+                t,
+                simulation.cameraShake,
+                reducedMotion || simulation.reducedFlashAndShake,
+            )
 
         Matrix.setLookAtM(
             viewMatrix,
@@ -2045,190 +2110,229 @@ class AtomStrikeRenderer(
     }
 
     private fun drawVfxPass() {
-        if (vfxProg == 0) return
+        if (vfxProg == 0 && vfxRibbonProg == 0 && vfxInstancedProg == 0) return
         withBlendPass(GLES30.GL_ONE) {
-            GLES30.glUseProgram(vfxProg)
-            GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
-            GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
+            // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS (1 batched draw call)
+            drawBatchedMissileRibbons()
 
-            // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS!
-            for (m in simulation.missiles) {
-                drawMissileParabolicRibbon(m)
-            }
+            if (vfxProg != 0) {
+                GLES30.glUseProgram(vfxProg)
+                GLES30.glUniformMatrix4fv(uVfxViewProj, 1, false, viewProjMatrix, 0)
+                GLES30.glUniform3f(uVfxCameraPos, currentCamX, currentCamY, currentCamZ)
 
-            // 2. Live Finger Aim Blast-Radius Preview Ring + Persistent High-Contrast Assistive Reticle
-            if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
-                val (pr, pg, pb) =
-                    when (simulation.warheadMode) {
-                        WarheadMode.CRYO_SHATTER -> Triple(0.24f, 0.92f, 1.0f)
-                        WarheadMode.RAIL_LANCE -> Triple(0.88f, 0.36f, 1.0f)
-                        WarheadMode.THERMOBARIC -> Triple(1.0f, 0.68f, 0.16f)
-                    }
-                val rPreview = simulation.currentPreviewRadius
-                setTransform(
-                    simulation.pointerTargetX,
-                    simulation.pointerTargetY + 0.16f,
-                    simulation.pointerTargetZ,
-                    simulation.worldTime * 75f,
-                    rPreview,
-                    1f,
-                    rPreview,
-                )
-                drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
-                setTransform(
-                    simulation.pointerTargetX,
-                    simulation.pointerTargetY + 0.18f,
-                    simulation.pointerTargetZ,
-                    -simulation.worldTime * 110f,
-                    rPreview * 0.42f,
-                    1f,
-                    rPreview * 0.42f,
-                )
-                drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
-                drawAimTrajectoryArc(pr, pg, pb)
-            }
-            if (simulation.phase == GamePhase.PLAYING && simulation.reticleActive) {
-                val isLocked = simulation.lockedTargetId != null
-                val pulse = 1.0f + 0.08f * sin(simulation.worldTime * 8.5f)
-                val outerRadius = (if (simulation.orbitalLaserActive) 5.6f else simulation.currentPreviewRadius) * pulse
-                val (rr, rg, rb) =
-                    when {
-                        simulation.orbitalLaserActive -> Triple(0.18f, 0.95f, 1.0f)
-                        isLocked -> Triple(1.0f, 0.90f, 0.24f)
-                        else -> Triple(0.95f, 0.98f, 1.0f)
-                    }
-                setTransform(
-                    simulation.reticleX,
-                    simulation.reticleY + 0.20f,
-                    simulation.reticleZ,
-                    simulation.worldTime * 60f,
-                    outerRadius,
-                    1f,
-                    outerRadius,
-                )
-                drawMeshVfx(ringMesh, rr, rg, rb, 0.95f, 0.65f)
-                setTransform(
-                    simulation.reticleX,
-                    simulation.reticleY + 0.22f,
-                    simulation.reticleZ,
-                    -simulation.worldTime * 95f,
-                    outerRadius * 0.48f,
-                    1f,
-                    outerRadius * 0.48f,
-                )
-                drawMeshVfx(ringMesh, 1.0f, 0.98f, 0.92f, 0.98f, 0.9f)
-            }
-
-            // 3. Pulsing Danger Rings around Explosive Canyon Fuel Depots
-            for (depot in simulation.fuelDepots) {
-                val pulse = 0.55f + 0.45f * sin(depot.pulsePhase)
-                setTransform(depot.x, depot.y + 0.14f, depot.z, simulation.worldTime * 35f, 2.35f, 1f, 2.35f)
-                drawMeshVfx(ringMesh, 1.0f, 0.34f, 0.12f, 0.55f * pulse, 0.4f)
-            }
-
-            // 4. Colossus Boss Telegraphed Laser Charge Warning Line
-            for (e in simulation.enemies) {
-                if (e.archetype.isBoss && e.telegraphTimer > 0f) {
-                    val p = (e.telegraphTimer / 0.75f).coerceIn(0f, 1f)
-                    drawBeamSegment(
-                        e.x,
-                        e.y + 3.4f,
-                        e.z,
-                        TerrainHeightfield.SILO_X,
-                        2.0f,
-                        TerrainHeightfield.SILO_Z,
-                        0.12f + p * 0.18f,
-                        1.0f,
-                        0.12f,
-                        0.16f,
-                        0.35f + p * 0.55f,
+                // 2. Live Finger Aim Blast-Radius Preview Ring + Persistent High-Contrast Assistive Reticle
+                if (simulation.phase == GamePhase.PLAYING && simulation.pointerActive && !simulation.orbitalLaserActive) {
+                    val (pr, pg, pb) =
+                        when (simulation.warheadMode) {
+                            WarheadMode.CRYO_SHATTER -> Triple(0.24f, 0.92f, 1.0f)
+                            WarheadMode.RAIL_LANCE -> Triple(0.88f, 0.36f, 1.0f)
+                            WarheadMode.THERMOBARIC -> Triple(1.0f, 0.68f, 0.16f)
+                        }
+                    val rPreview = simulation.currentPreviewRadius
+                    setTransform(
+                        simulation.pointerTargetX,
+                        simulation.pointerTargetY + 0.16f,
+                        simulation.pointerTargetZ,
+                        simulation.worldTime * 75f,
+                        rPreview,
+                        1f,
+                        rPreview,
                     )
+                    drawMeshVfx(ringMesh, pr, pg, pb, 0.72f, 0.4f)
+                    setTransform(
+                        simulation.pointerTargetX,
+                        simulation.pointerTargetY + 0.18f,
+                        simulation.pointerTargetZ,
+                        -simulation.worldTime * 110f,
+                        rPreview * 0.42f,
+                        1f,
+                        rPreview * 0.42f,
+                    )
+                    drawMeshVfx(ringMesh, pr, pg, pb, 0.85f, 0.8f)
+                    drawAimTrajectoryArc(pr, pg, pb)
+                }
+                if (simulation.phase == GamePhase.PLAYING && simulation.reticleActive) {
+                    val isLocked = simulation.lockedTargetId != null
+                    val pulse = 1.0f + 0.08f * sin(simulation.worldTime * 8.5f)
+                    val outerRadius = (if (simulation.orbitalLaserActive) 5.6f else simulation.currentPreviewRadius) * pulse
+                    val (rr, rg, rb) =
+                        when {
+                            simulation.orbitalLaserActive -> Triple(0.18f, 0.95f, 1.0f)
+                            isLocked -> Triple(1.0f, 0.90f, 0.24f)
+                            else -> Triple(0.95f, 0.98f, 1.0f)
+                        }
+                    setTransform(
+                        simulation.reticleX,
+                        simulation.reticleY + 0.20f,
+                        simulation.reticleZ,
+                        simulation.worldTime * 60f,
+                        outerRadius,
+                        1f,
+                        outerRadius,
+                    )
+                    drawMeshVfx(ringMesh, rr, rg, rb, 0.95f, 0.65f)
+                    setTransform(
+                        simulation.reticleX,
+                        simulation.reticleY + 0.22f,
+                        simulation.reticleZ,
+                        -simulation.worldTime * 95f,
+                        outerRadius * 0.48f,
+                        1f,
+                        outerRadius * 0.48f,
+                    )
+                    drawMeshVfx(ringMesh, 1.0f, 0.98f, 0.92f, 0.98f, 0.9f)
+                }
+
+                // 3. Pulsing Danger Rings around Explosive Canyon Fuel Depots
+                for (depot in simulation.fuelDepots) {
+                    val pulse = 0.55f + 0.45f * sin(depot.pulsePhase)
+                    setTransform(depot.x, depot.y + 0.14f, depot.z, simulation.worldTime * 35f, 2.35f, 1f, 2.35f)
+                    drawMeshVfx(ringMesh, 1.0f, 0.34f, 0.12f, 0.55f * pulse, 0.4f)
+                }
+
+                // 4. Colossus Boss Telegraphed Laser Charge Warning Line
+                for (e in simulation.enemies) {
+                    if (e.archetype.isBoss && e.telegraphTimer > 0f) {
+                        val p = (e.telegraphTimer / 0.75f).coerceIn(0f, 1f)
+                        drawBeamSegment(
+                            e.x,
+                            e.y + 3.4f,
+                            e.z,
+                            TerrainHeightfield.SILO_X,
+                            2.0f,
+                            TerrainHeightfield.SILO_Z,
+                            0.12f + p * 0.18f,
+                            1.0f,
+                            0.12f,
+                            0.16f,
+                            0.35f + p * 0.55f,
+                        )
+                    }
+                }
+
+                // 5. Crimson Concentric Meteor Target Warning Rings on Terrain
+                for (met in simulation.meteors) {
+                    val p = (met.elapsed / met.duration).coerceIn(0f, 1f)
+                    val pulse = 0.65f + 0.35f * sin(simulation.worldTime * 16f)
+                    for (ringScale in floatArrayOf(5.8f, 3.8f, 1.8f)) {
+                        setTransform(met.targetX, met.targetY + 0.14f, met.targetZ, 0f, ringScale, 1f, ringScale)
+                        drawMeshVfx(ringMesh, 1.0f, 0.14f, 0.20f, (0.35f + p * 0.55f) * pulse, 0.2f)
+                    }
+                }
+
+                // 6. Player Lock-on Target Reticles
+                for (ret in simulation.reticles) {
+                    val t = (ret.elapsed / ret.duration).coerceIn(0f, 1f)
+                    val rad = ret.radius * (1.15f - t * 0.45f)
+                    setTransform(ret.x, ret.y + 0.12f, ret.z, simulation.worldTime * 90f, rad, 1f, rad)
+                    drawMeshVfx(ringMesh, ret.r, ret.g, ret.b, (1f - t) * 0.85f, 0.5f)
+                }
+
+                // 7. Expanding Shockwave Rings
+                for (sw in simulation.shockwaves) {
+                    val t = (sw.elapsed / sw.duration).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - t) * (1f - t)
+                    val rad = 0.8f + sw.maxRadius * eased
+                    setTransform(sw.x, sw.y + 0.15f, sw.z, 0f, rad, 1f, rad)
+                    drawMeshVfx(ringMesh, sw.r, sw.g, sw.b, (1f - t) * 0.92f, 0.7f)
+                }
+
+                // 8. Volumetric Multi-Shell Explosions & Nuclear Mushroom Plume
+                for (ex in simulation.explosions) {
+                    val t = (ex.elapsed / ex.duration).coerceIn(0f, 1f)
+                    val grow = sin(t * PI * 0.65).toFloat().coerceAtLeast(0.1f)
+                    val fade = (1f - t) * (1f - t * 0.35f)
+                    val rOuter = ex.maxRadius * grow
+                    setTransform(ex.x, ex.y + rOuter * 0.35f, ex.z, 0f, rOuter, rOuter * 0.85f, rOuter)
+                    drawMeshVfx(sphereMesh, ex.r, ex.g * 0.7f, ex.b * 0.4f, fade * 0.85f, 0.65f)
+                    setTransform(ex.x, ex.y + rOuter * 0.32f, ex.z, 0f, rOuter * 0.56f, rOuter * 0.52f, rOuter * 0.56f)
+                    drawMeshVfx(sphereMesh, 1.0f, 0.96f, 0.78f, fade * 0.95f, 1.0f)
+
+                    if (ex.isNuke) {
+                        val stemH = 14f * grow
+                        setTransform(ex.x, ex.y + stemH * 0.5f, ex.z, 0f, 3.2f, stemH, 3.2f)
+                        drawMeshVfx(cylMesh, 1.0f, 0.55f, 0.18f, fade * 0.82f, 0.6f)
+                        setTransform(ex.x, ex.y + stemH, ex.z, 0f, 11.5f * grow, 4.8f * grow, 11.5f * grow)
+                        drawMeshVfx(sphereMesh, 1.0f, 0.72f, 0.25f, fade * 0.9f, 0.85f)
+                    }
+                }
+
+                // 9. Orbital Laser Sky-to-Ground Beam
+                if (simulation.orbitalLaserActive) {
+                    val lx = simulation.orbitalLaserX
+                    val lz = simulation.orbitalLaserZ
+                    val gy = TerrainHeightfield.getHeight(lx, lz)
+                    val pulse = 0.85f + 0.15f * sin(simulation.worldTime * 35f)
+                    setTransform(lx, gy + 24f, lz, 0f, 3.4f * pulse, 48f, 3.4f * pulse)
+                    drawMeshVfx(cylMesh, 0.18f, 0.86f, 1.0f, 0.48f, 0.65f)
+                    setTransform(lx, gy + 24f, lz, 0f, 1.25f * pulse, 48f, 1.25f * pulse)
+                    drawMeshVfx(cylMesh, 0.95f, 0.98f, 1.0f, 0.95f, 1.0f)
+                    setTransform(lx, gy + 0.5f, lz, 0f, 3.6f * pulse, 2.2f * pulse, 3.6f * pulse)
+                    drawMeshVfx(sphereMesh, 0.45f, 0.94f, 1.0f, 0.88f, 1.0f)
+                    setTransform(lx, gy + 0.18f, lz, simulation.worldTime * 120f, 5.4f, 1f, 5.4f)
+                    drawMeshVfx(ringMesh, 0.35f, 0.92f, 1.0f, 0.82f, 0.8f)
+                }
+
+                // 10. CIWS Auto-Turret & Boss Laser Beam Tracers
+                for (tr in simulation.tracers) {
+                    val alpha = (1f - tr.elapsed / tr.duration).coerceIn(0f, 1f)
+                    drawBeamSegment(tr.x1, tr.y1, tr.z1, tr.x2, tr.y2, tr.z2, tr.width, tr.r, tr.g, tr.b, alpha)
+                }
+
+                // 11. Enemy Mortar/Plasma Projectiles
+                for (shot in simulation.enemyShots) {
+                    setTransform(shot.x, shot.y, shot.z, 0f, 0.44f, 0.44f, 0.44f)
+                    drawMeshVfx(sphereMesh, 1.0f, 0.24f, 0.28f, 0.92f, 0.85f)
                 }
             }
 
-            // 5. Crimson Concentric Meteor Target Warning Rings on Terrain
-            for (met in simulation.meteors) {
-                val p = (met.elapsed / met.duration).coerceIn(0f, 1f)
-                val pulse = 0.65f + 0.35f * sin(simulation.worldTime * 16f)
-                for (ringScale in floatArrayOf(5.8f, 3.8f, 1.8f)) {
-                    setTransform(met.targetX, met.targetY + 0.14f, met.targetZ, 0f, ringScale, 1f, ringScale)
-                    drawMeshVfx(ringMesh, 1.0f, 0.14f, 0.20f, (0.35f + p * 0.55f) * pulse, 0.2f)
-                }
-            }
-
-            // 6. Player Lock-on Target Reticles
-            for (ret in simulation.reticles) {
-                val t = (ret.elapsed / ret.duration).coerceIn(0f, 1f)
-                val rad = ret.radius * (1.15f - t * 0.45f)
-                setTransform(ret.x, ret.y + 0.12f, ret.z, simulation.worldTime * 90f, rad, 1f, rad)
-                drawMeshVfx(ringMesh, ret.r, ret.g, ret.b, (1f - t) * 0.85f, 0.5f)
-            }
-
-            // 7. Expanding Shockwave Rings
-            for (sw in simulation.shockwaves) {
-                val t = (sw.elapsed / sw.duration).coerceIn(0f, 1f)
-                val eased = 1f - (1f - t) * (1f - t)
-                val rad = 0.8f + sw.maxRadius * eased
-                setTransform(sw.x, sw.y + 0.15f, sw.z, 0f, rad, 1f, rad)
-                drawMeshVfx(ringMesh, sw.r, sw.g, sw.b, (1f - t) * 0.92f, 0.7f)
-            }
-
-            // 8. Volumetric Multi-Shell Explosions & Nuclear Mushroom Plume
-            for (ex in simulation.explosions) {
-                val t = (ex.elapsed / ex.duration).coerceIn(0f, 1f)
-                val grow = sin(t * PI * 0.65).toFloat().coerceAtLeast(0.1f)
-                val fade = (1f - t) * (1f - t * 0.35f)
-                val rOuter = ex.maxRadius * grow
-                setTransform(ex.x, ex.y + rOuter * 0.35f, ex.z, 0f, rOuter, rOuter * 0.85f, rOuter)
-                drawMeshVfx(sphereMesh, ex.r, ex.g * 0.7f, ex.b * 0.4f, fade * 0.85f, 0.65f)
-                setTransform(ex.x, ex.y + rOuter * 0.32f, ex.z, 0f, rOuter * 0.56f, rOuter * 0.52f, rOuter * 0.56f)
-                drawMeshVfx(sphereMesh, 1.0f, 0.96f, 0.78f, fade * 0.95f, 1.0f)
-
-                if (ex.isNuke) {
-                    val stemH = 14f * grow
-                    setTransform(ex.x, ex.y + stemH * 0.5f, ex.z, 0f, 3.2f, stemH, 3.2f)
-                    drawMeshVfx(cylMesh, 1.0f, 0.55f, 0.18f, fade * 0.82f, 0.6f)
-                    setTransform(ex.x, ex.y + stemH, ex.z, 0f, 11.5f * grow, 4.8f * grow, 11.5f * grow)
-                    drawMeshVfx(sphereMesh, 1.0f, 0.72f, 0.25f, fade * 0.9f, 0.85f)
-                }
-            }
-
-            // 9. Orbital Laser Sky-to-Ground Beam
-            if (simulation.orbitalLaserActive) {
-                val lx = simulation.orbitalLaserX
-                val lz = simulation.orbitalLaserZ
-                val gy = TerrainHeightfield.getHeight(lx, lz)
-                val pulse = 0.85f + 0.15f * sin(simulation.worldTime * 35f)
-                setTransform(lx, gy + 24f, lz, 0f, 3.4f * pulse, 48f, 3.4f * pulse)
-                drawMeshVfx(cylMesh, 0.18f, 0.86f, 1.0f, 0.48f, 0.65f)
-                setTransform(lx, gy + 24f, lz, 0f, 1.25f * pulse, 48f, 1.25f * pulse)
-                drawMeshVfx(cylMesh, 0.95f, 0.98f, 1.0f, 0.95f, 1.0f)
-                setTransform(lx, gy + 0.5f, lz, 0f, 3.6f * pulse, 2.2f * pulse, 3.6f * pulse)
-                drawMeshVfx(sphereMesh, 0.45f, 0.94f, 1.0f, 0.88f, 1.0f)
-                setTransform(lx, gy + 0.18f, lz, simulation.worldTime * 120f, 5.4f, 1f, 5.4f)
-                drawMeshVfx(ringMesh, 0.35f, 0.92f, 1.0f, 0.82f, 0.8f)
-            }
-
-            // 10. CIWS Auto-Turret & Boss Laser Beam Tracers
-            for (tr in simulation.tracers) {
-                val alpha = (1f - tr.elapsed / tr.duration).coerceIn(0f, 1f)
-                drawBeamSegment(tr.x1, tr.y1, tr.z1, tr.x2, tr.y2, tr.z2, tr.width, tr.r, tr.g, tr.b, alpha)
-            }
-
-            // 11. Enemy Mortar/Plasma Projectiles
-            for (shot in simulation.enemyShots) {
-                setTransform(shot.x, shot.y, shot.z, 0f, 0.44f, 0.44f, 0.44f)
-                drawMeshVfx(sphereMesh, 1.0f, 0.24f, 0.28f, 0.92f, 0.85f)
-            }
-
-            // 12. Fire Trails, Sparks & Debris Particles
-            for (p in simulation.particles) {
-                val fade = (1f - p.elapsed / p.lifetime).coerceIn(0f, 1f)
-                val s = p.size * (0.45f + 0.55f * fade)
-                setTransform(p.x, p.y, p.z, 0f, s, s, s)
-                drawMeshVfx(sphereMesh, p.r, p.g, p.b, fade * 0.85f, 0.7f)
-            }
+            // 12. Fire Trails, Sparks & Debris Particles (1 instanced draw call)
+            drawInstancedParticlesAndDust()
         }
+    }
+
+    /** Packs all active particles into the dynamic instance VBO and draws in 1 ES 3.0 instanced call. */
+    private fun drawInstancedParticlesAndDust() {
+        if (vfxInstancedProg == 0 || particleInstanceVbo == 0) return
+        val totalCount = simulation.particles.size
+        if (totalCount <= 0) return
+
+        val resized = ensureParticleInstanceCapacity(totalCount)
+        val packedCount =
+            VfxBatchBuilder.packParticleAndDustInstances(
+                particles = simulation.particles,
+                ambientDust = emptyAmbientDust,
+                atmosphere = simulation.atmosphere,
+                outBuffer = particleInstanceBuffer,
+            )
+        if (packedCount <= 0) return
+
+        val uploadBytes = packedCount * VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, particleInstanceVbo)
+        if (resized) {
+            GLES30.glBufferData(
+                GLES30.GL_ARRAY_BUFFER,
+                particleVboCapacity * VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES,
+                null,
+                GLES30.GL_STREAM_DRAW,
+            )
+        }
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, uploadBytes, particleInstanceBuffer)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        GLES30.glUseProgram(vfxInstancedProg)
+        GLES30.glUniformMatrix4fv(uVfxInstViewProj, 1, false, viewProjMatrix, 0)
+        GLES30.glUniform3f(uVfxInstCameraPos, currentCamX, currentCamY, currentCamZ)
+
+        GLES30.glBindVertexArray(particleMesh.vao)
+        GLES30.glDrawElementsInstanced(
+            GLES30.GL_TRIANGLES,
+            particleMesh.indexCount,
+            GLES30.GL_UNSIGNED_INT,
+            0,
+            packedCount,
+        )
+        GLES30.glBindVertexArray(0)
     }
 
     /** GPU-instanced weather precipitation & atmospheric debris rendered in a single glDrawElementsInstanced call. */
@@ -2350,53 +2454,193 @@ class AtomStrikeRenderer(
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
 
-    /** Renders the iconic luminous glowing parabolic trajectory ribbon trailing behind every flying missile. */
-    private fun drawMissileParabolicRibbon(m: MissileProjectile) {
-        val tNow = (m.elapsed / m.duration).coerceIn(0f, 1f)
-        val tailSpan =
-            if (m.kind == WarheadKind.NUKE) {
-                0.72f
-            } else if (m.kind == WarheadKind.RAIL) {
-                0.85f
-            } else {
-                0.56f
-            }
-        val tStart = (tNow - tailSpan).coerceAtLeast(0f)
-        val segments = 9
-        val (r, g, b) =
-            when (m.kind) {
-                WarheadKind.CRYO -> Triple(0.24f, 0.92f, 1.0f)
-                WarheadKind.RAIL -> Triple(0.90f, 0.36f, 1.0f)
-                WarheadKind.NUKE -> Triple(1.0f, 0.86f, 0.32f)
-                else -> Triple(1.0f, 0.72f, 0.16f)
-            }
-        val baseWidth =
-            if (m.kind == WarheadKind.NUKE) {
-                0.52f
-            } else if (m.kind == WarheadKind.RAIL) {
-                0.24f
-            } else {
-                0.30f
-            }
+    /** Packs all active missile parabolic arcs into one camera-facing ribbon VBO and draws in 1 batched call. */
+    private fun drawBatchedMissileRibbons() {
+        if (vfxRibbonProg == 0 || ribbonVao == 0 || ribbonVbo == 0) return
+        val missileCount = simulation.missiles.size
+        if (missileCount <= 0) return
 
-        var prevX = m.startX + (m.targetX - m.startX) * tStart
-        var prevZ = m.startZ + (m.targetZ - m.startZ) * tStart
-        var prevY = m.startY + (m.targetY - m.startY) * tStart + 4f * m.apexHeight * tStart * (1f - tStart)
+        val resized = ensureMissileRibbonCapacity(missileCount)
+        val packedMissiles =
+            VfxBatchBuilder.packMissileRibbons(
+                missiles = simulation.missiles,
+                camX = currentCamX,
+                camY = currentCamY,
+                camZ = currentCamZ,
+                outBuffer = ribbonVertexBuffer,
+            )
+        if (packedMissiles <= 0) return
 
-        for (i in 1..segments) {
-            val frac = i.toFloat() / segments
-            val ti = tStart + (tNow - tStart) * frac
-            val nx = m.startX + (m.targetX - m.startX) * ti
-            val nz = m.startZ + (m.targetZ - m.startZ) * ti
-            val ny = m.startY + (m.targetY - m.startY) * ti + 4f * m.apexHeight * ti * (1f - ti)
-            val width = baseWidth * (0.25f + 0.85f * frac)
-            val alpha = (0.12f + 0.72f * frac * frac)
-            drawBeamSegment(prevX, prevY, prevZ, nx, ny, nz, width, r, g, b, alpha)
-            prevX = nx
-            prevY = ny
-            prevZ = nz
+        val uploadBytes =
+            packedMissiles *
+                VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES
+        GLES30.glBindVertexArray(ribbonVao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, ribbonVbo)
+        if (resized) {
+            GLES30.glBufferData(
+                GLES30.GL_ARRAY_BUFFER,
+                ribbonVboMissileCapacity *
+                    VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                    VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES,
+                null,
+                GLES30.GL_STREAM_DRAW,
+            )
+            uploadMissileRibbonIndices(ribbonVboMissileCapacity)
         }
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, uploadBytes, ribbonVertexBuffer)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        GLES30.glUseProgram(vfxRibbonProg)
+        GLES30.glUniformMatrix4fv(uVfxRibbonViewProj, 1, false, viewProjMatrix, 0)
+
+        GLES30.glDrawElements(
+            GLES30.GL_TRIANGLES,
+            packedMissiles * VfxBatchBuilder.RIBBON_INDICES_PER_MISSILE,
+            GLES30.GL_UNSIGNED_INT,
+            0,
+        )
+        GLES30.glBindVertexArray(0)
     }
+
+    private fun ensureParticleInstanceCapacity(requiredCount: Int): Boolean {
+        var resized = false
+        if (requiredCount > particleBufferCapacity) {
+            var newCap = particleBufferCapacity.coerceAtLeast(VfxBatchBuilder.INITIAL_PARTICLE_CAPACITY)
+            while (newCap < requiredCount) {
+                newCap *= 2
+            }
+            particleBufferCapacity = newCap
+            particleInstanceBuffer =
+                allocateDirectFloatBuffer(
+                    newCap * VfxBatchBuilder.PARTICLE_INSTANCE_FLOATS,
+                )
+            resized = true
+        }
+        if (particleVboCapacity < particleBufferCapacity) {
+            particleVboCapacity = particleBufferCapacity
+            resized = true
+        }
+        return resized
+    }
+
+    private fun ensureMissileRibbonCapacity(requiredMissiles: Int): Boolean {
+        var resized = false
+        if (requiredMissiles > ribbonBufferMissileCapacity) {
+            var newCap = ribbonBufferMissileCapacity.coerceAtLeast(VfxBatchBuilder.INITIAL_RIBBON_MISSILE_CAPACITY)
+            while (newCap < requiredMissiles) {
+                newCap *= 2
+            }
+            ribbonBufferMissileCapacity = newCap
+            ribbonVertexBuffer =
+                allocateDirectFloatBuffer(
+                    newCap * VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE * VfxBatchBuilder.RIBBON_VERTEX_FLOATS,
+                )
+            resized = true
+        }
+        if (ribbonVboMissileCapacity < ribbonBufferMissileCapacity) {
+            ribbonVboMissileCapacity = ribbonBufferMissileCapacity
+            resized = true
+        }
+        return resized
+    }
+
+    private fun initInstancedParticleBuffer() {
+        val vbos = IntArray(1)
+        GLES30.glGenBuffers(1, vbos, 0)
+        particleInstanceVbo = vbos[0]
+        particleVboCapacity = particleBufferCapacity
+
+        GLES30.glBindVertexArray(particleMesh.vao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, particleInstanceVbo)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            particleVboCapacity * VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES,
+            null,
+            GLES30.GL_STREAM_DRAW,
+        )
+
+        val stride = VfxBatchBuilder.PARTICLE_INSTANCE_STRIDE_BYTES
+        // location 3: aInstPos (vec3)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, stride, 0)
+        GLES30.glVertexAttribDivisor(3, 1)
+        // location 4: aInstScale (vec3)
+        GLES30.glEnableVertexAttribArray(4)
+        GLES30.glVertexAttribPointer(4, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+        GLES30.glVertexAttribDivisor(4, 1)
+        // location 5: aInstColor (vec3)
+        GLES30.glEnableVertexAttribArray(5)
+        GLES30.glVertexAttribPointer(5, 3, GLES30.GL_FLOAT, false, stride, 6 * 4)
+        GLES30.glVertexAttribDivisor(5, 1)
+        // location 6: aInstAlphaGlow (vec2: alpha, coreGlow)
+        GLES30.glEnableVertexAttribArray(6)
+        GLES30.glVertexAttribPointer(6, 2, GLES30.GL_FLOAT, false, stride, 9 * 4)
+        GLES30.glVertexAttribDivisor(6, 1)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glBindVertexArray(0)
+    }
+
+    private fun initMissileRibbonBuffers() {
+        val vaos = IntArray(1)
+        val bufs = IntArray(2)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        GLES30.glGenBuffers(2, bufs, 0)
+        ribbonVao = vaos[0]
+        ribbonVbo = bufs[0]
+        ribbonIbo = bufs[1]
+        ribbonVboMissileCapacity = ribbonBufferMissileCapacity
+
+        GLES30.glBindVertexArray(ribbonVao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, ribbonVbo)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            ribbonVboMissileCapacity *
+                VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES,
+            null,
+            GLES30.GL_STREAM_DRAW,
+        )
+
+        val stride = VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES
+        // location 0: aPos (vec3)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+        // location 1: aColor (vec3)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+        // location 2: aAlpha (float)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(2, 1, GLES30.GL_FLOAT, false, stride, 6 * 4)
+        // location 3: aAcross (float)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 1, GLES30.GL_FLOAT, false, stride, 7 * 4)
+
+        uploadMissileRibbonIndices(ribbonVboMissileCapacity)
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
+
+    private fun uploadMissileRibbonIndices(missileCapacity: Int) {
+        val indices = VfxBatchBuilder.buildMissileRibbonIndices(missileCapacity)
+        val iBuf =
+            ByteBuffer
+                .allocateDirect(indices.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asIntBuffer()
+                .put(indices)
+        iBuf.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ribbonIbo)
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
+    }
+
+    private fun allocateDirectFloatBuffer(floatCount: Int): FloatBuffer =
+        ByteBuffer
+            .allocateDirect(floatCount * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
 
     private fun drawBeamSegment(
         x1: Float,

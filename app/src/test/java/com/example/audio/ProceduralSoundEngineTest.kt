@@ -45,6 +45,75 @@ class ProceduralSoundEngineTest {
     }
 
     @Test
+    fun `computeEffectiveVolume scales effect volume by master sfxVolume`() {
+        val engine =
+            ProceduralSoundEngine(
+                context = context,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        try {
+            engine.sfxVolume = 0.5f
+            assertEquals(0.4f, engine.computeEffectiveVolume(0.8f), 0.0001f)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `computeEffectiveVolume returns zero when sfxVolume is zero`() {
+        val engine =
+            ProceduralSoundEngine(
+                context = context,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        try {
+            engine.sfxVolume = 0f
+            assertEquals(0f, engine.computeEffectiveVolume(1.0f), 0.0001f)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `computeEffectiveVolume clamps out of range master and effect volumes`() {
+        val engine =
+            ProceduralSoundEngine(
+                context = context,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        try {
+            engine.sfxVolume = 2.5f
+            assertEquals(1.0f, engine.computeEffectiveVolume(1.5f), 0.0001f)
+
+            engine.sfxVolume = -0.4f
+            assertEquals(0f, engine.computeEffectiveVolume(0.9f), 0.0001f)
+
+            engine.sfxVolume = 0.75f
+            assertEquals(0f, engine.computeEffectiveVolume(-0.2f), 0.0001f)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `computeEffectiveVolume treats NaN inputs as zero`() {
+        val engine =
+            ProceduralSoundEngine(
+                context = context,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        try {
+            engine.sfxVolume = Float.NaN
+            assertEquals(0f, engine.computeEffectiveVolume(0.8f), 0.0001f)
+
+            engine.sfxVolume = 0.8f
+            assertEquals(0f, engine.computeEffectiveVolume(Float.NaN), 0.0001f)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
     fun `cold start generates versioned WAV files and loads UI_CLICK first`() =
         runBlocking {
             val engine =

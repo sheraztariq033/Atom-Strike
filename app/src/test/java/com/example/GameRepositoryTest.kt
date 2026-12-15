@@ -87,6 +87,14 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
         }
 
+        override suspend fun updateSfxVolume(volume: Float) {
+            profile.value = (profile.value ?: CareerProfile()).copy(sfxVolume = volume)
+        }
+
+        override suspend fun updateReducedFlashAndShake(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedFlashAndShake = enabled)
+        }
+
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }

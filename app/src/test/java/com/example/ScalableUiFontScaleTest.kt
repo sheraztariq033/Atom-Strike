@@ -128,7 +128,7 @@ class ScalableUiFontScaleTest {
 
         // Verify 1.0x scale touch targets and baseline visibility
         val playHeight1x = assertMinTouchHeightByTag("play_now_button")
-        val mapsHeight1x = assertMinTouchHeightByTag("maps_button")
+        val mapsHeight1x = assertMinTouchHeightByTag("title_map_banner")
         assertMinTouchHeightByTag("armory_button")
         assertMinTouchHeightByTag("codex_button")
         assertMinTouchHeightByTag("leaderboard_button")
@@ -143,16 +143,16 @@ class ScalableUiFontScaleTest {
         composeRule.onNodeWithTag("difficulty_overdrive").performScrollTo().performClick()
         assertEquals(DifficultyMode.OVERDRIVE, selectedDifficulty)
 
-        composeRule.onNodeWithTag("maps_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("title_map_banner").performScrollTo().performClick()
         composeRule.onNodeWithTag("armory_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("codex_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("leaderboard_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("play_now_button").performScrollTo().performClick()
 
         val playHeight2x = assertMinTouchHeightByTag("play_now_button")
-        val mapsHeight2x = assertMinTouchHeightByTag("maps_button")
+        val mapsHeight2x = assertMinTouchHeightByTag("title_map_banner")
         assertTrue("Expected play_now_button to grow or preserve height at 2.0x", playHeight2x >= playHeight1x)
-        assertTrue("Expected maps_button to grow or preserve height at 2.0x", mapsHeight2x >= mapsHeight1x)
+        assertTrue("Expected title_map_banner to grow or preserve height at 2.0x", mapsHeight2x >= mapsHeight1x)
 
         assertEquals(1, playClicks)
         assertEquals(1, mapsClicks)

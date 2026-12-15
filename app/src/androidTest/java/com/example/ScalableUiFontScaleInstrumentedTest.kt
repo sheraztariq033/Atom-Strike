@@ -91,8 +91,8 @@ class ScalableUiFontScaleInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("maps_button").performScrollTo()
-        assertMinTouchHeight("maps_button")
+        composeRule.onNodeWithTag("title_map_banner").performScrollTo()
+        assertMinTouchHeight("title_map_banner")
         composeRule.onNodeWithTag("play_now_button").performScrollTo()
         assertMinTouchHeight("play_now_button")
         composeRule.onNodeWithTag("play_now_button").performClick()
