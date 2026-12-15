@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +87,7 @@ fun TitleOverlay(
     onPlayNow: () -> Unit,
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
+    onOpenShop: () -> Unit = {},
     onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onToggleSfx: () -> Unit,
@@ -452,8 +454,17 @@ fun TitleOverlay(
                             accent = AegisCyan,
                             highlighted = false,
                             tag = "armory_button",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.95f),
                             onClick = onOpenArmory
+                        )
+                        DockActionButton(
+                            label = stringResource(R.string.shop),
+                            icon = Icons.Filled.Storefront,
+                            accent = OrdnanceAmber,
+                            highlighted = true,
+                            tag = "shop_button",
+                            modifier = Modifier.weight(0.92f),
+                            onClick = onOpenShop
                         )
                         DockActionButton(
                             label = "INTEL",
@@ -461,7 +472,7 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "codex_button",
-                            modifier = Modifier.weight(0.92f),
+                            modifier = Modifier.weight(0.88f),
                             onClick = onOpenCodex
                         )
                         DockActionButton(
@@ -470,7 +481,7 @@ fun TitleOverlay(
                             accent = HudTextPrimary,
                             highlighted = false,
                             tag = "leaderboard_button",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.95f),
                             onClick = onOpenLeaderboard
                         )
                     }

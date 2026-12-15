@@ -8,13 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [HighScoreRecord::class, CareerProfile::class],
-    version = 3,
+    entities = [HighScoreRecord::class, CareerProfile::class, MonetizationCacheEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun highScoreDao(): HighScoreDao
     abstract fun careerProfileDao(): CareerProfileDao
+    abstract fun monetizationCacheDao(): MonetizationCacheDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -36,6 +37,27 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `monetization_cache` (
+                        `id` INTEGER NOT NULL,
+                        `uid` TEXT NOT NULL DEFAULT '',
+                        `pilotDisplayName` TEXT NOT NULL DEFAULT '',
+                        `isSignedIn` INTEGER NOT NULL DEFAULT 0,
+                        `atomCores` INTEGER NOT NULL DEFAULT 0,
+                        `removeAdsOwned` INTEGER NOT NULL DEFAULT 0,
+                        `ownedSkinsCsv` TEXT NOT NULL DEFAULT '',
+                        `bonusDraftRerolls` INTEGER NOT NULL DEFAULT 0,
+                        `lastSyncedEpochMs` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AtomStrikeDatabase? = null
 
@@ -45,7 +67,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     context.applicationContext,
                     AtomStrikeDatabase::class.java,
                     "atom_strike_local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

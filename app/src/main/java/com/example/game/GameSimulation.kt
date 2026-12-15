@@ -50,7 +50,9 @@ class GameSimulation(
         data class SetPaused(val paused: Boolean) : SimulationCommand
         data class SelectUpgrade(val upgrade: UpgradeDefinition) : SimulationCommand
         data object RerollUpgradeDraft : SimulationCommand
+        data object GrantBonusDraftReroll : SimulationCommand
         data object SkipUpgradeDraft : SimulationCommand
+        data object ReviveSecondWind : SimulationCommand
         data class ActivateSuperweapon(val type: SuperweaponType) : SimulationCommand
         data class TouchDown(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
         data class TouchMove(val worldX: Float, val worldY: Float, val worldZ: Float) : SimulationCommand
@@ -73,6 +75,10 @@ class GameSimulation(
     }
 
     private val commandQueue = ConcurrentLinkedQueue<SimulationCommand>()
+    private val lock = Any()
+    private var secondWindUsedThisRun: Boolean = false
+    private var currentRunId: String = "run_0"
+    private var runSequence: Int = 0
 
     @Volatile
     var listener: SimulationListener? = null
@@ -566,8 +572,16 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.RerollUpgradeDraft)
     }
 
+    fun grantBonusDraftReroll() {
+        commandQueue.offer(SimulationCommand.GrantBonusDraftReroll)
+    }
+
     fun skipUpgradeDraft() {
         commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
+    }
+
+    fun reviveSecondWind() {
+        commandQueue.offer(SimulationCommand.ReviveSecondWind)
     }
 
     fun activateSuperweapon(type: SuperweaponType) {
@@ -658,7 +672,9 @@ class GameSimulation(
             is SimulationCommand.SetPaused -> applySetPaused(command.paused)
             is SimulationCommand.SelectUpgrade -> applySelectUpgrade(command.upgrade)
             SimulationCommand.RerollUpgradeDraft -> applyRerollUpgradeDraft()
+            SimulationCommand.GrantBonusDraftReroll -> applyGrantBonusDraftReroll()
             SimulationCommand.SkipUpgradeDraft -> applySkipUpgradeDraft()
+            SimulationCommand.ReviveSecondWind -> applyReviveSecondWind()
             is SimulationCommand.ActivateSuperweapon -> applyActivateSuperweapon(command.type)
             is SimulationCommand.RayDown -> applyBattlefieldRayDown(
                 command.ox, command.oy, command.oz, command.dx, command.dy, command.dz
@@ -804,6 +820,9 @@ class GameSimulation(
         isNewHighScore = false
         newlyUnlockedSkins = emptyList()
         defeatSource = null
+        secondWindUsedThisRun = false
+        runSequence += 1
+        currentRunId = "run_${System.currentTimeMillis()}_$runSequence"
         phase = GamePhase.PLAYING
         beginWave(1)
         emitHudNow()
@@ -878,6 +897,56 @@ class GameSimulation(
         draftRerollsRemaining = (draftRerollsRemaining - 1).coerceAtLeast(0)
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.05f)
         soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun applyGrantBonusDraftReroll() {
+        if (phase != GamePhase.UPGRADE_DRAFT) return
+        if (eligibleUpgrades().size <= 3) return
+        draftRerollsRemaining += 1
+        applyRerollUpgradeDraft()
+    }
+
+    private fun applyReviveSecondWind() {
+        if (phase != GamePhase.GAME_OVER || secondWindUsedThisRun) return
+        secondWindUsedThisRun = true
+        hull = (maxHull * 0.65f).coerceAtLeast(1f)
+        shield = maxShield
+        shieldRegenDelay = 0f
+        enemyShots.clear()
+        meteors.clear()
+        for (enemy in enemies) {
+            enemy.stunTimer = maxOf(enemy.stunTimer, 2.5f)
+        }
+        phase = GamePhase.PLAYING
+        showCallout("SECOND WIND · SILO RESTORED")
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.95f, 0.03f)
+        soundEngine.triggerHaptic(HapticEvent.TAP_FIRE)
+        emitHudNow()
+    }
+
+    private fun canUseRewardedDraftReroll(): Boolean =
+        phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining == 0 && eligibleUpgrades().size > 3
+
+    private fun computeDebriefAtomCores(): Int {
+        if (score <= 0 && wave <= 1 && kills <= 0) return 0
+        val waveBonus = wave * 25
+        val killBonus = kills * 2
+        val bossBonus = bossesDefeated * 60
+        return (waveBonus + killBonus + bossBonus).coerceAtLeast(25)
+    }
+
+    @VisibleForTesting
+    internal fun triggerGameOverForTest() {
+        triggerGameOver()
+    }
+
+    @VisibleForTesting
+    internal fun enterUpgradeDraftForTest(rerolls: Int = 0) {
+        val eligible = eligibleUpgrades()
+        currentUpgradeChoices = eligible.take(3)
+        draftRerollsRemaining = rerolls
+        phase = GamePhase.UPGRADE_DRAFT
         emitHudNow()
     }
 
@@ -2593,6 +2662,10 @@ class GameSimulation(
             activeUpgrades = upgradeStacks.toMap(),
             draftRerollsRemaining = draftRerollsRemaining,
             canRerollDraft = canRerollCurrentDraft(),
+            canUseRewardedReroll = canUseRewardedDraftReroll(),
+            canUseSecondWindRevive = phase == GamePhase.GAME_OVER && !secondWindUsedThisRun,
+            debriefAtomCoresEarned = if (phase == GamePhase.GAME_OVER) computeDebriefAtomCores() else 0,
+            runId = currentRunId,
             selectedSkin = selectedSkin,
             selectedMap = selectedMap,
             difficulty = difficulty,

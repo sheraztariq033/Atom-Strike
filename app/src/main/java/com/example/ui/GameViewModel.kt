@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -20,6 +21,11 @@ import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.SimulationListener
+import com.example.monetization.CloudMonetizationRepository
+import com.example.monetization.MonetizationGateway
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.RewardOutcome
+import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +37,7 @@ enum class ActiveModal {
     NONE,
     MAPS,
     ARMORY,
+    SHOP,
     CODEX,
     LEADERBOARD
 }
@@ -44,6 +51,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     private val repository: GameRepository by lazy {
         GameRepository(database.highScoreDao(), database.careerProfileDao())
     }
+    private val monetizationGateway: MonetizationGateway by lazy {
+        CloudMonetizationRepository(application, database.monetizationCacheDao())
+    }
 
     private val _hudState = MutableStateFlow(GameHudState())
     val hudState: StateFlow<GameHudState> = _hudState.asStateFlow()
@@ -56,6 +66,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
 
     private val _topScores = MutableStateFlow<List<HighScoreRecord>>(emptyList())
     val topScores: StateFlow<List<HighScoreRecord>> = _topScores.asStateFlow()
+
+    private val _monetizationState = MutableStateFlow(MonetizationUiState())
+    val monetizationState: StateFlow<MonetizationUiState> = _monetizationState.asStateFlow()
+
+    private val _debriefDoubledRunId = MutableStateFlow<String?>(null)
+    val debriefDoubledRunId: StateFlow<String?> = _debriefDoubledRunId.asStateFlow()
+
+    @Volatile
+    private var monetizationBootstrapped = false
 
     private val _systemReducedMotion = MutableStateFlow(isSystemReducedMotionEnabled(application))
     val systemReducedMotion: StateFlow<Boolean> = _systemReducedMotion.asStateFlow()
@@ -83,6 +102,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
                     _topScores.value = scores
                 }
             }
+            launch {
+                monetizationGateway.uiState.collect { state ->
+                    _monetizationState.value = state
+                }
+            }
+        }
+    }
+
+    /**
+     * Initializes Firebase Auth, App Check, Firestore, Remote Config, Play Billing v7,
+     * and AdMob mediation strictly after startup frame commit.
+     */
+    fun initializeMonetizationPostFrame() {
+        if (monetizationBootstrapped) return
+        monetizationBootstrapped = true
+        viewModelScope.launch(Dispatchers.IO) {
+            monetizationGateway.initializePostFirstFrame()
         }
     }
 
@@ -154,6 +190,81 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
             simulation.returnToTitle()
         }
         _activeModal.value = ActiveModal.ARMORY
+    }
+
+    fun openShop() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
+        monetizationGateway.clearStatusMessage()
+        _activeModal.value = ActiveModal.SHOP
+    }
+
+    fun signInOrSyncCloud(activity: Activity?) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.signInOrSyncWithGoogle(activity)
+        }
+    }
+
+    fun purchaseShopProduct(activity: Activity?, productId: String) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.purchaseProduct(activity, productId)
+        }
+    }
+
+    fun dismissMonetizationStatus() {
+        monetizationGateway.clearStatusMessage()
+    }
+
+    fun requestRewardedDraftReroll(activity: Activity?) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        val runId = _hudState.value.runId
+        viewModelScope.launch {
+            val outcome = monetizationGateway.requestRewardedPlacement(
+                activity = activity,
+                placement = RewardedPlacement.BONUS_DRAFT_REROLL,
+                runId = runId
+            )
+            if (outcome is RewardOutcome.Granted) {
+                simulation.grantBonusDraftReroll()
+            }
+        }
+    }
+
+    fun requestSecondWindRevive(activity: Activity?) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        val runId = _hudState.value.runId
+        viewModelScope.launch {
+            val outcome = monetizationGateway.requestRewardedPlacement(
+                activity = activity,
+                placement = RewardedPlacement.SECOND_WIND_REVIVE,
+                runId = runId
+            )
+            if (outcome is RewardOutcome.Granted) {
+                simulation.reviveSecondWind()
+            }
+        }
+    }
+
+    fun requestDoubleDebriefCores(activity: Activity?) {
+        val hud = _hudState.value
+        if (_debriefDoubledRunId.value == hud.runId) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            val outcome = monetizationGateway.requestRewardedPlacement(
+                activity = activity,
+                placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                runId = hud.runId,
+                baseDebriefCores = hud.debriefAtomCoresEarned
+            )
+            if (outcome is RewardOutcome.Granted) {
+                _debriefDoubledRunId.value = hud.runId
+                monetizationGateway.syncCloudEntitlements()
+            }
+        }
     }
 
     fun openCodex() {
@@ -269,6 +380,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application), S
     override fun onCleared() {
         super.onCleared()
         simulation.listener = null
+        if (monetizationBootstrapped) {
+            monetizationGateway.release()
+        }
         soundEngine.release()
     }
 }

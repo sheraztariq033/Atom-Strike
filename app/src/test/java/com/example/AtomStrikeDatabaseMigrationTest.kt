@@ -84,7 +84,11 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -117,7 +121,11 @@ class AtomStrikeDatabaseMigrationTest {
 
         // Re-open database to confirm selectedMapName and new high score survive restart
         val reopenedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
-            .addMigrations(AtomStrikeDatabase.MIGRATION_1_2, AtomStrikeDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AtomStrikeDatabase.MIGRATION_1_2,
+                AtomStrikeDatabase.MIGRATION_2_3,
+                AtomStrikeDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -131,6 +139,93 @@ class AtomStrikeDatabaseMigrationTest {
             assertEquals("", restoredScores[1].mapName)
         } finally {
             reopenedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration3To4_createsMonetizationCacheTableAndPreservesProfile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_3_4_test.db"
+        context.deleteDatabase(dbName)
+
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `high_scores` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `score` INTEGER NOT NULL,
+                    `waveReached` INTEGER NOT NULL,
+                    `kills` INTEGER NOT NULL,
+                    `bossesDefeated` INTEGER NOT NULL,
+                    `difficultyName` TEXT NOT NULL,
+                    `skinName` TEXT NOT NULL,
+                    `mapName` TEXT NOT NULL,
+                    `timestampMs` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `career_profile` (
+                    `id` INTEGER NOT NULL,
+                    `totalKills` INTEGER NOT NULL,
+                    `totalBossesDefeated` INTEGER NOT NULL,
+                    `highestWave` INTEGER NOT NULL,
+                    `highestScore` INTEGER NOT NULL,
+                    `totalRuns` INTEGER NOT NULL,
+                    `selectedSkinName` TEXT NOT NULL,
+                    `selectedDifficultyName` TEXT NOT NULL,
+                    `selectedMapName` TEXT NOT NULL,
+                    `sfxEnabled` INTEGER NOT NULL,
+                    `hapticsEnabled` INTEGER NOT NULL,
+                    `reducedMotionEnabled` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                """
+                INSERT INTO `career_profile` (
+                    `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                    `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                    `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`
+                ) VALUES (1, 100, 1, 6, 42000, 3, 'DESERT_VANGUARD', 'STANDARD', 'NEO_TOKYO', 1, 1, 0)
+                """.trimIndent()
+            )
+            sqlite.version = 3
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+            .addMigrations(AtomStrikeDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val profile = migratedDb.careerProfileDao().getProfileOnce()
+            assertNotNull(profile)
+            assertEquals(42_000, profile!!.highestScore)
+
+            migratedDb.monetizationCacheDao().upsertCache(
+                com.example.data.MonetizationCacheEntity(
+                    uid = "pilot-v4",
+                    pilotDisplayName = "Commander",
+                    isSignedIn = true,
+                    atomCores = 3400,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = "ARCTIC_AEGIS,OBSIDIAN_STEALTH"
+                )
+            )
+            val cache = migratedDb.monetizationCacheDao().getCacheOnce()
+            assertNotNull(cache)
+            assertEquals(3400, cache!!.atomCores)
+            assertEquals(true, cache.removeAdsOwned)
+            assertEquals(setOf("ARCTIC_AEGIS", "OBSIDIAN_STEALTH"), cache.ownedSkinsSet())
+        } finally {
+            migratedDb.close()
             context.deleteDatabase(dbName)
         }
     }

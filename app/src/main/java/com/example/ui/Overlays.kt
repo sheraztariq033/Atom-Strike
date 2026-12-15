@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
@@ -111,7 +112,11 @@ fun UpgradeDraftOverlay(
     hud: GameHudState,
     onPickUpgrade: (UpgradeDefinition) -> Unit,
     onReroll: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onRewardedReroll: (() -> Unit)? = null
 ) {
     val lowHull = hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f
     val shieldBarColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
@@ -399,6 +404,38 @@ fun UpgradeDraftOverlay(
                     )
                 }
 
+                if (hud.canUseRewardedReroll && onRewardedReroll != null) {
+                    Button(
+                        onClick = onRewardedReroll,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("draft_rewarded_reroll_button"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AegisCyan,
+                            contentColor = ObsidianBackdrop
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (removeAdsOwned) {
+                                stringResource(R.string.draft_instant_reroll)
+                            } else {
+                                stringResource(R.string.draft_rewarded_reroll)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 OutlinedButton(
                     onClick = onSkip,
                     modifier = Modifier
@@ -416,6 +453,23 @@ fun UpgradeDraftOverlay(
                         text = stringResource(R.string.draft_skip_label),
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
+                    )
+                }
+            }
+
+            if (!rewardStatusMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    modifier = Modifier.testTag("draft_reward_status_banner"),
+                    color = (if (isRewardError) SignalCrimson else SupplyEmerald).copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, if (isRewardError) SignalCrimson else SupplyEmerald)
+                ) {
+                    Text(
+                        text = rewardStatusMessage,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HudTextPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -460,7 +514,8 @@ fun ArmoryOverlay(
     previewedSkin: SiloSkin,
     onPreviewSkin: (SiloSkin) -> Unit,
     onEquipSkin: (SiloSkin) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    cloudOwnedSkins: Set<String> = emptySet()
 ) {
     Box(
         modifier = Modifier
@@ -514,7 +569,8 @@ fun ArmoryOverlay(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SiloSkin.entries.forEach { skin ->
-                        val unlocked = skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
+                        val unlocked = skin.name in cloudOwnedSkins ||
+                            skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills)
                         val equipped = profile.selectedSkinName == skin.name
                         val selected = previewedSkin == skin
                         val accent = Color(skin.shieldR, skin.shieldG, skin.shieldB)
@@ -1137,7 +1193,13 @@ fun GameOverOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: () -> Unit,
-    onReturnMenu: () -> Unit
+    onReturnMenu: () -> Unit,
+    removeAdsOwned: Boolean = false,
+    debriefCoresDoubled: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
+    onSecondWindRevive: (() -> Unit)? = null,
+    onDoubleDebriefCores: (() -> Unit)? = null
 ) {
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val installedUpgrades = remember(hud.activeUpgrades) {
@@ -1548,6 +1610,27 @@ fun GameOverOverlay(
                     }
                 }
 
+                // Optional Rewarded Ad / SSV Status Feedback Strip
+                if (!rewardStatusMessage.isNullOrBlank()) {
+                    val accent = if (isRewardError) SignalCrimson else SupplyEmerald
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 16.dp, vertical = 5.dp)
+                            .testTag("gameover_reward_status_banner"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = rewardStatusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HudTextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 // Bottom Action Footer
                 Box(
                     modifier = Modifier
@@ -1564,16 +1647,67 @@ fun GameOverOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (hud.canUseSecondWindRevive && onSecondWindRevive != null) {
+                            Button(
+                                onClick = onSecondWindRevive,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("gameover_second_wind_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SupplyEmerald,
+                                    contentColor = ObsidianBackdrop
+                                )
+                            ) {
+                                Icon(Icons.Filled.PlayCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (removeAdsOwned) "REVIVE (AD-FREE)" else stringResource(R.string.gameover_second_wind),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (hud.debriefAtomCoresEarned > 0 && onDoubleDebriefCores != null) {
+                            OutlinedButton(
+                                onClick = onDoubleDebriefCores,
+                                enabled = !debriefCoresDoubled,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("gameover_double_cores_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                border = BorderStroke(1.dp, if (debriefCoresDoubled) SupplyEmerald else PrototypeGold),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = PrototypeGold,
+                                    disabledContentColor = SupplyEmerald
+                                )
+                            ) {
+                                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (debriefCoresDoubled) {
+                                        stringResource(R.string.gameover_cores_doubled)
+                                    } else {
+                                        "${stringResource(R.string.gameover_double_cores)} (+${hud.debriefAtomCoresEarned})"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                         Button(
                             onClick = onRestart,
                             modifier = Modifier
                                 .height(38.dp)
                                 .testTag("gameover_redeploy_button"),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 18.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = OrdnanceAmber,
                                 contentColor = ObsidianBackdrop
@@ -1589,7 +1723,7 @@ fun GameOverOverlay(
                                 .height(38.dp)
                                 .testTag("gameover_armory_button"),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
                             border = BorderStroke(1.dp, AegisCyan),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan)
                         ) {
