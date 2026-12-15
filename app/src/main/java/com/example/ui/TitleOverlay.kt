@@ -193,6 +193,7 @@ fun TitleOverlay(
         ) {
             val verticalPad = if (isPortrait) 12.dp else 10.dp
             val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
+            val compactDock = !isPortrait && !expandedFontScale && maxWidth < 700.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -780,18 +781,19 @@ fun TitleOverlay(
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
                                         modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp)
                                     ) {
                                         DockActionButton(
                                             label = stringResource(R.string.armory),
                                             icon = Icons.Filled.Shield,
                                             accent = AegisCyan,
                                             highlighted = false,
+                                            compact = compactDock,
                                             tag = "armory_button",
                                             modifier = Modifier
                                                 .weight(1f)
@@ -803,6 +805,7 @@ fun TitleOverlay(
                                             icon = Icons.Filled.MenuBook,
                                             accent = HudTextPrimary,
                                             highlighted = false,
+                                            compact = compactDock,
                                             tag = "codex_button",
                                             modifier = Modifier
                                                 .weight(1f)
@@ -814,6 +817,7 @@ fun TitleOverlay(
                                             icon = Icons.Filled.EmojiEvents,
                                             accent = HudTextPrimary,
                                             highlighted = false,
+                                            compact = compactDock,
                                             tag = "leaderboard_button",
                                             badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                             badgeTag = "scores_milestone_badge",
@@ -827,7 +831,7 @@ fun TitleOverlay(
                                     if (savedCheckpoint != null) {
                                         Row(
                                             modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             ScalablePrimaryButton(
@@ -846,7 +850,7 @@ fun TitleOverlay(
                                                 ),
                                                 textStyle = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                                contentPadding = PaddingValues(horizontal = if (compactDock) 10.dp else 12.dp, vertical = 10.dp)
                                             )
                                             ScalableOutlinedActionButton(
                                                 text = stringResource(R.string.new_run),
@@ -861,7 +865,7 @@ fun TitleOverlay(
                                                 ),
                                                 textStyle = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                                contentPadding = PaddingValues(horizontal = if (compactDock) 10.dp else 14.dp, vertical = 10.dp)
                                             )
                                         }
                                     } else {
@@ -869,7 +873,7 @@ fun TitleOverlay(
                                             text = stringResource(R.string.play_now),
                                             onClick = onPlayNow,
                                             modifier = Modifier
-                                                .widthIn(min = 196.dp, max = 236.dp)
+                                                .widthIn(min = 148.dp, max = 220.dp)
                                                 .focusRequester(playNowButtonFocus)
                                                 .testTag("play_now_button"),
                                             icon = Icons.Filled.PlayArrow,
@@ -881,7 +885,10 @@ fun TitleOverlay(
                                             ),
                                             textStyle = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.ExtraBold,
-                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                                            contentPadding = PaddingValues(
+                                                horizontal = if (compactDock) 12.dp else 20.dp,
+                                                vertical = 10.dp
+                                            )
                                         )
                                     }
                                 }
@@ -1340,6 +1347,7 @@ private fun DockActionButton(
     badgeText: String? = null,
     badgeTag: String? = null,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     val border = BorderStroke(
@@ -1350,7 +1358,51 @@ private fun DockActionButton(
         containerColor = if (highlighted) accent.copy(alpha = 0.14f) else CarbonGlass.copy(alpha = 0.86f),
         contentColor = accent
     )
-    if (badgeText == null) {
+    if (compact) {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier
+                .heightIn(min = MinTouchTargetDp)
+                .testTag(tag),
+            shape = RoundedCornerShape(10.dp),
+            border = border,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    if (badgeText != null) {
+                        ScalableHudBadge(
+                            text = badgeText,
+                            textColor = AegisCyan,
+                            backgroundColor = AegisCyan.copy(alpha = 0.16f),
+                            borderColor = AegisCyan.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(5.dp),
+                            horizontalPadding = 4.dp,
+                            verticalPadding = 0.dp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = if (badgeTag != null) Modifier.testTag(badgeTag) else Modifier
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    } else if (badgeText == null) {
         ScalableOutlinedActionButton(
             text = label,
             onClick = onClick,

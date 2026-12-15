@@ -275,71 +275,96 @@ fun CombatHud(
         // =========================================================================
         // LAYER 3: TACTICAL INSTRUMENTATION HUD (SAFE-DRAWING INSET)
         // =========================================================================
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
-            Surface(
-                modifier = Modifier.align(Alignment.TopStart),
-                color = CarbonGlass,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(IntrinsicSize.Max)
-                        .widthIn(min = 214.dp, max = 340.dp)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+            val expandedFontScale = isExpandedFontScale()
+            val vitalsWidth = (maxWidth * 0.32f).coerceIn(164.dp, 214.dp)
+            val ultraNarrowTopBar = maxWidth < 420.dp
+
+            val vitalsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+                // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
+                Surface(
+                    modifier = panelModifier.testTag("hud_vitals_panel"),
+                    color = CarbonGlass,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f)
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .then(
+                                if (expandedFontScale) {
+                                    Modifier
+                                        .width(IntrinsicSize.Max)
+                                        .widthIn(min = 164.dp, max = 340.dp)
+                                } else if (ultraNarrowTopBar) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier
+                                        .width(vitalsWidth)
+                                        .widthIn(min = 164.dp, max = 214.dp)
+                                }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.wave_format, hud.wave),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = OrdnanceAmber,
-                            fontWeight = FontWeight.Bold
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.wave_format, hud.wave),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = OrdnanceAmber,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextSecondary,
+                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        TacticalStatusBar(
+                            label = stringResource(R.string.shield_label),
+                            value = hud.shield,
+                            maxValue = hud.maxShield,
+                            barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan,
+                            modifier = Modifier.testTag("hud_shield_meter")
                         )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HudTextSecondary
+                        TacticalStatusBar(
+                            label = stringResource(R.string.hull_label),
+                            value = hud.hull,
+                            maxValue = hud.maxHull,
+                            barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber,
+                            modifier = Modifier.testTag("hud_hull_meter")
                         )
                     }
-
-                    TacticalStatusBar(
-                        label = stringResource(R.string.shield_label),
-                        value = hud.shield,
-                        maxValue = hud.maxShield,
-                        barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan,
-                        modifier = Modifier.testTag("hud_shield_meter")
-                    )
-                    TacticalStatusBar(
-                        label = stringResource(R.string.hull_label),
-                        value = hud.hull,
-                        maxValue = hud.maxHull,
-                        barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber,
-                        modifier = Modifier.testTag("hud_hull_meter")
-                    )
                 }
             }
 
-            // === TOP-CENTER: Score, Combo / Overdrive Fever Bar, Boss Health & Alerts ===
-            Column(
-                modifier = Modifier.align(Alignment.TopCenter),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
+            val centerColumn: @Composable (Modifier) -> Unit = { centerModifier ->
+                // === TOP-CENTER: Score, Combo / Overdrive Fever Bar, Boss Health & Alerts ===
+                Box(
+                    modifier = centerModifier,
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Column(
+                        modifier = Modifier.widthIn(max = if (expandedFontScale) 420.dp else 296.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                 Surface(
                     color = CarbonGlass,
                     shape = RoundedCornerShape(10.dp),
@@ -460,14 +485,24 @@ fun CombatHud(
                     exit = if (reducedMotion) ExitTransition.None else fadeOut()
                 ) {
                     Surface(
+                        modifier = Modifier.testTag("hud_boss_bar"),
                         color = CarbonGlass,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, SignalCrimson)
                     ) {
                         Row(
                             modifier = Modifier
-                                .width(IntrinsicSize.Max)
-                                .widthIn(min = 296.dp, max = 420.dp)
+                                .then(
+                                    if (expandedFontScale) {
+                                        Modifier
+                                            .width(IntrinsicSize.Max)
+                                            .widthIn(min = 240.dp, max = 420.dp)
+                                    } else {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .widthIn(max = 296.dp)
+                                    }
+                                )
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -496,16 +531,20 @@ fun CombatHud(
                                 header = {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = bossName,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .statusLiveRegion(LiveRegionMode.Assertive),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = SignalCrimson,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.statusLiveRegion(LiveRegionMode.Assertive)
+                                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        Spacer(modifier = Modifier.weight(1f))
                                         Text(
                                             text = "${(hud.activeBossHpFraction * 100).toInt()}%",
                                             style = MaterialTheme.typography.labelSmall,
@@ -680,33 +719,69 @@ fun CombatHud(
                         }
                     }
                 }
+                    }
+                }
             }
 
-            // === TOP-RIGHT: Audio Toggle & Pause ===
-            Row(
-                modifier = Modifier.align(Alignment.TopEnd),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TacticalToggleIconButton(
-                    checked = sfxEnabled,
-                    onCheckedChange = onToggleSfx,
-                    label = stringResource(R.string.sfx_label),
-                    icon = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    iconTint = if (sfxEnabled) OrdnanceAmber else HudTextMuted,
-                    testTag = "hud_sfx_toggle"
-                )
-                GlassIconButton(
-                    icon = Icons.Filled.Pause,
-                    contentDescription = stringResource(R.string.pause_title),
-                    tint = HudTextPrimary,
-                    onClick = onPause,
-                    testTag = "pause_button",
-                    focusRequester = pauseButtonFocusRequester
-                )
+            val topRightControls: @Composable () -> Unit = {
+                // === TOP-RIGHT: Audio Toggle & Pause ===
+                Row(
+                    modifier = Modifier.testTag("hud_top_right_controls"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TacticalToggleIconButton(
+                        checked = sfxEnabled,
+                        onCheckedChange = onToggleSfx,
+                        label = stringResource(R.string.sfx_label),
+                        icon = if (sfxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        iconTint = if (sfxEnabled) OrdnanceAmber else HudTextMuted,
+                        testTag = "hud_sfx_toggle"
+                    )
+                    GlassIconButton(
+                        icon = Icons.Filled.Pause,
+                        contentDescription = stringResource(R.string.pause_title),
+                        tint = HudTextPrimary,
+                        onClick = onPause,
+                        testTag = "pause_button",
+                        focusRequester = pauseButtonFocusRequester
+                    )
+                }
+            }
+
+            if (ultraNarrowTopBar) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        vitalsPanel(Modifier.weight(1f))
+                        topRightControls()
+                    }
+                    centerColumn(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    vitalsPanel(Modifier)
+                    centerColumn(Modifier.weight(1f))
+                    topRightControls()
+                }
+>>>>>>> origin/stitch/fluid-hud-scrollable-modals-title-dock-jm1-558cc59a-4bf8-4db3-bedc-0bf8229365d1
             }
 
             // === BOTTOM BAR: 3-WARHEAD SELECTOR DOCK (LEFT) + 3 SUPERWEAPON PADS (RIGHT) ===
-            val expandedFontScale = isExpandedFontScale()
             val activeAccent = when (hud.warheadMode) {
                 WarheadMode.THERMOBARIC -> OrdnanceAmber
                 WarheadMode.CRYO_SHATTER -> AegisCyan
@@ -739,7 +814,6 @@ fun CombatHud(
                 }
             }
             val highlightReloadStrip = reloadPulseActive || hud.bufferedFireActive
-
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

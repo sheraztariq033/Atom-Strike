@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -150,34 +151,43 @@ fun UpgradeDraftOverlay(
         scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
         testTag = "upgrade_draft_modal"
     ) {
-        ScalableScrollableModal(
-            scrimAlpha = 0f,
-            maxWidth = 880.dp,
-            horizontalPadding = if (isPortrait) 16.dp else 20.dp,
-            verticalPadding = if (isPortrait) 12.dp else 8.dp
-        ) {
-        OverlayHeading(
-            text = if (isPureOverclockDraft) {
-                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
-            } else {
-                "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}"
-            },
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (isPureOverclockDraft) PrototypeGold else OrdnanceAmber,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = if (isPureOverclockDraft) {
-                stringResource(R.string.overclock_draft_subtitle)
-            } else {
-                stringResource(R.string.upgrade_draft_subtitle)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = HudTextSecondary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(6.dp))
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val compactHeight = !stackVertically && maxHeight < 400.dp
+
+            ScalableScrollableModal(
+                scrimAlpha = 0f,
+                maxWidth = 880.dp,
+                horizontalPadding = if (isPortrait) 16.dp else 20.dp,
+                verticalPadding = when {
+                    isPortrait -> 12.dp
+                    compactHeight -> 4.dp
+                    else -> 8.dp
+                }
+            ) {
+                OverlayHeading(
+                    text = if (isPureOverclockDraft) {
+                        "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.overclock_draft_title)}"
+                    } else {
+                        "WAVE ${hud.wave} CLEARED • ${stringResource(R.string.upgrade_draft_title)}"
+                    },
+                    style = if (compactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    color = if (isPureOverclockDraft) PrototypeGold else OrdnanceAmber,
+                    textAlign = TextAlign.Center
+                )
+                if (!compactHeight) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isPureOverclockDraft) {
+                            stringResource(R.string.overclock_draft_subtitle)
+                        } else {
+                            stringResource(R.string.upgrade_draft_subtitle)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HudTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 6.dp))
 
         // Integrated Tactical Telemetry Strip
         Surface(
@@ -339,7 +349,7 @@ fun UpgradeDraftOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = if (compactHeight) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -355,7 +365,7 @@ fun UpgradeDraftOverlay(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (compactHeight) 5.dp else 8.dp))
 
         if (stackVertically) {
             Column(
@@ -368,6 +378,7 @@ fun UpgradeDraftOverlay(
                         currentStack = hud.activeUpgrades[def.id] ?: 0,
                         index = idx,
                         onPickUpgrade = { onPickUpgrade(def) },
+                        compactHeight = false,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -383,13 +394,14 @@ fun UpgradeDraftOverlay(
                         currentStack = hud.activeUpgrades[def.id] ?: 0,
                         index = idx,
                         onPickUpgrade = { onPickUpgrade(def) },
+                        compactHeight = compactHeight,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (compactHeight) 5.dp else 10.dp))
 
         // Bottom Action Bar (Reroll + Skip)
         val rerollButton: @Composable (Modifier) -> Unit = { btnModifier ->
@@ -449,6 +461,7 @@ fun UpgradeDraftOverlay(
             }
         }
         }
+        }
     }
 }
 
@@ -459,6 +472,7 @@ private fun UpgradeDraftCard(
     currentStack: Int,
     index: Int,
     onPickUpgrade: () -> Unit,
+    compactHeight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val rarityColor = upgradeRarityColor(def.rarity)
@@ -477,8 +491,11 @@ private fun UpgradeDraftCard(
         border = BorderStroke(1.5.dp, cardBorderColor)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.padding(
+                horizontal = 11.dp,
+                vertical = if (compactHeight) 6.dp else 9.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -503,21 +520,25 @@ private fun UpgradeDraftCard(
                     imageVector = upgradeIcon(def.id),
                     contentDescription = null,
                     tint = if (isOverclock) PrototypeGold else rarityColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(if (compactHeight) 18.dp else 20.dp)
                 )
             }
 
             Text(
                 text = def.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = HudTextPrimary
+                color = HudTextPrimary,
+                maxLines = if (compactHeight) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis
             )
 
             Text(
                 text = def.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = HudTextSecondary,
-                minLines = 2
+                minLines = if (compactHeight) 1 else 2,
+                maxLines = if (compactHeight) 2 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis
             )
 
             Box(
@@ -536,18 +557,22 @@ private fun UpgradeDraftCard(
                             Modifier
                         }
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = if (compactHeight) 3.dp else 4.dp)
             ) {
                 Text(
                     text = def.statDelta,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isOverclock) AegisCyan else SupplyEmerald,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = if (compactHeight) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("upgrade_card_footer_$index"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1405,6 +1430,319 @@ fun PauseOverlay(
     val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
 
+    val headerScrollState = rememberScrollState()
+    val pauseHeaderAndSettings: @Composable (Modifier) -> Unit = { sectionModifier ->
+        Column(
+            modifier = sectionModifier,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            OverlayHeading(
+                text = stringResource(R.string.pause_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = OrdnanceAmber,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TacticalSwitchRow(
+                    label = sfxLabel,
+                    checked = sfxEnabled,
+                    onCheckedChange = onToggleSfx,
+                    colors = switchColors,
+                    testTag = "pause_sfx_switch",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTargetDp)
+                        .padding(vertical = 4.dp)
+                )
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sfx_volume_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = HudTextPrimary
+                        )
+                        Text(
+                            text = "${(sliderVolume * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OrdnanceAmber,
+                            modifier = Modifier.testTag("pause_sfx_volume_percent")
+                        )
+                    }
+                    Slider(
+                        value = sliderVolume,
+                        onValueChange = { next ->
+                            val clamped = next.coerceIn(0f, 1f)
+                            sliderVolume = clamped
+                            onSfxVolumeChange(clamped)
+                        },
+                        onValueChangeFinished = {
+                            onSfxVolumeChangeFinished(sliderVolume)
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_sfx_volume_slider"),
+                        colors = SliderDefaults.colors(
+                            thumbColor = OrdnanceAmber,
+                            activeTrackColor = OrdnanceAmber,
+                            inactiveTrackColor = CarbonBorder
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                TacticalSwitchRow(
+                    label = hapticsLabel,
+                    checked = hapticsEnabled,
+                    onCheckedChange = onToggleHaptics,
+                    colors = switchColors,
+                    testTag = "pause_haptics_switch",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTargetDp)
+                        .padding(vertical = 4.dp)
+                )
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                TacticalSwitchRow(
+                    label = reducedFlashShakeLabel,
+                    checked = reducedFlashAndShake,
+                    onCheckedChange = onToggleReducedFlashAndShake,
+                    colors = switchColors,
+                    testTag = "pause_reduced_flash_switch",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTargetDp)
+                        .padding(vertical = 4.dp)
+                )
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                TacticalSwitchRow(
+                    label = reducedMotionLabel,
+                    subtitle = stringResource(
+                        if (systemReducedMotion) {
+                            R.string.reduced_motion_system_active
+                        } else {
+                            R.string.reduced_motion_subtitle
+                        }
+                    ),
+                    checked = reducedMotionEnabled,
+                    enabled = !systemReducedMotion,
+                    onCheckedChange = onToggleReducedMotion,
+                    colors = switchColors,
+                    testTag = "pause_reduced_motion_switch",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MinTouchTargetDp)
+                        .padding(top = 6.dp, bottom = 2.dp)
+                )
+            }
+        }
+    }
+
+    val pauseActions: @Composable () -> Unit = {
+        val activeConfirmation = pendingAction
+        if (activeConfirmation == null) {
+            ScalablePrimaryButton(
+                text = stringResource(R.string.resume),
+                onClick = onResume,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("resume_button"),
+                icon = Icons.Filled.PlayArrow,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = OrdnanceAmber,
+                    contentColor = ObsidianBackdrop
+                ),
+                textStyle = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (expandedFontScale) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ScalableOutlinedActionButton(
+                        text = stringResource(R.string.restart),
+                        onClick = { pendingAction = PauseConfirmAction.RESTART },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_restart_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        textColor = HudTextPrimary,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                    ScalableOutlinedActionButton(
+                        text = stringResource(R.string.return_command),
+                        onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_menu_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        textColor = HudTextPrimary,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ScalableOutlinedActionButton(
+                        text = stringResource(R.string.restart),
+                        onClick = { pendingAction = PauseConfirmAction.RESTART },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pause_restart_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        textColor = HudTextPrimary,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                    )
+                    ScalableOutlinedActionButton(
+                        text = stringResource(R.string.return_command),
+                        onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pause_menu_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        textColor = HudTextPrimary,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        } else {
+            HorizontalDivider(color = CarbonBorder)
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pause_confirm_panel"),
+                color = CarbonElevated,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, SignalCrimson)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val titleRes = when (activeConfirmation) {
+                        PauseConfirmAction.RESTART -> R.string.pause_confirm_redeploy_title
+                        PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_abandon_title
+                    }
+                    val confirmLabelRes = when (activeConfirmation) {
+                        PauseConfirmAction.RESTART -> R.string.restart
+                        PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_leave
+                    }
+
+                    Text(
+                        text = stringResource(titleRes),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SignalCrimson
+                    )
+                    Text(
+                        text = stringResource(R.string.pause_confirm_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HudTextSecondary
+                    )
+
+                    val onConfirmAction = {
+                        pendingAction = null
+                        when (activeConfirmation) {
+                            PauseConfirmAction.RESTART -> onRestart()
+                            PauseConfirmAction.RETURN_MENU -> onReturnMenu()
+                        }
+                    }
+
+                    if (expandedFontScale) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.pause_confirm_cancel),
+                                onClick = { pendingAction = null },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pause_confirm_cancel_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelLarge
+                            )
+                            ScalablePrimaryButton(
+                                text = stringResource(confirmLabelRes),
+                                onClick = onConfirmAction,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pause_confirm_action_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SignalCrimson,
+                                    contentColor = HudTextPrimary
+                                ),
+                                textStyle = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.pause_confirm_cancel),
+                                onClick = { pendingAction = null },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pause_confirm_cancel_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                                textStyle = MaterialTheme.typography.labelLarge
+                            )
+                            ScalablePrimaryButton(
+                                text = stringResource(confirmLabelRes),
+                                onClick = onConfirmAction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pause_confirm_action_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SignalCrimson,
+                                    contentColor = HudTextPrimary
+                                ),
+                                textStyle = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_pause),
         onDismissRequest = {
@@ -1420,330 +1758,72 @@ fun PauseOverlay(
         scrimColor = ObsidianBackdrop.copy(alpha = 0.76f),
         testTag = "pause_modal"
     ) {
-        ScalableScrollableModal(
-            scrimAlpha = 0f,
-            maxWidth = 420.dp,
-            horizontalPadding = 16.dp,
-            verticalPadding = 6.dp
-        ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(0.92f),
-            color = CarbonSurface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, CarbonBorder)
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+        if (expandedFontScale) {
+            ScalableScrollableModal(
+                scrimAlpha = 0f,
+                maxWidth = 420.dp,
+                horizontalPadding = 16.dp,
+                verticalPadding = 6.dp
             ) {
-                OverlayHeading(
-                    text = stringResource(R.string.pause_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OrdnanceAmber,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                val activeConfirmation = pendingAction
-                if (activeConfirmation != null) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pause_confirm_panel"),
-                        color = CarbonElevated,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SignalCrimson)
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth(0.92f),
+                    color = CarbonSurface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, CarbonBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        pauseHeaderAndSettings(Modifier.fillMaxWidth())
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val titleRes = when (activeConfirmation) {
-                                PauseConfirmAction.RESTART -> R.string.pause_confirm_redeploy_title
-                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_abandon_title
-                            }
-                            val confirmLabelRes = when (activeConfirmation) {
-                                PauseConfirmAction.RESTART -> R.string.restart
-                                PauseConfirmAction.RETURN_MENU -> R.string.pause_confirm_leave
-                            }
-
-                            Text(
-                                text = stringResource(titleRes),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = SignalCrimson
-                            )
-                            Text(
-                                text = stringResource(R.string.pause_confirm_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = HudTextSecondary
-                            )
-
-                            val onConfirmAction = {
-                                pendingAction = null
-                                when (activeConfirmation) {
-                                    PauseConfirmAction.RESTART -> onRestart()
-                                    PauseConfirmAction.RETURN_MENU -> onReturnMenu()
-                                }
-                            }
-
-                            if (expandedFontScale) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.pause_confirm_cancel),
-                                        onClick = { pendingAction = null },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("pause_confirm_cancel_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                    ScalablePrimaryButton(
-                                        text = stringResource(confirmLabelRes),
-                                        onClick = onConfirmAction,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("pause_confirm_action_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = SignalCrimson,
-                                            contentColor = HudTextPrimary
-                                        ),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.pause_confirm_cancel),
-                                        onClick = { pendingAction = null },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("pause_confirm_cancel_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                    ScalablePrimaryButton(
-                                        text = stringResource(confirmLabelRes),
-                                        onClick = onConfirmAction,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("pause_confirm_action_button"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = SignalCrimson,
-                                            contentColor = HudTextPrimary
-                                        ),
-                                        textStyle = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = CarbonBorder)
-                }
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TacticalSwitchRow(
-                        label = sfxLabel,
-                        checked = sfxEnabled,
-                        onCheckedChange = onToggleSfx,
-                        colors = switchColors,
-                        testTag = "pause_sfx_switch",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp)
-                    )
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.sfx_volume_label),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = HudTextPrimary
-                            )
-                            Text(
-                                text = "${(sliderVolume * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = OrdnanceAmber,
-                                modifier = Modifier.testTag("pause_sfx_volume_percent")
-                            )
-                        }
-                        Slider(
-                            value = sliderVolume,
-                            onValueChange = { next ->
-                                val clamped = next.coerceIn(0f, 1f)
-                                sliderVolume = clamped
-                                onSfxVolumeChange(clamped)
-                            },
-                            onValueChangeFinished = {
-                                onSfxVolumeChangeFinished(sliderVolume)
-                            },
-                            valueRange = 0f..1f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pause_sfx_volume_slider"),
-                            colors = SliderDefaults.colors(
-                                thumbColor = OrdnanceAmber,
-                                activeTrackColor = OrdnanceAmber,
-                                inactiveTrackColor = CarbonBorder
-                            )
-                        )
-                    }
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    TacticalSwitchRow(
-                        label = hapticsLabel,
-                        checked = hapticsEnabled,
-                        onCheckedChange = onToggleHaptics,
-                        colors = switchColors,
-                        testTag = "pause_haptics_switch",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp)
-                    )
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    TacticalSwitchRow(
-                        label = reducedFlashShakeLabel,
-                        checked = reducedFlashAndShake,
-                        onCheckedChange = onToggleReducedFlashAndShake,
-                        colors = switchColors,
-                        testTag = "pause_reduced_flash_switch",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp)
-                    )
-
-                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                    TacticalSwitchRow(
-                        label = reducedMotionLabel,
-                        subtitle = stringResource(
-                            if (systemReducedMotion) {
-                                R.string.reduced_motion_system_active
-                            } else {
-                                R.string.reduced_motion_subtitle
-                            }
-                        ),
-                        checked = reducedMotionEnabled,
-                        enabled = !systemReducedMotion,
-                        onCheckedChange = onToggleReducedMotion,
-                        colors = switchColors,
-                        testTag = "pause_reduced_motion_switch",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(top = 6.dp, bottom = 2.dp)
-                    )
-                }
-
-                if (activeConfirmation == null) {
-                    ScalablePrimaryButton(
-                        text = stringResource(R.string.resume),
-                        onClick = onResume,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("resume_button"),
-                        icon = Icons.Filled.PlayArrow,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OrdnanceAmber,
-                            contentColor = ObsidianBackdrop
-                        ),
-                        textStyle = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    if (expandedFontScale) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.restart),
-                                onClick = { pendingAction = PauseConfirmAction.RESTART },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("pause_restart_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.return_command),
-                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("pause_menu_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.restart),
-                                onClick = { pendingAction = PauseConfirmAction.RESTART },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("pause_restart_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                            )
-                            ScalableOutlinedActionButton(
-                                text = stringResource(R.string.return_command),
-                                onClick = { pendingAction = PauseConfirmAction.RETURN_MENU },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("pause_menu_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, CarbonBorder),
-                                textStyle = MaterialTheme.typography.labelMedium,
-                                textColor = HudTextPrimary,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                            )
+                            pauseActions()
                         }
                     }
                 }
             }
-        }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth(0.92f),
+                    color = CarbonSurface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, CarbonBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        pauseHeaderAndSettings(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(headerScrollState)
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pauseActions()
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1827,6 +1907,77 @@ fun OverwriteCheckpointDialog(
             }
         }
     }
+
+    val headerScrollState = rememberScrollState()
+
+    if (expandedFontScale) {
+        ScalableScrollableModal(
+            scrimAlpha = 0.76f,
+            maxWidth = 420.dp,
+            horizontalPadding = 16.dp,
+            verticalPadding = 6.dp
+        ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth(0.92f),
+                color = CarbonSurface.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, CarbonBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pauseActions()
+                    }
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianBackdrop.copy(alpha = 0.76f))
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth(0.92f),
+                color = CarbonSurface.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, CarbonBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    pauseHeaderAndSettings(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(headerScrollState)
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pauseActions()
+                    }
+                }
+            }
+        }
+    }
 }
 
 // =========================================================================
@@ -1865,6 +2016,29 @@ fun GameOverOverlay(
     }
     val totalScoreMultiplier = hud.selectedMap.scoreMultiplier * hud.difficulty.scoreMultiplier
     val subtitle = "${hud.selectedMap.displayName} · ${hud.difficulty.displayName} · ${formatScoreMultiplier(totalScoreMultiplier)}x Score"
+    val modalContainer: @Composable (@Composable () -> Unit) -> Unit = { modalContent ->
+        if (stackVertically) {
+            ScalableScrollableModal(
+                scrimAlpha = 0f,
+                maxWidth = 960.dp,
+                horizontalPadding = 16.dp,
+                verticalPadding = 10.dp
+            ) {
+                modalContent()
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                modalContent()
+            }
+        }
+    }
+
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_game_over),
         onDismissRequest = onReturnMenu,
@@ -1874,12 +2048,7 @@ fun GameOverOverlay(
         scrimColor = ObsidianBackdrop.copy(alpha = 0.82f),
         testTag = "game_over_modal"
     ) {
-        ScalableScrollableModal(
-            scrimAlpha = 0f,
-            maxWidth = 960.dp,
-            horizontalPadding = 16.dp,
-            verticalPadding = 10.dp
-        ) {
+        modalContainer {
         Surface(
             modifier = Modifier
                 .widthIn(max = 960.dp)
@@ -1889,12 +2058,22 @@ fun GameOverOverlay(
             border = BorderStroke(1.5.dp, SignalCrimson.copy(alpha = 0.85f))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = if (stackVertically) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    }
+                ) {
                 // Top Cinematic Map Banner
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .heightIn(min = 66.dp)
+                        .heightIn(min = 56.dp)
                 ) {
                     AsyncHeroArtImage(
                         resId = hud.selectedMap.bannerRes,
@@ -1927,7 +2106,7 @@ fun GameOverOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomStart)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         FlowRow(
@@ -2186,8 +2365,8 @@ fun GameOverOverlay(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 11.dp, vertical = 7.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2357,12 +2536,13 @@ fun GameOverOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         leftPane(Modifier.weight(1f))
                         rightPane(Modifier.weight(1f))
                     }
+                }
                 }
 
                 // Bottom Action Footer
@@ -2458,7 +2638,7 @@ fun GameOverOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(ObsidianBackdrop.copy(alpha = 0.65f))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
