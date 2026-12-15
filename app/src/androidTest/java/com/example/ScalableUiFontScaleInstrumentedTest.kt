@@ -73,7 +73,7 @@ class ScalableUiFontScaleInstrumentedTest {
             ScaledLandscapeContainer(fontScale = 2.0f) {
                 TitleOverlay(
                     profile = CareerProfile(highestScore = 100_000, highestWave = 10, totalKills = 300),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = true,
                     onSelectDifficulty = {},
@@ -89,8 +89,8 @@ class ScalableUiFontScaleInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("maps_button").performScrollTo()
-        assertMinTouchHeight("maps_button")
+        composeRule.onNodeWithTag("title_map_banner").performScrollTo()
+        assertMinTouchHeight("title_map_banner")
         composeRule.onNodeWithTag("play_now_button").performScrollTo()
         assertMinTouchHeight("play_now_button")
         composeRule.onNodeWithTag("play_now_button").performClick()

@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -64,7 +65,9 @@ import com.example.ui.GameViewModel
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
+import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseOverlay
+import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -118,11 +121,24 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val leaderboardDifficulty by viewModel.leaderboardDifficultyFilter.collectAsStateWithLifecycle()
     val activeModal by viewModel.activeModal.collectAsStateWithLifecycle()
+    val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
+    val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
+    val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
+    var showOverwriteDialog by remember { mutableStateOf(false) }
+
+    val requestNewRun: () -> Unit = {
+        if (savedCheckpoint != null) {
+            showOverwriteDialog = true
+        } else {
+            viewModel.startGame()
+        }
+    }
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
     val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
 
     SyncPhaseOrientation(phase = hud.phase)
 
@@ -137,6 +153,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
         withFrameNanos { }
         delay(160L)
         glMounted = true
+        // Initialize Firebase Auth, App Check, Firestore, Play Billing v7, and AdMob mediation post-frame
+        viewModel.initializeMonetizationPostFrame()
     }
 
     // Sync Armory live 3D close-up camera mode
@@ -174,8 +192,9 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
     }
 
     // System back button handling
-    BackHandler(enabled = activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
+    BackHandler(enabled = showOverwriteDialog || activeModal != ActiveModal.NONE || hud.phase != GamePhase.TITLE) {
         when {
+            showOverwriteDialog -> showOverwriteDialog = false
             activeModal != ActiveModal.NONE -> viewModel.closeModal()
             hud.phase == GamePhase.PLAYING || hud.phase == GamePhase.UPGRADE_DRAFT -> viewModel.togglePause()
             hud.phase == GamePhase.PAUSED -> viewModel.togglePause()
@@ -225,8 +244,8 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                 )
             }
 
-            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion
-            if (!isReducedMotion && hud.nukeFlashAlpha > 0.01f) {
+            // Reduced-area radial flash fallback in default mode (WCAG 2.3.1 G176); fully suppressed in reduced motion or reduced flash & shake
+            if (!isReducedMotion && !profile.reducedFlashAndShake && hud.nukeFlashAlpha > 0.01f) {
                 val cappedAlpha = (hud.nukeFlashAlpha * 0.45f).coerceIn(0f, 0.45f)
                 Box(
                     modifier = Modifier
@@ -250,11 +269,14 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             profile = profile,
                             selectedMap = hud.selectedMap,
                             selectedDifficulty = hud.difficulty,
+                            savedCheckpoint = savedCheckpoint,
                             reducedMotionEnabled = isReducedMotion,
                             onSelectDifficulty = viewModel::selectDifficulty,
-                            onPlayNow = viewModel::startGame,
+                            onPlayNow = requestNewRun,
+                            onResumeRun = viewModel::resumeSavedRun,
                             onOpenMaps = viewModel::openMaps,
                             onOpenArmory = viewModel::openArmory,
+                            onOpenShop = viewModel::openShop,
                             onOpenCodex = viewModel::openCodex,
                             onOpenLeaderboard = viewModel::openLeaderboard,
                             onToggleSfx = viewModel::toggleSfx,
@@ -264,8 +286,12 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         )
                         ActiveModal.MAPS -> MapsOverlay(
                             selectedMap = hud.selectedMap,
+                            activeSeed = hud.activeSeed,
+                            autoRandomize = hud.autoRandomizeDistrict,
                             onSelectMap = viewModel::selectMap,
-                            onDeployNow = viewModel::startGame,
+                            onRerollDistrict = viewModel::rerollDistrict,
+                            onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
+                            onDeployNow = requestNewRun,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.ARMORY -> ArmoryOverlay(
@@ -273,6 +299,16 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                             previewedSkin = hud.selectedSkin,
                             onPreviewSkin = viewModel::previewSkinLive,
                             onEquipSkin = viewModel::equipSkin,
+                            onClose = viewModel::closeModal,
+                            cloudOwnedSkins = monetization.ownedSkins
+                        )
+                        ActiveModal.SHOP -> ShopOverlay(
+                            state = monetization,
+                            profile = profile,
+                            onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
+                            onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
+                            onEquipSkin = viewModel::equipSkin,
+                            onDismissStatus = viewModel::dismissMonetizationStatus,
                             onClose = viewModel::closeModal
                         )
                         ActiveModal.CODEX -> CodexOverlay(
@@ -301,14 +337,19 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                     if (hud.phase == GamePhase.PAUSED) {
                         PauseOverlay(
                             sfxEnabled = profile.sfxEnabled,
+                            sfxVolume = profile.sfxVolume,
                             hapticsEnabled = profile.hapticsEnabled,
+                            reducedFlashAndShake = profile.reducedFlashAndShake,
                             reducedMotionEnabled = isReducedMotion,
                             systemReducedMotion = systemReducedMotion,
                             onToggleSfx = viewModel::toggleSfx,
+                            onSfxVolumeChange = viewModel::previewSfxVolume,
+                            onSfxVolumeChangeFinished = viewModel::setSfxVolume,
                             onToggleHaptics = viewModel::toggleHaptics,
+                            onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                             onToggleReducedMotion = viewModel::toggleReducedMotion,
                             onResume = viewModel::togglePause,
-                            onRestart = viewModel::startGame,
+                            onRestart = requestNewRun,
                             onReturnMenu = viewModel::returnToMenu
                         )
                     }
@@ -320,7 +361,11 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         onPickUpgrade = viewModel::pickUpgrade,
                         onReroll = viewModel::rerollUpgradeDraft,
                         onSkip = viewModel::skipUpgradeDraft,
-                        onPause = viewModel::togglePause
+                        onPause = viewModel::togglePause,
+                        removeAdsOwned = monetization.removeAdsOwned,
+                        rewardStatusMessage = monetization.statusMessage,
+                        isRewardError = monetization.isErrorMessage,
+                        onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) }
                     )
                 }
 
@@ -330,8 +375,14 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         profile = profile,
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::startGame,
-                        onOpenArmory = viewModel::openArmory,
-                        onReturnMenu = viewModel::returnToMenu
+                        onOpenArmory = viewModel::openArmoryFromGameOver,
+                        onReturnMenu = viewModel::returnToMenu,
+                        removeAdsOwned = monetization.removeAdsOwned,
+                        debriefCoresDoubled = debriefDoubledRunId == hud.runId && hud.runId.isNotEmpty(),
+                        rewardStatusMessage = monetization.statusMessage,
+                        isRewardError = monetization.isErrorMessage,
+                        onSecondWindRevive = { viewModel.requestSecondWindRevive(activity) },
+                        onDoubleDebriefCores = { viewModel.requestDoubleDebriefCores(activity) }
                     )
                 }
             }
@@ -347,6 +398,18 @@ private fun AtomStrikeScreen(viewModel: GameViewModel) {
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+
+            val checkpointToOverwrite = savedCheckpoint
+            if (showOverwriteDialog && checkpointToOverwrite != null) {
+                OverwriteCheckpointDialog(
+                    checkpoint = checkpointToOverwrite,
+                    onConfirm = {
+                        showOverwriteDialog = false
+                        viewModel.startGame()
+                    },
+                    onDismiss = { showOverwriteDialog = false }
                 )
             }
         }

@@ -161,7 +161,7 @@ class PortraitOrientationTest {
             totalRuns = 12,
             selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
             selectedDifficultyName = DifficultyMode.STANDARD.name,
-            selectedMapName = BattleMap.IRON_METROPOLIS.name,
+            selectedMapName = BattleMap.LONDON.name,
             sfxEnabled = true,
             hapticsEnabled = true,
             reducedMotionEnabled = false
@@ -177,7 +177,7 @@ class PortraitOrientationTest {
                     TitleOverlay(
                         profile = profile,
                         selectedDifficulty = selectedDiff,
-                        selectedMap = BattleMap.IRON_METROPOLIS,
+                        selectedMap = BattleMap.LONDON,
                         onSelectDifficulty = { selectedDiff = it },
                         onPlayNow = { playClicks++ },
                         onOpenMaps = { mapsClicks++ },
@@ -199,14 +199,14 @@ class PortraitOrientationTest {
         composeRule.onNodeWithText("420").assertIsDisplayed()
         composeRule.onNodeWithText("14").assertIsDisplayed()
         composeRule.onNodeWithText("3D CITY").assertIsDisplayed()
-        composeRule.onNodeWithText("IRON BASTION").assertIsDisplayed()
+        composeRule.onNodeWithText("LONDON · THAMES").assertIsDisplayed()
 
         composeRule.onNodeWithTag("title_sfx_toggle").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("title_haptics_toggle").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("title_reduced_motion_toggle").assertIsDisplayed().performClick()
 
         composeRule.onNodeWithText("HARDCORE").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("CITIES (8)").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("ARMORY").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("SCORES").assertIsDisplayed().performClick()
@@ -231,7 +231,7 @@ class PortraitOrientationTest {
         composeRule.setContent {
             AtomStrikeTheme {
                 MapsOverlay(
-                    selectedMap = BattleMap.IRON_METROPOLIS,
+                    selectedMap = BattleMap.LONDON,
                     onSelectMap = { selectedMap = it },
                     onDeployNow = {},
                     onClose = { closedMaps = true }
@@ -306,7 +306,7 @@ class PortraitOrientationTest {
                 bossesDefeated = 2,
                 difficultyName = DifficultyMode.OVERDRIVE.name,
                 skinName = SiloSkin.DESERT_VANGUARD.name,
-                mapName = BattleMap.NEO_TOKYO.name
+                mapName = BattleMap.TOKYO.name
             ),
             HighScoreRecord(
                 id = 2,
@@ -316,7 +316,7 @@ class PortraitOrientationTest {
                 bossesDefeated = 1,
                 difficultyName = DifficultyMode.HARDCORE.name,
                 skinName = SiloSkin.DESERT_VANGUARD.name,
-                mapName = BattleMap.IRON_METROPOLIS.name
+                mapName = BattleMap.LONDON.name
             )
         )
 
@@ -337,7 +337,7 @@ class PortraitOrientationTest {
         composeRule.onNodeWithText("LOCAL LEADERBOARD").assertIsDisplayed()
         composeRule.onNodeWithTag("leaderboard_filter_all").assertIsDisplayed()
         composeRule.onNodeWithText("148,250").assertIsDisplayed()
-        composeRule.onNodeWithText("NEO-TOKYO BAY").assertIsDisplayed()
+        composeRule.onNodeWithText("TOKYO · MINATO").assertIsDisplayed()
         composeRule.onNodeWithTag("leaderboard_filter_overdrive").performClick()
         assertEquals(DifficultyMode.OVERDRIVE, selectedDifficulty)
         composeRule.onNodeWithText("148,250").assertIsDisplayed()
@@ -456,7 +456,7 @@ class PortraitOrientationTest {
             kills = 142,
             bossesDefeated = 1,
             peakCombo = 14,
-            selectedMap = BattleMap.NEO_TOKYO,
+            selectedMap = BattleMap.TOKYO,
             difficulty = DifficultyMode.HARDCORE,
             isNewHighScore = true,
             defeatSource = DefeatSource.COLOSSUS,

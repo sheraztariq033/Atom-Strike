@@ -1,8 +1,10 @@
 package com.example.ui
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -67,7 +69,7 @@ class GameOverOverlayTest {
             kills = 142,
             bossesDefeated = 1,
             peakCombo = 14,
-            selectedMap = BattleMap.NEO_TOKYO,
+            selectedMap = BattleMap.NEW_YORK,
             difficulty = DifficultyMode.HARDCORE,
             isNewHighScore = true,
             defeatSource = DefeatSource.COLOSSUS,
@@ -119,7 +121,7 @@ class GameOverOverlayTest {
         // Header & 5 run counters
         composeRule.onNodeWithText("SILO COMPROMISED").assertIsDisplayed()
         composeRule.onNodeWithText("NEW RECORD").assertIsDisplayed()
-        composeRule.onNodeWithText("Neo-Tokyo Bay · HARDCORE · 1.8x Score").assertIsDisplayed()
+        composeRule.onNodeWithText("New York · Manhattan · HARDCORE · 1.8x Score").assertIsDisplayed()
         composeRule.onNodeWithText("48,250").assertIsDisplayed()
         composeRule.onNodeWithText("x14").assertIsDisplayed()
 
@@ -198,5 +200,75 @@ class GameOverOverlayTest {
         composeRule.onNodeWithText("METEOR STRIKE").assertIsDisplayed()
         composeRule.onNodeWithText(DefeatSource.METEOR_STRIKE.tacticalTip).assertIsDisplayed()
         composeRule.onNodeWithText("Wave 1 / 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingUnlockBannerDisplaysAllUnlockedSkinsAndOpensArmoryWithFirstSkin() {
+        var previewedSkin: SiloSkin? = null
+        val profile = CareerProfile(
+            totalKills = 160,
+            totalBossesDefeated = 1,
+            highestWave = 6,
+            selectedSkinName = SiloSkin.DESERT_VANGUARD.name
+        )
+        val hud = GameHudState(
+            phase = GamePhase.GAME_OVER,
+            wave = 6,
+            score = 52000,
+            kills = 160,
+            bossesDefeated = 1,
+            peakCombo = 12,
+            selectedMap = BattleMap.TOKYO,
+            difficulty = DifficultyMode.HARDCORE,
+            defeatSource = DefeatSource.COLOSSUS,
+            newlyUnlockedSkins = listOf(SiloSkin.ARCTIC_AEGIS, SiloSkin.SOLAR_TITAN)
+        )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                GameOverOverlay(
+                    hud = hud,
+                    profile = profile,
+                    onEquipSkin = {},
+                    onRestart = {},
+                    onOpenArmory = { skin -> previewedSkin = skin },
+                    onReturnMenu = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("OPEN ARMORY ▸").assertIsDisplayed()
+        composeRule.onNodeWithText("Arctic Aegis").assertIsDisplayed()
+        composeRule.onNodeWithText("Solar Titan").assertIsDisplayed()
+        composeRule.onNodeWithTag("gameover_unlock_armory_button").assertIsDisplayed().performClick()
+
+        assertEquals(SiloSkin.ARCTIC_AEGIS, previewedSkin)
+    }
+
+    @Test
+    fun openArmoryFromGameOverTransitionsToTitleOpensArmoryAndPreviewsSkin() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = GameViewModel(application)
+        try {
+            viewModel.startGame()
+            viewModel.simulation.drainPendingCommands()
+            assertEquals(GamePhase.PLAYING, viewModel.hudState.value.phase)
+
+            viewModel.openArmoryFromGameOver(SiloSkin.ARCTIC_AEGIS)
+            viewModel.simulation.drainPendingCommands()
+
+            assertEquals(GamePhase.TITLE, viewModel.hudState.value.phase)
+            assertEquals(ActiveModal.ARMORY, viewModel.activeModal.value)
+            assertEquals(SiloSkin.ARCTIC_AEGIS, viewModel.hudState.value.selectedSkin)
+
+            // Closing Armory without equipping restores the persisted skin from careerProfile
+            viewModel.closeModal()
+            viewModel.simulation.drainPendingCommands()
+
+            assertEquals(ActiveModal.NONE, viewModel.activeModal.value)
+            assertEquals(SiloSkin.DESERT_VANGUARD, viewModel.hudState.value.selectedSkin)
+        } finally {
+            viewModel.soundEngine.release()
+        }
     }
 }

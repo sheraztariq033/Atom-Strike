@@ -86,6 +86,14 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(hapticsEnabled = enabled)
         }
 
+        override suspend fun updateSfxVolume(volume: Float) {
+            profile.value = (profile.value ?: CareerProfile()).copy(sfxVolume = volume)
+        }
+
+        override suspend fun updateReducedFlashAndShake(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(reducedFlashAndShake = enabled)
+        }
+
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
@@ -130,11 +138,35 @@ class GameRepositoryTest {
         val repository = GameRepository(highScoreDao, profileDao)
 
         repository.selectDifficulty(DifficultyMode.HARDCORE)
-        repository.selectMap(BattleMap.IRON_METROPOLIS)
+        repository.selectMap(BattleMap.LONDON)
 
         val saved = profileDao.getProfileOnce()
-        assertEquals(BattleMap.IRON_METROPOLIS.name, saved?.selectedMapName)
+        assertEquals(BattleMap.LONDON.name, saved?.selectedMapName)
         assertEquals(DifficultyMode.HARDCORE.name, saved?.selectedDifficultyName)
+    }
+
+    @Test
+    fun ensureProfileInitialized_migratesLegacyCityNameWithoutResettingCareer() = runTest {
+        val highScoreDao = FakeHighScoreDao()
+        val profileDao = FakeCareerProfileDao()
+        profileDao.insertProfileIfMissing(
+            CareerProfile(
+                totalKills = 420,
+                totalBossesDefeated = 5,
+                highestWave = 14,
+                highestScore = 128_000,
+                totalRuns = 11,
+                selectedMapName = "IRON_METROPOLIS"
+            )
+        )
+        val repository = GameRepository(highScoreDao, profileDao)
+
+        val loaded = repository.ensureProfileInitialized()
+
+        assertEquals(BattleMap.LONDON.name, loaded.selectedMapName)
+        assertEquals(420, loaded.totalKills)
+        assertEquals(128_000, loaded.highestScore)
+        assertEquals(11, loaded.totalRuns)
     }
 
     @Test
@@ -175,7 +207,7 @@ class GameRepositoryTest {
                 bossesDefeated = 2,
                 difficulty = DifficultyMode.OVERDRIVE,
                 skin = SiloSkin.DESERT_VANGUARD,
-                map = BattleMap.SOLAR_CITADEL
+                map = BattleMap.NEW_YORK
             )
         }
         for (i in 1..5) {

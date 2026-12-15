@@ -105,7 +105,7 @@ class ScalableUiFontScaleTest {
             LandscapeScaledHost(fontScale = fontScale) {
                 TitleOverlay(
                     profile = CareerProfile(highestScore = 148_250, highestWave = 14, totalKills = 612),
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = selectedDifficulty,
                     reducedMotionEnabled = true,
                     onSelectDifficulty = { selectedDifficulty = it },
@@ -123,7 +123,7 @@ class ScalableUiFontScaleTest {
 
         // Verify 1.0x scale touch targets and baseline visibility
         val playHeight1x = assertMinTouchHeightByTag("play_now_button")
-        val mapsHeight1x = assertMinTouchHeightByTag("maps_button")
+        val mapsHeight1x = assertMinTouchHeightByTag("title_map_banner")
         assertMinTouchHeightByTag("armory_button")
         assertMinTouchHeightByTag("codex_button")
         assertMinTouchHeightByTag("leaderboard_button")
@@ -138,16 +138,16 @@ class ScalableUiFontScaleTest {
         composeRule.onNodeWithTag("difficulty_overdrive").performScrollTo().performClick()
         assertEquals(DifficultyMode.OVERDRIVE, selectedDifficulty)
 
-        composeRule.onNodeWithTag("maps_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("title_map_banner").performScrollTo().performClick()
         composeRule.onNodeWithTag("armory_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("codex_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("leaderboard_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("play_now_button").performScrollTo().performClick()
 
         val playHeight2x = assertMinTouchHeightByTag("play_now_button")
-        val mapsHeight2x = assertMinTouchHeightByTag("maps_button")
+        val mapsHeight2x = assertMinTouchHeightByTag("title_map_banner")
         assertTrue("Expected play_now_button to grow or preserve height at 2.0x", playHeight2x >= playHeight1x)
-        assertTrue("Expected maps_button to grow or preserve height at 2.0x", mapsHeight2x >= mapsHeight1x)
+        assertTrue("Expected title_map_banner to grow or preserve height at 2.0x", mapsHeight2x >= mapsHeight1x)
 
         assertEquals(1, playClicks)
         assertEquals(1, mapsClicks)
@@ -344,7 +344,7 @@ class ScalableUiFontScaleTest {
             bossesDefeated = 2,
             peakCombo = 9,
             isNewHighScore = true,
-            selectedMap = BattleMap.NEO_TOKYO,
+            selectedMap = BattleMap.TOKYO,
             difficulty = DifficultyMode.HARDCORE,
             activeUpgrades = mapOf(UpgradeCatalog.all.first().id to 2),
             newlyUnlockedSkins = listOf(unlockedSkin)
@@ -392,7 +392,7 @@ class ScalableUiFontScaleTest {
         composeRule.setContent {
             LandscapeScaledHost(fontScale = 2.0f) {
                 MapsOverlay(
-                    selectedMap = BattleMap.NEO_TOKYO,
+                    selectedMap = BattleMap.TOKYO,
                     onSelectMap = {},
                     onDeployNow = { deployed++ },
                     onClose = {}
@@ -435,7 +435,7 @@ class ScalableUiFontScaleTest {
                 bossesDefeated = 2,
                 difficultyName = DifficultyMode.OVERDRIVE.name,
                 skinName = SiloSkin.DESERT_VANGUARD.name,
-                mapName = BattleMap.NEO_TOKYO.name
+                mapName = BattleMap.TOKYO.name
             )
         )
 

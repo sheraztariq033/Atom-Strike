@@ -10,6 +10,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +46,37 @@ class GameRepositoryTest {
     }
 
     @Test
-    fun `schema json v1 v2 v3 and v4 are exported and database exposes migration registry`() {
+    fun `setSfxVolume persists clamped volume values`() = runTest {
+        repository.setSfxVolume(0.65f)
+        assertEquals(0.65f, repository.ensureProfileInitialized().sfxVolume, 0.0001f)
+
+        repository.setSfxVolume(1.8f)
+        assertEquals(1.0f, repository.ensureProfileInitialized().sfxVolume, 0.0001f)
+
+        repository.setSfxVolume(-0.3f)
+        assertEquals(0f, repository.ensureProfileInitialized().sfxVolume, 0.0001f)
+
+        repository.setSfxVolume(Float.NaN)
+        assertEquals(0f, repository.ensureProfileInitialized().sfxVolume, 0.0001f)
+    }
+
+    @Test
+    fun `setReducedFlashAndShake persists toggle without clobbering other fields`() = runTest {
+        repository.setSfxVolume(0.4f)
+        repository.setHapticsEnabled(false)
+
+        repository.setReducedFlashAndShake(true)
+        val enabledProfile = repository.ensureProfileInitialized()
+        assertTrue(enabledProfile.reducedFlashAndShake)
+        assertEquals(0.4f, enabledProfile.sfxVolume, 0.0001f)
+        assertFalse(enabledProfile.hapticsEnabled)
+
+        repository.setReducedFlashAndShake(false)
+        assertFalse(repository.ensureProfileInitialized().reducedFlashAndShake)
+    }
+
+    @Test
+    fun `schema json v1 through v7 are exported and database exposes migration registry`() {
         val schemaV1 = File("schemas/com.example.data.AtomStrikeDatabase/1.json")
         assertTrue(
             "Expected exported Room schema v1 at ${schemaV1.absolutePath}",
@@ -89,10 +120,43 @@ class GameRepositoryTest {
         assertTrue(contentV4.contains("\"columnName\": \"dailyBountyClaimed\""))
         assertTrue(contentV4.contains("\"columnName\": \"loginStreakDays\""))
 
-        assertEquals(3, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV5 = File("schemas/com.example.data.AtomStrikeDatabase/5.json")
+        assertTrue(
+            "Expected exported Room schema v5 at ${schemaV5.absolutePath}",
+            schemaV5.exists()
+        )
+        val contentV5 = schemaV5.readText()
+        assertTrue(contentV5.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV5.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV5.contains("\"columnName\": \"sfxVolume\""))
+        assertTrue(contentV5.contains("\"columnName\": \"reducedFlashAndShake\""))
+
+        val schemaV6 = File("schemas/com.example.data.AtomStrikeDatabase/6.json")
+        assertTrue(
+            "Expected exported Room schema v6 at ${schemaV6.absolutePath}",
+            schemaV6.exists()
+        )
+        val contentV6 = schemaV6.readText()
+        assertTrue(contentV6.contains("\"tableName\": \"saved_run_checkpoint\""))
+
+        val schemaV7 = File("schemas/com.example.data.AtomStrikeDatabase/7.json")
+        assertTrue(
+            "Expected exported Room schema v7 at ${schemaV7.absolutePath}",
+            schemaV7.exists()
+        )
+        val contentV7 = schemaV7.readText()
+        assertTrue(contentV7.contains("\"tableName\": \"high_scores\""))
+        assertTrue(contentV7.contains("\"tableName\": \"career_profile\""))
+        assertTrue(contentV7.contains("\"tableName\": \"saved_run_checkpoint\""))
+        assertTrue(contentV7.contains("\"tableName\": \"monetization_cache\""))
+
+        assertEquals(6, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_4_5))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_5_6))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_6_7))
     }
 
     @Test
@@ -104,7 +168,9 @@ class GameRepositoryTest {
             async(Dispatchers.IO) { repository.selectDifficulty(DifficultyMode.OVERDRIVE) },
             async(Dispatchers.IO) { repository.selectMap(BattleMap.GLACIER_OUTPOST) },
             async(Dispatchers.IO) { repository.setSfxEnabled(false) },
+            async(Dispatchers.IO) { repository.setSfxVolume(0.65f) },
             async(Dispatchers.IO) { repository.setHapticsEnabled(false) },
+            async(Dispatchers.IO) { repository.setReducedFlashAndShake(true) },
             async(Dispatchers.IO) { repository.setReducedMotionEnabled(true) },
             async(Dispatchers.IO) {
                 repository.recordCompletedRun(
@@ -137,7 +203,9 @@ class GameRepositoryTest {
         assertEquals(DifficultyMode.OVERDRIVE.name, profile.selectedDifficultyName)
         assertEquals(BattleMap.GLACIER_OUTPOST.name, profile.selectedMapName)
         assertFalse(profile.sfxEnabled)
+        assertEquals(0.65f, profile.sfxVolume, 0.0001f)
         assertFalse(profile.hapticsEnabled)
+        assertTrue(profile.reducedFlashAndShake)
         assertTrue(profile.reducedMotionEnabled)
         assertEquals(70, profile.totalKills)
         assertEquals(1, profile.totalBossesDefeated)
