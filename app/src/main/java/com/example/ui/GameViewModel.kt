@@ -11,7 +11,6 @@ import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
 import com.example.data.DailyContractRecord
 import com.example.data.DailyOperationRecord
 import com.example.data.DailyOpsGenerator
@@ -26,7 +25,6 @@ import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
-import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
@@ -36,6 +34,7 @@ import com.example.game.SimulationListener
 import com.example.monetization.CloudMonetizationRepository
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
 import com.example.monetization.RewardOutcome
 import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.CancellationException
@@ -543,7 +542,12 @@ class GameViewModel internal constructor(
     ) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
-            monetizationGateway.purchaseProduct(activity, productId)
+            val outcome = monetizationGateway.purchaseProduct(activity, productId)
+            if (outcome is PurchaseOutcome.Verified && outcome.alloyGranted > 0) {
+                val updatedProfile = repository.grantPurchasedAlloy(outcome.alloyGranted)
+                _careerProfile.value = updatedProfile
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
+            }
         }
     }
 
@@ -790,29 +794,6 @@ class GameViewModel internal constructor(
         syncMotionPolicy(updated)
         launchPersistence("setReducedMotionEnabled") {
             repository.setReducedMotionEnabled(updated.reducedMotionEnabled)
-        }
-    }
-
-    fun claimDailyBounty() {
-        val today = currentUtcEpochDay()
-        var claimed = false
-        _careerProfile.update { current ->
-            val state = DailyBountyCatalog.resolveState(current, today)
-            if (!state.isClaimable) {
-                current
-            } else {
-                claimed = true
-                current.copy(
-                    dailyBountyEpochDay = today,
-                    dailyBountyProgress = state.progress,
-                    dailyBountyClaimed = true,
-                )
-            }
-        }
-        if (!claimed) return
-        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
-        launchPersistence("claimDailyBounty") {
-            repository.claimDailyBounty()
         }
     }
 

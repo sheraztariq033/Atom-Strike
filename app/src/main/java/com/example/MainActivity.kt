@@ -335,7 +335,6 @@ internal fun AtomStrikeScreen(
                                 onToggleSfx = viewModel::toggleSfx,
                                 onToggleHaptics = viewModel::toggleHaptics,
                                 onToggleReducedMotion = viewModel::toggleReducedMotion,
-                                onClaimDailyBounty = viewModel::claimDailyBounty,
                                 restoreFocusModal = restoreTitleFocusModal,
                                 onFocusRestored = { restoreTitleFocusModal = null },
                             )
@@ -351,6 +350,7 @@ internal fun AtomStrikeScreen(
                                 onClaimStreak = viewModel::claimStreakReward,
                                 onClaimContract = viewModel::claimContractReward,
                                 onLaunchDailyOp = viewModel::launchDailyOperation,
+                                onOpenHangar = viewModel::openArmory,
                                 onClose = viewModel::closeModal,
                             )
                         }
@@ -392,6 +392,7 @@ internal fun AtomStrikeScreen(
                                 profile = profile,
                                 previewedShip = hangarHud.selectedShip,
                                 previewedSkin = route.selectedSkin,
+                                cloudOwnedSkins = monetization.ownedSkins,
                                 onPreviewShip = viewModel::previewShipLive,
                                 onUnlockShip = viewModel::unlockShip,
                                 onEquipShip = viewModel::equipShip,
@@ -496,6 +497,7 @@ internal fun AtomStrikeScreen(
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
+                        onOpenShop = viewModel::openShop,
                         onReturnMenu = viewModel::returnToMenu,
                         removeAdsOwned = monetization.removeAdsOwned,
                         debriefDoubledRunId = debriefDoubledRunId,
@@ -715,6 +717,7 @@ private fun GameOverHost(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
+    onOpenShop: () -> Unit = {},
     onReturnMenu: () -> Unit,
     removeAdsOwned: Boolean = false,
     debriefDoubledRunId: String? = null,
@@ -730,6 +733,7 @@ private fun GameOverHost(
         onEquipSkin = onEquipSkin,
         onRestart = onRestart,
         onOpenArmory = onOpenArmory,
+        onOpenShop = onOpenShop,
         onReturnMenu = onReturnMenu,
         removeAdsOwned = removeAdsOwned,
         debriefCoresDoubled = debriefDoubledRunId == hud.runId && hud.runId.isNotEmpty(),

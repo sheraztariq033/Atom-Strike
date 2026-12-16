@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -248,6 +250,43 @@ class GameOverOverlayTest {
         composeRule.onNodeWithTag("gameover_unlock_armory_button").assertIsDisplayed().performClick()
 
         assertEquals(SiloSkin.ARCTIC_AEGIS, previewedSkin)
+    }
+
+    @Test
+    fun shopButtonIsDisplayedWith48dpTargetAndInvokesOnOpenShop() {
+        var shopClicks = 0
+        val hud =
+            GameHudState(
+                phase = GamePhase.GAME_OVER,
+                wave = 5,
+                score = 36_000,
+                kills = 90,
+                bossesDefeated = 1,
+                peakCombo = 8,
+                selectedMap = BattleMap.TOKYO,
+                difficulty = DifficultyMode.STANDARD,
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                GameOverOverlay(
+                    hud = hud,
+                    profile = CareerProfile(),
+                    onEquipSkin = {},
+                    onRestart = {},
+                    onOpenArmory = {},
+                    onOpenShop = { shopClicks++ },
+                    onReturnMenu = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithTag("gameover_shop_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, shopClicks)
     }
 
     @Test

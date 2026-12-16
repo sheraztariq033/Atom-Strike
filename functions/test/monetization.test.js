@@ -8,6 +8,7 @@ const {
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
   spendAtomCoresForSkin,
+  spendAtomCoresForItem,
 } = require("../src/monetizationService");
 
 /**
@@ -101,6 +102,30 @@ function createInMemoryFirestoreEmulator() {
       wallets.set(uid, nextWallet);
       entitlements.set(uid, nextEnt);
       return { verified: true, code: "UNLOCKED", wallet: nextWallet, entitlements: nextEnt };
+    },
+    async spendCoresForItem({ uid, itemId, sku, nowMs }) {
+      const wallet = this.getWallet(uid);
+      const ent = this.getEntitlements(uid);
+      const cost = sku.cost;
+      if (wallet.atomCores < cost) {
+        return { verified: false, code: "INSUFFICIENT_CORES", reason: "Insufficient Atom Cores." };
+      }
+      const nextWallet = {
+        ...wallet,
+        atomCores: wallet.atomCores - cost,
+        bonusDraftRerolls: wallet.bonusDraftRerolls + (sku.bonusDraftRerolls || 0),
+        updatedAtMs: nowMs,
+      };
+      wallets.set(uid, nextWallet);
+      return {
+        verified: true,
+        code: "PURCHASED",
+        itemId,
+        alloyGranted: sku.alloyGranted || 0,
+        bonusRerollsGranted: sku.bonusDraftRerolls || 0,
+        wallet: nextWallet,
+        entitlements: ent,
+      };
     },
   };
 }
@@ -304,4 +329,50 @@ test("spendAtomCoresForSkin deducts cores and grants skin entitlement atomically
   assert.equal(unlocked.verified, true);
   assert.equal(store.getWallet("pilot-005").atomCores, 5750 - 2400);
   assert.deepEqual(store.getEntitlements("pilot-005").ownedSkins, ["OBSIDIAN_STEALTH"]);
+});
+
+test("spendAtomCoresForItem deducts cores and grants Alloy Supply Crate and Draft Reroll Pack", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1 };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  await verifyPlayPurchase({
+    uid: "pilot-006",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_cores_1000",
+    purchaseToken: "tok_cores_1000_items",
+    store,
+    playApi,
+  });
+
+  const alloyCrate = await spendAtomCoresForItem({
+    uid: "pilot-006",
+    itemId: "atom_alloy_crate_500",
+    store,
+  });
+  assert.equal(alloyCrate.verified, true);
+  assert.equal(alloyCrate.alloyGranted, 500);
+  assert.equal(store.getWallet("pilot-006").atomCores, 600);
+
+  const rerollPack = await spendAtomCoresForItem({
+    uid: "pilot-006",
+    itemId: "atom_draft_reroll_pack_5",
+    store,
+  });
+  assert.equal(rerollPack.verified, true);
+  assert.equal(rerollPack.bonusRerollsGranted, 5);
+  assert.equal(store.getWallet("pilot-006").atomCores, 300);
+  assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 5);
+
+  const tooExpensive = await spendAtomCoresForItem({
+    uid: "pilot-006",
+    itemId: "atom_alloy_crate_1500",
+    store,
+  });
+  assert.equal(tooExpensive.verified, false);
+  assert.equal(tooExpensive.code, "INSUFFICIENT_CORES");
 });

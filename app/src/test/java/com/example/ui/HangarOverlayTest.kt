@@ -244,4 +244,38 @@ class HangarOverlayTest {
         composeRule.onNodeWithTag("debrief_alloy_earned").assertIsDisplayed()
         composeRule.onNodeWithText("+550 ALLOY").assertIsDisplayed()
     }
+
+    @Test
+    fun cloudOwnedSkinIsUnlockedAndEquippableWithZeroMilestoneProgress() {
+        var equippedSkin: SiloSkin? = null
+        var previewedSkin by mutableStateOf(SiloSkin.SOLAR_TITAN)
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                HangarOverlay(
+                    profile = CareerProfile(), // Zero kills, wave 0, 0 bosses
+                    previewedShip = DefenseShip.VANGUARD_SILO,
+                    previewedSkin = previewedSkin,
+                    cloudOwnedSkins = setOf(SiloSkin.SOLAR_TITAN.name),
+                    onPreviewShip = {},
+                    onUnlockShip = {},
+                    onEquipShip = {},
+                    onDeployShip = {},
+                    onPurchaseUpgrade = {},
+                    onPreviewSkin = { previewedSkin = it },
+                    onEquipSkin = { equippedSkin = it },
+                    onClose = {},
+                )
+            }
+        }
+
+        // Cloud-owned skin must NOT show locked hint and must equip directly on click
+        composeRule.onNodeWithTag("paint_locked_hint").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("paint_swatch_solar_titan")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(SiloSkin.SOLAR_TITAN, equippedSkin)
+    }
 }

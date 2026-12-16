@@ -83,12 +83,6 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(reducedMotionEnabled = enabled)
         }
 
-        override suspend fun claimDailyBounty(): Boolean {
-            if (failOnWrites) throw SQLiteException("Simulated claimDailyBounty failure")
-            profileFlow.value = profileFlow.value.copy(dailyBountyClaimed = true)
-            return true
-        }
-
         override suspend fun recordCompletedRun(
             score: Int,
             waveReached: Int,
@@ -193,6 +187,8 @@ class GameViewModelTest {
             creditsDelta: Int,
             unlockedBadges: String,
         ) = Unit
+
+        override suspend fun addAlloyBalance(alloyDelta: Int) = Unit
 
         override suspend fun applyDailyOpsRunUpdates(
             creditsDelta: Int,

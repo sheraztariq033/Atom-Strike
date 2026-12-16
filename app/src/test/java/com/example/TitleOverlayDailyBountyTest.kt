@@ -10,6 +10,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.ContractMetricType
+import com.example.data.DailyContractRecord
 import com.example.data.DifficultyMode
 import com.example.ui.TitleOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -27,30 +29,48 @@ class TitleOverlayDailyBountyTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun titleOverlay_displaysDailyBountyStreakClaimButtonWith48dpTargetAndScoresBadge() {
-        var claimedClicks = 0
-        // Epoch day 20000 -> INTERCEPT 80 HOSTILES (target 80)
-        val claimableProfile =
+    fun titleOverlay_displaysUnifiedDailyOpsPillWithReadyCount48dpTargetAndScoresBadge() {
+        var openedDailyOpsClicks = 0
+        val epochDay = 20_000L
+        val profile =
             CareerProfile(
                 totalKills = 600, // Silver (2)
                 totalBossesDefeated = 5, // Silver (2)
                 highestWave = 10, // Silver (2)
                 totalRuns = 10, // Silver (2) -> 8/16 total
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = false,
-                loginStreakDays = 4,
+                currentStreak = 3,
+                lastStreakEpochDay = epochDay - 1L,
+                lastStreakRewardClaimedEpochDay = epochDay - 1L,
+            )
+        val contracts =
+            listOf(
+                DailyContractRecord(
+                    id = "${epochDay}_0",
+                    epochDay = epochDay,
+                    slotIndex = 0,
+                    templateId = "INTERCEPT_HOSTILES",
+                    title = "INTERCEPT 80 HOSTILES",
+                    metricType = ContractMetricType.KILLS.name,
+                    targetMapName = null,
+                    targetValue = 80,
+                    progress = 80,
+                    rewardCredits = 100,
+                    isClaimed = false,
+                ),
             )
 
         composeRule.setContent {
             AtomStrikeTheme {
                 TitleOverlay(
-                    profile = claimableProfile,
+                    profile = profile,
                     selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = true,
+                    dailyContracts = contracts,
+                    todayEpochDay = epochDay,
                     onSelectDifficulty = {},
                     onPlayNow = {},
+                    onOpenDailyOps = { openedDailyOpsClicks++ },
                     onOpenMaps = {},
                     onOpenArmory = {},
                     onOpenCodex = {},
@@ -58,35 +78,36 @@ class TitleOverlayDailyBountyTest {
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
-                    onClaimDailyBounty = { claimedClicks++ },
-                    currentEpochDay = 20_000L,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("daily_bounty_strip").assertIsDisplayed()
-        composeRule.onNodeWithText("DAY 4 STREAK").assertIsDisplayed()
-        composeRule.onNodeWithText("80 / 80").assertIsDisplayed()
+        // Retired zero-reward Daily Bounty strip must not be rendered
+        composeRule.onNodeWithTag("daily_bounty_strip").assertDoesNotExist()
+
+        // Unified Daily Ops status pill shows streak, contract progress, and ready count
         composeRule
-            .onNodeWithTag("daily_bounty_claim_button")
+            .onNodeWithTag("title_daily_ops_pill")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .performClick()
+        composeRule.onNodeWithTag("title_daily_ops_ready_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("2 READY", useUnmergedTree = true).assertIsDisplayed()
 
-        assertEquals(1, claimedClicks)
+        assertEquals(1, openedDailyOpsClicks)
         composeRule.onNodeWithTag("scores_milestone_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("8/16", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
-    fun titleOverlay_displaysClaimedBadgeAfterDailyBountyIsClaimed() {
+    fun titleOverlay_hidesReadyBadgeWhenAllDailyOpsRewardsClaimed() {
+        val epochDay = 20_000L
         val claimedProfile =
             CareerProfile(
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = true,
-                loginStreakDays = 5,
+                currentStreak = 5,
+                lastStreakEpochDay = epochDay,
+                lastStreakRewardClaimedEpochDay = epochDay,
             )
 
         composeRule.setContent {
@@ -96,6 +117,8 @@ class TitleOverlayDailyBountyTest {
                     selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = false,
+                    dailyContracts = emptyList(),
+                    todayEpochDay = epochDay,
                     onSelectDifficulty = {},
                     onPlayNow = {},
                     onOpenMaps = {},
@@ -105,14 +128,12 @@ class TitleOverlayDailyBountyTest {
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
-                    onClaimDailyBounty = {},
-                    currentEpochDay = 20_000L,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("daily_bounty_claimed_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("CLAIMED").assertIsDisplayed()
-        composeRule.onNodeWithText("DAY 5 STREAK").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_ready_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("D5", useUnmergedTree = true).assertIsDisplayed()
     }
 }

@@ -1,10 +1,5 @@
 package com.example.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationCity
@@ -63,7 +57,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -87,14 +80,11 @@ import com.example.R
 import com.example.data.BattleMap
 import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
-import com.example.data.DailyBountyState
 import com.example.data.DailyContractRecord
 import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
 import com.example.data.StreakDayStatus
-import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonGlass
@@ -135,8 +125,6 @@ fun TitleOverlay(
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit = {},
-    onClaimDailyBounty: () -> Unit = {},
-    currentEpochDay: Long = currentUtcEpochDay(),
     restoreFocusModal: ActiveModal? = null,
     onFocusRestored: () -> Unit = {},
 ) {
@@ -147,14 +135,11 @@ fun TitleOverlay(
     val claimableContracts = dailyContracts.count { it.isClaimable }
     val completedContracts = dailyContracts.count { it.isCompleted }
     val contractTotal = dailyContracts.size.coerceAtLeast(3)
-    val hasClaimableDailyReward = hasClaimableStreak || claimableContracts > 0
+    val readyRewardsCount = (if (hasClaimableStreak) 1 else 0) + claimableContracts
+    val hasClaimableDailyReward = readyRewardsCount > 0
     val displayStreakDay =
         streakStates.firstOrNull { it.status == StreakDayStatus.READY_TO_CLAIM }?.dayNumber
             ?: streakStates.count { it.status == StreakDayStatus.COMPLETED }.coerceAtLeast(1)
-    val dailyBounty =
-        remember(profile, currentEpochDay) {
-            DailyBountyCatalog.resolveState(profile, currentEpochDay)
-        }
     val milestoneSummary =
         remember(profile) {
             CareerMilestoneLadder.evaluate(profile)
@@ -275,6 +260,7 @@ fun TitleOverlay(
                                 completedContracts = completedContracts,
                                 contractTotal = contractTotal,
                                 claimableContracts = claimableContracts,
+                                readyRewardsCount = readyRewardsCount,
                                 hasClaimableDailyReward = hasClaimableDailyReward,
                                 onOpenDailyOps = onOpenDailyOps,
                                 modifier = Modifier.fillMaxWidth(),
@@ -351,13 +337,6 @@ fun TitleOverlay(
                                     }
                                 }
                             }
-
-                            DailyBountyStrip(
-                                bountyState = dailyBounty,
-                                reducedMotionEnabled = reducedMotionEnabled,
-                                onClaim = onClaimDailyBounty,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -732,7 +711,7 @@ fun TitleOverlay(
                                 )
                             }
 
-                            // Compact inline Daily Bounty & Daily Ops status pills (upper row, keeping center 3D skyline clear)
+                            // Unified Daily Ops status pill (upper row, keeping center 3D skyline clear)
                             if (compactDock) {
                                 Row(
                                     modifier =
@@ -742,16 +721,12 @@ fun TitleOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    DailyBountyStrip(
-                                        bountyState = dailyBounty,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onClaim = onClaimDailyBounty,
-                                    )
                                     DailyOpsStatusPill(
                                         displayStreakDay = displayStreakDay,
                                         completedContracts = completedContracts,
                                         contractTotal = contractTotal,
                                         claimableContracts = claimableContracts,
+                                        readyRewardsCount = readyRewardsCount,
                                         hasClaimableDailyReward = hasClaimableDailyReward,
                                         onOpenDailyOps = onOpenDailyOps,
                                     )
@@ -761,16 +736,12 @@ fun TitleOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    DailyBountyStrip(
-                                        bountyState = dailyBounty,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onClaim = onClaimDailyBounty,
-                                    )
                                     DailyOpsStatusPill(
                                         displayStreakDay = displayStreakDay,
                                         completedContracts = completedContracts,
                                         contractTotal = contractTotal,
                                         claimableContracts = claimableContracts,
+                                        readyRewardsCount = readyRewardsCount,
                                         hasClaimableDailyReward = hasClaimableDailyReward,
                                         onOpenDailyOps = onOpenDailyOps,
                                     )
@@ -1423,200 +1394,6 @@ private fun QuickSettingsToggles(
 }
 
 @Composable
-private fun DailyBountyStrip(
-    bountyState: DailyBountyState,
-    reducedMotionEnabled: Boolean,
-    onClaim: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val fmt = rememberIntegerFormatter()
-    val borderAlpha =
-        if (!reducedMotionEnabled && bountyState.isClaimable) {
-            val transition = rememberInfiniteTransition(label = "daily_bounty_pulse")
-            val animatedAlpha by transition.animateFloat(
-                initialValue = 0.55f,
-                targetValue = 0.95f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(durationMillis = 1100),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                label = "daily_bounty_border_alpha",
-            )
-            animatedAlpha
-        } else if (bountyState.isClaimable) {
-            0.85f
-        } else if (bountyState.isClaimed) {
-            0.55f
-        } else {
-            0.75f
-        }
-
-    val borderColor =
-        when {
-            bountyState.isClaimable || bountyState.isClaimed -> SupplyEmerald.copy(alpha = borderAlpha)
-            else -> CarbonBorder.copy(alpha = borderAlpha)
-        }
-    val progressColor = if (bountyState.isCompleted) SupplyEmerald else AegisCyan
-
-    Surface(
-        modifier =
-            modifier
-                .widthIn(max = 468.dp)
-                .testTag("daily_bounty_strip"),
-        color = CarbonGlass.copy(alpha = 0.84f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(if (bountyState.isClaimable) 1.5.dp else 1.dp, borderColor),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Flame streak pill
-            val streakActive = bountyState.displayedStreakDays > 0
-            Row(
-                modifier =
-                    Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            if (streakActive) {
-                                SupplyEmerald.copy(alpha = 0.14f)
-                            } else {
-                                CarbonSurface.copy(alpha = 0.85f)
-                            },
-                        ).border(
-                            1.dp,
-                            if (streakActive) SupplyEmerald.copy(alpha = 0.45f) else CarbonBorder,
-                            RoundedCornerShape(7.dp),
-                        ).padding(horizontal = 7.dp, vertical = 4.dp)
-                        .testTag("daily_bounty_streak"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocalFireDepartment,
-                    contentDescription = null,
-                    tint = if (streakActive) SupplyEmerald else HudTextMuted,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.daily_bounty_streak_format,
-                            bountyState.displayedStreakDays,
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (streakActive) SupplyEmerald else HudTextSecondary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-
-            // Objective + progress bar
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 236.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${stringResource(R.string.daily_bounty_prefix)} ${bountyState.definition.title}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HudTextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp),
-                    )
-                    Text(
-                        text = "${fmt.format(bountyState.progress)} / ${fmt.format(bountyState.definition.target)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = progressColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("daily_bounty_progress_text"),
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(ObsidianBackdrop),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth(bountyState.progressFraction)
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(progressColor),
-                    )
-                }
-            }
-
-            // One-tap claim button (48dp minimum touch target) or claimed badge
-            if (bountyState.isClaimable) {
-                ScalablePrimaryButton(
-                    text = stringResource(R.string.daily_bounty_claim),
-                    onClick = onClaim,
-                    modifier =
-                        Modifier
-                            .widthIn(min = 68.dp)
-                            .testTag("daily_bounty_claim_button"),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = SupplyEmerald,
-                            contentColor = ObsidianBackdrop,
-                        ),
-                    textStyle = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                )
-            } else if (bountyState.isClaimed) {
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(SupplyEmerald.copy(alpha = 0.16f))
-                            .border(1.dp, SupplyEmerald.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .testTag("daily_bounty_claimed_badge"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = SupplyEmerald,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.daily_bounty_claimed),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SupplyEmerald,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun DockActionButton(
     label: String,
     icon: ImageVector,
@@ -1766,6 +1543,7 @@ private fun DailyOpsStatusPill(
     completedContracts: Int,
     contractTotal: Int,
     claimableContracts: Int,
+    readyRewardsCount: Int,
     hasClaimableDailyReward: Boolean,
     onOpenDailyOps: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1798,7 +1576,7 @@ private fun DailyOpsStatusPill(
                 imageVector = Icons.Filled.LocalFireDepartment,
                 contentDescription = null,
                 tint = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(16.dp).align(Alignment.CenterVertically),
             )
             TelemetryChip(
                 label = "STREAK",
@@ -1810,6 +1588,7 @@ private fun DailyOpsStatusPill(
                     Modifier
                         .width(1.dp)
                         .height(20.dp)
+                        .align(Alignment.CenterVertically)
                         .background(CarbonBorder.copy(alpha = 0.6f)),
             )
             TelemetryChip(
@@ -1817,6 +1596,25 @@ private fun DailyOpsStatusPill(
                 value = "$completedContracts/$contractTotal",
                 color = if (claimableContracts > 0) SupplyEmerald else AegisCyan,
             )
+            if (readyRewardsCount > 0) {
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(SupplyEmerald.copy(alpha = 0.18f))
+                            .border(1.dp, SupplyEmerald.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("title_daily_ops_ready_badge"),
+                ) {
+                    Text(
+                        text = "$readyRewardsCount READY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SupplyEmerald,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

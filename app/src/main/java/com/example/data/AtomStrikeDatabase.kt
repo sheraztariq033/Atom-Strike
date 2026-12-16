@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DailyOperationRecord::class,
         MonetizationCacheEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -225,6 +225,20 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 }
             }
 
+        val MIGRATION_11_12: Migration =
+            object : Migration(11, 12) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        UPDATE career_profile
+                        SET alloyBalance = alloyBalance + MAX(commandCredits, 0),
+                            commandCredits = 0
+                        WHERE commandCredits > 0
+                        """.trimIndent(),
+                    )
+                }
+            }
+
         /**
          * Explicit Room schema migration registry. Every future schema version bump must
          * append a verified [Migration] here instead of dropping tables.
@@ -241,6 +255,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 MIGRATION_8_9,
                 MIGRATION_9_10,
                 MIGRATION_10_11,
+                MIGRATION_11_12,
             )
 
         @Volatile

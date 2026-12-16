@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -810,6 +811,7 @@ fun HangarOverlay(
     previewedShip: DefenseShip,
     previewedSkin: SiloSkin,
     initialTab: HangarTab = HangarTab.SHIPS,
+    cloudOwnedSkins: Set<String> = emptySet(),
     onPreviewShip: (DefenseShip) -> Unit,
     onUnlockShip: (DefenseShip) -> Unit,
     onEquipShip: (DefenseShip) -> Unit,
@@ -834,11 +836,12 @@ fun HangarOverlay(
             profile.reactorUpgradeRank,
         ) { profile.hangarUpgradesSnapshot() }
     val previewedSkinUnlocked =
-        previewedSkin.isUnlocked(
-            profile.highestWave,
-            profile.totalBossesDefeated,
-            profile.totalKills,
-        )
+        previewedSkin.name in cloudOwnedSkins ||
+            previewedSkin.isUnlocked(
+                profile.highestWave,
+                profile.totalBossesDefeated,
+                profile.totalKills,
+            )
 
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_armory),
@@ -950,7 +953,7 @@ fun HangarOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
+                            text = "ALLOY: ${fmt.format(profile.alloyBalance)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = SupplyEmerald,
                             fontWeight = FontWeight.Bold,
@@ -1055,11 +1058,12 @@ fun HangarOverlay(
                         ) {
                             SiloSkin.entries.forEach { skin ->
                                 val unlocked =
-                                    skin.isUnlocked(
-                                        profile.highestWave,
-                                        profile.totalBossesDefeated,
-                                        profile.totalKills,
-                                    )
+                                    skin.name in cloudOwnedSkins ||
+                                        skin.isUnlocked(
+                                            profile.highestWave,
+                                            profile.totalBossesDefeated,
+                                            profile.totalKills,
+                                        )
                                 val isActive = previewedSkin == skin
                                 val swatchColor = Color(skin.armorR, skin.armorG, skin.armorB)
                                 val ringColor = if (isActive) AegisCyan else CarbonBorder
@@ -1176,7 +1180,7 @@ fun ArmoryOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
+                    text = "ALLOY: ${fmt.format(profile.alloyBalance)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = SupplyEmerald,
                     fontWeight = FontWeight.Bold,
@@ -3253,6 +3257,7 @@ fun GameOverOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
+    onOpenShop: () -> Unit = {},
     onReturnMenu: () -> Unit,
     removeAdsOwned: Boolean = false,
     debriefCoresDoubled: Boolean = false,
@@ -3697,7 +3702,7 @@ fun GameOverOverlay(
                                             ) {
                                                 if (hud.dailyOpBonusCredits > 0) {
                                                     Text(
-                                                        text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} CR AWARDED",
+                                                        text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} ALLOY AWARDED",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = SupplyEmerald,
                                                         fontWeight = FontWeight.Bold,
@@ -4089,6 +4094,21 @@ fun GameOverOverlay(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 )
                                 ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.shop),
+                                    onClick = onOpenShop,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("gameover_shop_button"),
+                                    icon = Icons.Filled.Storefront,
+                                    iconSize = 16.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, PrototypeGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                                ScalableOutlinedActionButton(
                                     text = stringResource(R.string.return_command),
                                     onClick = onReturnMenu,
                                     modifier =
@@ -4120,19 +4140,34 @@ fun GameOverOverlay(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     )
                                     ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.return_command),
-                                        onClick = onReturnMenu,
+                                        text = stringResource(R.string.shop),
+                                        onClick = onOpenShop,
                                         modifier =
                                             Modifier
                                                 .weight(1f)
-                                                .testTag("gameover_menu_button"),
+                                                .testTag("gameover_shop_button"),
+                                        icon = Icons.Filled.Storefront,
+                                        iconSize = 16.dp,
                                         shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary),
+                                        border = BorderStroke(1.dp, PrototypeGold),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
                                         textStyle = MaterialTheme.typography.labelLarge,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     )
                                 }
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.return_command),
+                                    onClick = onReturnMenu,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("gameover_menu_button"),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                )
                             }
                         }
                     } else {
@@ -4173,6 +4208,18 @@ fun GameOverOverlay(
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, AegisCyan),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.shop),
+                                    onClick = onOpenShop,
+                                    modifier = Modifier.testTag("gameover_shop_button"),
+                                    icon = Icons.Filled.Storefront,
+                                    iconSize = 16.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, PrototypeGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
                                     textStyle = MaterialTheme.typography.labelLarge,
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 )
