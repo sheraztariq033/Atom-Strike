@@ -7,6 +7,8 @@ const admin = require("firebase-admin");
 const { google } = require("googleapis");
 const {
   EXPECTED_PACKAGE_NAME,
+  AD_REWARD_CATALOG,
+  computeServerDebriefCores,
   extractRawQueryString,
   parseAdmobSsvQuery,
   isValidFirestoreDocId,
@@ -165,18 +167,73 @@ function createFirestoreStore() {
       return snap.exists;
     },
 
-    async recordVerifiedAdReward({ uid, txId, placement, runId, coresToGrant, nowMs }) {
+    async recordVerifiedAdReward({ uid, txId, placement, runId, placementConfig, utcDateKey, nowMs }) {
       assertValidFirestoreDocId(uid, "uid");
       assertValidFirestoreDocId(txId, "txId");
+      const config = placementConfig || AD_REWARD_CATALOG[placement];
+      const dateKey = utcDateKey || new Date(nowMs).toISOString().slice(0, 10);
+      if (config && config.requiresRunId) {
+        assertValidFirestoreDocId(runId, "runId");
+      }
       return db.runTransaction(async (tx) => {
-        const rewardRef = db.collection("users").doc(uid).collection("ad_rewards").doc(txId);
-        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
-        const [rewardSnap, walletSnap] = await Promise.all([tx.get(rewardRef), tx.get(walletRef)]);
+        const userRef = db.collection("users").doc(uid);
+        const rewardRef = userRef.collection("ad_rewards").doc(txId);
+        const walletRef = userRef.collection("monetization").doc("wallet");
+        const dailyCapRef = userRef.collection("ad_daily_caps").doc(`${dateKey}_${placement}`);
+        const runClaimRef = config.requiresRunId ? userRef.collection("ad_run_claims").doc(runId) : null;
+        const runRef = config.requiresRunId ? userRef.collection("runs").doc(runId) : null;
+
+        const reads = [tx.get(rewardRef), tx.get(walletRef), tx.get(dailyCapRef)];
+        if (config.requiresRunId) {
+          reads.push(tx.get(runClaimRef), tx.get(runRef));
+        }
+        const [rewardSnap, walletSnap, dailyCapSnap, runClaimSnap, runSnap] = await Promise.all(reads);
+
         if (rewardSnap.exists) {
           return {
             recorded: false,
+            status: "DUPLICATE_TRANSACTION",
             code: "DUPLICATE_TRANSACTION",
+            coresAwarded: 0,
             message: "SSV transaction already processed.",
+          };
+        }
+
+        if (config.requiresRunId) {
+          if (runClaimSnap && runClaimSnap.exists) {
+            return {
+              recorded: false,
+              status: "DUPLICATE_RUN_CLAIM",
+              code: "DUPLICATE_RUN_CLAIM",
+              coresAwarded: 0,
+              reason: "Reward has already been claimed for this run.",
+            };
+          }
+          if (!runSnap || !runSnap.exists) {
+            return {
+              recorded: false,
+              status: "RUN_NOT_FOUND",
+              code: "RUN_NOT_FOUND",
+              coresAwarded: 0,
+              reason: "No verified server run record exists for this runId.",
+            };
+          }
+        }
+
+        const coresToGrant = config.requiresRunId
+          ? computeServerDebriefCores(runSnap.data(), config)
+          : 0;
+
+        const dailyCap = dailyCapSnap.exists ? dailyCapSnap.data() : { claims: 0, coresAwarded: 0 };
+        const claimsToday = Number(dailyCap.claims) || 0;
+        const coresToday = Number(dailyCap.coresAwarded) || 0;
+        if (claimsToday >= config.maxDailyClaims || coresToday + coresToGrant > config.maxDailyCores) {
+          return {
+            recorded: false,
+            status: "DAILY_CAP_EXCEEDED",
+            code: "DAILY_CAP_EXCEEDED",
+            coresAwarded: 0,
+            reason: "Daily rewarded ad cap exceeded.",
           };
         }
 
@@ -187,8 +244,28 @@ function createFirestoreStore() {
           updatedAtMs: nowMs,
         };
         tx.set(rewardRef, { txId, placement, runId, coresAwarded: coresToGrant, verifiedAtMs: nowMs });
+        if (config.requiresRunId && runClaimRef) {
+          tx.set(runClaimRef, { runId, txId, placement, coresAwarded: coresToGrant, claimedAtMs: nowMs });
+        }
+        tx.set(
+          dailyCapRef,
+          {
+            dateKey,
+            placement,
+            claims: claimsToday + 1,
+            coresAwarded: coresToday + coresToGrant,
+            updatedAtMs: nowMs,
+          },
+          { merge: true }
+        );
         tx.set(walletRef, nextWallet, { merge: true });
-        return { recorded: true, code: "REWARD_GRANTED", wallet: nextWallet };
+        return {
+          recorded: true,
+          status: "REWARD_GRANTED",
+          code: "REWARD_GRANTED",
+          coresAwarded: coresToGrant,
+          wallet: nextWallet,
+        };
       });
     },
 

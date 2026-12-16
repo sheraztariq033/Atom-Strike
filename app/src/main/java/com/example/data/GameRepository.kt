@@ -401,7 +401,7 @@ open class GameRepository(
                     }
 
                 careerProfileDao.applyStreakRewardClaim(
-                    creditsDelta = rewardCredits,
+                    alloyDelta = rewardCredits,
                     currentStreak = nextStreak,
                     bestStreak = nextBestStreak,
                     epochDay = today,
@@ -452,7 +452,7 @@ open class GameRepository(
                     }
 
                 careerProfileDao.applyContractRewardClaim(
-                    creditsDelta = contract.rewardCredits,
+                    alloyDelta = contract.rewardCredits,
                     unlockedBadges = updatedBadges,
                 )
 
@@ -498,6 +498,11 @@ open class GameRepository(
     open suspend fun setTutorialCompleted(completed: Boolean) {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
         careerProfileDao.updateTutorialCompleted(completed)
+    }
+
+    open suspend fun setJoystickControlEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateJoystickControlEnabled(enabled)
     }
 
     open suspend fun recordStoryChapterCompleted(
@@ -649,28 +654,6 @@ open class GameRepository(
             }
         }
 
-    open suspend fun claimDailyBounty(): Boolean {
-        val claimBlock: suspend () -> Boolean = {
-            val current = ensureProfileInitialized()
-            val today = currentEpochDay()
-            val state = DailyBountyCatalog.resolveState(current, today)
-            if (!state.isClaimable) {
-                false
-            } else {
-                careerProfileDao.updateDailyBountyClaimed(
-                    epochDay = today,
-                    progress = state.progress,
-                )
-                true
-            }
-        }
-        return if (database != null) {
-            database.withTransaction { claimBlock() }
-        } else {
-            claimBlock()
-        }
-    }
-
     open suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
@@ -761,41 +744,16 @@ open class GameRepository(
                 }
             }
 
-            // Evaluate inline Daily Bounty & login streak counter
-            val sameDay = before.dailyBountyEpochDay == today
-            val consecutiveDay = before.dailyBountyEpochDay == today - 1L
-            val nextStreakDays =
-                when {
-                    sameDay -> before.loginStreakDays.coerceAtLeast(1)
-                    consecutiveDay -> before.loginStreakDays + 1
-                    else -> 1
-                }
-            val baseProgress = if (sameDay) before.dailyBountyProgress else 0
-            val alreadyClaimed = sameDay && before.dailyBountyClaimed
-            val todayBounty = DailyBountyCatalog.forEpochDay(today)
-            val nextBountyProgress =
-                todayBounty.advanceProgress(
-                    currentProgress = baseProgress,
-                    kills = kills,
-                    waveReached = waveReached,
-                    bossesDefeated = bossesDefeated,
-                    score = score,
-                )
-
             careerProfileDao.recordRunAggregates(
                 score = score,
                 waveReached = waveReached,
                 kills = kills,
                 bossesDefeated = bossesDefeated,
                 alloyEarned = alloyEarned,
-                dailyBountyEpochDay = today,
-                dailyBountyProgress = nextBountyProgress,
-                dailyBountyClaimed = alreadyClaimed,
-                loginStreakDays = nextStreakDays,
             )
 
             careerProfileDao.applyDailyOpsRunUpdates(
-                creditsDelta = dailyOpBonusCredits,
+                alloyDelta = dailyOpBonusCredits,
                 currentStreak = nextStreak,
                 bestStreak = nextBestStreak,
                 lastStreakEpochDay = today,

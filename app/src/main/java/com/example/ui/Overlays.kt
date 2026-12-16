@@ -55,6 +55,8 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -636,66 +639,80 @@ fun UpgradeDraftOverlay(
                         skipButton(Modifier)
                     }
                 }
-                rewardFeedback?.let { feedback ->
-                    val accent = if (feedback.isError) SignalCrimson else SupplyEmerald
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        modifier = Modifier.testTag("draft_reward_status_banner"),
-                        color = accent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, accent),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = feedback.message,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = HudTextPrimary,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (feedback.recoveryAction == FeedbackRecoveryAction.RETRY && onRewardedReroll != null) {
-                                Button(
-                                    onClick = onRewardedReroll,
-                                    modifier =
-                                        Modifier
-                                            .height(28.dp)
-                                            .testTag("draft_reward_retry_button"),
-                                    shape = RoundedCornerShape(4.dp),
-                                    colors =
-                                        ButtonDefaults.buttonColors(
-                                            containerColor = OrdnanceAmber,
-                                            contentColor = ObsidianBackdrop,
-                                        ),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.action_retry),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            if (onDismissRewardFeedback != null) {
-                                IconButton(
-                                    onClick = onDismissRewardFeedback,
-                                    modifier =
-                                        Modifier
-                                            .size(28.dp)
-                                            .testTag("draft_reward_dismiss_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.dismiss_alert),
-                                        tint = HudTextSecondary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
+                val resolvedDraftFeedback =
+                    rewardFeedback ?: rewardStatusMessage?.takeIf { it.isNotBlank() }?.let {
+                        MonetizationFeedback(message = it, isError = isRewardError)
                     }
+                resolvedDraftFeedback?.let { feedback ->
+                    val accent = if (feedback.isError) SignalCrimson else SupplyEmerald
+                    val hasRetry = feedback.recoveryAction == FeedbackRecoveryAction.RETRY && onRewardedReroll != null
+                    val hasTrailing = hasRetry || onDismissRewardFeedback != null
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TacticalStatusBanner(
+                        message = feedback.message,
+                        isError = feedback.isError,
+                        modifier = Modifier.testTag("draft_reward_status_banner"),
+                        containerColor = accent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, accent),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding =
+                            if (hasTrailing) {
+                                PaddingValues(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                            } else {
+                                PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+                            },
+                        messageStyle = MaterialTheme.typography.labelMedium,
+                        trailingAction =
+                            if (hasTrailing) {
+                                {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        if (hasRetry) {
+                                            Button(
+                                                onClick = onRewardedReroll!!,
+                                                modifier =
+                                                    Modifier
+                                                        .height(28.dp)
+                                                        .testTag("draft_reward_retry_button"),
+                                                shape = RoundedCornerShape(4.dp),
+                                                colors =
+                                                    ButtonDefaults.buttonColors(
+                                                        containerColor = OrdnanceAmber,
+                                                        contentColor = ObsidianBackdrop,
+                                                    ),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.action_retry),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                        if (onDismissRewardFeedback != null) {
+                                            IconButton(
+                                                onClick = onDismissRewardFeedback,
+                                                modifier =
+                                                    Modifier
+                                                        .size(28.dp)
+                                                        .testTag("draft_reward_dismiss_button"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = stringResource(R.string.dismiss_alert),
+                                                    tint = HudTextSecondary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                    )
                 }
             }
         }
@@ -2682,6 +2699,7 @@ fun PauseOverlay(
     reducedFlashAndShake: Boolean = false,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     systemReducedMotion: Boolean = false,
+    joystickControlEnabled: Boolean = false,
     wave: Int = 1,
     score: Int = 0,
     kills: Int = 0,
@@ -2698,6 +2716,7 @@ fun PauseOverlay(
     onToggleHaptics: () -> Unit,
     onToggleReducedFlashAndShake: () -> Unit = {},
     onToggleReducedMotion: () -> Unit = {},
+    onToggleJoystickControl: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
@@ -2869,6 +2888,37 @@ fun PauseOverlay(
                             .heightIn(min = MinTouchTargetDp)
                             .padding(top = 6.dp, bottom = 2.dp),
                 )
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.joystick_controls_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HudTextPrimary,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                    )
+                    TacticalToggleButton(
+                        label = stringResource(R.string.joystick_controls_short),
+                        accessibilityLabel = stringResource(R.string.joystick_controls_label),
+                        checked = joystickControlEnabled,
+                        checkedIcon = Icons.Filled.SportsEsports,
+                        uncheckedIcon = Icons.Filled.TouchApp,
+                        activeColor = AegisCyan,
+                        modifier = Modifier.testTag("pause_joystick_toggle"),
+                        onToggle = onToggleJoystickControl,
+                    )
+                }
             }
         }
     }
@@ -3353,30 +3403,71 @@ fun OverwriteCheckpointDialog(
     checkpoint: com.example.data.RunCheckpoint,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    pendingLaunch: PendingRunLaunch? = null,
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop.copy(alpha = 0.78f))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(20.dp)
-                .testTag("overwrite_checkpoint_dialog"),
-        contentAlignment = Alignment.Center,
+    val queuedTargetLabel =
+        pendingLaunch?.let { launch ->
+            val targetDetail =
+                when (launch) {
+                    is PendingRunLaunch.Standard -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_standard_format,
+                            launch.map.displayName.uppercase(Locale.US),
+                        )
+                    }
+
+                    is PendingRunLaunch.StoryChapter -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_story_format,
+                            launch.chapterNumber,
+                            launch.codeName.uppercase(Locale.US),
+                        )
+                    }
+
+                    is PendingRunLaunch.DailyOperation -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_daily_op_format,
+                            launch.codeName.uppercase(Locale.US),
+                        )
+                    }
+
+                    is PendingRunLaunch.HangarShip -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_ship_format,
+                            launch.ship.displayName.uppercase(Locale.US),
+                            launch.map.displayName.uppercase(Locale.US),
+                        )
+                    }
+                }
+            stringResource(R.string.overwrite_checkpoint_queued_format, targetDetail)
+        }
+
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_overwrite_checkpoint),
+        onDismissRequest = onDismiss,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
+        contentPadding = PaddingValues(20.dp),
+        testTag = "overwrite_checkpoint_dialog",
     ) {
         Surface(
             modifier =
                 Modifier
-                    .widthIn(max = 420.dp)
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth(),
             color = CarbonSurface.copy(alpha = 0.98f),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.5.dp, OrdnanceAmber.copy(alpha = 0.8f)),
+            border = BorderStroke(1.5.dp, OrdnanceAmber.copy(alpha = 0.85f)),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -3384,6 +3475,7 @@ fun OverwriteCheckpointDialog(
                     style = MaterialTheme.typography.titleLarge,
                     color = OrdnanceAmber,
                     fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
                 )
                 Text(
                     text =
@@ -3394,12 +3486,36 @@ fun OverwriteCheckpointDialog(
                             fmt.format(checkpoint.score),
                         ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = HudTextSecondary,
+                    color = HudTextPrimary,
                     textAlign = TextAlign.Center,
                 )
+                if (queuedTargetLabel != null) {
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("overwrite_checkpoint_queued_target"),
+                        color = AegisCyan.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.28f)),
+                    ) {
+                        Text(
+                            text = queuedTargetLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AegisCyan,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ScalableOutlinedActionButton(
                         text = stringResource(R.string.cancel),
@@ -3418,7 +3534,7 @@ fun OverwriteCheckpointDialog(
                         onClick = onConfirm,
                         modifier =
                             Modifier
-                                .weight(1.25f)
+                                .weight(1.15f)
                                 .testTag("confirm_new_run_button"),
                         shape = RoundedCornerShape(10.dp),
                         colors =
@@ -3474,10 +3590,13 @@ fun GameOverOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
+    onOpenDailyOps: () -> Unit = {},
     onReturnMenu: () -> Unit,
     cloudOwnedSkins: Set<String> = emptySet(),
     removeAdsOwned: Boolean = false,
     debriefCoresDoubled: Boolean = false,
+    rewardStatusMessage: String? = null,
+    isRewardError: Boolean = false,
     rewardFeedback: MonetizationFeedback? = null,
     onDismissRewardFeedback: (() -> Unit)? = null,
     onRetryReward: (() -> Unit)? = null,
@@ -3767,65 +3886,89 @@ fun GameOverOverlay(
                                     }
                                 }
 
-                                // Daily Ops Debrief Section (shown when Daily Ops progress/rewards occurred)
+                                // Daily Ops Debrief Section (clickable one-tap CTA when Daily Ops progress/rewards occurred)
                                 val hasDailyOpsDebrief =
                                     hud.newlyCompletedContractTitles.isNotEmpty() ||
                                         hud.streakAdvancedToDay != null ||
                                         hud.dailyOpBonusCredits > 0 ||
                                         hud.newlyUnlockedBadges.isNotEmpty()
                                 if (hasDailyOpsDebrief) {
-                                    Column(
-                                        modifier = Modifier.testTag("debrief_daily_ops_section"),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    Surface(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = stringResource(R.string.daily_ops),
+                                                    onClick = onOpenDailyOps,
+                                                ).testTag("debrief_daily_ops_section"),
+                                        color = OrdnanceAmber.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.65f)),
                                     ) {
-                                        Text(
-                                            text = "DAILY OPS DEBRIEF",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = PrototypeGold,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            color = OrdnanceAmber.copy(alpha = 0.10f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
-                                            Column(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                if (hud.dailyOpBonusCredits > 0) {
+                                                Text(
+                                                    text = "DAILY OPS DEBRIEF",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = PrototypeGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(5.dp))
+                                                            .background(OrdnanceAmber.copy(alpha = 0.22f))
+                                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                                ) {
                                                     Text(
-                                                        text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} ALLOY AWARDED",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = SupplyEmerald,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
-                                                hud.streakAdvancedToDay?.let { day ->
-                                                    Text(
-                                                        text = "LOGIN STREAK ADVANCED • DAY $day ACTIVE",
+                                                        text = "OPEN DAILY OPS",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = PrototypeGold,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.ExtraBold,
                                                     )
                                                 }
-                                                hud.newlyCompletedContractTitles.forEach { title ->
-                                                    Text(
-                                                        text = "CONTRACT READY: $title",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = AegisCyan,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
-                                                hud.newlyUnlockedBadges.forEach { badge ->
-                                                    Text(
-                                                        text = "BADGE UNLOCKED: ${badge.title.uppercase(Locale.US)}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = SupplyEmerald,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
+                                            }
+                                            if (hud.dailyOpBonusCredits > 0) {
+                                                Text(
+                                                    text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} ALLOY AWARDED",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = SupplyEmerald,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            hud.streakAdvancedToDay?.let { day ->
+                                                Text(
+                                                    text = "LOGIN STREAK ADVANCED • DAY $day ACTIVE",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = PrototypeGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            hud.newlyCompletedContractTitles.forEach { title ->
+                                                Text(
+                                                    text = "CONTRACT READY: $title",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AegisCyan,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            hud.newlyUnlockedBadges.forEach { badge ->
+                                                Text(
+                                                    text = "BADGE UNLOCKED: ${badge.title.uppercase(Locale.US)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SupplyEmerald,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
                                             }
                                         }
                                     }
@@ -4120,65 +4263,79 @@ fun GameOverOverlay(
                     }
 
                     // Optional Scoped Rewarded Ad Feedback Strip
-                    rewardFeedback?.let { feedback ->
+                    val resolvedDebriefFeedback =
+                        rewardFeedback ?: rewardStatusMessage?.takeIf { it.isNotBlank() }?.let {
+                            MonetizationFeedback(message = it, isError = isRewardError)
+                        }
+                    resolvedDebriefFeedback?.let { feedback ->
                         val accent = if (feedback.isError) SignalCrimson else SupplyEmerald
-                        Row(
+                        val hasRetry = feedback.recoveryAction == FeedbackRecoveryAction.RETRY && onRetryReward != null
+                        val hasTrailing = hasRetry || onDismissRewardFeedback != null
+                        TacticalStatusBanner(
+                            message = feedback.message,
+                            isError = feedback.isError,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(accent.copy(alpha = 0.16f))
-                                    .padding(horizontal = 16.dp, vertical = 5.dp)
                                     .testTag("gameover_reward_status_banner"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = feedback.message,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = HudTextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (feedback.recoveryAction == FeedbackRecoveryAction.RETRY && onRetryReward != null) {
-                                Button(
-                                    onClick = onRetryReward,
-                                    modifier =
-                                        Modifier
-                                            .height(28.dp)
-                                            .testTag("gameover_reward_retry_button"),
-                                    shape = RoundedCornerShape(4.dp),
-                                    colors =
-                                        ButtonDefaults.buttonColors(
-                                            containerColor = OrdnanceAmber,
-                                            contentColor = ObsidianBackdrop,
-                                        ),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.action_retry),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            if (onDismissRewardFeedback != null) {
-                                IconButton(
-                                    onClick = onDismissRewardFeedback,
-                                    modifier =
-                                        Modifier
-                                            .size(28.dp)
-                                            .testTag("gameover_reward_dismiss_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.dismiss_alert),
-                                        tint = HudTextSecondary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
+                            containerColor = accent.copy(alpha = 0.16f),
+                            border = null,
+                            shape = RectangleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 5.dp),
+                            messageStyle = MaterialTheme.typography.labelMedium,
+                            messageMaxLines = 2,
+                            messageOverflow = TextOverflow.Ellipsis,
+                            trailingAction =
+                                if (hasTrailing) {
+                                    {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            if (hasRetry) {
+                                                Button(
+                                                    onClick = onRetryReward!!,
+                                                    modifier =
+                                                        Modifier
+                                                            .height(28.dp)
+                                                            .testTag("gameover_reward_retry_button"),
+                                                    shape = RoundedCornerShape(4.dp),
+                                                    colors =
+                                                        ButtonDefaults.buttonColors(
+                                                            containerColor = OrdnanceAmber,
+                                                            contentColor = ObsidianBackdrop,
+                                                        ),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.action_retry),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                            }
+                                            if (onDismissRewardFeedback != null) {
+                                                IconButton(
+                                                    onClick = onDismissRewardFeedback,
+                                                    modifier =
+                                                        Modifier
+                                                            .size(28.dp)
+                                                            .testTag("gameover_reward_dismiss_button"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Close,
+                                                        contentDescription = stringResource(R.string.dismiss_alert),
+                                                        tint = HudTextSecondary,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                        )
                     }
 
                     // Bottom Action Footer
@@ -4502,12 +4659,20 @@ private fun ArmoryCreditsAndBadgesBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
-            style = MaterialTheme.typography.labelSmall,
-            color = SupplyEmerald,
-            fontWeight = FontWeight.Bold,
-        )
+        Surface(
+            color = OrdnanceAmber.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+        ) {
+            Text(
+                text = "${fmt.format(profile.alloyBalance)} ALLOY",
+                style = MaterialTheme.typography.labelSmall,
+                color = OrdnanceAmber,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                maxLines = 1,
+            )
+        }
         Text(
             text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
             style = MaterialTheme.typography.labelSmall,

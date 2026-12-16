@@ -755,4 +755,106 @@ class GlShadersTest {
             GlShaders.TERRAIN_FRAGMENT.contains("(albedo / PI + vec3(pSpec)) * uLightCol[i] * ndl * atten * 2.4"),
         )
     }
+
+    @Test
+    fun instancedEntityShaders_matchEs300LayoutAndNormalParity() {
+        val shadowVs = GlShaders.SHADOW_DEPTH_INSTANCED_VERTEX
+        val entityVs = GlShaders.ENTITY_INSTANCED_VERTEX
+
+        // Both shaders must start with '#version 300 es' on line 1 with balanced braces and single main()
+        for ((name, src) in listOf(
+            "SHADOW_DEPTH_INSTANCED_VERTEX" to shadowVs,
+            "ENTITY_INSTANCED_VERTEX" to entityVs,
+        )) {
+            assertTrue(
+                "$name must start with '#version 300 es' on line 1",
+                src.startsWith("#version 300 es\n") || src.startsWith("#version 300 es\r\n"),
+            )
+            assertEquals("$name line 1 must be '#version 300 es'", "#version 300 es", src.lineSequence().first())
+            val openBraces = src.count { it == '{' }
+            val closeBraces = src.count { it == '}' }
+            assertTrue("$name must contain braces", openBraces > 0)
+            assertEquals("$name must have balanced braces", openBraces, closeBraces)
+            assertEquals(
+                "$name must define main() once",
+                1,
+                Regex("""(?m)^\s*void\s+main\s*\(\s*\)\s*\{""").findAll(src).count(),
+            )
+        }
+
+        // SHADOW_DEPTH_INSTANCED_VERTEX contract (locations 0 and 3..6)
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must bind aPos at location 0",
+            shadowVs.contains("layout(location = 0) in vec3 aPos;"),
+        )
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must bind mat4 aInstModel at location 3 (locations 3..6)",
+            shadowVs.contains("layout(location = 3) in mat4 aInstModel;"),
+        )
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must declare uLightViewProj",
+            shadowVs.contains("uniform mat4 uLightViewProj;"),
+        )
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must project via uLightViewProj * (aInstModel * vec4(aPos, 1.0))",
+            shadowVs.contains("uLightViewProj * (aInstModel * vec4(aPos, 1.0))"),
+        )
+        assertFalse(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must not declare uModel uniform",
+            shadowVs.contains("uModel"),
+        )
+
+        // ENTITY_INSTANCED_VERTEX contract (locations 0..9, paired with STATIC_ENTITY_FRAGMENT)
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aPos at location 0",
+            entityVs.contains("layout(location = 0) in vec3 aPos;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aNormal at location 1",
+            entityVs.contains("layout(location = 1) in vec3 aNormal;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aUv at location 2",
+            entityVs.contains("layout(location = 2) in vec2 aUv;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind mat4 aInstModel at location 3 (locations 3..6)",
+            entityVs.contains("layout(location = 3) in mat4 aInstModel;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aInstAlbedo at location 7",
+            entityVs.contains("layout(location = 7) in vec3 aInstAlbedo;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aInstEmissive at location 8",
+            entityVs.contains("layout(location = 8) in vec3 aInstEmissive;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aInstMaterial at location 9",
+            entityVs.contains("layout(location = 9) in vec3 aInstMaterial;"),
+        )
+        assertTrue("ENTITY_INSTANCED_VERTEX must declare uViewProj", entityVs.contains("uniform mat4 uViewProj;"))
+        assertTrue("ENTITY_INSTANCED_VERTEX must declare uLightViewProj", entityVs.contains("uniform mat4 uLightViewProj;"))
+        assertFalse("ENTITY_INSTANCED_VERTEX must not declare uModel uniform", entityVs.contains("uModel"))
+
+        // Preserve unnormalized mat3(aInstModel) * aNormal matching ENTITY_VERTEX
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must preserve unnormalized mat3(aInstModel) * aNormal",
+            entityVs.contains("vNormal = mat3(aInstModel) * aNormal;"),
+        )
+        assertFalse(
+            "ENTITY_INSTANCED_VERTEX must not normalize vNormal in vertex shader",
+            entityVs.contains("normalize(mat3(aInstModel) * aNormal)"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must output vWorldPos, vNormal, vUv, vAlbedo, vEmissive, vMaterial, vLightSpacePos",
+            entityVs.contains("out vec3 vWorldPos;") &&
+                entityVs.contains("out vec3 vNormal;") &&
+                entityVs.contains("out vec2 vUv;") &&
+                entityVs.contains("out vec3 vAlbedo;") &&
+                entityVs.contains("out vec3 vEmissive;") &&
+                entityVs.contains("out vec3 vMaterial;") &&
+                entityVs.contains("out vec4 vLightSpacePos;"),
+        )
+    }
 }

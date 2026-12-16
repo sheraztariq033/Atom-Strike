@@ -257,7 +257,21 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                         """.trimIndent(),
                     )
                     db.execSQL(
-                        "UPDATE career_profile SET alloyBalance = alloyBalance + MAX(commandCredits, 0), commandCredits = 0",
+                        "ALTER TABLE career_profile ADD COLUMN joystickControlEnabled INTEGER NOT NULL DEFAULT 0",
+                    )
+                    db.execSQL(
+                        """
+                        UPDATE career_profile
+                        SET alloyBalance = alloyBalance + MAX(commandCredits, 0),
+                            commandCredits = 0,
+                            currentStreak = MAX(currentStreak, loginStreakDays),
+                            bestStreak = MAX(bestStreak, currentStreak, loginStreakDays),
+                            lastStreakEpochDay = CASE
+                                WHEN loginStreakDays > currentStreak AND dailyBountyEpochDay > 0 AND dailyBountyEpochDay > lastStreakEpochDay
+                                THEN dailyBountyEpochDay
+                                ELSE lastStreakEpochDay
+                            END
+                        """.trimIndent(),
                     )
                 }
             }

@@ -27,9 +27,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.AegisCyan
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -37,6 +43,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 internal const val AUTO_FIRE_THRESHOLD = 0.72f
+private val JoystickPadSizeDp = 84.dp
+private val FireButtonSizeDp = 48.dp
 
 /**
  * Responsive on-screen tactical aiming joystick + Fire button.
@@ -90,18 +98,48 @@ fun AimJoystickControl(
             else -> 0.34f
         }
 
+    val joystickCd = stringResource(R.string.a11y_joystick_pad)
+    val joystickState =
+        stringResource(
+            if (dragging) R.string.a11y_joystick_state_aiming else R.string.a11y_joystick_state_ready,
+        )
+    val fireCd = stringResource(R.string.a11y_fire_button)
+    val fireState =
+        stringResource(
+            when {
+                isOverheated -> R.string.a11y_fire_state_venting
+                isReloading -> R.string.a11y_fire_state_reloading
+                else -> R.string.a11y_fire_state_ready
+            },
+        )
+    val fireLabel =
+        if (orbitalLaserActive) {
+            "BEAM"
+        } else {
+            stringResource(
+                when {
+                    isOverheated -> R.string.hud_fire_cool
+                    isReloading -> R.string.hud_fire_load
+                    else -> R.string.hud_fire_action
+                },
+            )
+        }
+
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Circular aiming joystick pad
+        // Compact circular aiming joystick pad (84dp)
         Box(
             modifier =
                 Modifier
-                    .size(104.dp)
+                    .size(JoystickPadSizeDp)
                     .testTag("aim_joystick_pad")
-                    .clip(CircleShape)
+                    .semantics {
+                        contentDescription = joystickCd
+                        stateDescription = joystickState
+                    }.clip(CircleShape)
                     .background(Color(0x8809121C))
                     .border(padBorderWidth, statusColor.copy(alpha = padBorderAlpha), CircleShape)
                     .pointerInput(Unit) {
@@ -149,7 +187,7 @@ fun AimJoystickControl(
                     },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(104.dp)) {
+            Canvas(modifier = Modifier.size(JoystickPadSizeDp)) {
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.5f
                 val maxR = size.width * 0.34f
@@ -184,49 +222,47 @@ fun AimJoystickControl(
                         color = statusColor.copy(alpha = 0.85f),
                         start = Offset(cx, cy),
                         end = Offset(kx, ky),
-                        strokeWidth = 3.5f,
+                        strokeWidth = 3f,
                         cap = StrokeCap.Round,
                     )
                     // Directional chevron at rim
                     val ang = atan2(knobY, knobX)
-                    val rx = cx + cos(ang) * (maxR + 7f)
-                    val ry = cy + sin(ang) * (maxR + 7f)
-                    drawCircle(statusColor, radius = 4f, center = Offset(rx, ry))
+                    val rx = cx + cos(ang) * (maxR + 6f)
+                    val ry = cy + sin(ang) * (maxR + 6f)
+                    drawCircle(statusColor, radius = 3.5f, center = Offset(rx, ry))
                 }
                 // Thumb nub with active-fire glow when past 72% threshold
                 if (autoFireActive) {
-                    drawCircle(statusColor.copy(alpha = 0.28f), radius = 25f, center = Offset(kx, ky))
+                    drawCircle(statusColor.copy(alpha = 0.28f), radius = 21f, center = Offset(kx, ky))
                 }
-                drawCircle(statusColor.copy(alpha = if (autoFireActive) 0.55f else 0.35f), radius = 19f, center = Offset(kx, ky))
-                drawCircle(statusColor, radius = 12f, center = Offset(kx, ky))
-                drawCircle(Color.White, radius = 4.5f, center = Offset(kx, ky))
+                drawCircle(statusColor.copy(alpha = if (autoFireActive) 0.55f else 0.35f), radius = 15f, center = Offset(kx, ky))
+                drawCircle(statusColor, radius = 10f, center = Offset(kx, ky))
+                drawCircle(Color.White, radius = 4f, center = Offset(kx, ky))
             }
         }
 
-        // Dedicated crisp FIRE trigger button (kept clickable during reload/overheat to emit denied-fire feedback)
+        // Dedicated crisp FIRE trigger button (48dp touch target; kept clickable during reload/overheat to emit denied-fire feedback)
         Box(
             modifier =
                 Modifier
-                    .size(58.dp)
+                    .size(FireButtonSizeDp)
                     .testTag("aim_fire_button")
-                    .clip(CircleShape)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = fireCd
+                        stateDescription = fireState
+                    }.clip(CircleShape)
                     .background(statusColor.copy(alpha = fireBgAlpha))
                     .border(fireBorderWidth, fireBorderColor, CircleShape)
-                    .clickable(onClick = onFireTap),
+                    .clickable(role = Role.Button, onClick = onFireTap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text =
-                    when {
-                        orbitalLaserActive -> "BEAM"
-                        isOverheated -> "COOL"
-                        isReloading -> "LOAD"
-                        else -> "FIRE"
-                    },
+                text = fireLabel,
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
             )
         }
     }

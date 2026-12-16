@@ -1,10 +1,5 @@
 package com.example.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +46,7 @@ import androidx.compose.material.icons.filled.MotionPhotosAuto
 import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Vibration
@@ -62,7 +58,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -87,15 +82,12 @@ import com.example.R
 import com.example.data.BattleMap
 import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
-import com.example.data.DailyBountyState
 import com.example.data.DailyContractRecord
 import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
 import com.example.data.StoryCampaignCatalog
 import com.example.data.StreakDayStatus
-import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonGlass
@@ -121,6 +113,7 @@ fun TitleOverlay(
     profile: CareerProfile,
     selectedMap: BattleMap,
     selectedDifficulty: DifficultyMode,
+    atomCores: Int = 0,
     savedCheckpoint: RunCheckpoint? = null,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     dailyContracts: List<DailyContractRecord> = emptyList(),
@@ -139,8 +132,6 @@ fun TitleOverlay(
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit = {},
-    onClaimDailyBounty: () -> Unit = {},
-    currentEpochDay: Long = currentUtcEpochDay(),
     restoreFocusModal: ActiveModal? = null,
     onFocusRestored: () -> Unit = {},
 ) {
@@ -152,12 +143,16 @@ fun TitleOverlay(
     val completedContracts = dailyContracts.count { it.isCompleted }
     val contractTotal = dailyContracts.size.coerceAtLeast(3)
     val hasClaimableDailyReward = hasClaimableStreak || claimableContracts > 0
+    val allDailyClaimed =
+        !hasClaimableDailyReward &&
+            dailyContracts.isNotEmpty() &&
+            dailyContracts.all { it.isClaimed }
     val displayStreakDay =
         streakStates.firstOrNull { it.status == StreakDayStatus.READY_TO_CLAIM }?.dayNumber
             ?: streakStates.count { it.status == StreakDayStatus.COMPLETED }.coerceAtLeast(1)
-    val dailyBounty =
-        remember(profile, currentEpochDay) {
-            DailyBountyCatalog.resolveState(profile, currentEpochDay)
+    val equippedShip =
+        remember(profile.selectedShipName, profile.unlockedShipNames) {
+            profile.selectedShip()
         }
     val milestoneSummary =
         remember(profile) {
@@ -166,7 +161,9 @@ fun TitleOverlay(
     val completedStoryCount = remember(profile) { profile.completedStoryChapters().size }
     val totalStoryChapters = StoryCampaignCatalog.chapters.size
     val mapsButtonFocus = remember { FocusRequester() }
+    val dailyOpsButtonFocus = remember { FocusRequester() }
     val armoryButtonFocus = remember { FocusRequester() }
+    val shopButtonFocus = remember { FocusRequester() }
     val codexButtonFocus = remember { FocusRequester() }
     val leaderboardButtonFocus = remember { FocusRequester() }
     val playNowButtonFocus = remember { FocusRequester() }
@@ -185,8 +182,8 @@ fun TitleOverlay(
                 ActiveModal.ARMORY -> armoryButtonFocus
                 ActiveModal.CODEX -> codexButtonFocus
                 ActiveModal.LEADERBOARD -> leaderboardButtonFocus
-                ActiveModal.DAILY_OPS -> playNowButtonFocus
-                ActiveModal.SHOP -> playNowButtonFocus
+                ActiveModal.DAILY_OPS -> dailyOpsButtonFocus
+                ActiveModal.SHOP -> shopButtonFocus
                 ActiveModal.NONE -> playNowButtonFocus
                 null -> null
             }
@@ -259,10 +256,10 @@ fun TitleOverlay(
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     if (isPortrait) {
-                        // ==================== TOP HEADER (2-TIER PORTRAIT) ====================
+                        // ==================== TOP HEADER (RPG LOBBY BAR - PORTRAIT) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -282,40 +279,66 @@ fun TitleOverlay(
                                 )
                             }
 
-                            DailyOpsStatusPill(
-                                displayStreakDay = displayStreakDay,
-                                completedContracts = completedContracts,
-                                contractTotal = contractTotal,
-                                claimableContracts = claimableContracts,
-                                hasClaimableDailyReward = hasClaimableDailyReward,
-                                onOpenDailyOps = onOpenDailyOps,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-
-                            // Full-width dark glass telemetry bar
-                            CareerTelemetryBar(
-                                profile = profile,
+                            LobbyResourceBar(
+                                alloyBalance = profile.alloyBalance,
+                                atomCores = atomCores,
                                 fmt = fmt,
-                                useFlowLayout = expandedFontScale,
-                                contentPadding =
-                                    if (expandedFontScale) {
-                                        PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                                    } else {
-                                        PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                                    },
+                                expandedFontScale = expandedFontScale,
+                                fillWidth = true,
+                                onOpenArmory = onOpenArmory,
+                                onOpenShop = onOpenShop,
                                 modifier = Modifier.fillMaxWidth(),
-                                fillContentWidth = true,
-                                horizontalSpacing = 14.dp,
-                                verticalSpacing = 6.dp,
-                                dividerHeight = if (expandedFontScale) null else 22.dp,
                             )
 
-                            DailyBountyStrip(
-                                bountyState = dailyBounty,
-                                reducedMotionEnabled = reducedMotionEnabled,
-                                onClaim = onClaimDailyBounty,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            if (expandedFontScale) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    EquippedShipPill(
+                                        shipName = equippedShip.displayName,
+                                        expandedFontScale = true,
+                                        onOpenArmory = onOpenArmory,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    DailyOpsStatusPill(
+                                        displayStreakDay = displayStreakDay,
+                                        completedContracts = completedContracts,
+                                        contractTotal = contractTotal,
+                                        claimableContracts = claimableContracts,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        allDailyClaimed = allDailyClaimed,
+                                        expandedFontScale = true,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    EquippedShipPill(
+                                        shipName = equippedShip.displayName,
+                                        expandedFontScale = false,
+                                        onOpenArmory = onOpenArmory,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    DailyOpsStatusPill(
+                                        displayStreakDay = displayStreakDay,
+                                        completedContracts = completedContracts,
+                                        contractTotal = contractTotal,
+                                        claimableContracts = claimableContracts,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        allDailyClaimed = allDailyClaimed,
+                                        expandedFontScale = false,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -363,7 +386,9 @@ fun TitleOverlay(
                                 totalStoryChapters = totalStoryChapters,
                                 milestoneBadgeText = milestoneBadgeText,
                                 leaderboardLabel = leaderboardLabel,
+                                dailyOpsButtonFocus = dailyOpsButtonFocus,
                                 armoryButtonFocus = armoryButtonFocus,
+                                shopButtonFocus = shopButtonFocus,
                                 codexButtonFocus = codexButtonFocus,
                                 leaderboardButtonFocus = leaderboardButtonFocus,
                                 onOpenEarthGlobe = onOpenEarthGlobe,
@@ -396,54 +421,110 @@ fun TitleOverlay(
                             )
                         }
                     } else {
-                        // ==================== TOP BAR (LANDSCAPE) ====================
+                        // ==================== TOP BAR (RPG LOBBY BAR - LANDSCAPE) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 6.dp),
                         ) {
+                            // Row 1: Brand lockup (left) + RPG currency status bar (right)
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 6.dp),
                             ) {
-                                BrandTitleLockup(
-                                    selectedMap = selectedMap,
-                                    mapAccent = mapAccent,
-                                )
+                                Box(modifier = Modifier.padding(end = 8.dp)) {
+                                    BrandTitleLockup(
+                                        selectedMap = selectedMap,
+                                        mapAccent = mapAccent,
+                                    )
+                                }
 
-                                // Compact inline career telemetry pill
-                                CareerTelemetryBar(
-                                    profile = profile,
+                                LobbyResourceBar(
+                                    alloyBalance = profile.alloyBalance,
+                                    atomCores = atomCores,
                                     fmt = fmt,
-                                    useFlowLayout = true,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    horizontalSpacing = 12.dp,
-                                    verticalSpacing = 4.dp,
-                                    dividerHeight = 20.dp,
-                                )
-
-                                QuickSettingsToggles(
-                                    profile = profile,
-                                    reducedMotionEnabled = reducedMotionEnabled,
-                                    onToggleSfx = onToggleSfx,
-                                    onToggleHaptics = onToggleHaptics,
-                                    onToggleReducedMotion = onToggleReducedMotion,
+                                    expandedFontScale = expandedFontScale,
+                                    fillWidth = false,
+                                    onOpenArmory = onOpenArmory,
+                                    onOpenShop = onOpenShop,
                                 )
                             }
 
-                            // Compact inline Daily Bounty & Daily Ops status pills (upper row, keeping center 3D skyline clear)
-                            LandscapeDailyStatusStrips(
-                                compactDock = compactDock,
-                                dailyBounty = dailyBounty,
-                                reducedMotionEnabled = reducedMotionEnabled,
-                                onClaimDailyBounty = onClaimDailyBounty,
-                                displayStreakDay = displayStreakDay,
-                                completedContracts = completedContracts,
-                                contractTotal = contractTotal,
-                                claimableContracts = claimableContracts,
-                                hasClaimableDailyReward = hasClaimableDailyReward,
-                                onOpenDailyOps = onOpenDailyOps,
-                            )
+                            // Row 2: Equipped Ship & Daily Ops status pills (left) + Quick settings toggles (right)
+                            if (compactDock) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        EquippedShipPill(
+                                            shipName = equippedShip.displayName,
+                                            expandedFontScale = expandedFontScale,
+                                            onOpenArmory = onOpenArmory,
+                                        )
+                                        DailyOpsStatusPill(
+                                            displayStreakDay = displayStreakDay,
+                                            completedContracts = completedContracts,
+                                            contractTotal = contractTotal,
+                                            claimableContracts = claimableContracts,
+                                            hasClaimableDailyReward = hasClaimableDailyReward,
+                                            allDailyClaimed = allDailyClaimed,
+                                            expandedFontScale = expandedFontScale,
+                                            onOpenDailyOps = onOpenDailyOps,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    QuickSettingsToggles(
+                                        profile = profile,
+                                        reducedMotionEnabled = reducedMotionEnabled,
+                                        onToggleSfx = onToggleSfx,
+                                        onToggleHaptics = onToggleHaptics,
+                                        onToggleReducedMotion = onToggleReducedMotion,
+                                    )
+                                }
+                            } else {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(end = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        EquippedShipPill(
+                                            shipName = equippedShip.displayName,
+                                            expandedFontScale = expandedFontScale,
+                                            onOpenArmory = onOpenArmory,
+                                        )
+                                        DailyOpsStatusPill(
+                                            displayStreakDay = displayStreakDay,
+                                            completedContracts = completedContracts,
+                                            contractTotal = contractTotal,
+                                            claimableContracts = claimableContracts,
+                                            hasClaimableDailyReward = hasClaimableDailyReward,
+                                            allDailyClaimed = allDailyClaimed,
+                                            expandedFontScale = expandedFontScale,
+                                            onOpenDailyOps = onOpenDailyOps,
+                                        )
+                                    }
+                                    QuickSettingsToggles(
+                                        profile = profile,
+                                        reducedMotionEnabled = reducedMotionEnabled,
+                                        onToggleSfx = onToggleSfx,
+                                        onToggleHaptics = onToggleHaptics,
+                                        onToggleReducedMotion = onToggleReducedMotion,
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(if (compactDock) 0.dp else 12.dp))
@@ -521,7 +602,9 @@ fun TitleOverlay(
                                     totalStoryChapters = totalStoryChapters,
                                     milestoneBadgeText = milestoneBadgeText,
                                     leaderboardLabel = leaderboardLabel,
+                                    dailyOpsButtonFocus = dailyOpsButtonFocus,
                                     armoryButtonFocus = armoryButtonFocus,
+                                    shopButtonFocus = shopButtonFocus,
                                     codexButtonFocus = codexButtonFocus,
                                     leaderboardButtonFocus = leaderboardButtonFocus,
                                     onOpenEarthGlobe = onOpenEarthGlobe,
@@ -559,7 +642,9 @@ fun TitleOverlay(
                                         totalStoryChapters = totalStoryChapters,
                                         milestoneBadgeText = milestoneBadgeText,
                                         leaderboardLabel = "SCORES",
+                                        dailyOpsButtonFocus = dailyOpsButtonFocus,
                                         armoryButtonFocus = armoryButtonFocus,
+                                        shopButtonFocus = shopButtonFocus,
                                         codexButtonFocus = codexButtonFocus,
                                         leaderboardButtonFocus = leaderboardButtonFocus,
                                         onOpenEarthGlobe = onOpenEarthGlobe,
@@ -602,91 +687,6 @@ fun TitleOverlay(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CareerTelemetryBar(
-    profile: CareerProfile,
-    fmt: NumberFormat,
-    useFlowLayout: Boolean,
-    contentPadding: PaddingValues,
-    modifier: Modifier = Modifier,
-    fillContentWidth: Boolean = false,
-    horizontalSpacing: Dp = 12.dp,
-    verticalSpacing: Dp = 4.dp,
-    dividerHeight: Dp? = null,
-) {
-    val bestLabel = stringResource(R.string.telemetry_best)
-    val bestValue = fmt.format(profile.highestScore)
-    val waveLabel = stringResource(R.string.telemetry_wave)
-    val waveValue = "${profile.highestWave}"
-    val killsLabel = stringResource(R.string.telemetry_kills)
-    val killsValue = fmt.format(profile.totalKills)
-
-    val chips: @Composable (Modifier) -> Unit = { chipModifier ->
-        TelemetryChip(
-            label = bestLabel,
-            value = bestValue,
-            color = OrdnanceAmber,
-            modifier = chipModifier,
-        )
-        if (dividerHeight != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .width(1.dp)
-                        .height(dividerHeight)
-                        .background(CarbonBorder.copy(alpha = 0.6f)),
-            )
-        }
-        TelemetryChip(
-            label = waveLabel,
-            value = waveValue,
-            color = AegisCyan,
-            modifier = chipModifier,
-        )
-        if (dividerHeight != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .width(1.dp)
-                        .height(dividerHeight)
-                        .background(CarbonBorder.copy(alpha = 0.6f)),
-            )
-        }
-        TelemetryChip(
-            label = killsLabel,
-            value = killsValue,
-            color = HudTextPrimary,
-            modifier = chipModifier,
-        )
-    }
-
-    Surface(
-        modifier = modifier,
-        color = CarbonGlass.copy(alpha = 0.84f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.75f)),
-    ) {
-        val innerModifier = (if (fillContentWidth) Modifier.fillMaxWidth() else Modifier).padding(contentPadding)
-        if (useFlowLayout) {
-            FlowRow(
-                modifier = innerModifier,
-                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-            ) {
-                chips(Modifier)
-            }
-        } else {
-            Row(
-                modifier = innerModifier,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                chips(Modifier.weight(1f))
             }
         }
     }
@@ -753,7 +753,9 @@ private fun TitleNavigationDock(
     totalStoryChapters: Int,
     milestoneBadgeText: String,
     leaderboardLabel: String,
+    dailyOpsButtonFocus: FocusRequester,
     armoryButtonFocus: FocusRequester,
+    shopButtonFocus: FocusRequester,
     codexButtonFocus: FocusRequester,
     leaderboardButtonFocus: FocusRequester,
     onOpenEarthGlobe: () -> Unit,
@@ -799,7 +801,7 @@ private fun TitleNavigationDock(
             highlighted = hasClaimableDailyReward,
             compact = compact,
             tag = "daily_ops_button",
-            modifier = buttonModifier,
+            modifier = buttonModifier.focusRequester(dailyOpsButtonFocus),
             onClick = onOpenDailyOps,
         )
     }
@@ -823,7 +825,7 @@ private fun TitleNavigationDock(
             highlighted = true,
             compact = compact,
             tag = "shop_button",
-            modifier = buttonModifier,
+            modifier = buttonModifier.focusRequester(shopButtonFocus),
             onClick = onOpenShop,
         )
     }
@@ -1012,58 +1014,6 @@ private fun PrimaryLaunchActions(
             fontWeight = FontWeight.ExtraBold,
             contentPadding = playNowContentPadding,
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LandscapeDailyStatusStrips(
-    compactDock: Boolean,
-    dailyBounty: DailyBountyState,
-    reducedMotionEnabled: Boolean,
-    onClaimDailyBounty: () -> Unit,
-    displayStreakDay: Int,
-    completedContracts: Int,
-    contractTotal: Int,
-    claimableContracts: Int,
-    hasClaimableDailyReward: Boolean,
-    onOpenDailyOps: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val strips: @Composable () -> Unit = {
-        DailyBountyStrip(
-            bountyState = dailyBounty,
-            reducedMotionEnabled = reducedMotionEnabled,
-            onClaim = onClaimDailyBounty,
-        )
-        DailyOpsStatusPill(
-            displayStreakDay = displayStreakDay,
-            completedContracts = completedContracts,
-            contractTotal = contractTotal,
-            claimableContracts = claimableContracts,
-            hasClaimableDailyReward = hasClaimableDailyReward,
-            onOpenDailyOps = onOpenDailyOps,
-        )
-    }
-    if (compactDock) {
-        Row(
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            strips()
-        }
-    } else {
-        FlowRow(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            strips()
-        }
     }
 }
 
@@ -1359,195 +1309,172 @@ private fun QuickSettingsToggles(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DailyBountyStrip(
-    bountyState: DailyBountyState,
-    reducedMotionEnabled: Boolean,
-    onClaim: () -> Unit,
+private fun LobbyResourceBar(
+    alloyBalance: Int,
+    atomCores: Int,
+    fmt: NumberFormat,
+    expandedFontScale: Boolean,
+    fillWidth: Boolean,
+    onOpenArmory: () -> Unit,
+    onOpenShop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fmt = rememberIntegerFormatter()
-    val borderAlpha =
-        if (!reducedMotionEnabled && bountyState.isClaimable) {
-            val transition = rememberInfiniteTransition(label = "daily_bounty_pulse")
-            val animatedAlpha by transition.animateFloat(
-                initialValue = 0.55f,
-                targetValue = 0.95f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(durationMillis = 1100),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                label = "daily_bounty_border_alpha",
-            )
-            animatedAlpha
-        } else if (bountyState.isClaimable) {
-            0.85f
-        } else if (bountyState.isClaimed) {
-            0.55f
-        } else {
-            0.75f
-        }
-
-    val borderColor =
-        when {
-            bountyState.isClaimable || bountyState.isClaimed -> SupplyEmerald.copy(alpha = borderAlpha)
-            else -> CarbonBorder.copy(alpha = borderAlpha)
-        }
-    val progressColor = if (bountyState.isCompleted) SupplyEmerald else AegisCyan
-
     Surface(
-        modifier =
-            modifier
-                .widthIn(max = 468.dp)
-                .testTag("daily_bounty_strip"),
-        color = CarbonGlass.copy(alpha = 0.84f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(if (bountyState.isClaimable) 1.5.dp else 1.dp, borderColor),
+        modifier = modifier.testTag("title_rpg_resource_bar"),
+        color = CarbonGlass.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.78f)),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Flame streak pill
-            val streakActive = bountyState.displayedStreakDays > 0
+        if (expandedFontScale || !fillWidth) {
+            FlowRow(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LobbyCurrencyPill(
+                    text = "${fmt.format(alloyBalance)} ALLOY",
+                    accent = SupplyEmerald,
+                    expandedFontScale = expandedFontScale,
+                    tag = "title_alloy_pill",
+                    onClick = onOpenArmory,
+                )
+                LobbyCurrencyPill(
+                    text = "${fmt.format(atomCores)} CORES",
+                    accent = AegisCyan,
+                    expandedFontScale = expandedFontScale,
+                    tag = "title_cores_pill",
+                    onClick = onOpenShop,
+                )
+            }
+        } else {
             Row(
                 modifier =
                     Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            if (streakActive) {
-                                SupplyEmerald.copy(alpha = 0.14f)
-                            } else {
-                                CarbonSurface.copy(alpha = 0.85f)
-                            },
-                        ).border(
-                            1.dp,
-                            if (streakActive) SupplyEmerald.copy(alpha = 0.45f) else CarbonBorder,
-                            RoundedCornerShape(7.dp),
-                        ).padding(horizontal = 7.dp, vertical = 4.dp)
-                        .testTag("daily_bounty_streak"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.LocalFireDepartment,
-                    contentDescription = null,
-                    tint = if (streakActive) SupplyEmerald else HudTextMuted,
-                    modifier = Modifier.size(14.dp),
+                LobbyCurrencyPill(
+                    text = "${fmt.format(alloyBalance)} ALLOY",
+                    accent = SupplyEmerald,
+                    expandedFontScale = false,
+                    tag = "title_alloy_pill",
+                    onClick = onOpenArmory,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.daily_bounty_streak_format,
-                            bountyState.displayedStreakDays,
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (streakActive) SupplyEmerald else HudTextSecondary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                LobbyCurrencyPill(
+                    text = "${fmt.format(atomCores)} CORES",
+                    accent = AegisCyan,
+                    expandedFontScale = false,
+                    tag = "title_cores_pill",
+                    onClick = onOpenShop,
+                    modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
 
-            // Objective + progress bar
-            Column(
+@Composable
+private fun LobbyCurrencyPill(
+    text: String,
+    accent: Color,
+    expandedFontScale: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier =
+            modifier
+                .heightIn(min = MinTouchTargetDp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag(tag),
+        color = accent.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
                 modifier =
                     Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 236.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${stringResource(R.string.daily_bounty_prefix)} ${bountyState.definition.title}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HudTextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp),
-                    )
-                    Text(
-                        text = "${fmt.format(bountyState.progress)} / ${fmt.format(bountyState.definition.target)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = progressColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("daily_bounty_progress_text"),
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(ObsidianBackdrop),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth(bountyState.progressFraction)
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(progressColor),
-                    )
-                }
-            }
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                maxLines = if (expandedFontScale) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
-            // One-tap claim button (48dp minimum touch target) or claimed badge
-            if (bountyState.isClaimable) {
-                ScalablePrimaryButton(
-                    text = stringResource(R.string.daily_bounty_claim),
-                    onClick = onClaim,
-                    modifier =
-                        Modifier
-                            .widthIn(min = 68.dp)
-                            .testTag("daily_bounty_claim_button"),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = SupplyEmerald,
-                            contentColor = ObsidianBackdrop,
-                        ),
-                    textStyle = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+@Composable
+private fun EquippedShipPill(
+    shipName: String,
+    expandedFontScale: Boolean,
+    onOpenArmory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val locale = Locale.getDefault()
+    Surface(
+        modifier =
+            modifier
+                .heightIn(min = MinTouchTargetDp)
+                .clickable(role = Role.Button, onClick = onOpenArmory)
+                .testTag("title_equipped_ship_pill"),
+        color = CarbonGlass.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, CarbonBorder),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(AegisCyan.copy(alpha = 0.15f))
+                        .border(1.dp, AegisCyan.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.RocketLaunch,
+                    contentDescription = null,
+                    tint = AegisCyan,
+                    modifier = Modifier.size(18.dp),
                 )
-            } else if (bountyState.isClaimed) {
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(SupplyEmerald.copy(alpha = 0.16f))
-                            .border(1.dp, SupplyEmerald.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .testTag("daily_bounty_claimed_badge"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = SupplyEmerald,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.daily_bounty_claimed),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SupplyEmerald,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "SHIP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = shipName.uppercase(locale),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = if (expandedFontScale) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -1672,50 +1599,27 @@ private fun DockActionButton(
 }
 
 @Composable
-private fun TelemetryChip(
-    label: String,
-    value: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = HudTextMuted,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 private fun DailyOpsStatusPill(
     displayStreakDay: Int,
     completedContracts: Int,
     contractTotal: Int,
     claimableContracts: Int,
     hasClaimableDailyReward: Boolean,
+    allDailyClaimed: Boolean = false,
+    expandedFontScale: Boolean = false,
     onOpenDailyOps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald
     Surface(
         modifier =
             modifier
                 .heightIn(min = MinTouchTargetDp)
-                .clickable(onClick = onOpenDailyOps)
+                .clickable(role = Role.Button, onClick = onOpenDailyOps)
                 .testTag("title_daily_ops_pill"),
         color =
             if (hasClaimableDailyReward) {
-                OrdnanceAmber.copy(alpha = 0.18f)
+                OrdnanceAmber.copy(alpha = 0.16f)
             } else {
                 CarbonGlass.copy(alpha = 0.86f)
             },
@@ -1726,34 +1630,99 @@ private fun DailyOpsStatusPill(
                 color = if (hasClaimableDailyReward) OrdnanceAmber else CarbonBorder,
             ),
     ) {
-        FlowRow(
+        Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Filled.LocalFireDepartment,
-                contentDescription = null,
-                tint = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                modifier = Modifier.size(16.dp),
-            )
-            TelemetryChip(
-                label = "STREAK",
-                value = "D$displayStreakDay",
-                color = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-            )
             Box(
                 modifier =
                     Modifier
-                        .width(1.dp)
-                        .height(20.dp)
-                        .background(CarbonBorder.copy(alpha = 0.6f)),
-            )
-            TelemetryChip(
-                label = "OPS",
-                value = "$completedContracts/$contractTotal",
-                color = if (claimableContracts > 0) SupplyEmerald else AegisCyan,
-            )
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(accent.copy(alpha = 0.18f))
+                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "STREAK D$displayStreakDay",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "OPS $completedContracts/$contractTotal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (claimableContracts > 0) SupplyEmerald else HudTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = if (expandedFontScale) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (hasClaimableDailyReward) {
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(OrdnanceAmber.copy(alpha = 0.18f))
+                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("title_daily_ops_claim_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(OrdnanceAmber),
+                    )
+                    Text(
+                        text = "CLAIM READY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrdnanceAmber,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                    )
+                }
+            } else if (allDailyClaimed) {
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(SupplyEmerald.copy(alpha = 0.16f))
+                            .border(1.dp, SupplyEmerald.copy(alpha = 0.50f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("title_daily_ops_claimed_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = SupplyEmerald,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "ALL CLAIMED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SupplyEmerald,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

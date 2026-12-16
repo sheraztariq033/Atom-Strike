@@ -1,31 +1,49 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,12 +65,34 @@ fun RaidIntroOverlay(
     val accent = Color(hud.selectedMap.accentHex)
     val sectorSpec = remember(hud.selectedMap) { SettlementCatalog.specFor(hud.selectedMap) }
     val overlord = sectorSpec.overlordArchetype
+    val currentOnSkip by rememberUpdatedState(onSkip)
+    val focusRequester = remember { FocusRequester() }
+
+    BackHandler(enabled = true) {
+        currentOnSkip()
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .testTag("raid_intro_overlay"),
+                .testTag("raid_intro_overlay")
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (event.key == Key.Escape) {
+                        if (event.type == KeyEventType.KeyDown) {
+                            currentOnSkip()
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                },
     ) {
         // Bottom-left Overlord Threat Intel Card (unobtrusive over live 3D raid)
         Row(
@@ -112,17 +152,20 @@ fun RaidIntroOverlay(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .heightIn(min = MinTouchTargetDp)
                     .align(Alignment.TopCenter)
+                    .testTag("raid_intro_top_bar")
                     .background(Color(0xDD04080E))
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -132,8 +175,8 @@ fun RaidIntroOverlay(
                             hud.storyChapterNumber?.let { ch ->
                                 "CHAPTER $ch • ${hud.storyChapterCodeName ?: hud.selectedMap.displayName}"
                             } ?: "${hud.selectedMap.displayName} • RAID INBOUND",
+                        style = MaterialTheme.typography.titleSmall,
                         color = Color.White,
-                        fontSize = 13.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.6.sp,
                     )
@@ -146,13 +189,15 @@ fun RaidIntroOverlay(
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0x44FFFFFF))
                             .border(1.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                            .clickable(onClick = onSkip)
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .clickable(role = Role.Button, onClick = onSkip)
+                            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "SKIP ▸▸",
+                        style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
-                        fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.2.sp,
                     )
@@ -165,10 +210,11 @@ fun RaidIntroOverlay(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
                     .align(Alignment.BottomCenter)
+                    .testTag("raid_intro_bottom_bar")
                     .background(Color(0xDD04080E))
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -177,10 +223,15 @@ fun RaidIntroOverlay(
             ) {
                 Text(
                     text = hud.raidIntroStageLabel.orEmpty().ifBlank { "INCOMING RAID" },
+                    style = MaterialTheme.typography.labelLarge,
                     color = accent,
-                    fontSize = 12.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier
+                            .statusLiveRegion(LiveRegionMode.Polite)
+                            .testTag("raid_intro_stage_label"),
                 )
                 Box(
                     modifier =

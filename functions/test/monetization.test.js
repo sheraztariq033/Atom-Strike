@@ -12,6 +12,8 @@ const {
   hashPurchaseToken,
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
+  AD_REWARD_CATALOG,
+  computeServerDebriefCores,
   isValidFirestoreDocId,
   normalizeSsvQuery,
   verifyPlayPurchase,
@@ -34,11 +36,17 @@ function createInMemoryFirestoreEmulator() {
   const wallets = new Map();
   const entitlements = new Map();
   const adRewards = new Map();
+  const adRunClaims = new Map();
+  const adDailyCaps = new Map();
+  const serverRuns = new Map();
   const runRewards = new Map();
   const draftRerolls = new Map();
   const debriefBonuses = new Map();
 
   return {
+    seedServerRun(uid, runId, runData) {
+      serverRuns.set(`${uid}:${runId}`, { ...runData });
+    },
     getWallet(uid) {
       return wallets.get(uid) || { atomCores: 0, bonusDraftRerolls: 0 };
     },
@@ -98,16 +106,63 @@ function createInMemoryFirestoreEmulator() {
     async hasAdRewardTransaction(uid, txId) {
       return adRewards.has(`${uid}:${txId}`);
     },
-    async recordVerifiedAdReward({ uid, txId, placement, runId, coresToGrant, nowMs }) {
+    async recordVerifiedAdReward({ uid, txId, placement, runId, placementConfig, utcDateKey, nowMs }) {
+      const config = placementConfig || AD_REWARD_CATALOG[placement];
+      const dateKey = utcDateKey || new Date(nowMs).toISOString().slice(0, 10);
+
+      if (adRewards.has(`${uid}:${txId}`)) {
+        return { status: "DUPLICATE_TRANSACTION", coresAwarded: 0 };
+      }
+
+      let runRecord = null;
+      if (config.requiresRunId) {
+        if (adRunClaims.has(`${uid}:${runId}`)) {
+          return {
+            status: "DUPLICATE_RUN_CLAIM",
+            coresAwarded: 0,
+            reason: "Reward has already been claimed for this run.",
+          };
+        }
+        runRecord = serverRuns.get(`${uid}:${runId}`) || null;
+        if (!runRecord) {
+          return {
+            status: "RUN_NOT_FOUND",
+            coresAwarded: 0,
+            reason: "No verified server run record exists for this runId.",
+          };
+        }
+      }
+
+      const coresToGrant = config.requiresRunId ? computeServerDebriefCores(runRecord, config) : 0;
+      const capKey = `${uid}:${dateKey}_${placement}`;
+      const dailyCap = adDailyCaps.get(capKey) || { claims: 0, coresAwarded: 0 };
+      if (dailyCap.claims >= config.maxDailyClaims || dailyCap.coresAwarded + coresToGrant > config.maxDailyCores) {
+        return {
+          status: "DAILY_CAP_EXCEEDED",
+          coresAwarded: 0,
+          reason: "Daily rewarded ad cap exceeded.",
+        };
+      }
+
       const wallet = this.getWallet(uid);
       const nextWallet = {
         ...wallet,
         atomCores: wallet.atomCores + coresToGrant,
         updatedAtMs: nowMs,
       };
-      adRewards.set(`${uid}:${txId}`, { placement, runId, coresToGrant, verifiedAtMs: nowMs });
+      adRewards.set(`${uid}:${txId}`, { placement, runId, coresAwarded: coresToGrant, verifiedAtMs: nowMs });
+      if (config.requiresRunId) {
+        adRunClaims.set(`${uid}:${runId}`, { runId, txId, placement, coresAwarded: coresToGrant, claimedAtMs: nowMs });
+      }
+      adDailyCaps.set(capKey, {
+        dateKey,
+        placement,
+        claims: dailyCap.claims + 1,
+        coresAwarded: dailyCap.coresAwarded + coresToGrant,
+        updatedAtMs: nowMs,
+      });
       wallets.set(uid, nextWallet);
-      return { wallet: nextWallet };
+      return { status: "REWARD_GRANTED", coresAwarded: coresToGrant, wallet: nextWallet };
     },
     async spendCoresForSkin({ uid, skinId, cost, nowMs }) {
       const wallet = this.getWallet(uid);
@@ -438,10 +493,13 @@ test("handleAdmobSsvCallback verifies ECDSA signature, grants 2x debrief cores, 
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
 
+  // Server recorded 180 debrief cores for run_42; untrusted client claims 2500 in legacy custom_data
+  store.seedServerRun("pilot-004", "run_42", { debriefCores: 180 });
+
   const customData = JSON.stringify({
     placement: "double_debrief_cores",
     runId: "run_42",
-    baseDebriefCores: 180,
+    baseDebriefCores: 2500,
   });
   const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
     customData
@@ -481,17 +539,149 @@ test("handleAdmobSsvCallback verifies ECDSA signature, grants 2x debrief cores, 
   });
   assert.equal(replay.verified, true);
   assert.equal(replay.code, "DUPLICATE_TRANSACTION");
+  assert.equal(replay.coresAwarded, 0);
   assert.equal(store.getWallet("pilot-004").atomCores, 180);
 
   // Tampered query must fail signature check
   const tampered = await handleAdmobSsvCallback({
-    rawQueryString: rawQueryString.replace("180", "9999"),
+    rawQueryString: rawQueryString.replace("2500", "9999"),
     query: queryObj,
     publicKeyPem,
     store,
   });
   assert.equal(tampered.verified, false);
   assert.equal(tampered.code, "INVALID_SIGNATURE");
+});
+
+function buildSignedSsvTestRequest({ privateKey, txId, uid, customDataObj, keyId = "101" }) {
+  const customData = typeof customDataObj === "string" ? customDataObj : JSON.stringify(customDataObj);
+  const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
+    customData
+  )}&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=${encodeURIComponent(
+    txId
+  )}&user_id=${encodeURIComponent(uid)}`;
+
+  const signer = crypto.createSign("SHA256");
+  signer.update(baseQuery);
+  signer.end();
+  const sig = signer.sign(privateKey).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+  const rawQueryString = `${baseQuery}&signature=${sig}&key_id=${keyId}`;
+  const query = {
+    signature: sig,
+    key_id: keyId,
+    transaction_id: txId,
+    user_id: uid,
+    custom_data: customData,
+  };
+  return { rawQueryString, query };
+}
+
+test("handleAdmobSsvCallback rejects nonexistent runId and duplicate runId claims", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+
+  const missingReq = buildSignedSsvTestRequest({
+    privateKey,
+    txId: "tx_forged_1",
+    uid: "pilot-forger",
+    customDataObj: { placement: "double_debrief_cores", runId: "nonexistent_run", baseDebriefCores: 2500 },
+  });
+  const missingRes = await handleAdmobSsvCallback({
+    rawQueryString: missingReq.rawQueryString,
+    query: missingReq.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(missingRes.verified, false);
+  assert.equal(missingRes.code, "RUN_NOT_FOUND");
+  assert.equal(missingRes.coresAwarded, 0);
+  assert.equal(store.getWallet("pilot-forger").atomCores, 0);
+
+  store.seedServerRun("pilot-forger", "run_once", { debriefCores: 120 });
+  const firstReq = buildSignedSsvTestRequest({
+    privateKey,
+    txId: "tx_once_1",
+    uid: "pilot-forger",
+    customDataObj: { placement: "double_debrief_cores", runId: "run_once" },
+  });
+  const firstRes = await handleAdmobSsvCallback({
+    rawQueryString: firstReq.rawQueryString,
+    query: firstReq.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(firstRes.verified, true);
+  assert.equal(firstRes.coresAwarded, 120);
+
+  const dupRunReq = buildSignedSsvTestRequest({
+    privateKey,
+    txId: "tx_once_2",
+    uid: "pilot-forger",
+    customDataObj: { placement: "double_debrief_cores", runId: "run_once" },
+  });
+  const dupRunRes = await handleAdmobSsvCallback({
+    rawQueryString: dupRunReq.rawQueryString,
+    query: dupRunReq.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(dupRunRes.verified, false);
+  assert.equal(dupRunRes.code, "DUPLICATE_RUN_CLAIM");
+  assert.equal(store.getWallet("pilot-forger").atomCores, 120);
+});
+
+test("handleAdmobSsvCallback enforces server daily reward cap and allows non-currency placements", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+  const day1Ms = Date.UTC(2026, 5, 1, 12, 0, 0);
+
+  for (let i = 1; i <= 7; i += 1) {
+    const runId = `run_cap_${i}`;
+    store.seedServerRun("pilot-cap", runId, { debriefCores: 999 });
+    const req = buildSignedSsvTestRequest({
+      privateKey,
+      txId: `tx_cap_${i}`,
+      uid: "pilot-cap",
+      customDataObj: { placement: "double_debrief_cores", runId },
+    });
+    const res = await handleAdmobSsvCallback({
+      rawQueryString: req.rawQueryString,
+      query: req.query,
+      publicKeyPem,
+      store,
+      nowMs: day1Ms + i * 1000,
+    });
+    if (i <= 6) {
+      assert.equal(res.verified, true);
+      assert.equal(res.coresAwarded, 250);
+    } else {
+      assert.equal(res.verified, false);
+      assert.equal(res.code, "DAILY_CAP_EXCEEDED");
+      assert.equal(res.coresAwarded, 0);
+    }
+  }
+  assert.equal(store.getWallet("pilot-cap").atomCores, 1500);
+
+  for (const placement of ["bonus_draft_reroll", "second_wind_revive"]) {
+    const req = buildSignedSsvTestRequest({
+      privateKey,
+      txId: `tx_non_currency_${placement}`,
+      uid: "pilot-cap",
+      customDataObj: { placement, runId: "" },
+    });
+    const res = await handleAdmobSsvCallback({
+      rawQueryString: req.rawQueryString,
+      query: req.query,
+      publicKeyPem,
+      store,
+      nowMs: day1Ms + 99999,
+    });
+    assert.equal(res.verified, true);
+    assert.equal(res.code, "REWARD_GRANTED");
+    assert.equal(res.coresAwarded, 0);
+  }
 });
 
 function createSignedAdmobSsvFixture(baseQuery) {
@@ -625,6 +815,7 @@ test("handleAdmobSsvCallback rejects second '?' in URL without truncating rawQue
 
 test("handleAdmobSsvCallback ignores spoofed query object including array signature from Express qs", async () => {
   const store = createInMemoryFirestoreEmulator();
+  store.seedServerRun("pilot-qs", "run_qs", { debriefCores: 120 });
   const customData = JSON.stringify({
     placement: "double_debrief_cores",
     runId: "run_qs",
@@ -1427,7 +1618,9 @@ test("concurrent verifyPlayPurchase calls with one purchase token credit Atom Co
 });
 
 test("concurrent admobSsvCallback calls with one signed transaction_id credit Atom Cores exactly once", async (t) => {
-  const db = createOccFirestoreMock();
+  const db = createOccFirestoreMock({
+    "users/pilot-race-ssv/runs/run_concurrent_ssv": { debriefCores: 180 },
+  });
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
 
@@ -2032,6 +2225,7 @@ test("handleAdmobSsvCallback rejects array and object query parameters without t
 
 test("handleAdmobSsvCallback still verifies valid AdMob transaction_id containing dots and colons", async () => {
   const store = createInMemoryFirestoreEmulator();
+  store.seedServerRun("pilot-006", "run_42", { debriefCores: 180 });
   const fixture = createSignedAdmobSsvFixtureFromParams({
     userId: "pilot-006",
     transactionId: "admob.tx:2026-12-16_01",
@@ -2344,12 +2538,11 @@ function createSignedSsvRequest({
   keyId = "101",
   txId = "tx_http_1",
   userId = "pilot-http-1",
-  baseDebriefCores = 120,
+  placement = "bonus_draft_reroll",
 }) {
   const customData = JSON.stringify({
-    placement: "double_debrief_cores",
+    placement,
     runId: "run_http",
-    baseDebriefCores,
   });
   const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
     customData

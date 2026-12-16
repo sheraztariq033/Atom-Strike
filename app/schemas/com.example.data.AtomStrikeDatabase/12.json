@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 12,
-    "identityHash": "2ff8c9a5eeca5c5464bb858aa30e2ac2",
+    "identityHash": "1cf8aec7f762458e2c490014a9059d20",
     "entities": [
       {
         "tableName": "high_scores",
@@ -72,7 +72,7 @@
       },
       {
         "tableName": "career_profile",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `sfxVolume` REAL NOT NULL, `reducedFlashAndShake` INTEGER NOT NULL, `tutorialCompleted` INTEGER NOT NULL, `alloyBalance` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `unlockedShipNames` TEXT NOT NULL, `hullUpgradeRank` INTEGER NOT NULL, `shieldUpgradeRank` INTEGER NOT NULL, `fireRateUpgradeRank` INTEGER NOT NULL, `turretUpgradeRank` INTEGER NOT NULL, `warheadUpgradeRank` INTEGER NOT NULL, `reactorUpgradeRank` INTEGER NOT NULL, `commandCredits` INTEGER NOT NULL, `currentStreak` INTEGER NOT NULL, `bestStreak` INTEGER NOT NULL, `lastStreakEpochDay` INTEGER NOT NULL, `lastStreakRewardClaimedEpochDay` INTEGER NOT NULL, `completedContractsTotal` INTEGER NOT NULL, `completedDailyOpsTotal` INTEGER NOT NULL, `unlockedBadges` TEXT NOT NULL, `highestStoryChapterUnlocked` INTEGER NOT NULL, `completedStoryChaptersCsv` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `sfxVolume` REAL NOT NULL, `reducedFlashAndShake` INTEGER NOT NULL, `tutorialCompleted` INTEGER NOT NULL, `alloyBalance` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `unlockedShipNames` TEXT NOT NULL, `hullUpgradeRank` INTEGER NOT NULL, `shieldUpgradeRank` INTEGER NOT NULL, `fireRateUpgradeRank` INTEGER NOT NULL, `turretUpgradeRank` INTEGER NOT NULL, `warheadUpgradeRank` INTEGER NOT NULL, `reactorUpgradeRank` INTEGER NOT NULL, `commandCredits` INTEGER NOT NULL, `currentStreak` INTEGER NOT NULL, `bestStreak` INTEGER NOT NULL, `lastStreakEpochDay` INTEGER NOT NULL, `lastStreakRewardClaimedEpochDay` INTEGER NOT NULL, `completedContractsTotal` INTEGER NOT NULL, `completedDailyOpsTotal` INTEGER NOT NULL, `unlockedBadges` TEXT NOT NULL, `highestStoryChapterUnlocked` INTEGER NOT NULL, `completedStoryChaptersCsv` TEXT NOT NULL, `joystickControlEnabled` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -300,6 +300,12 @@
             "fieldPath": "completedStoryChaptersCsv",
             "columnName": "completedStoryChaptersCsv",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "joystickControlEnabled",
+            "columnName": "joystickControlEnabled",
+            "affinity": "INTEGER",
             "notNull": true
           }
         ],
@@ -808,7 +814,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2ff8c9a5eeca5c5464bb858aa30e2ac2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1cf8aec7f762458e2c490014a9059d20')"
     ]
   }
 }

@@ -27,9 +27,17 @@ interface RewardedAdGateway {
         placement: RewardedPlacement,
         userId: String,
         runId: String,
-        baseDebriefCores: Int,
     ): RewardOutcome
 }
+
+internal fun buildSsvCustomDataJson(
+    placement: RewardedPlacement,
+    runId: String,
+): String =
+    JSONObject()
+        .put("placement", placement.id)
+        .put("runId", runId)
+        .toString()
 
 /**
  * Manages AdMob multi-network mediation initialization (AdMob + AppLovin + Unity adapters)
@@ -92,7 +100,6 @@ class AdMediationManager(
         placement: RewardedPlacement,
         userId: String,
         runId: String,
-        baseDebriefCores: Int,
     ): RewardOutcome {
         if (activity == null) {
             return RewardOutcome.FailedClosed(
@@ -109,12 +116,7 @@ class AdMediationManager(
             )
         }
 
-        val customDataJson =
-            JSONObject()
-                .put("placement", placement.id)
-                .put("runId", runId)
-                .put("baseDebriefCores", baseDebriefCores)
-                .toString()
+        val customDataJson = buildSsvCustomDataJson(placement = placement, runId = runId)
 
         return withContext(Dispatchers.Main) {
             val ssvOptions =
@@ -149,14 +151,14 @@ class AdMediationManager(
                                 resultDeferred.complete(
                                     RewardOutcome.Granted(
                                         placement = placement,
-                                        atomCoresAwarded =
-                                            if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
-                                                baseDebriefCores
-                                            } else {
-                                                0
-                                            },
+                                        atomCoresAwarded = 0,
                                         instantClaim = false,
-                                        message = MonetizationErrorMapper.rewardGrantedMessage(placement),
+                                        message =
+                                            if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
+                                                "${placement.displayTitle} verified via AdMob SSV — syncing wallet from server."
+                                            } else {
+                                                MonetizationErrorMapper.rewardGrantedMessage(placement)
+                                            },
                                     ),
                                 )
                             } else {

@@ -74,6 +74,7 @@ class AtomStrikeRenderer(
     private var skyProg = 0
     private var terrainProg = 0
     private var entityProg = 0
+    private var entityInstancedProg = 0
     private var staticEntityProg = 0
     private var shieldProg = 0
     private var vfxProg = 0
@@ -82,6 +83,7 @@ class AtomStrikeRenderer(
     private var shadowProg = 0
     private var staticShadowProg = 0
     private var shadowDepthProg = 0
+    private var shadowDepthInstancedProg = 0
     private var bloomBrightProg = 0
     private var bloomBlurProg = 0
     private var compositeProg = 0
@@ -129,6 +131,16 @@ class AtomStrikeRenderer(
 
     private var uShadowDepthModel = -1
     private var uShadowDepthLightViewProj = -1
+    private var uShadowDepthInstLightViewProj = -1
+
+    private var entityInstancedLights: LightUniforms? = null
+    private var uEntityInstViewProj = -1
+    private var uEntityInstLightViewProj = -1
+    private var uEntityInstArmorTex = -1
+    private var uEntityInstArmorSurfaceTex = -1
+    private var uEntityInstShadowMap = -1
+    private var uEntityInstShadowEnabled = -1
+    private var uEntityInstShadowTexelSize = -1
 
     private var uBrightSceneTex = -1
     private var uBrightThreshold = -1
@@ -255,6 +267,13 @@ class AtomStrikeRenderer(
     private lateinit var ringMesh: GlMesh
     private lateinit var shadowDiscMesh: GlMesh
 
+    // Instanced dynamic PBR entities (player base, stronghold evolution/trees, enemies, depots, pods, missiles, meteors)
+    private val dynamicEntityBatch = DynamicEntityBatchBuilder()
+    private val dynamicEntityInstVaos = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
+    private val dynamicEntityInstVbos = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
+    private val dynamicEntityVboCapacities = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
+    private var instancedDynamicReady = false
+
     // Instanced VFX particles + ambient dust GPU buffer and reusable direct native buffer
     private var particleInstanceVbo = 0
     private var particleVboCapacity = 0
@@ -380,19 +399,28 @@ class AtomStrikeRenderer(
         skyProg = 0
         terrainProg = 0
         entityProg = 0
+        entityInstancedProg = 0
         staticEntityProg = 0
         shieldProg = 0
         vfxProg = 0
         shadowProg = 0
         staticShadowProg = 0
         shadowDepthProg = 0
+        shadowDepthInstancedProg = 0
         bloomBrightProg = 0
         bloomBlurProg = 0
         compositeProg = 0
         weatherProg = 0
         terrainLights = null
         entityLights = null
+        entityInstancedLights = null
         staticEntityLights = null
+        instancedDynamicReady = false
+        for (i in 0 until DynamicEntityBatchBuilder.BUCKET_COUNT) {
+            dynamicEntityInstVaos[i] = 0
+            dynamicEntityInstVbos[i] = 0
+            dynamicEntityVboCapacities[i] = 0
+        }
         coreShaderFailureNotified = false
         armorTexUploaded = false
         mechTexUploaded = false
@@ -469,6 +497,11 @@ class AtomStrikeRenderer(
                 // Stage 2: Shadow + ShadowDepth + VFX shaders & lightweight geometric primitives
                 shadowProg = GlShaders.createProgram(GlShaders.SHADOW_VERTEX, GlShaders.SHADOW_FRAGMENT)
                 shadowDepthProg = GlShaders.createProgram(GlShaders.SHADOW_DEPTH_VERTEX, GlShaders.SHADOW_DEPTH_FRAGMENT)
+                shadowDepthInstancedProg =
+                    GlShaders.createProgram(GlShaders.SHADOW_DEPTH_INSTANCED_VERTEX, GlShaders.SHADOW_DEPTH_FRAGMENT)
+                if (shadowDepthInstancedProg == 0) {
+                    Log.w(TAG, "Instanced shadow depth shader unavailable; falling back to unbatched drawMeshPbr path")
+                }
                 vfxProg = GlShaders.createProgram(GlShaders.VFX_VERTEX, GlShaders.VFX_FRAGMENT)
                 vfxInstancedProg =
                     GlShaders.createProgram(
@@ -553,6 +586,20 @@ class AtomStrikeRenderer(
                     notifyCoreShaderFailure("staticEntity")
                 }
 
+                entityInstancedProg = GlShaders.createProgram(GlShaders.ENTITY_INSTANCED_VERTEX, GlShaders.STATIC_ENTITY_FRAGMENT)
+                if (entityInstancedProg != 0) {
+                    entityInstancedLights = LightUniforms(entityInstancedProg)
+                    uEntityInstViewProj = GLES30.glGetUniformLocation(entityInstancedProg, "uViewProj")
+                    uEntityInstLightViewProj = GLES30.glGetUniformLocation(entityInstancedProg, "uLightViewProj")
+                    uEntityInstArmorTex = GLES30.glGetUniformLocation(entityInstancedProg, "uArmorTex")
+                    uEntityInstArmorSurfaceTex = GLES30.glGetUniformLocation(entityInstancedProg, "uArmorSurfaceTex")
+                    uEntityInstShadowMap = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowMap")
+                    uEntityInstShadowEnabled = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowEnabled")
+                    uEntityInstShadowTexelSize = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowTexelSize")
+                } else {
+                    Log.w(TAG, "Instanced entity shader unavailable; falling back to unbatched drawMeshPbr path")
+                }
+
                 staticShadowProg = GlShaders.createProgram(GlShaders.STATIC_SHADOW_VERTEX, GlShaders.STATIC_SHADOW_FRAGMENT)
                 if (staticShadowProg != 0) {
                     uStaticShadowViewProj = GLES30.glGetUniformLocation(staticShadowProg, "uViewProj")
@@ -611,6 +658,7 @@ class AtomStrikeRenderer(
                     uWeatherAlpha = GLES30.glGetUniformLocation(weatherProg, "uAlpha")
                 }
                 sphereMesh = MeshBuilders.createSphere(12, 18)
+                initDynamicEntityInstancing()
                 initShadowMapFbo()
                 initHdrAndBloomFbos(viewportW, viewportH)
                 initWeatherParticleMesh()
@@ -659,6 +707,10 @@ class AtomStrikeRenderer(
         if (shadowDepthProg != 0) {
             uShadowDepthModel = GLES30.glGetUniformLocation(shadowDepthProg, "uModel")
             uShadowDepthLightViewProj = GLES30.glGetUniformLocation(shadowDepthProg, "uLightViewProj")
+        }
+
+        if (shadowDepthInstancedProg != 0) {
+            uShadowDepthInstLightViewProj = GLES30.glGetUniformLocation(shadowDepthInstancedProg, "uLightViewProj")
         }
     }
 
@@ -768,7 +820,12 @@ class AtomStrikeRenderer(
         updateCamera(dt)
         collectDynamicLights()
 
-        // 1. Single-cascade 1024x1024 directional depth shadow map aligned with atmosphere.sunDir
+        // 1. Collect & upload dynamic entity instance batches once per frame (reused by shadow & main passes)
+        if (isDynamicEntityInstancingAvailable()) {
+            collectAndUploadDynamicEntityBatches()
+        }
+
+        // 2. Single-cascade 1024x1024 directional depth shadow map aligned with atmosphere.sunDir
         val atm = simulation.atmosphere
         ShadowMapMath.computeLightViewProj(
             atm.sunDirX,
@@ -1234,13 +1291,16 @@ class AtomStrikeRenderer(
                 staticCliffMesh?.draw()
                 staticArmorMesh?.draw()
             }
-            drawAllEntityGeometry()
+            drawDynamicSceneryGeometry()
+            if (isDynamicEntityInstancingAvailable()) {
+                drawDynamicEntitiesShadowInstanced()
+            } else {
+                drawDynamicEntitiesUnbatched()
+            }
         } finally {
             shadowDepthPass = false
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glColorMask(true, true, true, true)
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glViewport(0, 0, viewportW, viewportH)
         }
     }
 
@@ -1371,6 +1431,13 @@ class AtomStrikeRenderer(
             }
         }
 
+        // 1. GPU-instanced dynamic PBR entities (base, stronghold evolution/trees, enemies, depots, pods, missiles, meteors)
+        val useInstancedDynamic = isDynamicEntityInstancingAvailable()
+        if (useInstancedDynamic) {
+            drawDynamicEntitiesMainInstanced(invShadow, applyToneMap)
+        }
+
+        // 2. Unbatched dynamic scenery beacons/landmarks (and fallback for dynamic entities if instancing unavailable)
         if (entityProg == 0) return
         val lights = entityLights ?: return
         GLES30.glUseProgram(entityProg)
@@ -1385,7 +1452,242 @@ class AtomStrikeRenderer(
         GLES30.glUniform2f(uEntityShadowTexelSize, invShadow, invShadow)
         GLES30.glUniform1f(uEntityFacadeMode, 0f)
 
-        drawAllEntityGeometry()
+        drawDynamicSceneryGeometry()
+        if (!useInstancedDynamic) {
+            drawDynamicEntitiesUnbatched()
+        }
+    }
+
+    internal fun isDynamicEntityInstancingAvailable(): Boolean =
+        instancedDynamicReady &&
+            entityInstancedProg != 0 &&
+            shadowDepthInstancedProg != 0 &&
+            entityInstancedLights != null
+
+    private fun meshForDynamicKind(kind: DynamicEntityBatchBuilder.MeshKind): GlMesh =
+        when (kind) {
+            DynamicEntityBatchBuilder.MeshKind.BOX -> boxMesh
+            DynamicEntityBatchBuilder.MeshKind.ARMORED_HULL -> armoredHullMesh
+            DynamicEntityBatchBuilder.MeshKind.SPHERE -> sphereMesh
+            DynamicEntityBatchBuilder.MeshKind.CYL -> cylMesh
+            DynamicEntityBatchBuilder.MeshKind.CONE -> coneMesh
+            DynamicEntityBatchBuilder.MeshKind.BOULDER -> boulderMesh
+        }
+
+    private fun initDynamicEntityInstancing() {
+        releaseDynamicEntityInstancing()
+        val bucketCount = DynamicEntityBatchBuilder.BUCKET_COUNT
+        GLES30.glGenVertexArrays(bucketCount, dynamicEntityInstVaos, 0)
+        GLES30.glGenBuffers(bucketCount, dynamicEntityInstVbos, 0)
+
+        val geoStride = 8 * 4 // 3 pos + 3 normal + 2 uv
+        val instStride = DynamicEntityBatchBuilder.INSTANCE_STRIDE_BYTES
+
+        for (i in 0 until bucketCount) {
+            val bucket = dynamicEntityBatch.bucketAt(i)
+            val mesh = meshForDynamicKind(bucket.meshKind)
+            val vao = dynamicEntityInstVaos[i]
+            val instVbo = dynamicEntityInstVbos[i]
+            dynamicEntityVboCapacities[i] = bucket.capacity
+
+            GLES30.glBindVertexArray(vao)
+
+            // Share existing primitive mesh geometry VBO & IBO without mutating mesh.vao
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, mesh.vbo)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.ibo)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, geoStride, 0)
+            GLES30.glEnableVertexAttribArray(1)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, geoStride, 3 * 4)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, geoStride, 6 * 4)
+
+            // Per-instance STREAM_DRAW buffer: mat4 (locs 3..6), albedo (7), emissive (8), material (9)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bucket.capacity * instStride, null, GLES30.GL_STREAM_DRAW)
+
+            for (col in 0 until 4) {
+                val loc = 3 + col
+                GLES30.glEnableVertexAttribArray(loc)
+                GLES30.glVertexAttribPointer(loc, 4, GLES30.GL_FLOAT, false, instStride, col * 16)
+                GLES30.glVertexAttribDivisor(loc, 1)
+            }
+            GLES30.glEnableVertexAttribArray(7)
+            GLES30.glVertexAttribPointer(7, 3, GLES30.GL_FLOAT, false, instStride, 16 * 4)
+            GLES30.glVertexAttribDivisor(7, 1)
+
+            GLES30.glEnableVertexAttribArray(8)
+            GLES30.glVertexAttribPointer(8, 3, GLES30.GL_FLOAT, false, instStride, 19 * 4)
+            GLES30.glVertexAttribDivisor(8, 1)
+
+            GLES30.glEnableVertexAttribArray(9)
+            GLES30.glVertexAttribPointer(9, 3, GLES30.GL_FLOAT, false, instStride, 22 * 4)
+            GLES30.glVertexAttribDivisor(9, 1)
+
+            GLES30.glBindVertexArray(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        }
+        instancedDynamicReady = true
+    }
+
+    internal fun releaseDynamicEntityInstancing() {
+        val bucketCount = DynamicEntityBatchBuilder.BUCKET_COUNT
+        var hasVaos = false
+        var hasVbos = false
+        for (i in 0 until bucketCount) {
+            if (dynamicEntityInstVaos[i] != 0) hasVaos = true
+            if (dynamicEntityInstVbos[i] != 0) hasVbos = true
+        }
+        if (hasVaos) {
+            GLES30.glDeleteVertexArrays(bucketCount, dynamicEntityInstVaos, 0)
+        }
+        if (hasVbos) {
+            GLES30.glDeleteBuffers(bucketCount, dynamicEntityInstVbos, 0)
+        }
+        for (i in 0 until bucketCount) {
+            dynamicEntityInstVaos[i] = 0
+            dynamicEntityInstVbos[i] = 0
+            dynamicEntityVboCapacities[i] = 0
+        }
+        instancedDynamicReady = false
+    }
+
+    private fun collectAndUploadDynamicEntityBatches() {
+        dynamicEntityBatch.collectFrame(
+            selectedShip = simulation.selectedShip,
+            selectedSkin = simulation.selectedSkin,
+            modularBaseState = simulation.modularBaseState,
+            siloRecoil = simulation.siloRecoil,
+            leftTurretYaw = simulation.leftTurretYaw,
+            rightTurretYaw = simulation.rightTurretYaw,
+            worldTime = simulation.worldTime,
+            reducedMotionEnabled = simulation.reducedMotionEnabled,
+            enemies = simulation.enemies,
+            fuelDepots = simulation.fuelDepots,
+            supplyPods = simulation.supplyPods,
+            missiles = simulation.missiles,
+            meteors = simulation.meteors,
+            settlementBonuses = simulation.settlementBonuses,
+        )
+
+        val instStride = DynamicEntityBatchBuilder.INSTANCE_STRIDE_BYTES
+        var boundAny = false
+        for (i in 0 until DynamicEntityBatchBuilder.BUCKET_COUNT) {
+            val bucket = dynamicEntityBatch.bucketAt(i)
+            val count = bucket.instanceCount
+            if (count <= 0) continue
+            val vbo = dynamicEntityInstVbos[i]
+            if (vbo == 0) continue
+
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+            boundAny = true
+            if (dynamicEntityVboCapacities[i] < bucket.capacity) {
+                dynamicEntityVboCapacities[i] = bucket.capacity
+                GLES30.glBufferData(
+                    GLES30.GL_ARRAY_BUFFER,
+                    bucket.capacity * instStride,
+                    null,
+                    GLES30.GL_STREAM_DRAW,
+                )
+            }
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, count * instStride, bucket.buffer)
+        }
+        if (boundAny) {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        }
+    }
+
+    private fun drawDynamicEntitiesShadowInstanced() {
+        if (shadowDepthInstancedProg == 0) return
+        var programBound = false
+        for (i in 0 until DynamicEntityBatchBuilder.BUCKET_COUNT) {
+            val bucket = dynamicEntityBatch.bucketAt(i)
+            val count = bucket.instanceCount
+            if (count <= 0) continue
+            val vao = dynamicEntityInstVaos[i]
+            if (vao == 0) continue
+
+            if (!programBound) {
+                GLES30.glUseProgram(shadowDepthInstancedProg)
+                GLES30.glUniformMatrix4fv(uShadowDepthInstLightViewProj, 1, false, lightViewProjMatrix, 0)
+                programBound = true
+            }
+            val mesh = meshForDynamicKind(bucket.meshKind)
+            GLES30.glBindVertexArray(vao)
+            GLES30.glDrawElementsInstanced(
+                GLES30.GL_TRIANGLES,
+                mesh.indexCount,
+                GLES30.GL_UNSIGNED_INT,
+                0,
+                count,
+            )
+            GLES30.glBindVertexArray(0)
+        }
+    }
+
+    private fun drawDynamicEntitiesMainInstanced(
+        invShadow: Float,
+        applyToneMap: Boolean,
+    ) {
+        val lights = entityInstancedLights ?: return
+        if (entityInstancedProg == 0) return
+
+        var programBound = false
+        for (groupIdx in 0 until DynamicEntityBatchBuilder.TEXTURE_GROUP_COUNT) {
+            val baseBucket = groupIdx * DynamicEntityBatchBuilder.MESH_KIND_COUNT
+            var groupHasInstances = false
+            for (m in 0 until DynamicEntityBatchBuilder.MESH_KIND_COUNT) {
+                if (dynamicEntityBatch.bucketAt(baseBucket + m).instanceCount > 0) {
+                    groupHasInstances = true
+                    break
+                }
+            }
+            if (!groupHasInstances) continue
+
+            if (!programBound) {
+                GLES30.glUseProgram(entityInstancedProg)
+                GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, viewProjMatrix, 0)
+                GLES30.glUniformMatrix4fv(uEntityInstLightViewProj, 1, false, lightViewProjMatrix, 0)
+                bindLightingUniforms(lights, applyToneMap)
+
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+                GLES30.glUniform1i(uEntityInstShadowMap, 2)
+                GLES30.glUniform1f(uEntityInstShadowEnabled, if (shadowMapReady) 1f else 0f)
+                GLES30.glUniform2f(uEntityInstShadowTexelSize, invShadow, invShadow)
+                GLES30.glUniform1i(uEntityInstArmorTex, 0)
+                GLES30.glUniform1i(uEntityInstArmorSurfaceTex, 1)
+                programBound = true
+            }
+
+            // Bind diffuse + surface PBR maps once per texture group (texArmor or texMech)
+            val diffuseTex = if (groupIdx == DynamicEntityBatchBuilder.TextureGroup.ARMOR.index) texArmor else texMech
+            val surfaceTex = if (groupIdx == DynamicEntityBatchBuilder.TextureGroup.ARMOR.index) texArmorSurface else texMechSurface
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, diffuseTex)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, surfaceTex)
+
+            for (m in 0 until DynamicEntityBatchBuilder.MESH_KIND_COUNT) {
+                val bucketIdx = baseBucket + m
+                val bucket = dynamicEntityBatch.bucketAt(bucketIdx)
+                val count = bucket.instanceCount
+                if (count <= 0) continue
+                val vao = dynamicEntityInstVaos[bucketIdx]
+                if (vao == 0) continue
+
+                val mesh = meshForDynamicKind(bucket.meshKind)
+                GLES30.glBindVertexArray(vao)
+                GLES30.glDrawElementsInstanced(
+                    GLES30.GL_TRIANGLES,
+                    mesh.indexCount,
+                    GLES30.GL_UNSIGNED_INT,
+                    0,
+                    count,
+                )
+                GLES30.glBindVertexArray(0)
+            }
+        }
     }
 
     private fun bindEntityMaterialTextures(
@@ -1402,7 +1704,7 @@ class AtomStrikeRenderer(
         GLES30.glUniform1i(uEntityArmorSurfaceTex, 1)
     }
 
-    private fun drawAllEntityGeometry() {
+    private fun drawDynamicSceneryGeometry() {
         // 1. Theater Environmental Dressing (Skyscrapers with procedural window facade, Crystals, Lava Vents, Ruins, Boulders)
         bindEntityMaterialTextures(texCliff, texCliffSurface)
         val bMap = simulation.selectedMap
@@ -1415,21 +1717,21 @@ class AtomStrikeRenderer(
                 PropKind.HAUSSMANN_BLOCK,
                 PropKind.OBELISK_SPIRE,
                 PropKind.FORTRESS_DOME,
-                -> drawSkyscraperDynamicBeacon(prop)
+                -> if (!shadowDepthPass) drawSkyscraperDynamicBeacon(prop)
 
                 PropKind.LAVA_VENT -> drawLavaVent(prop)
 
-                PropKind.ANCIENT_RUIN -> drawAncientRuinDynamicRune(prop)
+                PropKind.ANCIENT_RUIN -> if (!shadowDepthPass) drawAncientRuinDynamicRune(prop)
 
-                PropKind.EMPIRE_SPIRE -> drawEmpireSpire(prop, bMap)
+                PropKind.EMPIRE_SPIRE -> if (!shadowDepthPass) drawEmpireSpire(prop, bMap)
 
-                PropKind.BIG_BEN_TOWER -> drawBigBenTower(prop, bMap)
+                PropKind.BIG_BEN_TOWER -> drawBigBenTower(prop)
 
                 else -> Unit
             }
         }
 
-        // 2. Dynamic time-dependent scenery sub-parts & lattice landmarks using texArmor + Nuclear Silo
+        // 2. Dynamic time-dependent scenery sub-parts & lattice landmarks using texArmor
         bindEntityMaterialTextures(texArmor, texArmorSurface)
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
@@ -1439,20 +1741,25 @@ class AtomStrikeRenderer(
                 PropKind.SUSPENSION_BRIDGE,
                 PropKind.STONE_ARCH_BRIDGE,
                 PropKind.MONORAIL_VIADUCT,
-                -> drawBridgeArchDynamicBeacons(prop, bMap)
+                -> if (!shadowDepthPass) drawBridgeArchDynamicBeacons(prop, bMap)
 
-                PropKind.INDUSTRIAL_STACK -> drawIndustrialStackDynamic(prop)
+                PropKind.INDUSTRIAL_STACK -> if (!shadowDepthPass) drawIndustrialStackDynamic(prop)
 
-                PropKind.TOKYO_TOWER -> drawTokyoTower(prop, bMap)
+                PropKind.TOKYO_TOWER -> drawTokyoTower(prop)
 
-                PropKind.EIFFEL_TOWER -> drawEiffelTower(prop, bMap)
+                PropKind.EIFFEL_TOWER -> drawEiffelTower(prop)
 
                 else -> Unit
             }
         }
+    }
+
+    /** Fallback unbatched submission path used if instanced dynamic entity shaders fail to compile/link. */
+    private fun drawDynamicEntitiesUnbatched() {
+        bindEntityMaterialTextures(texArmor, texArmorSurface)
         drawNuclearSilo()
 
-        // 3. Robotic Invaders, Bosses, Fuel Depots, Supply Pods & Missiles (High-tech carbon-weave mech chassis texture)
+        // Robotic Invaders, Bosses, Fuel Depots, Supply Pods, Missiles & Meteors (High-tech carbon-weave mech chassis texture)
         bindEntityMaterialTextures(texMech, texMechSurface)
         for (e in simulation.enemies) drawEnemy(e)
         for (depot in simulation.fuelDepots) drawFuelDepot(depot.x, depot.y, depot.z, depot.pulsePhase)
@@ -1533,8 +1840,10 @@ class AtomStrikeRenderer(
         setTransform(x, y + prop.scaleY * 0.42f, z, prop.yawDeg, prop.scaleX, prop.scaleY, prop.scaleZ)
         drawMeshPbr(armoredHullMesh, 0.18f, 0.15f, 0.14f, 0.22f * pulse, 0.05f, 0.01f, 0.15f, 0.85f, 0.92f)
         // Glowing molten magma crater core
-        setTransform(x, y + prop.scaleY * 0.84f, z, 0f, prop.scaleX * 0.56f, prop.scaleY * 0.32f, prop.scaleZ * 0.56f)
-        drawMeshPbr(sphereMesh, 1.0f, 0.38f, 0.08f, 3.2f * pulse, 0.95f * pulse, 0.16f, 0.1f, 0.2f, 0f)
+        if (!shadowDepthPass) {
+            setTransform(x, y + prop.scaleY * 0.84f, z, 0f, prop.scaleX * 0.56f, prop.scaleY * 0.32f, prop.scaleZ * 0.56f)
+            drawMeshPbr(sphereMesh, 1.0f, 0.38f, 0.08f, 3.2f * pulse, 0.95f * pulse, 0.16f, 0.1f, 0.2f, 0f)
+        }
     }
 
     private fun drawAncientRuinDynamicRune(prop: CanyonProp) {
@@ -1559,136 +1868,49 @@ class AtomStrikeRenderer(
         setTransform(x, y + 6.3f, z, spin, 2.8f, 0.65f, 0.35f)
         drawMeshPbr(boxMesh, 0.56f, 0.58f, 0.62f, 0f, 0f, 0f, 0.85f, 0.28f, 0.8f)
         // Blinking crimson aviation warning beacon at tip
-        val blink = if (sin(simulation.worldTime * 4.5f + x) > 0.2f) 2.8f else 0.2f
-        setTransform(x, y + 6.95f, z, 0f, 0.32f, 0.32f, 0.32f)
-        drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.18f, blink, blink * 0.12f, blink * 0.12f, 0.1f, 0.2f, 0f)
+        if (!shadowDepthPass) {
+            val blink = if (sin(simulation.worldTime * 4.5f + x) > 0.2f) 2.8f else 0.2f
+            setTransform(x, y + 6.95f, z, 0f, 0.32f, 0.32f, 0.32f)
+            drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.18f, blink, blink * 0.12f, blink * 0.12f, 0.1f, 0.2f, 0f)
+        }
     }
 
-    /** New York — Empire Spire: stepped Art Deco limestone-and-steel skyscraper with illuminated crown & needle. */
+    /** New York — Empire Spire dynamic summit beacon (static structure baked into staticCliffMesh). */
     private fun drawEmpireSpire(
         prop: CanyonProp,
         map: BattleMap,
     ) {
+        if (shadowDepthPass) return
         val x = prop.x
         val y = prop.y
         val z = prop.z
-        val w = prop.scaleX
         val h = prop.scaleY
-        val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, 0)
-        val buildingSeed = prop.accentVariant.toFloat() + x * 0.37f + z * 0.19f
-
-        // Wide Art Deco base podium
-        val baseH = h * 0.18f
-        setTransform(x, y + baseH * 0.5f, z, prop.yawDeg, w * 1.16f, baseH, d * 1.12f)
-        drawMeshPbr(boxMesh, 0.42f, 0.46f, 0.54f, 0.04f, 0.08f, 0.12f, 0.62f, 0.42f, 0.84f)
-
-        // Lower main shaft
-        val tier1H = h * 0.38f
-        setTransform(x, y + baseH + tier1H * 0.5f, z, prop.yawDeg, w * 0.88f, tier1H, d * 0.86f)
-        if (!shadowDepthPass) {
-            GLES30.glUniform1f(uEntityFacadeMode, 1f)
-            GLES30.glUniform3f(uEntityFacadeParams, maxOf(4f, w * 1.25f), maxOf(6f, tier1H * 0.90f), buildingSeed)
-            GLES30.glUniform3f(uEntityFacadeGlowColor, nr, ng, nb)
-        }
-        drawMeshPbr(boxMesh, 0.54f, 0.58f, 0.66f, nr * 0.05f, ng * 0.05f, nb * 0.06f, 0.72f, 0.12f, 0f)
-
-        // Mid Art Deco setback
-        val tier2H = h * 0.20f
-        val tier2Base = y + baseH + tier1H
-        setTransform(x, tier2Base + tier2H * 0.5f, z, prop.yawDeg, w * 0.62f, tier2H, d * 0.62f)
-        if (!shadowDepthPass) {
-            GLES30.glUniform3f(uEntityFacadeParams, maxOf(3f, w * 0.90f), maxOf(4f, tier2H * 0.90f), buildingSeed + 9.7f)
-        }
-        drawMeshPbr(boxMesh, 0.62f, 0.66f, 0.74f, nr * 0.06f, ng * 0.06f, nb * 0.08f, 0.78f, 0.12f, 0f)
-        if (!shadowDepthPass) {
-            GLES30.glUniform1f(uEntityFacadeMode, 0f)
-        }
-
-        // Illuminated crown lantern & observation deck band
-        val crownH = h * 0.10f
-        val crownBase = tier2Base + tier2H
-        setTransform(x, crownBase + crownH * 0.5f, z, prop.yawDeg, w * 0.38f, crownH, d * 0.38f)
-        drawMeshPbr(boxMesh, 0.78f, 0.84f, 0.92f, nr * 1.5f, ng * 1.5f, nb * 1.6f, 0.85f, 0.22f, 0.40f)
-
-        // Twin glowing Art Deco setback trim rings
-        setTransform(x, tier2Base + 0.2f, z, prop.yawDeg, w * 0.92f, 0.42f, d * 0.90f)
-        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.4f, ng * 2.4f, nb * 2.4f, 0.2f, 0.2f, 0f)
-        setTransform(x, crownBase + crownH, z, prop.yawDeg, w * 0.42f, 0.38f, d * 0.42f)
-        drawMeshPbr(boxMesh, nr, ng, nb, nr * 2.8f, ng * 2.8f, nb * 2.8f, 0.2f, 0.2f, 0f)
-
-        // Tapered Art Deco mooring mast + broadcast needle + beacon
-        val needleBase = crownBase + crownH
+        val needleBase = y + h * (0.18f + 0.38f + 0.20f + 0.10f)
         val needleH = h * 0.24f
-        setTransform(x, needleBase + needleH * 0.5f, z, 0f, 0.42f, needleH, 0.42f)
-        drawMeshPbr(coneMesh, 0.82f, 0.86f, 0.92f, nr * 0.6f, ng * 0.6f, nb * 0.8f, 0.90f, 0.20f, 0.25f)
 
         val pulse = 1.6f + 1.4f * sin(simulation.worldTime * 3.6f)
         setTransform(x, needleBase + needleH + 0.35f, z, 0f, 0.52f, 0.52f, 0.52f)
         drawMeshPbr(sphereMesh, nr, ng, nb, nr * pulse, ng * pulse, nb * pulse, 0.1f, 0.2f, 0f)
     }
 
-    /** Tokyo — Tokyo Tower: vermilion-and-white splayed lattice tower with dual glowing observation decks. */
-    private fun drawTokyoTower(
-        prop: CanyonProp,
-        map: BattleMap,
-    ) {
+    /** Tokyo — Tokyo Tower dynamic summit beacon (static lattice structure baked into staticArmorMesh). */
+    private fun drawTokyoTower(prop: CanyonProp) {
+        if (shadowDepthPass) return
         val x = prop.x
         val y = prop.y
         val z = prop.z
-        val w = prop.scaleX
         val h = prop.scaleY
-        val halfFoot = w * 0.42f
-        val deck1Y = y + h * 0.42f
         val deck2Y = y + h * 0.72f
-        val pulse = 0.82f + 0.18f * sin(simulation.worldTime * 3.2f)
-
-        // Four angled vermilion steel legs converging toward the main observation deck
-        for (sx in floatArrayOf(-1f, 1f)) {
-            for (sz in floatArrayOf(-1f, 1f)) {
-                setTransform(
-                    x + sx * halfFoot * 0.62f,
-                    y + h * 0.22f,
-                    z + sz * halfFoot * 0.62f,
-                    prop.yawDeg,
-                    w * 0.16f,
-                    h * 0.48f,
-                    w * 0.16f,
-                    pitchDeg = -sz * 13f,
-                    rollDeg = sx * 13f,
-                )
-                drawMeshPbr(boxMesh, 0.94f, 0.26f, 0.14f, 0.42f * pulse, 0.10f * pulse, 0.04f, 0.76f, 0.34f, 0.45f)
-            }
-        }
-
-        // Main observation deck (white & warm amber illuminated collar)
-        setTransform(x, deck1Y, z, prop.yawDeg, w * 0.58f, h * 0.08f, w * 0.58f)
-        drawMeshPbr(boxMesh, 0.96f, 0.94f, 0.90f, 1.35f * pulse, 0.78f * pulse, 0.28f * pulse, 0.55f, 0.28f, 0.35f)
-
-        // Upper tapered vermilion/white lattice shaft
-        val upperH = h * 0.30f
-        setTransform(x, deck1Y + upperH * 0.5f, z, prop.yawDeg, w * 0.28f, upperH, w * 0.28f)
-        drawMeshPbr(coneMesh, 0.96f, 0.30f, 0.16f, 0.48f * pulse, 0.14f * pulse, 0.06f, 0.80f, 0.32f, 0.40f)
-
-        // Top observation deck
-        setTransform(x, deck2Y, z, prop.yawDeg, w * 0.30f, h * 0.06f, w * 0.30f)
-        drawMeshPbr(boxMesh, 0.98f, 0.96f, 0.92f, 1.5f * pulse, 0.92f * pulse, 0.34f * pulse, 0.55f, 0.25f, 0.30f)
-
-        // Tall white-and-vermilion broadcast antenna spire + beacon
         val spireH = h * 0.28f
-        setTransform(x, deck2Y + spireH * 0.5f, z, 0f, 0.38f, spireH, 0.38f)
-        drawMeshPbr(cylMesh, 0.96f, 0.94f, 0.92f, 0.35f, 0.20f, 0.12f, 0.88f, 0.24f, 0.25f)
 
         val blink = if (sin(simulation.worldTime * 4.2f) > 0f) 3.2f else 0.6f
         setTransform(x, deck2Y + spireH + 0.35f, z, 0f, 0.55f, 0.55f, 0.55f)
         drawMeshPbr(sphereMesh, 1.0f, 0.26f, 0.18f, blink, blink * 0.24f, blink * 0.12f, 0.1f, 0.2f, 0f)
     }
 
-    /** London — Elizabeth Tower (Big Ben): Gothic sandstone clock tower with illuminated 4-sided clock face & spire. */
-    private fun drawBigBenTower(
-        prop: CanyonProp,
-        map: BattleMap,
-    ) {
+    /** London — Elizabeth Tower (Big Ben) dynamic pulsing clock chamber & finial beacon (static structure baked). */
+    private fun drawBigBenTower(prop: CanyonProp) {
         val x = prop.x
         val y = prop.y
         val z = prop.z
@@ -1696,100 +1918,32 @@ class AtomStrikeRenderer(
         val h = prop.scaleY
         val d = prop.scaleZ
         val pulse = 0.88f + 0.12f * sin(simulation.worldTime * 2.2f)
-        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
-        val buildingSeed = prop.accentVariant.toFloat() + x * 0.37f + z * 0.19f
 
-        // Reinforced Westminster stone plinth
-        val plinthH = h * 0.12f
-        setTransform(x, y + plinthH * 0.5f, z, prop.yawDeg, w * 1.18f, plinthH, d * 1.18f)
-        drawMeshPbr(boxMesh, 0.46f, 0.42f, 0.36f, 0f, 0f, 0f, 0.25f, 0.72f, 0.90f)
-
-        // Main Gothic sandstone clock shaft
-        val shaftH = h * 0.52f
-        val shaftBase = y + plinthH
-        setTransform(x, shaftBase + shaftH * 0.5f, z, prop.yawDeg, w * 0.86f, shaftH, d * 0.86f)
-        if (!shadowDepthPass) {
-            GLES30.glUniform1f(uEntityFacadeMode, 1f)
-            GLES30.glUniform3f(uEntityFacadeParams, maxOf(3f, w * 1.05f), maxOf(5f, shaftH * 0.85f), buildingSeed)
-            GLES30.glUniform3f(uEntityFacadeGlowColor, nr, ng, nb)
-        }
-        drawMeshPbr(boxMesh, 0.68f, 0.60f, 0.46f, 0.05f, 0.04f, 0.02f, 0.30f, 0.16f, 0f)
-        if (!shadowDepthPass) {
-            GLES30.glUniform1f(uEntityFacadeMode, 0f)
-        }
-
-        // Glowing 4-sided clock chamber (warm gilded ivory light)
+        // Glowing 4-sided clock chamber (warm gilded ivory light; stays active in shadow pass)
         val clockH = h * 0.14f
-        val clockBase = shaftBase + shaftH
+        val clockBase = y + h * (0.12f + 0.52f)
         setTransform(x, clockBase + clockH * 0.5f, z, prop.yawDeg, w * 0.94f, clockH, d * 0.94f)
         drawMeshPbr(boxMesh, 0.98f, 0.88f, 0.62f, 1.9f * pulse, 1.45f * pulse, 0.62f * pulse, 0.35f, 0.28f, 0.30f)
 
-        // Belfry gallery collar
-        val belfryBase = clockBase + clockH
-        setTransform(x, belfryBase + h * 0.03f, z, prop.yawDeg, w * 0.78f, h * 0.06f, d * 0.78f)
-        drawMeshPbr(boxMesh, 0.42f, 0.38f, 0.34f, 0.08f, 0.06f, 0.04f, 0.45f, 0.55f, 0.75f)
-
-        // Steep Gothic slate spire roof + gilded finial beacon
-        val spireH = h * 0.24f
-        setTransform(x, belfryBase + h * 0.06f + spireH * 0.5f, z, prop.yawDeg + 45f, w * 0.72f, spireH, d * 0.72f)
-        drawMeshPbr(coneMesh, 0.26f, 0.30f, 0.34f, 0.04f, 0.05f, 0.06f, 0.65f, 0.38f, 0.55f)
-
-        setTransform(x, belfryBase + h * 0.06f + spireH + 0.4f, z, 0f, 0.50f, 0.50f, 0.50f)
-        drawMeshPbr(sphereMesh, 1.0f, 0.82f, 0.32f, 2.4f * pulse, 1.75f * pulse, 0.55f * pulse, 0.1f, 0.2f, 0f)
+        // Gilded finial beacon
+        if (!shadowDepthPass) {
+            val belfryBase = clockBase + clockH
+            val spireH = h * 0.24f
+            setTransform(x, belfryBase + h * 0.06f + spireH + 0.4f, z, 0f, 0.50f, 0.50f, 0.50f)
+            drawMeshPbr(sphereMesh, 1.0f, 0.82f, 0.32f, 2.4f * pulse, 1.75f * pulse, 0.55f * pulse, 0.1f, 0.2f, 0f)
+        }
     }
 
-    /** Paris — Eiffel Tower: 4-legged wrought-iron lattice arch base, dual champagne-lit decks, and tapered spire. */
-    private fun drawEiffelTower(
-        prop: CanyonProp,
-        map: BattleMap,
-    ) {
+    /** Paris — Eiffel Tower dynamic summit searchlight beacon (static lattice structure baked into staticArmorMesh). */
+    private fun drawEiffelTower(prop: CanyonProp) {
+        if (shadowDepthPass) return
         val x = prop.x
         val y = prop.y
         val z = prop.z
-        val w = prop.scaleX
         val h = prop.scaleY
-        val halfFoot = w * 0.46f
-        val deck1Y = y + h * 0.26f
         val deck2Y = y + h * 0.52f
-        val shimmer = 0.84f + 0.16f * sin(simulation.worldTime * 4.0f)
-
-        // Four sweeping splayed wrought-iron legs
-        for (sx in floatArrayOf(-1f, 1f)) {
-            for (sz in floatArrayOf(-1f, 1f)) {
-                setTransform(
-                    x + sx * halfFoot * 0.66f,
-                    y + h * 0.14f,
-                    z + sz * halfFoot * 0.66f,
-                    prop.yawDeg,
-                    w * 0.17f,
-                    h * 0.32f,
-                    w * 0.17f,
-                    pitchDeg = -sz * 18f,
-                    rollDeg = sx * 18f,
-                )
-                drawMeshPbr(boxMesh, 0.38f, 0.34f, 0.30f, 0.22f * shimmer, 0.16f * shimmer, 0.06f, 0.82f, 0.36f, 0.55f)
-            }
-        }
-
-        // First-level viewing deck with champagne golden floodlights
-        setTransform(x, deck1Y, z, prop.yawDeg, w * 0.72f, h * 0.055f, w * 0.72f)
-        drawMeshPbr(boxMesh, 0.56f, 0.48f, 0.36f, 1.35f * shimmer, 0.98f * shimmer, 0.36f * shimmer, 0.72f, 0.30f, 0.45f)
-
-        // Mid-section converging lattice legs
-        val midH = h * 0.26f
-        setTransform(x, deck1Y + midH * 0.5f, z, prop.yawDeg, w * 0.48f, midH, w * 0.48f)
-        drawMeshPbr(coneMesh, 0.40f, 0.36f, 0.32f, 0.32f * shimmer, 0.24f * shimmer, 0.09f, 0.80f, 0.36f, 0.55f)
-
-        // Second-level observation deck
-        setTransform(x, deck2Y, z, prop.yawDeg, w * 0.40f, h * 0.05f, w * 0.40f)
-        drawMeshPbr(boxMesh, 0.62f, 0.54f, 0.40f, 1.55f * shimmer, 1.15f * shimmer, 0.42f * shimmer, 0.72f, 0.28f, 0.40f)
-
-        // Slender tapered upper tower + summit spire
         val upperH = h * 0.46f
-        setTransform(x, deck2Y + upperH * 0.5f, z, prop.yawDeg, w * 0.26f, upperH, w * 0.26f)
-        drawMeshPbr(coneMesh, 0.46f, 0.42f, 0.36f, 0.46f * shimmer, 0.34f * shimmer, 0.14f, 0.84f, 0.32f, 0.45f)
 
-        // Parisian summit searchlight beacon
         val beacon = 2.0f + 1.4f * sin(simulation.worldTime * 3.4f)
         setTransform(x, deck2Y + upperH + 0.35f, z, 0f, 0.56f, 0.56f, 0.56f)
         drawMeshPbr(sphereMesh, 1.0f, 0.90f, 0.55f, beacon, beacon * 0.82f, beacon * 0.42f, 0.1f, 0.2f, 0f)
@@ -2486,8 +2640,10 @@ class AtomStrikeRenderer(
             drawMeshPbr(cylMesh, 0.88f, 0.18f, 0.12f, 0.95f * pulse, 0.28f * pulse, 0.06f, 0.65f, 0.32f, 0.55f)
         }
         // Glowing hazard core cap
-        setTransform(x, y + 1.95f, z, 0f, 0.42f, 0.42f, 0.42f)
-        drawMeshPbr(sphereMesh, 1.0f, 0.65f, 0.15f, 2.4f * pulse, 1.1f * pulse, 0.18f, 0.1f, 0.2f, 0f)
+        if (!shadowDepthPass) {
+            setTransform(x, y + 1.95f, z, 0f, 0.42f, 0.42f, 0.42f)
+            drawMeshPbr(sphereMesh, 1.0f, 0.65f, 0.15f, 2.4f * pulse, 1.1f * pulse, 0.18f, 0.1f, 0.2f, 0f)
+        }
     }
 
     private fun drawEnemy(e: EnemyUnit) {
@@ -2529,17 +2685,19 @@ class AtomStrikeRenderer(
                 setTransform(e.x, e.y + 0.78f * eliteScale + bob, e.z, yawDeg, 1.25f * eliteScale, 0.62f * eliteScale, 1.38f * eliteScale)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.35f, emR, emG, emB, 0.84f, 0.30f, 0.96f)
                 // Twin glowing crimson optic eyes
-                for (eyeSide in floatArrayOf(-0.22f, 0.22f)) {
-                    setTransform(
-                        e.x + s * 0.60f * eliteScale + c * eyeSide * eliteScale,
-                        e.y + 0.84f * eliteScale + bob,
-                        e.z + c * 0.60f * eliteScale - s * eyeSide * eliteScale,
-                        yawDeg,
-                        0.20f * eliteScale,
-                        0.16f * eliteScale,
-                        0.20f * eliteScale,
-                    )
-                    drawMeshPbr(sphereMesh, 1.0f, 0.12f, 0.15f, 2.6f, 0.22f, 0.25f, 0.1f, 0.2f, 0f)
+                if (!shadowDepthPass) {
+                    for (eyeSide in floatArrayOf(-0.22f, 0.22f)) {
+                        setTransform(
+                            e.x + s * 0.60f * eliteScale + c * eyeSide * eliteScale,
+                            e.y + 0.84f * eliteScale + bob,
+                            e.z + c * 0.60f * eliteScale - s * eyeSide * eliteScale,
+                            yawDeg,
+                            0.20f * eliteScale,
+                            0.16f * eliteScale,
+                            0.20f * eliteScale,
+                        )
+                        drawMeshPbr(sphereMesh, 1.0f, 0.12f, 0.15f, 2.6f, 0.22f, 0.25f, 0.1f, 0.2f, 0f)
+                    }
                 }
                 // 6 articulated two-segment bent spider legs (angled upper femur + planted lower tibia)
                 for (side in floatArrayOf(-1f, 1f)) {
@@ -2607,16 +2765,18 @@ class AtomStrikeRenderer(
                 )
                 drawMeshPbr(armoredHullMesh, 0.26f, 0.29f, 0.34f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.26f, 0.92f)
                 // Blazing crimson front chest core
-                setTransform(
-                    e.x + s * 0.85f * eliteScale,
-                    e.y + 1.72f * eliteScale,
-                    e.z + c * 0.85f * eliteScale,
-                    yawDeg,
-                    0.42f * eliteScale,
-                    0.42f * eliteScale,
-                    0.26f * eliteScale,
-                )
-                drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.2f, 3.0f, 0.25f, 0.28f, 0.1f, 0.2f, 0f)
+                if (!shadowDepthPass) {
+                    setTransform(
+                        e.x + s * 0.85f * eliteScale,
+                        e.y + 1.72f * eliteScale,
+                        e.z + c * 0.85f * eliteScale,
+                        yawDeg,
+                        0.42f * eliteScale,
+                        0.42f * eliteScale,
+                        0.26f * eliteScale,
+                    )
+                    drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.2f, 3.0f, 0.25f, 0.28f, 0.1f, 0.2f, 0f)
+                }
                 // Twin arm autocannons & heavy legs
                 for (side in floatArrayOf(-0.98f, 0.98f)) {
                     setTransform(
@@ -2667,19 +2827,21 @@ class AtomStrikeRenderer(
                 setTransform(e.x, e.y, e.z, yawDeg, 3.15f * eliteScale, 0.12f * eliteScale, 1.05f * eliteScale, rollDeg = bank)
                 drawMeshPbr(armoredHullMesh, 0.28f, 0.30f, 0.40f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.24f, 0.9f)
                 // Twin glowing magenta thruster nacelles
-                val c = cos(e.yaw)
-                val s = sin(e.yaw)
-                for (side in floatArrayOf(-0.42f, 0.42f)) {
-                    setTransform(
-                        e.x + (-s * 1.25f + c * side) * eliteScale,
-                        e.y,
-                        e.z + (-c * 1.25f - s * side) * eliteScale,
-                        yawDeg,
-                        0.28f * eliteScale,
-                        0.22f * eliteScale,
-                        0.28f * eliteScale,
-                    )
-                    drawMeshPbr(sphereMesh, 0.95f, 0.2f, 1.0f, 2.8f, 0.45f, 3.2f, 0.1f, 0.2f, 0f)
+                if (!shadowDepthPass) {
+                    val c = cos(e.yaw)
+                    val s = sin(e.yaw)
+                    for (side in floatArrayOf(-0.42f, 0.42f)) {
+                        setTransform(
+                            e.x + (-s * 1.25f + c * side) * eliteScale,
+                            e.y,
+                            e.z + (-c * 1.25f - s * side) * eliteScale,
+                            yawDeg,
+                            0.28f * eliteScale,
+                            0.22f * eliteScale,
+                            0.28f * eliteScale,
+                        )
+                        drawMeshPbr(sphereMesh, 0.95f, 0.2f, 1.0f, 2.8f, 0.45f, 3.2f, 0.1f, 0.2f, 0f)
+                    }
                 }
             }
 
@@ -2712,9 +2874,11 @@ class AtomStrikeRenderer(
                 // Armored dreadnought helmet head with twin blazing red eyes
                 setTransform(e.x + s * 0.35f, e.y + 5.15f, e.z + c * 0.35f, yawDeg, 1.65f, 1.15f, 1.55f)
                 drawMeshPbr(armoredHullMesh, 0.22f, 0.24f, 0.28f, emR * 0.7f, emG * 0.5f, emB * 0.5f, 0.92f, 0.24f, 0.95f)
-                for (eye in floatArrayOf(-0.34f, 0.34f)) {
-                    setTransform(e.x + s * 1.05f + c * eye, e.y + 5.15f, e.z + c * 1.05f - s * eye, yawDeg, 0.26f, 0.18f, 0.20f)
-                    drawMeshPbr(sphereMesh, 1.0f, 0.12f, 0.12f, 3.8f, 0.25f, 0.22f, 0.1f, 0.15f, 0f)
+                if (!shadowDepthPass) {
+                    for (eye in floatArrayOf(-0.34f, 0.34f)) {
+                        setTransform(e.x + s * 1.05f + c * eye, e.y + 5.15f, e.z + c * 1.05f - s * eye, yawDeg, 0.26f, 0.18f, 0.20f)
+                        drawMeshPbr(sphereMesh, 1.0f, 0.12f, 0.12f, 3.8f, 0.25f, 0.22f, 0.1f, 0.15f, 0f)
+                    }
                 }
 
                 // Broad armored shoulder pauldrons & twin siege cannons
@@ -2735,8 +2899,10 @@ class AtomStrikeRenderer(
                 }
 
                 // Giant glowing incandescent chest reactor core
-                setTransform(e.x + s * 1.65f, e.y + 3.45f, e.z + c * 1.65f, yawDeg, 1.05f, 1.05f, 0.60f)
-                drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.15f, 3.8f * pulse, 0.35f * pulse, 0.25f, 0.1f, 0.15f, 0f)
+                if (!shadowDepthPass) {
+                    setTransform(e.x + s * 1.65f, e.y + 3.45f, e.z + c * 1.65f, yawDeg, 1.05f, 1.05f, 0.60f)
+                    drawMeshPbr(sphereMesh, 1.0f, 0.15f, 0.15f, 3.8f * pulse, 0.35f * pulse, 0.25f, 0.1f, 0.15f, 0f)
+                }
 
                 // Heavy hydraulic titan legs
                 for (side in floatArrayOf(-1.42f, 1.42f)) {
@@ -3257,8 +3423,10 @@ class AtomStrikeRenderer(
         setTransform(x, y + 0.85f, z, pulsePhase * 12f, 1.45f, 1.65f, 1.45f)
         drawMeshPbr(armoredHullMesh, 0.24f, 0.36f, 0.40f, 0.18f * pulse, 1.35f * pulse, 1.05f * pulse, 0.80f, 0.30f, 0.78f)
 
-        setTransform(x, y + 1.92f, z, 0f, 0.50f, 0.50f, 0.50f)
-        drawMeshPbr(sphereMesh, 0.2f, 1.0f, 0.8f, 0.6f * pulse, 2.9f * pulse, 2.2f * pulse, 0.1f, 0.2f, 0f)
+        if (!shadowDepthPass) {
+            setTransform(x, y + 1.92f, z, 0f, 0.50f, 0.50f, 0.50f)
+            drawMeshPbr(sphereMesh, 0.2f, 1.0f, 0.8f, 0.6f * pulse, 2.9f * pulse, 2.2f * pulse, 0.1f, 0.2f, 0f)
+        }
 
         if (!landed) {
             setTransform(x, y + 4.3f, z, 0f, 2.3f, 1.15f, 2.3f)
@@ -3291,16 +3459,18 @@ class AtomStrikeRenderer(
             }
 
         drawMeshPbr(cylMesh, 0.82f, 0.84f, 0.88f, er, eg, eb, 0.88f, 0.22f, 0.5f)
-        setTransform(
-            m.x - ux * 0.95f * scale,
-            m.y - uy * 0.95f * scale,
-            m.z - uz * 0.95f * scale,
-            0f,
-            0.42f * scale,
-            0.42f * scale,
-            0.42f * scale,
-        )
-        drawMeshPbr(sphereMesh, 1.0f, 0.9f, 0.5f, er * 2.4f, eg * 2.4f, eb * 2.4f, 0f, 0.2f, 0f)
+        if (!shadowDepthPass) {
+            setTransform(
+                m.x - ux * 0.95f * scale,
+                m.y - uy * 0.95f * scale,
+                m.z - uz * 0.95f * scale,
+                0f,
+                0.42f * scale,
+                0.42f * scale,
+                0.42f * scale,
+            )
+            drawMeshPbr(sphereMesh, 1.0f, 0.9f, 0.5f, er * 2.4f, eg * 2.4f, eb * 2.4f, 0f, 0.2f, 0f)
+        }
     }
 
     private fun drawShieldDome() {

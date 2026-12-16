@@ -2560,6 +2560,21 @@ class GameSimulation(
 
     private fun clampPlayableZ(z: Float): Float = z.coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
 
+    private fun compareLockableOrder(
+        zA: Float,
+        xA: Float,
+        idA: Int,
+        zB: Float,
+        xB: Float,
+        idB: Int,
+    ): Int {
+        val zCmp = zB.compareTo(zA)
+        if (zCmp != 0) return zCmp
+        val xCmp = xA.compareTo(xB)
+        if (xCmp != 0) return xCmp
+        return idA.compareTo(idB)
+    }
+
     private fun collectLockableTargets(): List<LockableTarget> {
         val list = ArrayList<LockableTarget>(enemies.size + fuelDepots.size)
         for (e in enemies) {
@@ -2568,27 +2583,65 @@ class GameSimulation(
         for (depot in fuelDepots) {
             list.add(LockableTarget(depot.id, "Volatile Fuel Depot", depot.x, depot.y, depot.z))
         }
-        list.sortWith(compareByDescending<LockableTarget> { it.z }.thenBy { it.x }.thenBy { it.id })
+        list.sortWith { a, b -> compareLockableOrder(a.z, a.x, a.id, b.z, b.x, b.id) }
         return list
     }
 
     private fun syncLockedTarget() {
-        val targets = collectLockableTargets()
-        availableTargetCount = targets.size
+        availableTargetCount = enemies.size + fuelDepots.size
         val lockId = lockedTargetId ?: return
-        val idx = targets.indexOfFirst { it.id == lockId }
-        if (idx >= 0) {
-            val target = targets[idx]
-            lockedTargetIndex = idx
-            lockedTargetLabel = target.label
-            reticleX = clampPlayableX(target.x)
-            reticleZ = clampPlayableZ(target.z)
-            reticleY = TerrainHeightfield.getHeight(reticleX, reticleZ)
-        } else {
+
+        var targetLabel: String? = null
+        var targetX = 0f
+        var targetZ = 0f
+
+        for (i in 0 until enemies.size) {
+            val enemy = enemies[i]
+            if (enemy.id == lockId) {
+                targetLabel = enemy.archetype.label
+                targetX = enemy.x
+                targetZ = enemy.z
+                break
+            }
+        }
+        if (targetLabel == null) {
+            for (i in 0 until fuelDepots.size) {
+                val depot = fuelDepots[i]
+                if (depot.id == lockId) {
+                    targetLabel = "Volatile Fuel Depot"
+                    targetX = depot.x
+                    targetZ = depot.z
+                    break
+                }
+            }
+        }
+
+        if (targetLabel == null) {
             lockedTargetId = null
             lockedTargetLabel = null
             lockedTargetIndex = -1
+            return
         }
+
+        var idx = 0
+        for (i in 0 until enemies.size) {
+            val enemy = enemies[i]
+            if (compareLockableOrder(enemy.z, enemy.x, enemy.id, targetZ, targetX, lockId) < 0) {
+                idx++
+            }
+        }
+        for (i in 0 until fuelDepots.size) {
+            val depot = fuelDepots[i]
+            if (compareLockableOrder(depot.z, depot.x, depot.id, targetZ, targetX, lockId) < 0) {
+                idx++
+            }
+        }
+
+        lockedTargetIndex = idx
+        lockedTargetLabel = targetLabel
+        reticleX = clampPlayableX(targetX)
+        reticleZ = clampPlayableZ(targetZ)
+        reticleY = TerrainHeightfield.getHeight(reticleX, reticleZ)
     }
 
     private fun applyBattlefieldRayDown(

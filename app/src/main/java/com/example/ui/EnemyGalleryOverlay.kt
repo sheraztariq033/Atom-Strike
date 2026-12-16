@@ -1,6 +1,12 @@
 package com.example.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,6 +35,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +68,30 @@ import com.example.data.EnemyEvolutionCatalog
 import com.example.data.EnemyFaction
 import com.example.data.EnemyRosterCatalog
 import com.example.data.VillainCategory
+import com.example.ui.theme.CarbonBorder
+import com.example.ui.theme.HudTextPrimary
 import java.util.Locale
+
+internal val GalleryTileBg = Color(0x88101A28)
+internal val GalleryDetailCardBg = Color(0xAA0C1522)
+
+private val staticReducedMotionPhaseProvider: () -> Float = { 0.5f }
+
+@Composable
+internal fun rememberEnemyGalleryPhaseProvider(reducedMotion: Boolean): () -> Float =
+    if (reducedMotion) {
+        staticReducedMotionPhaseProvider
+    } else {
+        val infinite = rememberInfiniteTransition(label = "enemy_gallery_anim")
+        val phaseState =
+            infinite.animateFloat(
+                initialValue = 0f,
+                targetValue = 6.28318f,
+                animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+                label = "enemy_anim_phase",
+            )
+        remember(phaseState) { { phaseState.value } }
+    }
 
 private data class GalleryItemUi(
     val id: String,
@@ -98,8 +133,16 @@ private enum class GallerySectionMode {
  *   in a zero-lag LazyVerticalGrid with bundled artwork portraits & 3D attachment loadouts).
  * - **1,200 Enemy Upgrade / Evolution Tiers** across 6 hostile escalation branches in a lazy-scrolled inspector.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EnemyGalleryContent(modifier: Modifier = Modifier) {
+fun EnemyGalleryContent(
+    modifier: Modifier = Modifier,
+    onCompose: (() -> Unit)? = null,
+) {
+    onCompose?.invoke()
+    val reducedMotion = LocalReducedMotion.current
+    val expandedFontScale = isExpandedFontScale()
+    rememberEnemyGalleryPhaseProvider(reducedMotion)
     val allItems =
         remember {
             val archetypeItems =
@@ -414,7 +457,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 }
 
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
+                    columns = GridCells.Fixed(if (expandedFontScale) 2 else 4),
                     modifier = Modifier.fillMaxSize().testTag("enemy_gallery_grid"),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -427,10 +470,10 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                                 Modifier
                                     .testTag("enemy_gallery_tile_${item.testTagKey}")
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
+                                    .background(if (isSelected) accent.copy(alpha = 0.22f) else GalleryTileBg)
                                     .border(
                                         width = if (isSelected) 1.8.dp else 1.dp,
-                                        color = if (isSelected) accent else Color(0x33FFFFFF),
+                                        color = if (isSelected) accent else CarbonBorder,
                                         shape = RoundedCornerShape(9.dp),
                                     ).clickable { selected = item }
                                     .padding(4.dp),
@@ -449,19 +492,21 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                             )
                             Text(
                                 text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
-                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${item.factionLabel} · T${item.evolutionTier}",
-                                color = accent,
-                                fontSize = 7.sp,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) HudTextPrimary else accent,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.4.sp,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -485,103 +530,131 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         .fillMaxHeight()
                         .testTag("enemy_gallery_detail_card")
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xAA0C1522))
+                        .background(GalleryDetailCardBg)
                         .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Top header: Name + Role/Faction/Mutation Badges
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Top header: Name + Role/Ability/Faction/Mutation Badges
+                val headerTitleAndBadges: @Composable (Modifier) -> Unit = { headerModifier ->
+                    Column(modifier = headerModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = selected.label.uppercase(Locale.US),
+                            style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
-                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.7.sp,
-                            maxLines = 1,
+                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            GalleryBadge(text = roleClassLabel, color = accent)
-                            GalleryBadge(text = selected.factionLabel, color = Color(selected.faction.accentHex))
-                            GalleryBadge(text = selected.mutationLabel, color = Color(0xFF42E8FF))
-                            GalleryBadge(text = selected.nativeArea.displayName.uppercase(Locale.US), color = Color(0xFF34E89E))
+                            val badgeMaxLines = if (expandedFontScale) Int.MAX_VALUE else 1
+                            TacticalBadge(text = roleClassLabel, accent = accent, borderAlpha = 0.6f, maxLines = badgeMaxLines)
+                            TacticalBadge(
+                                text = selected.abilityBadge,
+                                accent = Color(0xFF42E8FF),
+                                borderAlpha = 0.6f,
+                                maxLines = badgeMaxLines,
+                            )
+                            if (selected.isCyborg) {
+                                TacticalBadge(text = "CYBORG", accent = Color(0xFFFF4D8D), borderAlpha = 0.6f, maxLines = badgeMaxLines)
+                            }
+                            TacticalBadge(
+                                text = selected.factionLabel,
+                                accent = Color(selected.faction.accentHex),
+                                borderAlpha = 0.6f,
+                                maxLines = badgeMaxLines,
+                            )
+                            TacticalBadge(
+                                text = selected.nativeArea.displayName.uppercase(Locale.US),
+                                accent = Color(0xFF34E89E),
+                                borderAlpha = 0.6f,
+                                maxLines = badgeMaxLines,
+                            )
                         }
                     }
-                    Column(horizontalAlignment = Alignment.End) {
+                }
+
+                val headerThreatAndBounty: @Composable () -> Unit = {
+                    Column(horizontalAlignment = if (expandedFontScale) Alignment.Start else Alignment.End) {
                         Text(
                             text = "★".repeat(selected.threatTier.coerceIn(1, 5)),
+                            style = MaterialTheme.typography.labelMedium,
                             color = Color(0xFFFFD166),
-                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Black,
                         )
                         Text(
                             text = "${stringResource(R.string.stat_bounty)} +${selected.scoreValue}",
+                            style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF9AB4FF),
-                            fontSize = 7.5.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                 }
 
-                // Body: Side-by-side Crisp Villain Artwork Portrait + 5 Color-Coded Visual Stat Bars
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
+                if (expandedFontScale) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        headerTitleAndBadges(Modifier.fillMaxWidth())
+                        headerThreatAndBounty()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        headerTitleAndBadges(Modifier.weight(1f))
+                        headerThreatAndBounty()
+                    }
+                }
+
+                // Body: Crisp Villain Artwork Portrait + 5 Color-Coded Visual Stat Bars
+                val portraitPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+                    Column(
                         modifier =
-                            Modifier
-                                .width(102.dp)
-                                .fillMaxHeight()
+                            panelModifier
+                                .widthIn(min = 96.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0x77050B14))
                                 .border(1.4.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
                                 .semantics { contentDescription = portraitDesc },
-                        contentAlignment = Alignment.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Image(
                             painter = painterResource(id = selected.portraitRes),
                             contentDescription = portraitDesc,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
                             modifier =
                                 Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .background(Color(0xCC040911))
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = selected.attachmentLoadout,
-                                color = Color(0xFFD6E4F0),
-                                fontSize = 6.8.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.4.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                        )
+                        Text(
+                            text = selected.movementStyle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFD6E4F0),
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                }
 
-                    // 5 Color-Coded Visual Stat Bars
+                val statBarsColumn: @Composable (Modifier) -> Unit = { statsModifier ->
                     Column(
-                        modifier = Modifier.weight(1f),
+                        modifier = statsModifier,
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         EnemyStatBar(
@@ -609,21 +682,39 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                             color = Color(0xFFFF6B35),
                         )
                         EnemyStatBar(
-                            label = "EVO",
+                            label = "THREAT",
                             valueText = "T${selected.evolutionTier}",
-                            fraction = (selected.evolutionTier / 5f).coerceIn(0.2f, 1f),
+                            fraction = (selected.threatTier / 5f).coerceIn(0.2f, 1f),
                             color = Color(0xFFFFD166),
                         )
+                    }
+                }
+
+                if (expandedFontScale) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        portraitPanel(Modifier.fillMaxWidth())
+                        statBarsColumn(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        portraitPanel(Modifier.width(102.dp))
+                        statBarsColumn(Modifier.weight(1f))
                     }
                 }
 
                 // Tactical Counter / Lore strip at bottom of dossier
                 Text(
                     text = selected.tacticalTip,
+                    style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFB8CCE0),
-                    fontSize = 8.sp,
-                    lineHeight = 10.5.sp,
-                    maxLines = 2,
+                    maxLines = if (expandedFontScale) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
                         Modifier
@@ -812,43 +903,91 @@ private fun EnemyStatBar(
     fraction: Float,
     color: Color,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = label,
-            color = Color(0xFFAEC2D6),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp,
-            modifier = Modifier.width(44.dp),
-        )
-        Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0x28FFFFFF)),
+    val expandedFontScale = isExpandedFontScale()
+    if (expandedFontScale) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFAEC2D6),
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.widthIn(min = 44.dp),
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.widthIn(min = 34.dp),
+                    textAlign = TextAlign.End,
+                )
+            }
             Box(
                 modifier =
                     Modifier
-                        .fillMaxWidth(fraction)
+                        .fillMaxWidth()
                         .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(color),
+                        .background(Color(0x28FFFFFF)),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(fraction)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(color),
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFAEC2D6),
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.widthIn(min = 44.dp),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0x28FFFFFF)),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(fraction)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(color),
+                )
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.widthIn(min = 34.dp),
             )
         }
-        Spacer(modifier = Modifier.width(2.dp))
-        Text(
-            text = valueText,
-            color = Color.White,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(34.dp),
-        )
     }
 }

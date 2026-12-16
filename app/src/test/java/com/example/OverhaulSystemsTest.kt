@@ -309,6 +309,8 @@ class OverhaulSystemsTest {
         }
         composeRule.onNodeWithTag("maps_filter_story").assertIsDisplayed()
         composeRule.onNodeWithTag("story_chapter_card_1").assertIsDisplayed().performClick()
+        assertEquals(-1, launchedChapter)
+        composeRule.onNodeWithTag("maps_deploy_button").assertIsDisplayed().performClick()
         assertEquals(1, launchedChapter)
         maybeSaveScreenshot("overhaul_story_maps.png", isDialogModal = true)
     }
@@ -386,6 +388,7 @@ class OverhaulSystemsTest {
                                     ),
                             ),
                         sfxEnabled = true,
+                        joystickControlEnabled = true,
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},
@@ -399,7 +402,8 @@ class OverhaulSystemsTest {
         }
         composeRule.onNodeWithTag("aim_joystick_pad").assertIsDisplayed()
         composeRule.onNodeWithTag("aim_fire_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_weapon_telemetry").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_warhead_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_reload_button").assertIsDisplayed()
         maybeSaveScreenshot("overhaul_combat_hud.png")
     }
 
@@ -434,6 +438,7 @@ class OverhaulSystemsTest {
                                     ),
                             ),
                         sfxEnabled = true,
+                        joystickControlEnabled = true,
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},

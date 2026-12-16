@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AtomStrikeDatabase
 import com.example.data.MonetizationCacheEntity
 import com.example.data.SiloSkin
+import com.example.monetization.AppCheckProviderInstaller
 import com.example.monetization.BonusRerollOutcome
 import com.example.monetization.CloudMonetizationBackend
 import com.example.monetization.CloudMonetizationRepository
@@ -14,6 +15,7 @@ import com.example.monetization.CloudSyncStatus
 import com.example.monetization.CloudWalletSnapshot
 import com.example.monetization.DefaultShopCatalog
 import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.FirebaseCloudMonetizationBackend
 import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.NetworkConnectivityChecker
 import com.example.monetization.PlayBillingPurchaseRecord
@@ -24,10 +26,13 @@ import com.example.monetization.RewardedAdGateway
 import com.example.monetization.RewardedPlacement
 import com.example.monetization.ServerWalletMutationResult
 import com.example.monetization.ShopCatalogConfig
+import com.example.monetization.buildSsvCustomDataJson
 import com.example.monetization.parseHeroOfferConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -64,7 +70,11 @@ class MonetizationRepositoryTest {
         db.close()
     }
 
-    private class FakeBackend : CloudMonetizationBackend {
+    private class FakeBackend(
+        private val fetchWalletDelayMs: Long = 0L,
+        private val fetchCatalogDelayMs: Long = 0L,
+        private val verifyHandler: (suspend (String, String, String, String?) -> PurchaseOutcome)? = null,
+    ) : CloudMonetizationBackend {
         val cloudWallets = mutableMapOf<String, CloudWalletSnapshot>()
         val usedTokens = mutableMapOf<String, String>()
         val claimedDebriefRuns = mutableMapOf<String, Int>()
@@ -73,6 +83,8 @@ class MonetizationRepositoryTest {
         val claimedDebriefBonusRuns = mutableSetOf<String>()
         var debriefBonusCallCount = 0
         var bonusRerollCallCount = 0
+        var remoteCatalogFetchCount = 0
+        var walletFetchCount = 0
         private var clockMs = 1000L
 
         private fun nextTimestamp(): Long {
@@ -80,7 +92,11 @@ class MonetizationRepositoryTest {
             return clockMs
         }
 
-        override suspend fun fetchWalletAndEntitlements(uid: String): CloudWalletSnapshot? = cloudWallets[uid]
+        override suspend fun fetchWalletAndEntitlements(uid: String): CloudWalletSnapshot? {
+            walletFetchCount += 1
+            if (fetchWalletDelayMs > 0L) delay(fetchWalletDelayMs)
+            return cloudWallets[uid]
+        }
 
         override suspend fun verifyPlayPurchase(
             uid: String,
@@ -89,6 +105,7 @@ class MonetizationRepositoryTest {
             orderId: String?,
             isRestore: Boolean,
         ): PurchaseOutcome {
+            verifyHandler?.let { return it(uid, productId, purchaseToken, orderId) }
             val isConsumable = productId in DefaultShopCatalog.consumablePlayBillingProductIds
             val existingOwner = usedTokens[purchaseToken]
             if (existingOwner != null) {
@@ -360,29 +377,35 @@ class MonetizationRepositoryTest {
             )
         }
 
-        override suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig =
-            currentCatalog.copy(remoteConfigVersion = "remote-test-v2")
+        override suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig {
+            remoteCatalogFetchCount += 1
+            if (fetchCatalogDelayMs > 0L) delay(fetchCatalogDelayMs)
+            return currentCatalog.copy(remoteConfigVersion = "remote-test-v2")
+        }
     }
 
     private class FakeRewardedAdGateway(
         var shouldGrant: Boolean = true,
+        private val initDelayMs: Long = 0L,
     ) : RewardedAdGateway {
         var showCount: Int = 0
 
-        override suspend fun initialize(): List<String> = listOf("AdMob", "AppLovin", "Unity")
+        override suspend fun initialize(): List<String> {
+            if (initDelayMs > 0L) delay(initDelayMs)
+            return listOf("AdMob", "AppLovin", "Unity")
+        }
 
         override suspend fun showRewardedAd(
             activity: Activity?,
             placement: RewardedPlacement,
             userId: String,
             runId: String,
-            baseDebriefCores: Int,
         ): RewardOutcome {
             showCount += 1
             return if (shouldGrant) {
                 RewardOutcome.Granted(
                     placement = placement,
-                    atomCoresAwarded = if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) baseDebriefCores else 0,
+                    atomCoresAwarded = 0,
                     instantClaim = false,
                     message = "Verified via SSV",
                 )
@@ -1159,4 +1182,516 @@ class MonetizationRepositoryTest {
         )
         repo.release()
     }
+
+    @Test
+    fun ssvCustomDataPayload_containsOnlyPlacementAndRunId() {
+        val json =
+            JSONObject(
+                buildSsvCustomDataJson(
+                    placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                    runId = "run_77",
+                ),
+            )
+        assertEquals("double_debrief_cores", json.getString("placement"))
+        assertEquals("run_77", json.getString("runId"))
+        assertFalse(json.has("baseDebriefCores"))
+        assertEquals(2, json.length())
+    }
+
+    @Test
+    fun doubleDebriefCores_ignoresLocalBaseDebriefCoresAndReflectsServerSyncedWallet() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-ssv-1",
+                    pilotDisplayName = "Hawk",
+                    isSignedIn = true,
+                    atomCores = 500,
+                ),
+            )
+            backend.cloudWallets["pilot-ssv-1"] =
+                CloudWalletSnapshot(
+                    uid = "pilot-ssv-1",
+                    pilotDisplayName = "Hawk",
+                    atomCores = 620,
+                    removeAdsOwned = false,
+                    ownedSkins = emptySet(),
+                    bonusDraftRerolls = 0,
+                    lastSyncedEpochMs = 4000L,
+                )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            backend.cloudWallets["pilot-ssv-1"] = backend.cloudWallets["pilot-ssv-1"]!!.copy(atomCores = 740, lastSyncedEpochMs = 5000L)
+
+            val outcome =
+                repo.requestRewardedPlacement(
+                    activity = null,
+                    placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                    runId = "run_ssv_1",
+                    baseDebriefCores = 2500,
+                )
+            assertTrue(outcome is RewardOutcome.Granted)
+            val granted = outcome as RewardOutcome.Granted
+            assertEquals(120, granted.atomCoresAwarded)
+            assertEquals(740, repo.uiState.value.atomCores)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun initializePostFirstFrame_delegatesAppCheckSetupToInjectedInstaller() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+            var installCount = 0
+            var installedContext: Context? = null
+            val installer =
+                AppCheckProviderInstaller { ctx ->
+                    installCount += 1
+                    installedContext = ctx
+                }
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { false },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                    appCheckInstaller = installer,
+                )
+
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, installCount)
+            assertEquals(context, installedContext)
+            assertTrue(repo.uiState.value.initialized)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun initializePostFirstFrame_hydratesRoomCacheEvenWhenAppCheckInstallerThrows() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+            var installAttempts = 0
+            val failingInstaller =
+                AppCheckProviderInstaller {
+                    installAttempts += 1
+                    throw IllegalStateException("Play Integrity unavailable")
+                }
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-non-play-1",
+                    pilotDisplayName = "OfflinePilot",
+                    isSignedIn = true,
+                    atomCores = 900,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = SiloSkin.ARCTIC_AEGIS.name,
+                    lastSyncedEpochMs = 1700000000000L,
+                ),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { false },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                    appCheckInstaller = failingInstaller,
+                )
+
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, installAttempts)
+            assertTrue(repo.uiState.value.initialized)
+            assertEquals(900, repo.uiState.value.atomCores)
+            assertTrue(repo.uiState.value.removeAdsOwned)
+            assertEquals(setOf(SiloSkin.ARCTIC_AEGIS.name), repo.uiState.value.ownedSkins)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun initializePostFirstFrame_overlapsAdMobRemoteConfigAndCloudSyncInVirtualTime() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend =
+                FakeBackend(
+                    fetchWalletDelayMs = 400L,
+                    fetchCatalogDelayMs = 500L,
+                )
+            backend.cloudWallets["pilot-parallel-1"] =
+                CloudWalletSnapshot(
+                    uid = "pilot-parallel-1",
+                    pilotDisplayName = "Valkyrie",
+                    atomCores = 3200,
+                    removeAdsOwned = true,
+                    ownedSkins = setOf(SiloSkin.SOLAR_TITAN.name),
+                    bonusDraftRerolls = 2,
+                    lastSyncedEpochMs = 5000L,
+                )
+            val ads = FakeRewardedAdGateway(initDelayMs = 300L)
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-parallel-1",
+                    pilotDisplayName = "Valkyrie",
+                    isSignedIn = true,
+                    atomCores = 100,
+                    lastSyncedEpochMs = 1000L,
+                ),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                )
+
+            val startTime = testScheduler.currentTime
+            repo.initializePostFirstFrame()
+            val elapsedMs = testScheduler.currentTime - startTime
+
+            assertEquals(500L, elapsedMs)
+            assertEquals(1, backend.walletFetchCount)
+            assertEquals(1, backend.remoteCatalogFetchCount)
+            assertTrue(repo.uiState.value.initialized)
+            assertEquals(3200, repo.uiState.value.atomCores)
+            assertTrue(repo.uiState.value.removeAdsOwned)
+            assertEquals(setOf(SiloSkin.SOLAR_TITAN.name), repo.uiState.value.ownedSkins)
+            assertEquals("remote-test-v2", repo.uiState.value.catalog.remoteConfigVersion)
+            assertEquals(listOf("AdMob", "AppLovin", "Unity"), repo.uiState.value.activeMediationAdapters)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun syncCloudEntitlementsForUid_runsWalletFetchAndRemoteCatalogConcurrently() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend =
+                FakeBackend(
+                    fetchWalletDelayMs = 350L,
+                    fetchCatalogDelayMs = 250L,
+                )
+            backend.cloudWallets["pilot-sync-1"] =
+                CloudWalletSnapshot(
+                    uid = "pilot-sync-1",
+                    pilotDisplayName = "Nova",
+                    atomCores = 2800,
+                    removeAdsOwned = false,
+                    ownedSkins = setOf(SiloSkin.ARCTIC_AEGIS.name),
+                    bonusDraftRerolls = 4,
+                    lastSyncedEpochMs = 7000L,
+                )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                )
+
+            val startTime = testScheduler.currentTime
+            val synced = repo.syncCloudEntitlementsForUid("pilot-sync-1", "Nova")
+            val elapsedMs = testScheduler.currentTime - startTime
+
+            assertTrue(synced)
+            assertEquals(350L, elapsedMs)
+            assertEquals(2800, repo.uiState.value.atomCores)
+            assertEquals("remote-test-v2", repo.uiState.value.catalog.remoteConfigVersion)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun mergeRemoteCatalog_preservesLivePlayBillingDisplayPricesWhileUpdatingRemoteHeroFields() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = FakeBackend(),
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                )
+
+            val currentCatalogWithLivePrices =
+                DefaultShopCatalog.config.copy(
+                    heroOffer = DefaultShopCatalog.config.heroOffer.copy(displayPrice = "€4.99"),
+                    items =
+                        DefaultShopCatalog.config.items.map { item ->
+                            if (item.productId == DefaultShopCatalog.PRODUCT_STARTER_KIT) {
+                                item.copy(displayPrice = "€1.99")
+                            } else {
+                                item
+                            }
+                        },
+                )
+            val remoteCatalog =
+                DefaultShopCatalog.config.copy(
+                    heroOffer =
+                        DefaultShopCatalog.config.heroOffer.copy(
+                            badgeText = "FLASH SALE · 2H LEFT",
+                            title = "COMMANDER ELITE PACK",
+                            displayPrice = "$4.99",
+                        ),
+                    remoteConfigVersion = "remote-v9",
+                )
+
+            val merged =
+                repo.mergeRemoteCatalog(
+                    currentCatalog = currentCatalogWithLivePrices,
+                    remoteCatalog = remoteCatalog,
+                    livePricesByProductId =
+                        mapOf(
+                            DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE to "€4.99",
+                            DefaultShopCatalog.PRODUCT_STARTER_KIT to "€1.99",
+                        ),
+                )
+
+            assertEquals("remote-v9", merged.remoteConfigVersion)
+            assertEquals("FLASH SALE · 2H LEFT", merged.heroOffer.badgeText)
+            assertEquals("COMMANDER ELITE PACK", merged.heroOffer.title)
+            assertEquals("€4.99", merged.heroOffer.displayPrice)
+            assertEquals(
+                "€1.99",
+                merged.items.first { it.productId == DefaultShopCatalog.PRODUCT_STARTER_KIT }.displayPrice,
+            )
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun firebaseBackend_reusesFunctionWalletAndEntitlementsPayloadAndFallsBackWhenMissing() =
+        runTest {
+            var fallbackFetchCount = 0
+            val fallbackSnapshot =
+                CloudWalletSnapshot(
+                    uid = "pilot-fn-1",
+                    pilotDisplayName = "Commander",
+                    atomCores = 999,
+                    removeAdsOwned = false,
+                    ownedSkins = setOf(SiloSkin.OBSIDIAN_STEALTH.name),
+                    bonusDraftRerolls = 1,
+                    lastSyncedEpochMs = 8888L,
+                )
+
+            var nextFunctionResponse: Map<String, Any?> =
+                mapOf(
+                    "verified" to true,
+                    "message" to "Purchase verified on server, acknowledged, and synced.",
+                    "wallet" to
+                        mapOf(
+                            "atomCores" to 4200,
+                            "bonusDraftRerolls" to 3,
+                            "updatedAtMs" to 123456L,
+                        ),
+                    "entitlements" to
+                        mapOf(
+                            "removeAdsOwned" to true,
+                            "ownedSkins" to listOf(SiloSkin.ARCTIC_AEGIS.name),
+                            "updatedAtMs" to 123456L,
+                        ),
+                )
+
+            val backend =
+                FirebaseCloudMonetizationBackend(
+                    context = context,
+                    isFirebaseReadyProvider = { true },
+                    currentDisplayNameProvider = { "Commander" },
+                    callHttpsFunction = { _, _ -> nextFunctionResponse },
+                    walletFetcherOverride = { _ ->
+                        fallbackFetchCount += 1
+                        fallbackSnapshot
+                    },
+                )
+
+            val verifyOutcome =
+                backend.verifyPlayPurchase(
+                    uid = "pilot-fn-1",
+                    productId = DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE,
+                    purchaseToken = "tok-fn-1",
+                    orderId = "GPA.999",
+                )
+            assertTrue(verifyOutcome is PurchaseOutcome.Verified)
+            val verifiedWallet = (verifyOutcome as PurchaseOutcome.Verified).updatedWallet
+            assertEquals(0, fallbackFetchCount)
+            assertEquals(4200, verifiedWallet?.atomCores)
+            assertEquals(3, verifiedWallet?.bonusDraftRerolls)
+            assertEquals(true, verifiedWallet?.removeAdsOwned)
+            assertEquals(setOf(SiloSkin.ARCTIC_AEGIS.name), verifiedWallet?.ownedSkins)
+            assertEquals(123456L, verifiedWallet?.lastSyncedEpochMs)
+            assertEquals("Commander", verifiedWallet?.pilotDisplayName)
+
+            nextFunctionResponse =
+                mapOf(
+                    "verified" to true,
+                    "code" to "UNLOCKED",
+                    "wallet" to
+                        mapOf(
+                            "atomCores" to 2400,
+                            "bonusDraftRerolls" to 3,
+                            "updatedAtMs" to 223456L,
+                        ),
+                    "entitlements" to
+                        mapOf(
+                            "removeAdsOwned" to true,
+                            "ownedSkins" to listOf(SiloSkin.ARCTIC_AEGIS.name, SiloSkin.SOLAR_TITAN.name),
+                            "updatedAtMs" to 223456L,
+                        ),
+                )
+
+            val spendOutcome = backend.spendAtomCoresForSkin("pilot-fn-1", SiloSkin.SOLAR_TITAN.name, 1800)
+            assertTrue(spendOutcome is PurchaseOutcome.Verified)
+            val spendWallet = (spendOutcome as PurchaseOutcome.Verified).updatedWallet
+            assertEquals(0, fallbackFetchCount)
+            assertEquals(2400, spendWallet?.atomCores)
+            assertEquals(setOf(SiloSkin.ARCTIC_AEGIS.name, SiloSkin.SOLAR_TITAN.name), spendWallet?.ownedSkins)
+            assertEquals(223456L, spendWallet?.lastSyncedEpochMs)
+
+            nextFunctionResponse = mapOf("verified" to true, "message" to "Verified without payload.")
+            val fallbackOutcome =
+                backend.verifyPlayPurchase(
+                    uid = "pilot-fn-1",
+                    productId = DefaultShopCatalog.PRODUCT_CORES_1000,
+                    purchaseToken = "tok-fn-2",
+                    orderId = null,
+                )
+            assertTrue(fallbackOutcome is PurchaseOutcome.Verified)
+            assertEquals(1, fallbackFetchCount)
+            assertEquals(fallbackSnapshot, (fallbackOutcome as PurchaseOutcome.Verified).updatedWallet)
+        }
+
+    @Test
+    fun reconcilePendingPlayPurchases_limitsInFlightToThreeAndKeepsNewestSnapshotOnOutOfOrderResponses() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val inFlight = AtomicInteger(0)
+            val maxInFlight = AtomicInteger(0)
+
+            val responsePlan =
+                mapOf(
+                    "tok-1" to Triple(400L, 1000, 1000L),
+                    "tok-2" to Triple(100L, 2000, 2000L),
+                    "tok-3" to Triple(200L, 3000, 3000L),
+                    "tok-4" to Triple(150L, 6000, 6000L),
+                    "tok-5" to Triple(350L, 4000, 4000L),
+                    "tok-6" to Triple(300L, 5000, 5000L),
+                )
+
+            val backend =
+                FakeBackend(
+                    verifyHandler = { uid, productId, token, _ ->
+                        val active = inFlight.incrementAndGet()
+                        maxInFlight.accumulateAndGet(active, ::maxOf)
+                        try {
+                            val (delayMs, cores, epochMs) = responsePlan.getValue(token)
+                            delay(delayMs)
+                            PurchaseOutcome.Verified(
+                                productId = productId,
+                                message = "Verified $token",
+                                updatedWallet =
+                                    CloudWalletSnapshot(
+                                        uid = uid,
+                                        pilotDisplayName = "Reconciler",
+                                        atomCores = cores,
+                                        removeAdsOwned = false,
+                                        ownedSkins = emptySet(),
+                                        bonusDraftRerolls = 0,
+                                        lastSyncedEpochMs = epochMs,
+                                    ),
+                            )
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
+                    },
+                )
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-reconcile-1",
+                    pilotDisplayName = "Reconciler",
+                    isSignedIn = true,
+                    atomCores = 500,
+                    lastSyncedEpochMs = 500L,
+                ),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            val pendingPurchases =
+                responsePlan.keys.map { token ->
+                    CloudMonetizationRepository.PendingPlayPurchase(
+                        productId = DefaultShopCatalog.PRODUCT_CORES_1000,
+                        purchaseToken = token,
+                        orderId = "GPA.$token",
+                    )
+                }
+
+            repo.reconcilePendingPlayPurchases(pendingPurchases)
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(CloudMonetizationRepository.MAX_CONCURRENT_PURCHASE_VERIFICATIONS, maxInFlight.get())
+            assertEquals(6000, repo.uiState.value.atomCores)
+            assertEquals(6000L, repo.uiState.value.lastSyncedEpochMs)
+            assertFalse(repo.uiState.value.isBusy)
+
+            val cached = db.monetizationCacheDao().getCacheOnce()
+            assertEquals(6000, cached?.atomCores)
+            assertEquals(6000L, cached?.lastSyncedEpochMs)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
 }

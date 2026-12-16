@@ -12,7 +12,6 @@ import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.BulkBuyMode
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
 import com.example.data.DailyContractRecord
 import com.example.data.DailyOperationRecord
 import com.example.data.DailyOpsGenerator
@@ -27,10 +26,10 @@ import com.example.data.SettlementBranch
 import com.example.data.SettlementCombatBonuses
 import com.example.data.SettlementProgressEntity
 import com.example.data.SiloSkin
+import com.example.data.StoryCampaignCatalog
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
-import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
@@ -70,6 +69,30 @@ enum class ActiveModal {
     CODEX,
     LEADERBOARD,
     DAILY_OPS,
+}
+
+sealed interface PendingRunLaunch {
+    data class Standard(
+        val map: BattleMap,
+        val playRaidIntro: Boolean = true,
+    ) : PendingRunLaunch
+
+    data class StoryChapter(
+        val chapterNumber: Int,
+        val codeName: String,
+        val map: BattleMap,
+        val playRaidIntro: Boolean = true,
+    ) : PendingRunLaunch
+
+    data class DailyOperation(
+        val codeName: String,
+        val map: BattleMap,
+    ) : PendingRunLaunch
+
+    data class HangarShip(
+        val ship: DefenseShip,
+        val map: BattleMap,
+    ) : PendingRunLaunch
 }
 
 class GameViewModel internal constructor(
@@ -137,6 +160,9 @@ class GameViewModel internal constructor(
 
     private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
     val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
+
+    private val _pendingRunLaunch = MutableStateFlow<PendingRunLaunch?>(null)
+    val pendingRunLaunch: StateFlow<PendingRunLaunch?> = _pendingRunLaunch.asStateFlow()
 
     private val _todayEpochDay = MutableStateFlow(DailyOpsGenerator.currentUtcEpochDay())
     val todayEpochDay: StateFlow<Long> = _todayEpochDay.asStateFlow()
@@ -471,8 +497,103 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun requestStartGame(playRaidIntro: Boolean = true) {
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            val map = BattleMap.fromSavedName(_careerProfile.value.selectedMapName)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.Standard(
+                    map = map,
+                    playRaidIntro = playRaidIntro,
+                )
+            return
+        }
+        startGame(playRaidIntro = playRaidIntro)
+    }
+
+    fun requestStartStoryChapter(
+        chapterNumber: Int,
+        playRaidIntro: Boolean = true,
+    ) {
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            val chapter = StoryCampaignCatalog.chapterForNumber(chapterNumber)
+            val map = chapter?.map ?: BattleMap.fromSavedName(_careerProfile.value.selectedMapName)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.StoryChapter(
+                    chapterNumber = chapterNumber,
+                    codeName = chapter?.codeName ?: map.displayName,
+                    map = map,
+                    playRaidIntro = playRaidIntro,
+                )
+            return
+        }
+        startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
+    }
+
+    fun requestLaunchDailyOperation() {
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            val op = _dailyOperation.value ?: DailyOpsGenerator.generateOperation(_todayEpochDay.value)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.DailyOperation(
+                    codeName = op.codeName,
+                    map = BattleMap.fromSavedName(op.mapName),
+                )
+            return
+        }
+        launchDailyOperation()
+    }
+
+    fun requestDeployShip(ship: DefenseShip) {
+        val current = _careerProfile.value
+        if (ship !in current.unlockedShips()) return
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.HangarShip(
+                    ship = ship,
+                    map = BattleMap.fromSavedName(current.selectedMapName),
+                )
+            return
+        }
+        deployShip(ship)
+    }
+
+    fun dismissPendingRunLaunch() {
+        if (_pendingRunLaunch.value == null) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
+        _pendingRunLaunch.value = null
+    }
+
+    fun confirmPendingRunLaunch() {
+        val pending = _pendingRunLaunch.value ?: return
+        _pendingRunLaunch.value = null
+        when (pending) {
+            is PendingRunLaunch.Standard -> {
+                startGame(playRaidIntro = pending.playRaidIntro)
+            }
+
+            is PendingRunLaunch.StoryChapter -> {
+                startStoryChapter(
+                    chapterNumber = pending.chapterNumber,
+                    playRaidIntro = pending.playRaidIntro,
+                )
+            }
+
+            is PendingRunLaunch.DailyOperation -> {
+                launchDailyOperation()
+            }
+
+            is PendingRunLaunch.HangarShip -> {
+                deployShip(pending.ship)
+            }
+        }
+    }
+
     fun startGame(playRaidIntro: Boolean = false) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
         launchPersistence("clearCheckpoint") {
@@ -491,6 +612,7 @@ class GameViewModel internal constructor(
         playRaidIntro: Boolean = true,
     ) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
         launchPersistence("clearCheckpoint") {
@@ -532,6 +654,7 @@ class GameViewModel internal constructor(
     fun resumeSavedRun() {
         val checkpoint = _savedCheckpoint.value ?: return
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         simulation.restoreCheckpoint(checkpoint)
     }
@@ -597,6 +720,7 @@ class GameViewModel internal constructor(
         val op = _dailyOperation.value ?: DailyOpsGenerator.generateOperation(_todayEpochDay.value)
         val config = DailyOpsGenerator.toOperationConfig(op)
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
         launchPersistence("clearCheckpoint") {
@@ -638,9 +762,9 @@ class GameViewModel internal constructor(
         startGame(playRaidIntro = true)
     }
 
-    fun openMaps() {
+    fun openMaps(initialTab: Int = 3) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
-        _mapsInitialTab.value = 3
+        _mapsInitialTab.value = initialTab.coerceIn(0, 3)
         _activeModal.value = ActiveModal.MAPS
     }
 
@@ -843,6 +967,11 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun previewMapLive(map: BattleMap) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.04f)
+        simulation.setMap(map)
+    }
+
     fun rerollDistrict() {
         simulation.rerollDistrict()
     }
@@ -857,12 +986,15 @@ class GameViewModel internal constructor(
         if (_activeModal.value == ActiveModal.SHOP) {
             monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
         }
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
-        // Restore persisted skin and ship in case user previewed a locked item
+        // Restore persisted skin, ship, and map in case user previewed another item or chapter
         val profile = careerProfile.value
         val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
+        val savedMap = BattleMap.fromSavedName(profile.selectedMapName)
         simulation.setSkin(savedSkin)
         simulation.setShip(profile.selectedShip())
+        simulation.setMap(savedMap)
     }
 
     fun previewSkinLive(skin: SiloSkin) {
@@ -1013,26 +1145,15 @@ class GameViewModel internal constructor(
         }
     }
 
-    fun claimDailyBounty() {
-        val today = currentUtcEpochDay()
-        var claimed = false
+    fun toggleJoystickControl() {
+        var next = false
         _careerProfile.update { current ->
-            val state = DailyBountyCatalog.resolveState(current, today)
-            if (!state.isClaimable) {
-                current
-            } else {
-                claimed = true
-                current.copy(
-                    dailyBountyEpochDay = today,
-                    dailyBountyProgress = state.progress,
-                    dailyBountyClaimed = true,
-                )
-            }
+            next = !current.joystickControlEnabled
+            current.copy(joystickControlEnabled = next)
         }
-        if (!claimed) return
-        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
-        launchPersistence("claimDailyBounty") {
-            repository.claimDailyBounty()
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setJoystickControlEnabled") {
+            repository.setJoystickControlEnabled(next)
         }
     }
 
@@ -1078,6 +1199,15 @@ class GameViewModel internal constructor(
             simulation.setSkin(previewSkin)
         }
         _activeModal.value = ActiveModal.ARMORY
+    }
+
+    fun openDailyOpsFromGameOver() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        _activeModal.value = ActiveModal.DAILY_OPS
+        launchPersistence("ensureDailyStateSynced") {
+            repository.ensureDailyStateSynced()
+        }
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {
