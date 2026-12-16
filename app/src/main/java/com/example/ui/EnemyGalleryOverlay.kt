@@ -45,6 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.EnemyArchetype
+import com.example.ui.theme.CarbonBorder
+import com.example.ui.theme.HudTextPrimary
+
+internal val GalleryTileBg = Color(0x88101A28)
+internal val GalleryDetailCardBg = Color(0xAA0C1522)
 
 /**
  * Landscape split-view Detailed Enemy Gallery showcasing all 9 enemy archetypes (including
@@ -94,10 +99,10 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         Modifier
                             .testTag("enemy_gallery_tile_${enemy.name}")
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
+                            .background(if (isSelected) accent.copy(alpha = 0.22f) else GalleryTileBg)
                             .border(
                                 width = if (isSelected) 1.8.dp else 1.dp,
-                                color = if (isSelected) accent else Color(0x33FFFFFF),
+                                color = if (isSelected) accent else CarbonBorder,
                                 shape = RoundedCornerShape(10.dp),
                             ).clickable { selected = enemy }
                             .padding(6.dp),
@@ -119,7 +124,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     )
                     Text(
                         text = enemy.roleTag,
-                        color = accent,
+                        color = if (isSelected) HudTextPrimary else accent,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
@@ -145,7 +150,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     .fillMaxHeight()
                     .testTag("enemy_gallery_detail_card")
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xAA0C1522))
+                    .background(GalleryDetailCardBg)
                     .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -167,10 +172,10 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        GalleryBadge(text = roleClassLabel, color = accent)
-                        GalleryBadge(text = selected.abilityBadge, color = Color(0xFF42E8FF))
+                        TacticalBadge(text = roleClassLabel, accent = accent, borderAlpha = 0.6f, maxLines = 1)
+                        TacticalBadge(text = selected.abilityBadge, accent = Color(0xFF42E8FF), borderAlpha = 0.6f, maxLines = 1)
                         if (selected.isCyborg) {
-                            GalleryBadge(text = "CYBORG", color = Color(0xFFFF4D8D))
+                            TacticalBadge(text = "CYBORG", accent = Color(0xFFFF4D8D), borderAlpha = 0.6f, maxLines = 1)
                         }
                     }
                 }
@@ -268,29 +273,6 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GalleryBadge(
-    text: String,
-    color: Color,
-) {
-    Box(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(5.dp))
-                .background(color.copy(alpha = 0.18f))
-                .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = text,
-            color = color,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp,
-        )
     }
 }
 

@@ -2,6 +2,13 @@ package com.example
 
 import androidx.compose.ui.graphics.Color
 import com.example.data.BattleMap
+import com.example.data.DifficultyMode
+import com.example.data.EnemyArchetype
+import com.example.ui.GalleryDetailCardBg
+import com.example.ui.GalleryTileBg
+import com.example.ui.ShopCardSurface
+import com.example.ui.ShopHeroSurface
+import com.example.ui.ShopModalSurface
 import com.example.ui.TACTICAL_BADGE_MAX_FILL_ALPHA
 import com.example.ui.TACTICAL_BADGE_MIN_FILL_ALPHA
 import com.example.ui.TacticalBadgeTextColor
@@ -20,6 +27,7 @@ import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
 import com.example.ui.theme.WarheadOrange
+import com.example.ui.theme.WarmCarbonBorder
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -175,6 +183,125 @@ class ColorContrastTest {
                 "${map.name} deploy button (ObsidianBackdrop on accent)",
                 ObsidianBackdrop,
                 accent,
+                MIN_NORMAL_TEXT_CONTRAST,
+            )
+
+            // Reroll District button in MapsAndCodexOverlays: HudTextPrimary text & icon over 16% accent on CarbonElevated@90%
+            val seedCardBg = compositeOver(CarbonElevated.copy(alpha = 0.90f), CarbonSurface)
+            val rerollBtnBg = compositeOver(accent.copy(alpha = 0.16f), seedCardBg)
+            assertContrastAtLeast(
+                "${map.name} Reroll District button text (HudTextPrimary on 16% accent)",
+                HudTextPrimary,
+                rerollBtnBg,
+                MIN_NORMAL_TEXT_CONTRAST,
+            )
+            assertContrastAtLeast(
+                "${map.name} Reroll District refresh icon (HudTextPrimary on 16% accent)",
+                HudTextPrimary,
+                rerollBtnBg,
+                MIN_NON_TEXT_CONTRAST,
+            )
+        }
+    }
+
+    @Test
+    fun shopOverlayBorders_meetWcagAaNonTextContrast() {
+        val shopBorderPairs =
+            listOf(
+                "WarmCarbonBorder on ShopModalSurface" to (WarmCarbonBorder to ShopModalSurface),
+                "WarmCarbonBorder on ShopHeroSurface" to (WarmCarbonBorder to ShopHeroSurface),
+                "WarmCarbonBorder on ShopCardSurface" to (WarmCarbonBorder to ShopCardSurface),
+                "WarmCarbonBorder on ObsidianBackdrop (Atom Cores pill)" to (WarmCarbonBorder to ObsidianBackdrop),
+            )
+
+        for ((label, pair) in shopBorderPairs) {
+            assertContrastAtLeast(label, pair.first, pair.second, MIN_NON_TEXT_CONTRAST)
+        }
+    }
+
+    @Test
+    fun dailyOpsOverlayTrackAndDifficultyChip_meetWcagAaContrast() {
+        val dailyOpsContainerBg = compositeOver(CarbonSurface.copy(alpha = 0.96f), ObsidianBackdrop)
+        val dailyOpCardBg = compositeOver(ObsidianBackdrop.copy(alpha = 0.62f), dailyOpsContainerBg)
+
+        // Contract progress track border on ObsidianBackdrop
+        assertContrastAtLeast(
+            "DailyOps contract progress track border (CarbonBorder on ObsidianBackdrop)",
+            CarbonBorder,
+            ObsidianBackdrop,
+            MIN_NON_TEXT_CONTRAST,
+        )
+
+        // Difficulty TacticalBadge for every DifficultyMode
+        for (difficulty in DifficultyMode.entries) {
+            val accent = if (difficulty == DifficultyMode.STANDARD) OrdnanceAmber else SignalCrimson
+            val chipBg = compositeOver(accent.copy(alpha = 0.16f), dailyOpCardBg)
+            assertContrastAtLeast(
+                "DailyOps ${difficulty.name} TacticalBadge text",
+                TacticalBadgeTextColor,
+                chipBg,
+                MIN_NORMAL_TEXT_CONTRAST,
+            )
+        }
+    }
+
+    @Test
+    fun enemyGalleryOverlayAllNineArchetypes_meetWcagAaContrast() {
+        assertTrue("Expected 9 EnemyArchetype entries", EnemyArchetype.entries.size == 9)
+
+        val unselectedTileBg = compositeOver(GalleryTileBg, CarbonSurface)
+        val detailCardBg = compositeOver(GalleryDetailCardBg, CarbonSurface)
+
+        // Unselected roster tile border
+        assertContrastAtLeast(
+            "EnemyGallery unselected roster tile border (CarbonBorder on GalleryTileBg)",
+            CarbonBorder,
+            unselectedTileBg,
+            MIN_NON_TEXT_CONTRAST,
+        )
+
+        // Static dossier TacticalBadges (ability & CYBORG)
+        val abilityBadgeBg = compositeOver(Color(0xFF42E8FF).copy(alpha = 0.18f), detailCardBg)
+        assertContrastAtLeast(
+            "EnemyGallery ability TacticalBadge text",
+            TacticalBadgeTextColor,
+            abilityBadgeBg,
+            MIN_NORMAL_TEXT_CONTRAST,
+        )
+        val cyborgBadgeBg = compositeOver(Color(0xFFFF4D8D).copy(alpha = 0.18f), detailCardBg)
+        assertContrastAtLeast(
+            "EnemyGallery CYBORG TacticalBadge text",
+            TacticalBadgeTextColor,
+            cyborgBadgeBg,
+            MIN_NORMAL_TEXT_CONTRAST,
+        )
+
+        for (enemy in EnemyArchetype.entries) {
+            val accent = Color(enemy.accentHex)
+
+            // Unselected roster tile roleTag (accent on GalleryTileBg)
+            assertContrastAtLeast(
+                "${enemy.name} unselected roleTag (accent on GalleryTileBg)",
+                accent,
+                unselectedTileBg,
+                MIN_NORMAL_TEXT_CONTRAST,
+            )
+
+            // Selected roster tile roleTag (HudTextPrimary on 22% accent fill)
+            val selectedTileBg = compositeOver(accent.copy(alpha = 0.22f), CarbonSurface)
+            assertContrastAtLeast(
+                "${enemy.name} selected roleTag (HudTextPrimary on 22% accent)",
+                HudTextPrimary,
+                selectedTileBg,
+                MIN_NORMAL_TEXT_CONTRAST,
+            )
+
+            // Dossier roleClass TacticalBadge (HudTextPrimary on 18% accent fill)
+            val roleBadgeBg = compositeOver(accent.copy(alpha = 0.18f), detailCardBg)
+            assertContrastAtLeast(
+                "${enemy.name} dossier role TacticalBadge text",
+                TacticalBadgeTextColor,
+                roleBadgeBg,
                 MIN_NORMAL_TEXT_CONTRAST,
             )
         }

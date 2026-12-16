@@ -76,13 +76,13 @@ import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
+import com.example.ui.theme.WarmCarbonBorder
 import java.text.NumberFormat
 import java.util.Locale
 
-private val ShopModalSurface = Color(0xFF161C26)
-private val ShopHeroSurface = Color(0xFF1A202A)
-private val ShopCardSurface = Color(0xFF242A35)
-private val ShopOutlineWarm = Color(0xFF534434)
+internal val ShopModalSurface = Color(0xFF161C26)
+internal val ShopHeroSurface = Color(0xFF1A202A)
+internal val ShopCardSurface = Color(0xFF242A35)
 private val ShopAmberPrimary = Color(0xFFFFC174)
 private val ShopAmberCta = Color(0xFFF59E0B)
 private val ShopOnAmber = Color(0xFF2A1700)
@@ -137,7 +137,7 @@ fun ShopOverlay(
                     .fillMaxHeight(0.95f),
             color = ShopModalSurface,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, ShopOutlineWarm),
+            border = BorderStroke(1.dp, WarmCarbonBorder),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Header Bar
@@ -153,7 +153,7 @@ fun ShopOverlay(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(ShopOutlineWarm),
+                            .background(WarmCarbonBorder),
                 )
 
                 // Scrollable Modal Body (ensures zero clipping on compact landscape viewports)
@@ -275,7 +275,7 @@ fun ShopOverlay(
                                 Modifier
                                     .fillMaxWidth()
                                     .height(1.dp)
-                                    .background(ShopOutlineWarm),
+                                    .background(WarmCarbonBorder),
                         )
 
                         // 3-Column Storefront Card Grid
@@ -435,7 +435,7 @@ private fun ShopHeaderBar(
                 modifier = Modifier.testTag("shop_atom_cores_pill"),
                 color = ObsidianBackdrop,
                 shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, ShopOutlineWarm),
+                border = BorderStroke(1.dp, WarmCarbonBorder),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -483,7 +483,7 @@ private fun ShopHeaderBar(
                 modifier =
                     Modifier
                         .size(36.dp)
-                        .border(1.dp, ShopOutlineWarm, RoundedCornerShape(6.dp))
+                        .border(1.dp, WarmCarbonBorder, RoundedCornerShape(6.dp))
                         .testTag("shop_close_button"),
             ) {
                 Icon(
@@ -622,7 +622,7 @@ private fun ShopCatalogCard(
         modifier = modifier.testTag("shop_card_${item.id}"),
         color = ShopCardSurface,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, ShopOutlineWarm),
+        border = BorderStroke(1.dp, WarmCarbonBorder),
     ) {
         Column(
             modifier =
@@ -641,7 +641,7 @@ private fun ShopCatalogCard(
                                     .height(88.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(ObsidianBackdrop)
-                                    .border(1.dp, ShopOutlineWarm, RoundedCornerShape(6.dp)),
+                                    .border(1.dp, WarmCarbonBorder, RoundedCornerShape(6.dp)),
                         ) {
                             item.artRes?.let { resId ->
                                 AsyncHeroArtImage(

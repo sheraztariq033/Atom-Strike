@@ -645,13 +645,13 @@ private fun DistrictSeedControlStrip(
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = null,
-                    tint = selectedAccent,
+                    tint = HudTextPrimary,
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = "Reroll District",
                     style = MaterialTheme.typography.labelSmall,
-                    color = selectedAccent,
+                    color = HudTextPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
