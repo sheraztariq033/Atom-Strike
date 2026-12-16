@@ -195,6 +195,11 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
         }
 
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
+        }
+
         override suspend fun applyStreakRewardClaim(
             creditsDelta: Int,
             currentStreak: Int,
@@ -205,7 +210,7 @@ class DailyOpsRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + creditsDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = epochDay,
@@ -221,7 +226,7 @@ class DailyOpsRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + creditsDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
@@ -238,7 +243,7 @@ class DailyOpsRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + creditsDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,
@@ -357,7 +362,8 @@ class DailyOpsRepositoryTest {
             assertNull(repo.claimContractReward(updatedContracts.first().id))
 
             val profile = repo.careerProfile.first()
-            assertEquals(expectedCredits, profile.commandCredits)
+            assertEquals(saveResult.alloyEarned + expectedCredits, profile.alloyBalance)
+            assertEquals(0, profile.commandCredits)
             assertEquals(3, profile.completedContractsTotal)
             assertTrue(MilestoneBadge.CONTRACT_HUNTER in MilestoneBadge.parseSet(profile.unlockedBadges))
         }

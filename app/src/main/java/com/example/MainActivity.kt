@@ -433,6 +433,7 @@ internal fun AtomStrikeScreen(
                                 hudStateFlow = viewModel.hudState,
                                 profile = profile,
                                 previewedSkin = route.selectedSkin,
+                                atomCores = monetization.atomCores,
                                 cloudOwnedSkins = monetization.ownedSkins,
                                 onPreviewShip = viewModel::previewShipLive,
                                 onUnlockShip = viewModel::unlockShip,
@@ -441,6 +442,8 @@ internal fun AtomStrikeScreen(
                                 onPurchaseUpgrade = viewModel::purchaseHangarUpgrade,
                                 onPreviewSkin = viewModel::previewSkinLive,
                                 onEquipSkin = viewModel::equipSkin,
+                                onOpenShop = viewModel::openShop,
+                                onOpenDailyOps = viewModel::openDailyOps,
                                 onClose = viewModel::closeModal,
                             )
                         }
@@ -861,6 +864,8 @@ private fun HangarOverlayHost(
     hudStateFlow: StateFlow<GameHudState>,
     profile: CareerProfile,
     previewedSkin: SiloSkin,
+    atomCores: Int = 0,
+    cloudOwnedSkins: Set<String> = emptySet(),
     onPreviewShip: (DefenseShip) -> Unit,
     onUnlockShip: (DefenseShip) -> Unit,
     onEquipShip: (DefenseShip) -> Unit,
@@ -868,6 +873,8 @@ private fun HangarOverlayHost(
     onPurchaseUpgrade: (HangarUpgrade) -> Unit,
     onPreviewSkin: (SiloSkin) -> Unit,
     onEquipSkin: (SiloSkin) -> Unit,
+    onOpenShop: (() -> Unit)? = null,
+    onOpenDailyOps: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -875,6 +882,8 @@ private fun HangarOverlayHost(
         profile = profile,
         previewedShip = hud.selectedShip,
         previewedSkin = previewedSkin,
+        atomCores = atomCores,
+        cloudOwnedSkins = cloudOwnedSkins,
         onPreviewShip = onPreviewShip,
         onUnlockShip = onUnlockShip,
         onEquipShip = onEquipShip,
@@ -882,6 +891,8 @@ private fun HangarOverlayHost(
         onPurchaseUpgrade = onPurchaseUpgrade,
         onPreviewSkin = onPreviewSkin,
         onEquipSkin = onEquipSkin,
+        onOpenShop = onOpenShop,
+        onOpenDailyOps = onOpenDailyOps,
         onClose = onClose,
     )
 }

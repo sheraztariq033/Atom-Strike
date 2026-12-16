@@ -134,6 +134,45 @@ class MonetizationRepositoryTest {
             )
         }
 
+        override suspend fun spendAtomCores(
+            uid: String,
+            itemId: String,
+            coreCost: Int,
+        ): PurchaseOutcome {
+            val current =
+                cloudWallets[uid]
+                    ?: return PurchaseOutcome.Failed("Account not found.")
+            if (current.atomCores < coreCost) {
+                return PurchaseOutcome.Failed("Insufficient Atom Cores.", retryable = false)
+            }
+            return when (itemId) {
+                DefaultShopCatalog.PRODUCT_PACK_DRAFT_REROLLS -> {
+                    val updated =
+                        current.copy(
+                            atomCores = current.atomCores - coreCost,
+                            bonusDraftRerolls = current.bonusDraftRerolls + 5,
+                            lastSyncedEpochMs = 3000L,
+                        )
+                    cloudWallets[uid] = updated
+                    PurchaseOutcome.Verified(itemId, "5 Draft Rerolls added.", updated)
+                }
+
+                DefaultShopCatalog.PRODUCT_PACK_ALLOY_RESERVE -> {
+                    val updated =
+                        current.copy(
+                            atomCores = current.atomCores - coreCost,
+                            lastSyncedEpochMs = 3000L,
+                        )
+                    cloudWallets[uid] = updated
+                    PurchaseOutcome.Verified(itemId, "1,500 Alloy granted.", updated, alloyGranted = 1500)
+                }
+
+                else -> {
+                    spendAtomCoresForSkin(uid, itemId, coreCost)
+                }
+            }
+        }
+
         override suspend fun spendAtomCoresForSkin(
             uid: String,
             skinId: String,
@@ -478,6 +517,69 @@ class MonetizationRepositoryTest {
         assertEquals("STATIC PACK", withoutExpiry.title)
         assertNull(withoutExpiry.expiresAtEpochMs)
     }
+
+    @Test
+    fun spendAtomCores_forAlloyReserveAndExclusiveSkin_verifiesOnServerAndGrantsAlloy() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var online = true
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+            var totalAlloyGranted = 0
+
+            backend.cloudWallets["pilot-cores-1"] =
+                CloudWalletSnapshot(
+                    uid = "pilot-cores-1",
+                    pilotDisplayName = "Vanguard",
+                    atomCores = 3000,
+                    removeAdsOwned = false,
+                    ownedSkins = emptySet(),
+                    bonusDraftRerolls = 0,
+                    lastSyncedEpochMs = 1000L,
+                )
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-cores-1",
+                    pilotDisplayName = "Vanguard",
+                    isSignedIn = true,
+                    atomCores = 3000,
+                ),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { online },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    onAlloyGranted = { amount -> totalAlloyGranted += amount },
+                    ioDispatcher = dispatcher,
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            // Spend 600 Atom Cores on Alloy Reserve Pack -> grants 1,500 Alloy
+            val alloyOutcome = repo.purchaseProduct(null, DefaultShopCatalog.PRODUCT_PACK_ALLOY_RESERVE)
+            assertTrue(alloyOutcome is PurchaseOutcome.Verified)
+            assertEquals(2400, repo.uiState.value.atomCores)
+            assertEquals(1500, totalAlloyGranted)
+
+            // Spend 2,200 Atom Cores on shop-exclusive Emerald Vector skin
+            val skinOutcome = repo.purchaseProduct(null, SiloSkin.EMERALD_VECTOR.name)
+            assertTrue(skinOutcome is PurchaseOutcome.Verified)
+            assertEquals(200, repo.uiState.value.atomCores)
+            assertTrue(SiloSkin.EMERALD_VECTOR.name in repo.uiState.value.ownedSkins)
+
+            // Offline spend must fail closed without deducting cores
+            online = false
+            val offlineOutcome = repo.purchaseProduct(null, DefaultShopCatalog.PRODUCT_PACK_DRAFT_REROLLS)
+            assertTrue(offlineOutcome is PurchaseOutcome.Failed)
+            assertEquals(200, repo.uiState.value.atomCores)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
 
     @Test
     fun serverBackedPerks_creditDebriefCores_doubleWithRemoveAds_andConsumeStarterKitRerolls() =

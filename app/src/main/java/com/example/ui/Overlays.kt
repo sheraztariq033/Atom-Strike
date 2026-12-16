@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
@@ -849,6 +850,7 @@ fun HangarOverlay(
     previewedShip: DefenseShip,
     previewedSkin: SiloSkin,
     initialTab: HangarTab = HangarTab.SHIPS,
+    atomCores: Int = 0,
     cloudOwnedSkins: Set<String> = emptySet(),
     onPreviewShip: (DefenseShip) -> Unit,
     onUnlockShip: (DefenseShip) -> Unit,
@@ -857,6 +859,8 @@ fun HangarOverlay(
     onPurchaseUpgrade: (HangarUpgrade) -> Unit,
     onPreviewSkin: (SiloSkin) -> Unit,
     onEquipSkin: (SiloSkin) -> Unit,
+    onOpenShop: (() -> Unit)? = null,
+    onOpenDailyOps: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val isPortrait = isPortraitLayout()
@@ -873,8 +877,9 @@ fun HangarOverlay(
             profile.warheadUpgradeRank,
             profile.reactorUpgradeRank,
         ) { profile.hangarUpgradesSnapshot() }
+    val previewedSkinCloudOwned = previewedSkin.name in cloudOwnedSkins
     val previewedSkinUnlocked =
-        previewedSkin.name in cloudOwnedSkins ||
+        previewedSkinCloudOwned ||
             previewedSkin.isUnlocked(
                 profile.highestWave,
                 profile.totalBossesDefeated,
@@ -899,8 +904,8 @@ fun HangarOverlay(
                 if (isPortrait) {
                     maxWidth
                 } else {
-                    (maxWidth * 0.48f)
-                        .coerceIn(340.dp, 420.dp)
+                    (maxWidth * 0.50f)
+                        .coerceIn(360.dp, 440.dp)
                         .coerceAtMost(maxWidth)
                 }
             Surface(
@@ -915,21 +920,23 @@ fun HangarOverlay(
                 border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.72f)),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    // 1. Header Row: HANGAR title + Alloy balance pill + 48dp Close button
+                    // 1. Header Row: HANGAR title + subtitle + 48dp Close button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.armory_title),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = AegisCyan,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.semantics { heading() },
                             )
                             Text(
@@ -940,45 +947,120 @@ fun HangarOverlay(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        IconButton(
+                            onClick = onClose,
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .testTag("hangar_close_button"),
                         ) {
-                            Surface(
-                                modifier = Modifier.testTag("hangar_alloy_balance"),
-                                color = OrdnanceAmber.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.close),
+                                tint = HudTextPrimary,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    val unlockedBadgesCount =
+                        remember(profile.unlockedBadges) {
+                            MilestoneBadge.parseSet(profile.unlockedBadges).size
+                        }
+
+                    // Unified Wallet Row: Alloy + Atom Cores pills + Milestone Badges count
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier.testTag("hangar_alloy_balance"),
+                            color = OrdnanceAmber.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+                        ) {
+                            Text(
+                                text = "${fmt.format(profile.alloyBalance)} ALLOY",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OrdnanceAmber,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                maxLines = 1,
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier.testTag("hangar_cores_balance"),
+                            color = AegisCyan.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.55f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Bolt,
+                                    contentDescription = null,
+                                    tint = AegisCyan,
+                                    modifier = Modifier.size(13.dp),
+                                )
                                 Text(
-                                    text = "${fmt.format(profile.alloyBalance)} ALLOY",
+                                    text = "${fmt.format(atomCores)} CORES",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = OrdnanceAmber,
+                                    color = AegisCyan,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                     maxLines = 1,
                                 )
                             }
-                            IconButton(
-                                onClick = onClose,
-                                modifier =
-                                    Modifier
-                                        .size(48.dp)
-                                        .testTag("hangar_close_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.close),
-                                    tint = HudTextPrimary,
-                                )
-                            }
                         }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrototypeGold,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    ArmoryCreditsAndBadgesBar(profile = profile, fmt = fmt)
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (onOpenDailyOps != null) {
+                                        Modifier.clickable(onClick = onOpenDailyOps)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).testTag("hangar_daily_ops_alloy_banner"),
+                        color = ObsidianBackdrop.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.6f)),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Daily Ops & Streaks award ALLOY directly",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -1067,12 +1149,14 @@ fun HangarOverlay(
                             fontWeight = FontWeight.Bold,
                         )
                         Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SiloSkin.entries.forEach { skin ->
+                                val isCloudOwned = skin.name in cloudOwnedSkins
                                 val unlocked =
-                                    skin.name in cloudOwnedSkins ||
+                                    isCloudOwned ||
                                         skin.isUnlocked(
                                             profile.highestWave,
                                             profile.totalBossesDefeated,
@@ -1095,6 +1179,7 @@ fun HangarOverlay(
                                                     when {
                                                         !unlocked -> "Locked"
                                                         profile.selectedSkinName == skin.name -> "Equipped"
+                                                        isCloudOwned -> "Cloud Owned"
                                                         else -> "Unlocked"
                                                     }
                                             },
@@ -1122,19 +1207,94 @@ fun HangarOverlay(
                                             )
                                         }
                                     }
+                                    if (isCloudOwned) {
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(4.dp)
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ObsidianBackdrop)
+                                                    .border(1.dp, SupplyEmerald, CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CloudDone,
+                                                contentDescription = null,
+                                                tint = SupplyEmerald,
+                                                modifier = Modifier.size(9.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    if (!previewedSkinUnlocked) {
-                        Text(
-                            text = "${previewedSkin.displayName} · ${previewedSkin.unlockRuleText}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OrdnanceAmber,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("paint_locked_hint"),
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!previewedSkinUnlocked) {
+                            Text(
+                                text = "${previewedSkin.displayName} · ${previewedSkin.unlockRuleText}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OrdnanceAmber,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .testTag("paint_locked_hint"),
+                            )
+                        } else {
+                            val skinStatusText =
+                                buildString {
+                                    append(previewedSkin.displayName)
+                                    if (previewedSkinCloudOwned) {
+                                        append(" · Cloud Owned")
+                                    }
+                                    if (profile.selectedSkinName == previewedSkin.name) {
+                                        append(" · Equipped")
+                                    }
+                                }
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (previewedSkinCloudOwned) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDone,
+                                        contentDescription = null,
+                                        tint = SupplyEmerald,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                                Text(
+                                    text = skinStatusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (previewedSkinCloudOwned) SupplyEmerald else HudTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("paint_status_caption"),
+                                )
+                            }
+                        }
+                        if (onOpenShop != null) {
+                            Text(
+                                text = "PREMIUM SHOP",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AegisCyan,
+                                fontWeight = FontWeight.Bold,
+                                modifier =
+                                    Modifier
+                                        .clickable(onClick = onOpenShop)
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("hangar_premium_shop_button"),
+                            )
+                        }
                     }
                 }
             }
@@ -1181,7 +1341,31 @@ fun ArmoryOverlay(
             Spacer(modifier = Modifier.height(6.dp))
 
             val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-            ArmoryCreditsAndBadgesBar(profile = profile, fmt = fmt)
+            val unlockedBadgesCount =
+                remember(profile.unlockedBadges) {
+                    MilestoneBadge.parseSet(profile.unlockedBadges).size
+                }
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("armory_credits_bar"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "ALLOY: ${fmt.format(profile.alloyBalance)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OrdnanceAmber,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PrototypeGold,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -3279,6 +3463,7 @@ fun GameOverOverlay(
         ) {
             SiloSkin.entries.filter { skin ->
                 skin.name !in cloudOwnedSkins &&
+                    !skin.isShopExclusive &&
                     !skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills) &&
                     skin !in hud.newlyUnlockedSkins
             }
@@ -3563,7 +3748,7 @@ fun GameOverOverlay(
                                             ) {
                                                 if (hud.dailyOpBonusCredits > 0) {
                                                     Text(
-                                                        text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} CR AWARDED",
+                                                        text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} ALLOY AWARDED",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = SupplyEmerald,
                                                         fontWeight = FontWeight.Bold,

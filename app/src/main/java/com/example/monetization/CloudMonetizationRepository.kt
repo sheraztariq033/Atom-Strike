@@ -94,6 +94,12 @@ interface CloudMonetizationBackend {
         baseDebriefCores: Int,
     ): RewardOutcome
 
+    suspend fun spendAtomCores(
+        uid: String,
+        itemId: String,
+        coreCost: Int,
+    ): PurchaseOutcome = spendAtomCoresForSkin(uid, itemId, coreCost)
+
     suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig
 }
 
@@ -226,6 +232,12 @@ class FirebaseCloudMonetizationBackend(
         uid: String,
         skinId: String,
         coreCost: Int,
+    ): PurchaseOutcome = spendAtomCores(uid, skinId, coreCost)
+
+    override suspend fun spendAtomCores(
+        uid: String,
+        itemId: String,
+        coreCost: Int,
     ): PurchaseOutcome {
         if (!isFirebaseReady()) {
             return PurchaseOutcome.Failed("Cloud verification service not initialized.")
@@ -233,7 +245,8 @@ class FirebaseCloudMonetizationBackend(
         return runCatching {
             val payload =
                 hashMapOf(
-                    "skinId" to skinId,
+                    "itemId" to itemId,
+                    "skinId" to itemId,
                     "coreCost" to coreCost,
                 )
             val result =
@@ -248,20 +261,29 @@ class FirebaseCloudMonetizationBackend(
             val verified = data["verified"] as? Boolean ?: false
             if (!verified) {
                 PurchaseOutcome.Failed(
-                    reason = data["reason"] as? String ?: "Insufficient Atom Cores or skin already owned.",
+                    reason = data["reason"] as? String ?: "Insufficient Atom Cores or item unavailable.",
                     retryable = false,
                 )
             } else {
                 val refreshed = fetchWalletAndEntitlements(uid)
+                val alloyGranted = (data["alloyGranted"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+                val message =
+                    data["message"] as? String
+                        ?: if (alloyGranted > 0) {
+                            "Pack fulfilled: +$alloyGranted Hangar Alloy added."
+                        } else {
+                            "Item unlocked and synced across devices."
+                        }
                 PurchaseOutcome.Verified(
-                    productId = skinId,
-                    message = "Skin unlocked and synced across devices.",
+                    productId = itemId,
+                    message = message,
                     updatedWallet = refreshed,
+                    alloyGranted = alloyGranted,
                 )
             }
         }.getOrElse { error ->
             PurchaseOutcome.Failed(
-                reason = error.localizedMessage ?: "Unable to verify skin purchase. Please retry.",
+                reason = error.localizedMessage ?: "Unable to verify Atom Core purchase. Please retry.",
                 retryable = true,
             )
         }
@@ -525,6 +547,7 @@ class CloudMonetizationRepository(
     private val backend: CloudMonetizationBackend = FirebaseCloudMonetizationBackend(context),
     private val rewardedAdGateway: RewardedAdGateway = AdMediationManager(context),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onAlloyGranted: (suspend (Int) -> Unit)? = null,
 ) : MonetizationGateway,
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -1079,12 +1102,12 @@ class CloudMonetizationRepository(
                 return@withContext PurchaseOutcome.Failed(msg, retryable = true)
             }
 
-            val skinOffer =
+            val coreOffer =
                 _uiState.value.catalog.items.firstOrNull {
                     it.productId == productId && it.currency == ShopPurchaseCurrency.ATOM_CORES
                 }
-            if (skinOffer != null) {
-                return@withContext purchaseSkinWithAtomCores(skinOffer)
+            if (coreOffer != null) {
+                return@withContext purchaseItemWithAtomCores(coreOffer)
             }
 
             val details = liveProductDetails[productId]
@@ -1121,10 +1144,10 @@ class CloudMonetizationRepository(
             }
         }
 
-    private suspend fun purchaseSkinWithAtomCores(item: ShopOfferItem): PurchaseOutcome {
+    private suspend fun purchaseItemWithAtomCores(item: ShopOfferItem): PurchaseOutcome {
         val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
         if (uid.isBlank()) {
-            val msg = "Sign in to your Pilot Account to unlock cloud-synced Silo Skins."
+            val msg = "Sign in to your Pilot Account to spend Atom Cores."
             _uiState.update { it.copy(statusMessage = msg, isErrorMessage = true) }
             return PurchaseOutcome.Failed(msg, retryable = true)
         }
@@ -1134,8 +1157,8 @@ class CloudMonetizationRepository(
             return PurchaseOutcome.Failed(msg, retryable = false)
         }
 
-        _uiState.update { it.copy(isBusy = true, statusMessage = "Verifying skin unlock with server...", isErrorMessage = false) }
-        val outcome = backend.spendAtomCoresForSkin(uid, item.skinIdGranted ?: item.productId, item.coreCost)
+        _uiState.update { it.copy(isBusy = true, statusMessage = "Verifying Atom Core purchase with server...", isErrorMessage = false) }
+        val outcome = backend.spendAtomCores(uid, item.skinIdGranted ?: item.productId, item.coreCost)
         handlePurchaseOutcome(outcome)
         return outcome
     }
@@ -1171,6 +1194,9 @@ class CloudMonetizationRepository(
         when (outcome) {
             is PurchaseOutcome.Verified -> {
                 outcome.updatedWallet?.let { persistSnapshotToRoom(it) }
+                if (outcome.alloyGranted > 0) {
+                    onAlloyGranted?.invoke(outcome.alloyGranted)
+                }
                 _uiState.update { current ->
                     val w = outcome.updatedWallet
                     current.copy(

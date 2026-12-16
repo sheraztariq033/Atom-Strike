@@ -8,6 +8,7 @@ const {
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
+  spendAtomCores,
   spendAtomCoresForSkin,
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
@@ -267,6 +268,27 @@ function createInMemoryFirestoreEmulator() {
         duplicate: false,
         coresAwarded: coresToGrant,
         message: `Remove Ads Pass verified — +${coresToGrant} Atom Cores credited.`,
+        wallet: nextWallet,
+      };
+    },
+    async spendCoresForPack({ uid, packId, pack, nowMs }) {
+      const wallet = this.getWallet(uid);
+      if (wallet.atomCores < pack.cost) {
+        return { verified: false, code: "INSUFFICIENT_CORES", reason: "Insufficient Atom Cores." };
+      }
+      const nextWallet = {
+        ...wallet,
+        atomCores: wallet.atomCores - pack.cost,
+        bonusDraftRerolls: wallet.bonusDraftRerolls + (pack.bonusDraftRerolls || 0),
+        updatedAtMs: nowMs,
+      };
+      wallets.set(uid, nextWallet);
+      return {
+        verified: true,
+        code: "FULFILLED",
+        packId,
+        alloyGranted: pack.alloyGranted || 0,
+        bonusDraftRerollsGranted: pack.bonusDraftRerolls || 0,
         wallet: nextWallet,
       };
     },
@@ -767,4 +789,66 @@ test("claimRemoveAdsDebriefBonus verifies Remove Ads entitlement, caps at 2500 c
   assert.equal(replay.duplicate, true);
   assert.equal(replay.coresAwarded, 0);
   assert.equal(store.getWallet("pilot-007").atomCores, 2500);
+});
+
+test("spendAtomCores validates and fulfills exclusive skins and tactical packs atomically", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1 };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  await verifyPlayPurchase({
+    uid: "pilot-006",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_cores_5750",
+    purchaseToken: "tok_cores_5750_packs",
+    store,
+    playApi,
+  });
+
+  // Unlock shop-exclusive skin EMERALD_VECTOR (2200 cores)
+  const exclusiveSkinRes = await spendAtomCores({
+    uid: "pilot-006",
+    itemId: "EMERALD_VECTOR",
+    store,
+  });
+  assert.equal(exclusiveSkinRes.verified, true);
+  assert.equal(store.getWallet("pilot-006").atomCores, 5750 - 2200);
+  assert.deepEqual(store.getEntitlements("pilot-006").ownedSkins, ["EMERALD_VECTOR"]);
+
+  // Purchase Draft Reroll Pack (400 cores -> +5 rerolls)
+  const rerollPackRes = await spendAtomCores({
+    uid: "pilot-006",
+    itemId: "pack_tactical_rerolls_5",
+    store,
+  });
+  assert.equal(rerollPackRes.verified, true);
+  assert.equal(rerollPackRes.code, "FULFILLED");
+  assert.equal(rerollPackRes.bonusDraftRerollsGranted, 5);
+  assert.equal(rerollPackRes.alloyGranted, 0);
+  assert.equal(store.getWallet("pilot-006").atomCores, 5750 - 2200 - 400);
+  assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 5);
+
+  // Purchase Alloy Reserve Pack (600 cores -> +1500 alloy)
+  const alloyPackRes = await spendAtomCores({
+    uid: "pilot-006",
+    itemId: "pack_alloy_reserve_1500",
+    store,
+  });
+  assert.equal(alloyPackRes.verified, true);
+  assert.equal(alloyPackRes.code, "FULFILLED");
+  assert.equal(alloyPackRes.alloyGranted, 1500);
+  assert.equal(store.getWallet("pilot-006").atomCores, 5750 - 2200 - 400 - 600);
+
+  // Unknown item ID rejected
+  const invalidRes = await spendAtomCores({
+    uid: "pilot-006",
+    itemId: "unknown_pack_999",
+    store,
+  });
+  assert.equal(invalidRes.verified, false);
+  assert.equal(invalidRes.code, "INVALID_ITEM");
 });

@@ -256,6 +256,9 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                         )
                         """.trimIndent(),
                     )
+                    db.execSQL(
+                        "UPDATE career_profile SET alloyBalance = alloyBalance + MAX(commandCredits, 0), commandCredits = 0",
+                    )
                 }
             }
 

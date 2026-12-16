@@ -62,6 +62,21 @@ const SKIN_CORE_PRICES = Object.freeze({
   ARCTIC_AEGIS: 1200,
   SOLAR_TITAN: 1800,
   OBSIDIAN_STEALTH: 2400,
+  EMERALD_VECTOR: 2200,
+  CRIMSON_STRIKE: 2800,
+});
+
+const TACTICAL_PACK_CATALOG = Object.freeze({
+  pack_tactical_rerolls_5: {
+    cost: 400,
+    bonusDraftRerolls: 5,
+    alloyGranted: 0,
+  },
+  pack_alloy_reserve_1500: {
+    cost: 600,
+    bonusDraftRerolls: 0,
+    alloyGranted: 1500,
+  },
 });
 
 function hashPurchaseToken(purchaseToken) {
@@ -386,7 +401,33 @@ async function claimRemoveAdsDoubleCores({
 }
 
 /**
- * Atomically spends Atom Cores on the server to unlock a Silo Skin entitlement.
+ * Atomically spends Atom Cores on the server to unlock a Silo Skin entitlement
+ * or fulfill a tactical pack (Draft Rerolls / Alloy Reserve).
+ */
+async function spendAtomCores({ uid, itemId, skinId, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const targetId = itemId || skinId;
+  if (!targetId || typeof targetId !== "string") {
+    return { verified: false, code: "INVALID_ITEM", reason: "Missing itemId or skinId." };
+  }
+
+  const skinCost = SKIN_CORE_PRICES[targetId];
+  if (skinCost) {
+    return store.spendCoresForSkin({ uid, skinId: targetId, cost: skinCost, nowMs });
+  }
+
+  const pack = TACTICAL_PACK_CATALOG[targetId];
+  if (pack) {
+    return store.spendCoresForPack({ uid, packId: targetId, pack, nowMs });
+  }
+
+  return { verified: false, code: "INVALID_ITEM", reason: `Unknown itemId: ${targetId}` };
+}
+
+/**
+ * Backward-compatible wrapper for unlocking a Silo Skin with Atom Cores.
  */
 async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() }) {
   if (!uid) {
@@ -467,10 +508,12 @@ module.exports = {
   MAX_DEBRIEF_CORES,
   MAX_DEBRIEF_BONUS_CORES,
   computeDebriefAtomCores,
+  TACTICAL_PACK_CATALOG,
   hashPurchaseToken,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
+  spendAtomCores,
   spendAtomCoresForSkin,
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,

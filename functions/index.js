@@ -9,6 +9,7 @@ const {
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
+  spendAtomCores,
   spendAtomCoresForSkin,
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
@@ -384,6 +385,36 @@ function createFirestoreStore() {
         };
       });
     },
+
+    async spendCoresForPack({ uid, packId, pack, nowMs }) {
+      return db.runTransaction(async (tx) => {
+        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
+        const walletSnap = await tx.get(walletRef);
+        const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
+        if ((wallet.atomCores || 0) < pack.cost) {
+          return { verified: false, code: "INSUFFICIENT_CORES", reason: "Insufficient Atom Cores." };
+        }
+        const nextWallet = {
+          ...wallet,
+          atomCores: (wallet.atomCores || 0) - pack.cost,
+          bonusDraftRerolls: (wallet.bonusDraftRerolls || 0) + (pack.bonusDraftRerolls || 0),
+          updatedAtMs: nowMs,
+        };
+        tx.set(walletRef, nextWallet, { merge: true });
+        return {
+          verified: true,
+          code: "FULFILLED",
+          packId,
+          alloyGranted: pack.alloyGranted || 0,
+          bonusDraftRerollsGranted: pack.bonusDraftRerolls || 0,
+          message:
+            pack.alloyGranted > 0
+              ? `Pack fulfilled: +${pack.alloyGranted} Hangar Alloy synced.`
+              : `Pack fulfilled: +${pack.bonusDraftRerolls} Draft Rerolls synced.`,
+          wallet: nextWallet,
+        };
+      });
+    },
   };
 }
 
@@ -439,9 +470,10 @@ exports.spendAtomCores = onCall({ enforceAppCheck: true }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Firebase Auth ID token is required.");
   }
-  const { skinId } = request.data || {};
-  return spendAtomCoresForSkin({
+  const { itemId, skinId } = request.data || {};
+  return spendAtomCores({
     uid: request.auth.uid,
+    itemId: itemId || skinId,
     skinId,
     store: createFirestoreStore(),
   });

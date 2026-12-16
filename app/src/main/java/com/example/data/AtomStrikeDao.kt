@@ -151,10 +151,13 @@ interface CareerProfileDao {
     @Query("UPDATE career_profile SET currentStreak = 0 WHERE id = 1")
     suspend fun resetCurrentStreak()
 
+    @Query("UPDATE career_profile SET alloyBalance = alloyBalance + :alloyDelta WHERE id = 1")
+    suspend fun addAlloy(alloyDelta: Int)
+
     @Query(
         """
         UPDATE career_profile
-        SET commandCredits = commandCredits + :creditsDelta,
+        SET alloyBalance = alloyBalance + :creditsDelta,
             currentStreak = :currentStreak,
             bestStreak = :bestStreak,
             lastStreakEpochDay = :epochDay,
@@ -174,7 +177,7 @@ interface CareerProfileDao {
     @Query(
         """
         UPDATE career_profile
-        SET commandCredits = commandCredits + :creditsDelta,
+        SET alloyBalance = alloyBalance + :creditsDelta,
             completedContractsTotal = completedContractsTotal + 1,
             unlockedBadges = :unlockedBadges
         WHERE id = 1
@@ -188,7 +191,7 @@ interface CareerProfileDao {
     @Query(
         """
         UPDATE career_profile
-        SET commandCredits = commandCredits + :creditsDelta,
+        SET alloyBalance = alloyBalance + :creditsDelta,
             currentStreak = :currentStreak,
             bestStreak = :bestStreak,
             lastStreakEpochDay = :lastStreakEpochDay,
