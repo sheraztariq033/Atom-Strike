@@ -98,18 +98,6 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) {
-            profile.value =
-                (profile.value ?: CareerProfile()).copy(
-                    dailyBountyEpochDay = epochDay,
-                    dailyBountyProgress = progress,
-                    dailyBountyClaimed = true,
-                )
-        }
-
         override suspend fun updateTutorialCompleted(completed: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
@@ -170,10 +158,6 @@ class DailyOpsRepositoryTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
@@ -184,10 +168,19 @@ class DailyOpsRepositoryTest {
                     highestScore = maxOf(current.highestScore, score),
                     totalRuns = current.totalRuns + 1,
                     alloyBalance = current.alloyBalance + alloyEarned,
-                    dailyBountyEpochDay = dailyBountyEpochDay,
-                    dailyBountyProgress = dailyBountyProgress,
-                    dailyBountyClaimed = dailyBountyClaimed,
-                    loginStreakDays = loginStreakDays,
+                )
+        }
+
+        override suspend fun syncLegacyStreak(
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
+        ) {
+            profile.value =
+                (profile.value ?: CareerProfile()).copy(
+                    currentStreak = currentStreak,
+                    bestStreak = bestStreak,
+                    lastStreakEpochDay = lastStreakEpochDay,
                 )
         }
 
@@ -197,6 +190,7 @@ class DailyOpsRepositoryTest {
 
         override suspend fun applyStreakRewardClaim(
             creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
@@ -206,6 +200,7 @@ class DailyOpsRepositoryTest {
             profile.value =
                 current.copy(
                     commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = epochDay,
@@ -398,20 +393,27 @@ class DailyOpsRepositoryTest {
 
             // Consecutive days 2..7
             var unlockedDay7Badge = false
+            var day7AlloyAwarded = 0
             for (day in 2..7) {
                 currentDay += 1L
                 val claim = repo.claimDailyStreakReward()
                 assertNotNull(claim)
                 assertEquals(day, claim!!.dayNumber)
                 assertEquals(DailyOpsGenerator.streakRewardCredits(day), claim.creditsAwarded)
+                assertEquals(DailyOpsGenerator.streakRewardAlloy(day), claim.alloyAwarded)
+                if (day == 7) {
+                    day7AlloyAwarded = claim.alloyAwarded
+                }
                 if (claim.unlockedBadge == MilestoneBadge.STREAK_7_SILO) {
                     unlockedDay7Badge = true
                 }
             }
             assertTrue(unlockedDay7Badge)
+            assertEquals(250, day7AlloyAwarded)
             val day7Profile = repo.careerProfile.first()
             assertEquals(7, day7Profile.currentStreak)
             assertEquals(7, day7Profile.bestStreak)
+            assertTrue(day7Profile.alloyBalance >= 250)
             assertTrue(MilestoneBadge.STREAK_7_SILO in MilestoneBadge.parseSet(day7Profile.unlockedBadges))
 
             // Miss 1 UTC day (jump +2 days) -> streak resets to 1 on next activity

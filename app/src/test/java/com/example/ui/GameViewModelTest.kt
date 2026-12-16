@@ -83,12 +83,6 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(reducedMotionEnabled = enabled)
         }
 
-        override suspend fun claimDailyBounty(): Boolean {
-            if (failOnWrites) throw SQLiteException("Simulated claimDailyBounty failure")
-            profileFlow.value = profileFlow.value.copy(dailyBountyClaimed = true)
-            return true
-        }
-
         override suspend fun recordCompletedRun(
             score: Int,
             waveReached: Int,
@@ -139,11 +133,6 @@ class GameViewModelTest {
 
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) = Unit
-
         override suspend fun updateSelectedShip(shipName: String) = Unit
 
         override suspend fun updateStoryProgress(
@@ -173,16 +162,19 @@ class GameViewModelTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
+        ) = Unit
+
+        override suspend fun syncLegacyStreak(
+            currentStreak: Int,
+            bestStreak: Int,
+            lastStreakEpochDay: Long,
         ) = Unit
 
         override suspend fun resetCurrentStreak() = Unit
 
         override suspend fun applyStreakRewardClaim(
             creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,

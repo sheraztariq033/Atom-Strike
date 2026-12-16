@@ -1,15 +1,20 @@
 package com.example
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.ContractMetricType
+import com.example.data.DailyContractRecord
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.ui.TitleOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -19,100 +24,243 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w800dp-h400dp-land")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w892dp-h412dp-land-xxhdpi")
 class TitleOverlayDailyBountyTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun captureWindowToFile(path: String) {
+        composeRule.waitForIdle()
+        Thread.sleep(250L)
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val root = composeRule.activity.window.decorView
+            if (root.width > 0 && root.height > 0) {
+                val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                root.draw(canvas)
+                File(path).parentFile?.mkdirs()
+                FileOutputStream(File(path)).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+        }
+    }
+
+    private fun sampleContracts(epochDay: Long): List<DailyContractRecord> =
+        listOf(
+            DailyContractRecord(
+                id = "${epochDay}_0",
+                epochDay = epochDay,
+                slotIndex = 0,
+                templateId = "INTERCEPT_HOSTILES",
+                title = "INTERCEPT 120 HOSTILES",
+                metricType = ContractMetricType.KILLS.name,
+                targetMapName = null,
+                targetValue = 120,
+                progress = 120,
+                rewardCredits = 100,
+                isClaimed = false,
+            ),
+            DailyContractRecord(
+                id = "${epochDay}_1",
+                epochDay = epochDay,
+                slotIndex = 1,
+                templateId = "SURVIVE_WAVE",
+                title = "SURVIVE TO WAVE 6",
+                metricType = ContractMetricType.WAVE_REACHED.name,
+                targetMapName = null,
+                targetValue = 6,
+                progress = 6,
+                rewardCredits = 150,
+                isClaimed = true,
+            ),
+            DailyContractRecord(
+                id = "${epochDay}_2",
+                epochDay = epochDay,
+                slotIndex = 2,
+                templateId = "DEFEAT_BOSSES",
+                title = "DEFEAT 2 BOSS UNITS",
+                metricType = ContractMetricType.BOSSES_DEFEATED.name,
+                targetMapName = null,
+                targetValue = 2,
+                progress = 0,
+                rewardCredits = 200,
+                isClaimed = false,
+            ),
+        )
 
     @Test
-    fun titleOverlay_displaysDailyBountyStreakClaimButtonWith48dpTargetAndScoresBadge() {
-        var claimedClicks = 0
-        // Epoch day 20000 -> INTERCEPT 80 HOSTILES (target 80)
-        val claimableProfile =
+    fun titleOverlay_landscape_rendersRpgLobbyBarAndSingleDailyOpsPillWithoutDailyBountyStrip() {
+        val epochDay = 20_555L
+        var armoryClicks = 0
+        var shopClicks = 0
+        var dailyOpsClicks = 0
+        val profile =
             CareerProfile(
-                totalKills = 600, // Silver (2)
-                totalBossesDefeated = 5, // Silver (2)
-                highestWave = 10, // Silver (2)
-                totalRuns = 10, // Silver (2) -> 8/16 total
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = false,
-                loginStreakDays = 4,
+                totalKills = 600,
+                totalBossesDefeated = 5,
+                highestWave = 10,
+                totalRuns = 10,
+                alloyBalance = 2_450,
+                commandCredits = 1_200,
+                selectedShipName = DefenseShip.VANGUARD_SILO.name,
+                currentStreak = 3,
+                lastStreakEpochDay = epochDay - 1L,
+                lastStreakRewardClaimedEpochDay = epochDay - 1L,
             )
 
         composeRule.setContent {
             AtomStrikeTheme {
                 TitleOverlay(
-                    profile = claimableProfile,
-                    selectedMap = BattleMap.TOKYO,
+                    profile = profile,
+                    selectedMap = BattleMap.NEW_YORK,
                     selectedDifficulty = DifficultyMode.STANDARD,
+                    atomCores = 85,
                     reducedMotionEnabled = true,
+                    dailyContracts = sampleContracts(epochDay),
+                    todayEpochDay = epochDay,
                     onSelectDifficulty = {},
                     onPlayNow = {},
+                    onOpenDailyOps = { dailyOpsClicks++ },
                     onOpenMaps = {},
-                    onOpenArmory = {},
+                    onOpenArmory = { armoryClicks++ },
+                    onOpenShop = { shopClicks++ },
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
-                    onClaimDailyBounty = { claimedClicks++ },
-                    currentEpochDay = 20_000L,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("daily_bounty_strip").assertIsDisplayed()
-        composeRule.onNodeWithText("DAY 4 STREAK").assertIsDisplayed()
-        composeRule.onNodeWithText("80 / 80").assertIsDisplayed()
+        val screenshotPath =
+            System.getenv("CAPTURE_LOBBY_LANDSCAPE_SCREENSHOT")
+                ?: System.getProperty("captureLobbyLandscapeScreenshot")
+        if (!screenshotPath.isNullOrBlank()) {
+            captureWindowToFile(screenshotPath)
+        }
+
+        // Legacy DailyBountyStrip must not exist
+        composeRule.onNodeWithTag("daily_bounty_strip").assertDoesNotExist()
+
+        // Unified DailyOpsStatusPill
         composeRule
-            .onNodeWithTag("daily_bounty_claim_button")
+            .onNodeWithTag("title_daily_ops_pill")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertWidthIsAtLeast(48.dp)
             .performClick()
+        composeRule.onNodeWithText("STREAK D4", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("OPS 2/3", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(1, dailyOpsClicks)
 
-        assertEquals(1, claimedClicks)
+        // RPG resource bar & equipped ship pills with tap shortcuts
+        composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("title_alloy_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText("2,450 ALLOY", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule
+            .onNodeWithTag("title_credits_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText("1,200 CR", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule
+            .onNodeWithTag("title_cores_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText("85 CORES", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule
+            .onNodeWithTag("title_equipped_ship_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText("VANGUARD SILO", useUnmergedTree = true).assertIsDisplayed()
+
+        assertEquals(3, armoryClicks)
+        assertEquals(1, shopClicks)
+
+        // Career milestone badge remains active on Leaderboard dock button
         composeRule.onNodeWithTag("scores_milestone_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("8/16", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
-    fun titleOverlay_displaysClaimedBadgeAfterDailyBountyIsClaimed() {
-        val claimedProfile =
+    @Config(sdk = [36], qualifiers = "w640dp-h360dp-land-xxhdpi")
+    fun titleOverlay_compactLandscape_rendersRpgLobbyBarAndSingleDailyOpsPillWithoutDailyBountyStrip() {
+        val epochDay = 20_555L
+        var armoryClicks = 0
+        var shopClicks = 0
+        val profile =
             CareerProfile(
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = true,
-                loginStreakDays = 5,
+                alloyBalance = 2_450,
+                commandCredits = 1_200,
+                selectedShipName = DefenseShip.VANGUARD_SILO.name,
+                currentStreak = 3,
+                lastStreakEpochDay = epochDay - 1L,
+                lastStreakRewardClaimedEpochDay = epochDay - 1L,
             )
 
         composeRule.setContent {
             AtomStrikeTheme {
                 TitleOverlay(
-                    profile = claimedProfile,
-                    selectedMap = BattleMap.TOKYO,
+                    profile = profile,
+                    selectedMap = BattleMap.NEW_YORK,
                     selectedDifficulty = DifficultyMode.STANDARD,
-                    reducedMotionEnabled = false,
+                    atomCores = 85,
+                    reducedMotionEnabled = true,
+                    dailyContracts = sampleContracts(epochDay),
+                    todayEpochDay = epochDay,
                     onSelectDifficulty = {},
                     onPlayNow = {},
+                    onOpenDailyOps = {},
                     onOpenMaps = {},
-                    onOpenArmory = {},
+                    onOpenArmory = { armoryClicks++ },
+                    onOpenShop = { shopClicks++ },
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
-                    onClaimDailyBounty = {},
-                    currentEpochDay = 20_000L,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("daily_bounty_claimed_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("CLAIMED").assertIsDisplayed()
-        composeRule.onNodeWithText("DAY 5 STREAK").assertIsDisplayed()
+        val screenshotPath =
+            System.getenv("CAPTURE_LOBBY_PORTRAIT_SCREENSHOT")
+                ?: System.getProperty("captureLobbyPortraitScreenshot")
+        if (!screenshotPath.isNullOrBlank()) {
+            captureWindowToFile(screenshotPath)
+        }
+
+        composeRule.onNodeWithTag("daily_bounty_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule
+            .onNodeWithTag("title_equipped_ship_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule
+            .onNodeWithTag("title_cores_pill")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, armoryClicks)
+        assertEquals(1, shopClicks)
     }
 }

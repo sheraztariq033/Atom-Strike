@@ -319,6 +319,7 @@ internal fun AtomStrikeScreen(
                                 profile = profile,
                                 selectedMap = route.selectedMap,
                                 selectedDifficulty = route.difficulty,
+                                atomCores = monetization.atomCores,
                                 savedCheckpoint = savedCheckpoint,
                                 reducedMotionEnabled = isReducedMotion,
                                 dailyContracts = dailyContracts,
@@ -335,7 +336,6 @@ internal fun AtomStrikeScreen(
                                 onToggleSfx = viewModel::toggleSfx,
                                 onToggleHaptics = viewModel::toggleHaptics,
                                 onToggleReducedMotion = viewModel::toggleReducedMotion,
-                                onClaimDailyBounty = viewModel::claimDailyBounty,
                                 restoreFocusModal = restoreTitleFocusModal,
                                 onFocusRestored = { restoreTitleFocusModal = null },
                             )

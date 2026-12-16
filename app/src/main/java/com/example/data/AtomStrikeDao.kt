@@ -74,20 +74,6 @@ interface CareerProfileDao {
         rewardAlloy: Int,
     )
 
-    @Query(
-        """
-        UPDATE career_profile
-        SET dailyBountyEpochDay = :epochDay,
-            dailyBountyProgress = :progress,
-            dailyBountyClaimed = 1
-        WHERE id = 1
-        """,
-    )
-    suspend fun updateDailyBountyClaimed(
-        epochDay: Long,
-        progress: Int,
-    )
-
     @Query("UPDATE career_profile SET selectedShipName = :shipName WHERE id = 1")
     suspend fun updateSelectedShip(shipName: String)
 
@@ -128,11 +114,7 @@ interface CareerProfileDao {
             highestWave = MAX(highestWave, :waveReached),
             highestScore = MAX(highestScore, :score),
             totalRuns = totalRuns + 1,
-            alloyBalance = alloyBalance + :alloyEarned,
-            dailyBountyEpochDay = :dailyBountyEpochDay,
-            dailyBountyProgress = :dailyBountyProgress,
-            dailyBountyClaimed = :dailyBountyClaimed,
-            loginStreakDays = :loginStreakDays
+            alloyBalance = alloyBalance + :alloyEarned
         WHERE id = 1
         """,
     )
@@ -142,10 +124,21 @@ interface CareerProfileDao {
         kills: Int,
         bossesDefeated: Int,
         alloyEarned: Int,
-        dailyBountyEpochDay: Long,
-        dailyBountyProgress: Int,
-        dailyBountyClaimed: Boolean,
-        loginStreakDays: Int,
+    )
+
+    @Query(
+        """
+        UPDATE career_profile
+        SET currentStreak = :currentStreak,
+            bestStreak = :bestStreak,
+            lastStreakEpochDay = :lastStreakEpochDay
+        WHERE id = 1
+        """,
+    )
+    suspend fun syncLegacyStreak(
+        currentStreak: Int,
+        bestStreak: Int,
+        lastStreakEpochDay: Long,
     )
 
     @Query("UPDATE career_profile SET currentStreak = 0 WHERE id = 1")
@@ -155,6 +148,7 @@ interface CareerProfileDao {
         """
         UPDATE career_profile
         SET commandCredits = commandCredits + :creditsDelta,
+            alloyBalance = alloyBalance + :alloyDelta,
             currentStreak = :currentStreak,
             bestStreak = :bestStreak,
             lastStreakEpochDay = :epochDay,
@@ -165,6 +159,7 @@ interface CareerProfileDao {
     )
     suspend fun applyStreakRewardClaim(
         creditsDelta: Int,
+        alloyDelta: Int = 0,
         currentStreak: Int,
         bestStreak: Int,
         epochDay: Long,

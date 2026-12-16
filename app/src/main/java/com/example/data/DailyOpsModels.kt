@@ -111,6 +111,7 @@ data class StreakClaimResult(
     val creditsAwarded: Int,
     val newStreak: Int,
     val unlockedBadge: MilestoneBadge?,
+    val alloyAwarded: Int = 0,
 )
 
 data class ContractClaimResult(
@@ -121,6 +122,7 @@ data class ContractClaimResult(
 
 object DailyOpsGenerator {
     const val MILLIS_PER_DAY: Long = 86_400_000L
+    const val DAY_7_BONUS_ALLOY: Int = 250
 
     private val streakRewards = intArrayOf(50, 75, 100, 150, 200, 250, 500)
 
@@ -185,6 +187,8 @@ object DailyOpsGenerator {
         val index = (dayNumber - 1).coerceIn(0, streakRewards.lastIndex)
         return streakRewards[index]
     }
+
+    fun streakRewardAlloy(dayNumber: Int): Int = if (dayNumber == 7) DAY_7_BONUS_ALLOY else 0
 
     fun computeStreakDayStates(
         profile: CareerProfile,

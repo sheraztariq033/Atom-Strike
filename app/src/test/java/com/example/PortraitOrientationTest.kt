@@ -168,6 +168,9 @@ class PortraitOrientationTest {
                 highestWave = 14,
                 highestScore = 148_250,
                 totalRuns = 12,
+                alloyBalance = 2_450,
+                commandCredits = 1_200,
+                selectedShipName = DefenseShip.VANGUARD_SILO.name,
                 selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
                 selectedDifficultyName = DifficultyMode.STANDARD.name,
                 selectedMapName = BattleMap.LONDON.name,
@@ -188,6 +191,7 @@ class PortraitOrientationTest {
                         profile = profile,
                         selectedDifficulty = selectedDiff,
                         selectedMap = BattleMap.LONDON,
+                        atomCores = 85,
                         onSelectDifficulty = { selectedDiff = it },
                         onPlayNow = { playClicks++ },
                         onOpenMaps = { mapsClicks++ },
@@ -205,9 +209,12 @@ class PortraitOrientationTest {
         maybeCaptureScreenshot("portrait_title.png")
 
         composeRule.onNodeWithText("ATOM STRIKE").assertIsDisplayed()
-        composeRule.onNodeWithText("148,250").assertIsDisplayed()
-        composeRule.onNodeWithText("420").assertIsDisplayed()
-        composeRule.onNodeWithText("14").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
+        composeRule.onNodeWithText("2,450 ALLOY", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1,200 CR", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("85 CORES", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("title_equipped_ship_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()
         composeRule.onNodeWithText("3D CITY").assertIsDisplayed()
         composeRule.onNodeWithText("LONDON · THAMES").assertIsDisplayed()
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -841,11 +842,18 @@ fun CombatHud(
                             onFireTap = onFireAtCurrentAim,
                         )
                         // Compact visual Magazine / Heat / Reload pill (tap to manual reload)
+                        val effectiveReload =
+                            if (weapon.isReloading) {
+                                weapon.reloadProgress.coerceIn(0f, 1f)
+                            } else {
+                                hud.reloadProgress.coerceIn(0f, 1f)
+                            }
                         Surface(
                             modifier =
                                 Modifier
+                                    .heightIn(min = MinTouchTargetDp)
                                     .testTag("hud_weapon_telemetry")
-                                    .clickable(onClick = onReloadWeapon),
+                                    .clickable(role = Role.Button, onClick = onReloadWeapon),
                             color = CarbonGlass,
                             shape = RoundedCornerShape(10.dp),
                             border =
@@ -855,6 +863,7 @@ fun CombatHud(
                                         when {
                                             weapon.isOverheated -> SignalCrimson
                                             weapon.isReloading -> OrdnanceAmber
+                                            highlightReloadStrip -> activeAccent
                                             else -> CarbonBorder
                                         },
                                 ),
@@ -895,7 +904,7 @@ fun CombatHud(
                                     modifier =
                                         Modifier
                                             .width(96.dp)
-                                            .height(5.dp)
+                                            .height(4.dp)
                                             .clip(RoundedCornerShape(3.dp))
                                             .background(Color(0x33FFFFFF)),
                                 ) {
@@ -903,7 +912,7 @@ fun CombatHud(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth(weapon.heat.coerceIn(0.04f, 1f))
-                                                .height(5.dp)
+                                                .height(4.dp)
                                                 .background(
                                                     when {
                                                         weapon.isOverheated -> SignalCrimson
@@ -913,6 +922,31 @@ fun CombatHud(
                                                 ),
                                     )
                                 }
+                                // Unified Reload Progress Indicator with accessibility semantics
+                                TacticalProgressMeter(
+                                    current = effectiveReload,
+                                    max = 1f,
+                                    barColor =
+                                        when {
+                                            weapon.isReloading -> OrdnanceAmber
+                                            effectiveReload >= 0.98f || highlightReloadStrip -> activeAccent
+                                            else -> activeAccent.copy(alpha = 0.6f)
+                                        },
+                                    label = stringResource(R.string.a11y_reload_progress),
+                                    stateText =
+                                        stringResource(
+                                            R.string.a11y_percent_format,
+                                            (effectiveReload * 100).roundToInt(),
+                                        ),
+                                    barHeight = if (highlightReloadStrip && !freezePulses) 5.dp else 4.dp,
+                                    cornerRadius = 3.dp,
+                                    trackColor = if (highlightReloadStrip) activeAccent.copy(alpha = 0.28f) else CarbonSurface,
+                                    border = if (highlightReloadStrip) BorderStroke(1.dp, activeAccent) else null,
+                                    modifier =
+                                        Modifier
+                                            .width(96.dp)
+                                            .testTag("hud_weapon_reload_meter"),
+                                )
                             }
                         }
                     }
@@ -976,51 +1010,19 @@ fun CombatHud(
                                 }
                             }
 
-                            // Integrated Role Readout + Silo Tube Reload Strip
-                            Row(
+                            // Integrated Role Readout
+                            Text(
+                                text = activeRoleText,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .widthIn(min = 236.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = activeRoleText,
-                                    modifier = Modifier.testTag("warhead_role_text"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextPrimary.copy(alpha = 0.92f),
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = if (expandedFontScale) 2 else 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val clampedReload = hud.reloadProgress.coerceIn(0f, 1f)
-                                TacticalProgressMeter(
-                                    current = clampedReload,
-                                    max = 1f,
-                                    barColor =
-                                        if (hud.reloadProgress >= 0.98f || highlightReloadStrip) {
-                                            activeAccent
-                                        } else {
-                                            activeAccent.copy(alpha = 0.6f)
-                                        },
-                                    label = stringResource(R.string.a11y_reload_progress),
-                                    stateText =
-                                        stringResource(
-                                            R.string.a11y_percent_format,
-                                            (clampedReload * 100).roundToInt(),
-                                        ),
-                                    barHeight = if (highlightReloadStrip && !freezePulses) 6.dp else 5.dp,
-                                    cornerRadius = 3.dp,
-                                    trackColor = if (highlightReloadStrip) activeAccent.copy(alpha = 0.28f) else CarbonSurface,
-                                    border = if (highlightReloadStrip) BorderStroke(1.dp, activeAccent) else null,
-                                    modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .widthIn(min = 48.dp)
-                                            .testTag("hud_reload_meter"),
-                                )
-                            }
+                                        .testTag("warhead_role_text"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HudTextPrimary.copy(alpha = 0.92f),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = if (expandedFontScale) 2 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

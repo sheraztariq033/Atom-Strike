@@ -706,7 +706,7 @@ private fun StreakDayCard(
                     )
                 }
                 Text(
-                    text = if (state.isMilestoneDay) "SILO +${state.rewardCredits} CR" else "+${state.rewardCredits} CR",
+                    text = if (state.isMilestoneDay) "BADGE +${state.rewardCredits} CR" else "+${state.rewardCredits} CR",
                     style = MaterialTheme.typography.labelSmall,
                     color = SupplyEmerald,
                     fontWeight = FontWeight.Bold,
@@ -731,7 +731,7 @@ private fun StreakDayCard(
                         )
                     }
                     Text(
-                        text = "SILO +${state.rewardCredits} CR",
+                        text = "BADGE +${state.rewardCredits} CR",
                         style = MaterialTheme.typography.labelSmall,
                         color = PrototypeGold,
                         fontWeight = FontWeight.Bold,

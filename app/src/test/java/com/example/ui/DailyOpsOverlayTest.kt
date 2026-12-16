@@ -165,6 +165,7 @@ class DailyOpsOverlayTest {
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
         composeRule.onNodeWithText("1,250").assertIsDisplayed()
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
+        composeRule.onNodeWithText("BADGE +500 CR").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
         composeRule

@@ -234,9 +234,12 @@ class OverlaySemanticsTest {
             .assert(hasProgressRange(0.55f, 0f..1f))
             .assertContentDescriptionContains("COLOSSUS DREADNOUGHT")
 
-        // Reload strip meter
+        // Unified reload indicator inside hud_weapon_telemetry (no legacy hud_reload_meter)
+        composeRule.onNodeWithTag("hud_reload_meter").assertDoesNotExist()
+        composeRule.onNodeWithTag("hud_weapon_telemetry").assert(hasRole(Role.Button)).assertHasClickAction()
         composeRule
-            .onNodeWithTag("hud_reload_meter")
+            .onNodeWithTag("hud_weapon_reload_meter")
+            .assert(hasAnyAncestor(hasTestTag("hud_weapon_telemetry")))
             .assert(hasProgressRange(0.5f, 0f..1f))
             .assertContentDescriptionContains("Reload progress")
             .assert(hasStateDescription("50%"))
