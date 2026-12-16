@@ -145,7 +145,9 @@ object BakedTransformMatrix {
 
 /**
  * CPU builder that merges static PBR sub-parts into a single world-space vertex/index buffer.
- * Vertex layout (17 floats): pos(3), normal(3), uv(2), albedo(3), emissive(3), material(3: metallic, roughness, texMix).
+ * Vertex layout (24 floats): pos(3), normal(3), uv(2), albedo(3), emissive(3),
+ * material(3: metallic, roughness, texMix), facadeParams(4: cols, rows, seed, mode),
+ * facadeGlowColor(3: r, g, b).
  * Normals are transformed via mat3(modelMatrix) * normal without normalizing, matching GlShaders.ENTITY_VERTEX.
  */
 class StaticPbrMeshBuilder(
@@ -176,6 +178,13 @@ class StaticPbrMeshBuilder(
         metallic: Float,
         roughness: Float,
         texMix: Float,
+        facadeCols: Float = 0f,
+        facadeRows: Float = 0f,
+        facadeSeed: Float = 0f,
+        facadeMode: Float = 0f,
+        facadeGlowR: Float = 0f,
+        facadeGlowG: Float = 0f,
+        facadeGlowB: Float = 0f,
     ) {
         val srcVerts = raw.vertices
         val srcVertCount = srcVerts.size / 8
@@ -239,6 +248,17 @@ class StaticPbrMeshBuilder(
             vertData[out++] = metallic
             vertData[out++] = roughness
             vertData[out++] = texMix
+
+            // Facade params (cols, rows, seed, mode)
+            vertData[out++] = facadeCols
+            vertData[out++] = facadeRows
+            vertData[out++] = facadeSeed
+            vertData[out++] = facadeMode
+
+            // Facade glow color (r, g, b)
+            vertData[out++] = facadeGlowR
+            vertData[out++] = facadeGlowG
+            vertData[out++] = facadeGlowB
         }
         vertFloatCount = out
 
@@ -273,7 +293,7 @@ class StaticPbrMeshBuilder(
     }
 
     companion object {
-        const val VERTEX_FLOATS = 17
+        const val VERTEX_FLOATS = 24
     }
 }
 
@@ -720,6 +740,8 @@ object StaticSceneryBaker {
         return entityCalls + shadowCalls
     }
 
+    private fun buildingFacadeSeed(prop: CanyonProp): Float = prop.accentVariant.toFloat() + prop.x * 0.37f + prop.z * 0.19f
+
     private fun bakeSkyscraperStatic(
         out: StaticPbrMeshBuilder,
         m: FloatArray,
@@ -733,6 +755,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         val (br, bg, bb) =
             when (map) {
@@ -758,19 +781,45 @@ object StaticSceneryBaker {
             br,
             bg,
             bb,
-            nr * 0.16f + 0.08f,
-            ng * 0.16f + 0.08f,
-            nb * 0.18f + 0.08f,
+            nr * 0.05f,
+            ng * 0.05f,
+            nb * 0.06f,
             0.78f,
-            0.26f,
-            0.94f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.35f),
+            facadeRows = maxOf(6f, shaftH * 0.90f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
         )
 
         // 3. Stepped upper crown penthouse
         val crownH = h * 0.18f
         val crownCenterY = y + podiumH + shaftH + crownH * 0.5f
         BakedTransformMatrix.setTransform(m, x, crownCenterY, z, prop.yawDeg, w * 0.68f, crownH, d * 0.68f)
-        out.addPart(boxRaw, m, br * 0.78f, bg * 0.78f, bb * 0.82f, nr * 0.10f, ng * 0.10f, nb * 0.12f, 0.82f, 0.24f, 0.85f)
+        out.addPart(
+            boxRaw,
+            m,
+            br * 0.78f,
+            bg * 0.78f,
+            bb * 0.82f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.05f,
+            0.82f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(3f, w * 0.92f),
+            facadeRows = maxOf(2f, crownH * 0.85f),
+            facadeSeed = buildingSeed + 11.3f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
 
         // 4. Twin glowing neon architectural trim bands
         val bandY1 = y + podiumH + shaftH * 0.52f
@@ -962,19 +1011,77 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Tier 1 limestone/steel base
         val t1H = h * 0.34f
         BakedTransformMatrix.setTransform(m, x, y + t1H * 0.5f, z, prop.yawDeg, w * 1.15f, t1H, d * 1.15f)
-        out.addPart(boxRaw, m, 0.34f, 0.40f, 0.50f, nr * 0.08f, ng * 0.08f, nb * 0.10f, 0.72f, 0.34f, 0.90f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.34f,
+            0.40f,
+            0.50f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.05f,
+            0.72f,
+            0.14f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.30f),
+            facadeRows = maxOf(4f, t1H * 0.85f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Tier 2 mid setback
         val t2H = h * 0.34f
         BakedTransformMatrix.setTransform(m, x, y + t1H + t2H * 0.5f, z, prop.yawDeg, w * 0.84f, t2H, d * 0.84f)
-        out.addPart(boxRaw, m, 0.42f, 0.48f, 0.58f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.80f, 0.26f, 0.94f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.42f,
+            0.48f,
+            0.58f,
+            nr * 0.05f,
+            ng * 0.05f,
+            nb * 0.06f,
+            0.80f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(3f, w * 1.05f),
+            facadeRows = maxOf(4f, t2H * 0.85f),
+            facadeSeed = buildingSeed + 7.1f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Tier 3 narrow upper crown
         val t3H = h * 0.22f
         BakedTransformMatrix.setTransform(m, x, y + t1H + t2H + t3H * 0.5f, z, prop.yawDeg, w * 0.56f, t3H, d * 0.56f)
-        out.addPart(boxRaw, m, 0.52f, 0.58f, 0.66f, nr * 0.22f, ng * 0.22f, nb * 0.26f, 0.86f, 0.22f, 0.92f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.52f,
+            0.58f,
+            0.66f,
+            nr * 0.06f,
+            ng * 0.06f,
+            nb * 0.08f,
+            0.86f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(2f, w * 0.75f),
+            facadeRows = maxOf(3f, t3H * 0.85f),
+            facadeSeed = buildingSeed + 14.2f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Art Deco illuminated setback trim rings (2)
         BakedTransformMatrix.setTransform(m, x, y + t1H, z, prop.yawDeg, w * 1.18f, 0.32f, d * 1.18f)
         out.addPart(boxRaw, m, nr, ng, nb, nr * 1.9f, ng * 1.9f, nb * 1.9f, 0.2f, 0.2f, 0f)
@@ -1002,10 +1109,30 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Core sleek dark tower shaft
         BakedTransformMatrix.setTransform(m, x, y + h * 0.46f, z, prop.yawDeg, w * 0.88f, h * 0.92f, d * 0.88f)
-        out.addPart(boxRaw, m, 0.20f, 0.22f, 0.30f, nr * 0.12f, ng * 0.10f, nb * 0.14f, 0.82f, 0.26f, 0.94f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.20f,
+            0.22f,
+            0.30f,
+            nr * 0.05f,
+            ng * 0.04f,
+            nb * 0.06f,
+            0.82f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.25f),
+            facadeRows = maxOf(6f, h * 0.85f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // 3 Flared pagoda overhang eaves
         for (tier in 0..2) {
             val eaveY = y + h * (0.28f + tier * 0.28f)
@@ -1037,11 +1164,31 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Heavy stone Gothic nave body
         val bodyH = h * 0.74f
         BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.5f, z, prop.yawDeg, w, bodyH, d)
-        out.addPart(boxRaw, m, 0.48f, 0.45f, 0.41f, nr * 0.08f, ng * 0.08f, nb * 0.06f, 0.35f, 0.62f, 0.94f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.48f,
+            0.45f,
+            0.41f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.03f,
+            0.35f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.10f),
+            facadeRows = maxOf(5f, bodyH * 0.80f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Twin protruding Gothic buttress wings
         for (side in floatArrayOf(-1f, 1f)) {
             BakedTransformMatrix.setTransform(
@@ -1083,11 +1230,31 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Cream stone Haussmann main facade
         val bodyH = h * 0.68f
         BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.5f, z, prop.yawDeg, w * 1.08f, bodyH, d * 1.08f)
-        out.addPart(boxRaw, m, 0.82f, 0.78f, 0.70f, nr * 0.08f, ng * 0.08f, nb * 0.05f, 0.25f, 0.58f, 0.92f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.82f,
+            0.78f,
+            0.70f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.03f,
+            0.25f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.20f),
+            facadeRows = maxOf(4f, bodyH * 0.78f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Sloped zinc-blue mansard roof
         val mansardH = h * 0.20f
         BakedTransformMatrix.setTransform(m, x, y + bodyH + mansardH * 0.5f, z, prop.yawDeg, w * 0.94f, mansardH, d * 0.94f)
@@ -1119,6 +1286,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Stepped sandstone ziggurat base (2 tiers)
         val base1H = h * 0.26f
@@ -1131,7 +1299,26 @@ object StaticSceneryBaker {
         val shaftH = h * 0.44f
         val shaftY = y + base1H + base2H
         BakedTransformMatrix.setTransform(m, x, shaftY + shaftH * 0.5f, z, prop.yawDeg, w * 0.46f, shaftH, d * 0.46f)
-        out.addPart(boxRaw, m, 0.88f, 0.74f, 0.52f, nr * 0.12f, ng * 0.10f, nb * 0.04f, 0.28f, 0.60f, 0.88f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.88f,
+            0.74f,
+            0.52f,
+            nr * 0.05f,
+            ng * 0.04f,
+            nb * 0.02f,
+            0.28f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(2f, w * 0.75f),
+            facadeRows = maxOf(4f, shaftH * 0.75f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Gilded solar pyramidion tip
         BakedTransformMatrix.setTransform(m, x, shaftY + shaftH + h * 0.08f, z, prop.yawDeg, w * 0.52f, h * 0.16f, d * 0.52f)
         out.addPart(coneRaw, m, 1.0f, 0.82f, 0.28f, nr * 1.4f, ng * 1.1f, nb * 0.35f, 0.88f, 0.22f, 0.60f)
@@ -1182,6 +1369,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Heavy armored crimson-brick fortress bastion base
         val baseH = h * 0.46f
@@ -1190,7 +1378,26 @@ object StaticSceneryBaker {
         // Central cylindrical fortress drum tower
         val drumH = h * 0.34f
         BakedTransformMatrix.setTransform(m, x, y + baseH + drumH * 0.5f, z, 0f, w * 0.64f, drumH, w * 0.64f)
-        out.addPart(cylRaw, m, 0.58f, 0.56f, 0.60f, nr * 0.08f, ng * 0.04f, nb * 0.04f, 0.52f, 0.46f, 0.90f)
+        out.addPart(
+            cylRaw,
+            m,
+            0.58f,
+            0.56f,
+            0.60f,
+            nr * 0.04f,
+            ng * 0.02f,
+            nb * 0.02f,
+            0.52f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(6f, w * 1.60f),
+            facadeRows = maxOf(4f, drumH * 0.78f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Onion-dome bulb + spire needle
         val domeBaseY = y + baseH + drumH
         BakedTransformMatrix.setTransform(m, x, domeBaseY + h * 0.08f, z, 0f, w * 0.74f, h * 0.15f, w * 0.74f)
@@ -1406,6 +1613,10 @@ object MeshBuilders {
         GLES30.glVertexAttribPointer(4, 3, GLES30.GL_FLOAT, false, stride, 11 * 4)
         GLES30.glEnableVertexAttribArray(5)
         GLES30.glVertexAttribPointer(5, 3, GLES30.GL_FLOAT, false, stride, 14 * 4)
+        GLES30.glEnableVertexAttribArray(6)
+        GLES30.glVertexAttribPointer(6, 4, GLES30.GL_FLOAT, false, stride, 17 * 4)
+        GLES30.glEnableVertexAttribArray(7)
+        GLES30.glVertexAttribPointer(7, 3, GLES30.GL_FLOAT, false, stride, 21 * 4)
 
         GLES30.glBindVertexArray(0)
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)

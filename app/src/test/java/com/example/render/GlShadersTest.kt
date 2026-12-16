@@ -291,15 +291,46 @@ class GlShadersTest {
         assertTrue("STATIC_ENTITY_VERTEX must read aAlbedo at location 3", vs.contains("layout(location = 3) in vec3 aAlbedo;"))
         assertTrue("STATIC_ENTITY_VERTEX must read aEmissive at location 4", vs.contains("layout(location = 4) in vec3 aEmissive;"))
         assertTrue("STATIC_ENTITY_VERTEX must read aMaterial at location 5", vs.contains("layout(location = 5) in vec3 aMaterial;"))
+        assertTrue(
+            "STATIC_ENTITY_VERTEX must read aFacadeParams at location 6",
+            vs.contains("layout(location = 6) in vec4 aFacadeParams;"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_VERTEX must read aFacadeGlowColor at location 7",
+            vs.contains("layout(location = 7) in vec3 aFacadeGlowColor;"),
+        )
+        assertTrue("STATIC_ENTITY_VERTEX must output vFacadeParams", vs.contains("out vec4 vFacadeParams;"))
+        assertTrue("STATIC_ENTITY_VERTEX must output vFacadeGlowColor", vs.contains("out vec3 vFacadeGlowColor;"))
         assertFalse("STATIC_ENTITY_VERTEX must not declare uModel uniform", vs.contains("uModel"))
 
         val ddxIdx = fs.indexOf("dFdx(uvScaled)")
         val ddyIdx = fs.indexOf("dFdy(uvScaled)")
+        val facadeBranchIdx = fs.indexOf("if (vFacadeParams.w > 0.5)")
         val branchIdx = fs.indexOf("if (texMix > 0.001)")
         val sampleIdx = fs.indexOf("textureGrad(uArmorTex, uvScaled, uvDdx, uvDdy)")
-        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdx before branch", ddxIdx in 0 until branchIdx)
-        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdy before branch", ddyIdx in 0 until branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must read vFacadeParams", fs.contains("in vec4 vFacadeParams;"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must read vFacadeGlowColor", fs.contains("in vec3 vFacadeGlowColor;"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdx before facade branch", ddxIdx in 0 until facadeBranchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdy before facade branch", ddyIdx in 0 until facadeBranchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdx before texMix branch", ddxIdx in 0 until branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must compute dFdy before texMix branch", ddyIdx in 0 until branchIdx)
         assertTrue("STATIC_ENTITY_FRAGMENT must sample uArmorTex via textureGrad inside texMix guard", sampleIdx > branchIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT must define hash21 helper", fs.contains("float hash21(vec2 p)"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must generate mullions and glass mask", fs.contains("mullionX") && fs.contains("isGlass"))
+        assertTrue("STATIC_ENTITY_FRAGMENT must darken architectural rooftop slabs", fs.contains("baseColor = vAlbedo * 0.42;"))
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT must boost glass F0 to 0.10",
+            fs.contains("if (vFacadeParams.w > 0.5 && abs(Ngeom.y) < 0.55)") && fs.contains("F0 = max(F0, vec3(0.10));"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT must apply glass envReflectBoost of 2.15",
+            fs.contains("envReflectBoost = mix(0.85, 2.15, isGlass);"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT must scale environment reflection by envReflectBoost",
+            fs.contains("* envReflectBoost;"),
+        )
+        assertTrue("STATIC_ENTITY_FRAGMENT must add facadeEmissive", fs.contains("color += facadeEmissive;"))
         assertTrue("STATIC_ENTITY_FRAGMENT must normalize interpolated world normal", fs.contains("vec3 N = normalize(vNormal);"))
         assertTrue("STATIC_ENTITY_FRAGMENT must add vEmissive", fs.contains("color += vEmissive;"))
         assertTrue(
