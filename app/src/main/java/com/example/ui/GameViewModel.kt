@@ -105,6 +105,9 @@ class GameViewModel internal constructor(
     private val _activeModal = MutableStateFlow(ActiveModal.NONE)
     val activeModal: StateFlow<ActiveModal> = _activeModal.asStateFlow()
 
+    private val _mapsInitialTab = MutableStateFlow(3)
+    val mapsInitialTab: StateFlow<Int> = _mapsInitialTab.asStateFlow()
+
     private val _careerProfile = MutableStateFlow(CareerProfile())
     val careerProfile: StateFlow<CareerProfile> = _careerProfile.asStateFlow()
 
@@ -274,6 +277,7 @@ class GameViewModel internal constructor(
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
+        simulation.setCompletedStoryChapters(profile.completedStoryChapters())
         if (simulation.phase == GamePhase.TITLE && simulation.activeDailyOperation == null) {
             simulation.setSkin(skin)
             simulation.setShip(ship)
@@ -424,6 +428,11 @@ class GameViewModel internal constructor(
         simulation.skipRaidIntro()
     }
 
+    fun continueEndlessFromVictory() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        simulation.continueEndlessFromVictory()
+    }
+
     fun setJoystickAim(
         normX: Float,
         normY: Float,
@@ -461,12 +470,21 @@ class GameViewModel internal constructor(
 
     fun restartCurrentRun() {
         val activeOp = simulation.activeDailyOperation
-        if (activeOp != null) {
-            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
-            _activeModal.value = ActiveModal.NONE
-            simulation.startDailyOperation(activeOp)
-        } else {
-            startGame()
+        val activeStory = simulation.activeStoryChapter
+        when {
+            activeOp != null -> {
+                soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+                _activeModal.value = ActiveModal.NONE
+                simulation.startDailyOperation(activeOp)
+            }
+
+            activeStory != null -> {
+                startStoryChapter(activeStory.chapterNumber, playRaidIntro = false)
+            }
+
+            else -> {
+                startGame()
+            }
         }
     }
 
@@ -510,6 +528,13 @@ class GameViewModel internal constructor(
 
     fun openMaps() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _mapsInitialTab.value = 3
+        _activeModal.value = ActiveModal.MAPS
+    }
+
+    fun openStoryCampaign() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _mapsInitialTab.value = 0
         _activeModal.value = ActiveModal.MAPS
     }
 

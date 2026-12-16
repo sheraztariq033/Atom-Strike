@@ -93,6 +93,7 @@ import com.example.data.DailyContractRecord
 import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
+import com.example.data.StoryCampaignCatalog
 import com.example.data.StreakDayStatus
 import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
@@ -104,6 +105,7 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SupplyEmerald
 import java.text.NumberFormat
 import java.util.Locale
@@ -127,6 +129,7 @@ fun TitleOverlay(
     onPlayNow: () -> Unit,
     onResumeRun: () -> Unit = {},
     onOpenDailyOps: () -> Unit = {},
+    onOpenStory: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
     onOpenShop: () -> Unit = {},
@@ -159,6 +162,8 @@ fun TitleOverlay(
         remember(profile) {
             CareerMilestoneLadder.evaluate(profile)
         }
+    val completedStoryCount = remember(profile) { profile.completedStoryChapters().size }
+    val totalStoryChapters = StoryCampaignCatalog.chapters.size
     val mapsButtonFocus = remember { FocusRequester() }
     val armoryButtonFocus = remember { FocusRequester() }
     val codexButtonFocus = remember { FocusRequester() }
@@ -225,6 +230,8 @@ fun TitleOverlay(
                     .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             val compactDock = !isPortrait && !expandedFontScale && maxWidth < 700.dp
+            val compactLandscapeNav = compactDock || (!isPortrait && !expandedFontScale && maxWidth < 960.dp)
+            val narrowDock = maxWidth < 460.dp
             val verticalPad =
                 when {
                     isPortrait -> 12.dp
@@ -435,6 +442,16 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     DockActionButton(
+                                        label = "STORY",
+                                        icon = Icons.Filled.Public,
+                                        accent = PrototypeGold,
+                                        highlighted = completedStoryCount < totalStoryChapters,
+                                        tag = "story_button",
+                                        badgeText = "$completedStoryCount/$totalStoryChapters",
+                                        badgeTag = "story_progress_badge",
+                                        onClick = onOpenStory,
+                                    )
+                                    DockActionButton(
                                         label = "OPS",
                                         icon = Icons.Filled.CalendarMonth,
                                         accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
@@ -490,12 +507,25 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         DockActionButton(
+                                            label = "STORY",
+                                            icon = Icons.Filled.Public,
+                                            accent = PrototypeGold,
+                                            highlighted = completedStoryCount < totalStoryChapters,
+                                            compact = true,
+                                            tag = "story_button",
+                                            badgeText = "$completedStoryCount/$totalStoryChapters",
+                                            badgeTag = "story_progress_badge",
+                                            modifier = Modifier.weight(1.08f),
+                                            onClick = onOpenStory,
+                                        )
+                                        DockActionButton(
                                             label = "OPS",
                                             icon = Icons.Filled.CalendarMonth,
                                             accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                             highlighted = hasClaimableDailyReward,
+                                            compact = true,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(0.95f),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(
@@ -503,6 +533,7 @@ fun TitleOverlay(
                                             icon = Icons.Filled.Shield,
                                             accent = AegisCyan,
                                             highlighted = false,
+                                            compact = true,
                                             tag = "armory_button",
                                             modifier =
                                                 Modifier
@@ -510,29 +541,31 @@ fun TitleOverlay(
                                                     .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory,
                                         )
-                                        DockActionButton(
-                                            label = stringResource(R.string.shop),
-                                            icon = Icons.Filled.Storefront,
-                                            accent = OrdnanceAmber,
-                                            highlighted = true,
-                                            tag = "shop_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenShop,
-                                        )
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         DockActionButton(
+                                            label = stringResource(R.string.shop),
+                                            icon = Icons.Filled.Storefront,
+                                            accent = OrdnanceAmber,
+                                            highlighted = true,
+                                            compact = true,
+                                            tag = "shop_button",
+                                            modifier = Modifier.weight(0.95f),
+                                            onClick = onOpenShop,
+                                        )
+                                        DockActionButton(
                                             label = stringResource(R.string.intel),
                                             icon = Icons.Filled.MenuBook,
                                             accent = HudTextPrimary,
                                             highlighted = false,
+                                            compact = true,
                                             tag = "codex_button",
                                             modifier =
                                                 Modifier
-                                                    .weight(1f)
+                                                    .weight(0.95f)
                                                     .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex,
                                         )
@@ -541,12 +574,13 @@ fun TitleOverlay(
                                             icon = Icons.Filled.EmojiEvents,
                                             accent = HudTextPrimary,
                                             highlighted = false,
+                                            compact = true,
                                             tag = "leaderboard_button",
                                             badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                             badgeTag = "scores_milestone_badge",
                                             modifier =
                                                 Modifier
-                                                    .weight(1.22f)
+                                                    .weight(1.12f)
                                                     .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard,
                                         )
@@ -865,12 +899,22 @@ fun TitleOverlay(
                             }
 
                             // Row 2: Dock Navigation Buttons + Prominent PLAY NOW CTA
-                            if (expandedFontScale) {
+                            if (expandedFontScale || narrowDock) {
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    DockActionButton(
+                                        label = "STORY",
+                                        icon = Icons.Filled.Public,
+                                        accent = PrototypeGold,
+                                        highlighted = completedStoryCount < totalStoryChapters,
+                                        tag = "story_button",
+                                        badgeText = "$completedStoryCount/$totalStoryChapters",
+                                        badgeTag = "story_progress_badge",
+                                        onClick = onOpenStory,
+                                    )
                                     DockActionButton(
                                         label = "OPS",
                                         icon = Icons.Filled.CalendarMonth,
@@ -985,17 +1029,36 @@ fun TitleOverlay(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
-                                        horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
+                                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.32f else 1f),
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(
+                                                when {
+                                                    compactDock -> 4.dp
+                                                    compactLandscapeNav -> 6.dp
+                                                    else -> 8.dp
+                                                },
+                                            ),
                                     ) {
+                                        DockActionButton(
+                                            label = "STORY",
+                                            icon = Icons.Filled.Public,
+                                            accent = PrototypeGold,
+                                            highlighted = completedStoryCount < totalStoryChapters,
+                                            compact = compactLandscapeNav,
+                                            tag = "story_button",
+                                            badgeText = "$completedStoryCount/$totalStoryChapters",
+                                            badgeTag = "story_progress_badge",
+                                            modifier = Modifier.weight(1.06f),
+                                            onClick = onOpenStory,
+                                        )
                                         DockActionButton(
                                             label = "OPS",
                                             icon = Icons.Filled.CalendarMonth,
                                             accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                             highlighted = hasClaimableDailyReward,
-                                            compact = compactDock,
+                                            compact = compactLandscapeNav,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.95f),
+                                            modifier = Modifier.weight(0.78f),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(
@@ -1003,11 +1066,11 @@ fun TitleOverlay(
                                             icon = Icons.Filled.Shield,
                                             accent = AegisCyan,
                                             highlighted = false,
-                                            compact = compactDock,
+                                            compact = compactLandscapeNav,
                                             tag = "armory_button",
                                             modifier =
                                                 Modifier
-                                                    .weight(0.95f)
+                                                    .weight(1.10f)
                                                     .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory,
                                         )
@@ -1016,9 +1079,9 @@ fun TitleOverlay(
                                             icon = Icons.Filled.Storefront,
                                             accent = OrdnanceAmber,
                                             highlighted = true,
-                                            compact = compactDock,
+                                            compact = compactLandscapeNav,
                                             tag = "shop_button",
-                                            modifier = Modifier.weight(0.92f),
+                                            modifier = Modifier.weight(0.86f),
                                             onClick = onOpenShop,
                                         )
                                         DockActionButton(
@@ -1026,11 +1089,11 @@ fun TitleOverlay(
                                             icon = Icons.Filled.MenuBook,
                                             accent = HudTextPrimary,
                                             highlighted = false,
-                                            compact = compactDock,
+                                            compact = compactLandscapeNav,
                                             tag = "codex_button",
                                             modifier =
                                                 Modifier
-                                                    .weight(0.88f)
+                                                    .weight(0.90f)
                                                     .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex,
                                         )
@@ -1039,13 +1102,13 @@ fun TitleOverlay(
                                             icon = Icons.Filled.EmojiEvents,
                                             accent = HudTextPrimary,
                                             highlighted = false,
-                                            compact = compactDock,
+                                            compact = compactLandscapeNav,
                                             tag = "leaderboard_button",
                                             badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
                                             badgeTag = "scores_milestone_badge",
                                             modifier =
                                                 Modifier
-                                                    .weight(1.22f)
+                                                    .weight(1.16f)
                                                     .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard,
                                         )
@@ -1649,7 +1712,7 @@ private fun DockActionButton(
             shape = RoundedCornerShape(10.dp),
             border = border,
             colors = colors,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

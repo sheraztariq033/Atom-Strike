@@ -172,6 +172,12 @@ class GameSimulation(
 
         data object SkipUpgradeDraft : SimulationCommand
 
+        data object ContinueEndlessFromVictory : SimulationCommand
+
+        data class SetCompletedStoryChapters(
+            val chapters: Set<Int>,
+        ) : SimulationCommand
+
         data object ReviveSecondWind : SimulationCommand
 
         data class ActivateSuperweapon(
@@ -542,6 +548,9 @@ class GameSimulation(
     var activeStoryChapter: StoryChapter? = null
         private set
     private var storyChapterAwarded: Boolean = false
+    private var completedStoryChapters: Set<Int> = emptySet()
+    private var storyChapterFirstClear: Boolean = false
+    private var storyChapterVictoryAlloyEarned: Int = 0
     var raidIntroElapsed: Float = 0f
         private set
     val raidIntroDuration: Float = 4.8f
@@ -906,6 +915,14 @@ class GameSimulation(
 
     fun skipUpgradeDraft() {
         commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
+    }
+
+    fun continueEndlessFromVictory() {
+        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
+    }
+
+    fun setCompletedStoryChapters(chapters: Set<Int>) {
+        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters.toSet()))
     }
 
     fun reviveSecondWind() {
@@ -1337,6 +1354,14 @@ class GameSimulation(
             SimulationCommand.ToggleOrbitalLaserAutoSweep -> {
                 applyToggleOrbitalLaserAutoSweep()
             }
+
+            SimulationCommand.ContinueEndlessFromVictory -> {
+                applyContinueEndlessFromVictory()
+            }
+
+            is SimulationCommand.SetCompletedStoryChapters -> {
+                completedStoryChapters = command.chapters
+            }
         }
     }
 
@@ -1466,7 +1491,11 @@ class GameSimulation(
         emitHudNow()
     }
 
-    private fun isActiveRunPhase(): Boolean = phase == GamePhase.PLAYING || phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT
+    private fun isActiveRunPhase(): Boolean =
+        phase == GamePhase.PLAYING ||
+            phase == GamePhase.PAUSED ||
+            phase == GamePhase.UPGRADE_DRAFT ||
+            phase == GamePhase.CHAPTER_VICTORY
 
     private fun hasRecordedRunProgress(): Boolean = score > 0 || kills > 0 || bossesDefeated > 0 || wave > 1
 
@@ -1482,6 +1511,10 @@ class GameSimulation(
         phase = GamePhase.TITLE
         pausedReturnPhase = GamePhase.PLAYING
         activeDailyOperation = null
+        activeStoryChapter = null
+        storyChapterAwarded = false
+        storyChapterFirstClear = false
+        storyChapterVictoryAlloyEarned = 0
         runRandom = Random.Default
         clearDynamicEntities()
         onboardingStep = null
@@ -1535,6 +1568,8 @@ class GameSimulation(
         val chapter = storyChapterNumber?.let { num -> StoryCampaignCatalog.chapters.firstOrNull { it.chapterNumber == num } }
         activeStoryChapter = chapter
         storyChapterAwarded = false
+        storyChapterFirstClear = false
+        storyChapterVictoryAlloyEarned = 0
         if (dailyOperation != null) {
             applyMapSelection(dailyOperation.map)
             difficulty = dailyOperation.difficulty
@@ -1878,6 +1913,10 @@ class GameSimulation(
         canyonProps = buildCanyonProps()
         craters.clear()
         selectedSkin = checkpoint.skin
+        activeStoryChapter = null
+        storyChapterAwarded = false
+        storyChapterFirstClear = false
+        storyChapterVictoryAlloyEarned = 0
         difficulty = checkpoint.difficulty
         warheadMode = checkpoint.warheadMode
         wave = checkpoint.wave.coerceAtLeast(1)
@@ -2628,7 +2667,7 @@ class GameSimulation(
     fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
 
-        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
+        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT || phase == GamePhase.CHAPTER_VICTORY) {
             val prevFlash = nukeFlashAlpha
             nukeFlashAlpha =
                 if (reducedMotionEnabled) {
@@ -2831,11 +2870,10 @@ class GameSimulation(
             } else {
                 val chapter = activeStoryChapter
                 if (chapter != null && !storyChapterAwarded && wave >= chapter.targetWaves) {
-                    storyChapterAwarded = true
-                    showCallout("CHAPTER ${chapter.chapterNumber} CLEARED • +${chapter.rewardAlloy} ALLOY")
-                    listener?.onStoryChapterCompleted(chapter.chapterNumber, chapter.rewardAlloy)
+                    openChapterVictory(chapter)
+                } else {
+                    openUpgradeDraft()
                 }
-                openUpgradeDraft()
             }
         }
 
@@ -4443,6 +4481,43 @@ class GameSimulation(
         captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
     }
 
+    private fun openChapterVictory(chapter: StoryChapter) {
+        storyChapterAwarded = true
+        val firstClear = chapter.chapterNumber !in completedStoryChapters
+        storyChapterFirstClear = firstClear
+        storyChapterVictoryAlloyEarned = if (firstClear) chapter.rewardAlloy.coerceAtLeast(0) else 0
+        completedStoryChapters = completedStoryChapters + chapter.chapterNumber
+        phase = GamePhase.CHAPTER_VICTORY
+        pointerActive = false
+        clearBufferedFire()
+        if (orbitalLaserActive && orbitalLaserRemaining > 0f) {
+            val refundFraction = (orbitalLaserRemaining / 4.8f).coerceIn(0f, 1f)
+            val refund = refundFraction * SuperweaponType.ORBITAL_LASER.chargeRequired
+            laserCharge = (laserCharge + refund).coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
+        }
+        orbitalLaserActive = false
+        orbitalLaserRemaining = 0f
+        soundEngine.stopOrbitalLaserLoop()
+        enemyShots.clear()
+        meteors.clear()
+        meteorStormActive = false
+        showCallout(
+            if (firstClear && storyChapterVictoryAlloyEarned > 0) {
+                "CHAPTER ${chapter.chapterNumber} CLEARED • +$storyChapterVictoryAlloyEarned ALLOY"
+            } else {
+                "CHAPTER ${chapter.chapterNumber} CLEARED"
+            },
+        )
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.05f)
+        emitHudNow()
+        listener?.onStoryChapterCompleted(chapter.chapterNumber, chapter.rewardAlloy)
+    }
+
+    private fun applyContinueEndlessFromVictory() {
+        if (phase != GamePhase.CHAPTER_VICTORY) return
+        openUpgradeDraft()
+    }
+
     @VisibleForTesting
     internal fun triggerGameOverForTest() {
         triggerGameOver()
@@ -5179,6 +5254,23 @@ class GameSimulation(
                 modularBase = modularBaseState,
                 storyChapterNumber = activeStoryChapter?.chapterNumber,
                 storyChapterCodeName = activeStoryChapter?.codeName,
+                storyChapterTargetWaves =
+                    if (activeStoryChapter != null && (!storyChapterAwarded || phase == GamePhase.CHAPTER_VICTORY)) {
+                        activeStoryChapter?.targetWaves
+                    } else {
+                        null
+                    },
+                storyChapterRewardAlloy =
+                    if (phase == GamePhase.CHAPTER_VICTORY) {
+                        storyChapterVictoryAlloyEarned
+                    } else {
+                        0
+                    },
+                storyChapterFirstClear = phase == GamePhase.CHAPTER_VICTORY && storyChapterFirstClear,
+                nextStoryChapterNumber =
+                    activeStoryChapter?.let { ch ->
+                        StoryCampaignCatalog.chapterForNumber(ch.chapterNumber + 1)?.chapterNumber
+                    },
                 raidIntroProgress =
                     if (phase == GamePhase.RAID_INTRO) {
                         (raidIntroElapsed / raidIntroDuration).coerceIn(0f, 1f)

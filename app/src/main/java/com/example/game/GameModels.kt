@@ -21,6 +21,7 @@ enum class GamePhase {
     PLAYING,
     PAUSED,
     UPGRADE_DRAFT,
+    CHAPTER_VICTORY,
     GAME_OVER,
 }
 
@@ -241,6 +242,10 @@ data class GameHudState(
     val modularBase: ModularBaseState = ModularBaseState(),
     val storyChapterNumber: Int? = null,
     val storyChapterCodeName: String? = null,
+    val storyChapterTargetWaves: Int? = null,
+    val storyChapterRewardAlloy: Int = 0,
+    val storyChapterFirstClear: Boolean = false,
+    val nextStoryChapterNumber: Int? = null,
     val raidIntroProgress: Float = 0f,
     val raidIntroStageLabel: String? = null,
 )

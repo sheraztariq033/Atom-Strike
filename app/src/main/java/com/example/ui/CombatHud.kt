@@ -207,6 +207,13 @@ fun CombatHud(
                             color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f),
                         ),
                 ) {
+                    val isStoryWaveProgress = hud.storyChapterNumber != null && hud.storyChapterTargetWaves != null
+                    val waveLabel =
+                        if (isStoryWaveProgress) {
+                            "CH ${hud.storyChapterNumber} · WAVE ${hud.wave}/${hud.storyChapterTargetWaves}"
+                        } else {
+                            stringResource(R.string.wave_format, hud.wave)
+                        }
                     Column(
                         modifier =
                             Modifier
@@ -219,8 +226,8 @@ fun CombatHud(
                                         Modifier.fillMaxWidth()
                                     } else {
                                         Modifier
-                                            .width(vitalsWidth)
-                                            .widthIn(min = 164.dp, max = 214.dp)
+                                            .width(if (isStoryWaveProgress) (vitalsWidth + 32.dp) else vitalsWidth)
+                                            .widthIn(min = 164.dp, max = if (isStoryWaveProgress) 252.dp else 214.dp)
                                     },
                                 ).padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -231,11 +238,18 @@ fun CombatHud(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = stringResource(R.string.wave_format, hud.wave),
-                                style = MaterialTheme.typography.titleMedium,
+                                text = waveLabel,
+                                style =
+                                    if (isStoryWaveProgress) {
+                                        MaterialTheme.typography.titleSmall
+                                    } else {
+                                        MaterialTheme.typography.titleMedium
+                                    },
                                 color = OrdnanceAmber,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("hud_wave_label"),
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(

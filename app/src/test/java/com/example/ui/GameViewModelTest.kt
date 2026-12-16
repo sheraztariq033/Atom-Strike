@@ -300,4 +300,66 @@ class GameViewModelTest {
 
             viewModel.soundEngine.release()
         }
+
+    @Test
+    fun `openStoryCampaign opens maps modal on story tab and openMaps opens all maps tab`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.openStoryCampaign()
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertEquals(0, viewModel.mapsInitialTab.value)
+
+            viewModel.openMaps()
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertEquals(3, viewModel.mapsInitialTab.value)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `restartCurrentRun preserves active Story Chapter at wave 1`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.startStoryChapter(chapterNumber = 2, playRaidIntro = false)
+            viewModel.simulation.drainPendingCommands()
+            viewModel.simulation.step(0.05f)
+            assertEquals(2, viewModel.simulation.activeStoryChapter?.chapterNumber)
+            assertEquals(BattleMap.TOKYO, viewModel.hudState.value.selectedMap)
+
+            // Pause or defeat, then Redeploy -> must restart Story Chapter 2 at wave 1
+            viewModel.togglePause()
+            viewModel.simulation.drainPendingCommands()
+            viewModel.restartCurrentRun()
+            viewModel.simulation.drainPendingCommands()
+            viewModel.simulation.step(0.05f)
+
+            assertEquals(2, viewModel.simulation.activeStoryChapter?.chapterNumber)
+            assertEquals(1, viewModel.hudState.value.wave)
+            assertEquals(BattleMap.TOKYO, viewModel.hudState.value.selectedMap)
+            assertEquals(3, viewModel.hudState.value.storyChapterTargetWaves)
+
+            viewModel.soundEngine.release()
+        }
 }
