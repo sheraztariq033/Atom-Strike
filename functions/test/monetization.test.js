@@ -3,7 +3,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const Module = require("node:module");
 const {
+  hashPurchaseToken,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -304,4 +306,463 @@ test("spendAtomCoresForSkin deducts cores and grants skin entitlement atomically
   assert.equal(unlocked.verified, true);
   assert.equal(store.getWallet("pilot-005").atomCores, 5750 - 2400);
   assert.deepEqual(store.getEntitlements("pilot-005").ownedSkins, ["OBSIDIAN_STEALTH"]);
+});
+
+/**
+ * Optimistic Concurrency Control (OCC) transactional Firestore mock.
+ * - Exposes only `.doc()` (not `.document()`) to enforce `@google-cloud/firestore` compatibility.
+ * - Enforces Firestore's read-before-write rule inside `runTransaction`.
+ * - Tracks per-document versions across concurrent transactions and retries on conflict.
+ */
+function createOccFirestoreMock(initialDocs = {}) {
+  const docs = new Map();
+  for (const [docPath, data] of Object.entries(initialDocs)) {
+    docs.set(docPath, { data: structuredClone(data), version: 1 });
+  }
+
+  const yieldTick = () => new Promise((resolve) => setImmediate(resolve));
+
+  function makeDocRef(docPath) {
+    return {
+      path: docPath,
+      collection(subCollection) {
+        return makeCollectionRef(`${docPath}/${subCollection}`);
+      },
+      async get() {
+        await yieldTick();
+        const entry = docs.get(docPath);
+        return {
+          exists: Boolean(entry),
+          data: () => (entry ? structuredClone(entry.data) : undefined),
+        };
+      },
+    };
+  }
+
+  function makeCollectionRef(collectionPath) {
+    return {
+      doc(docId) {
+        return makeDocRef(`${collectionPath}/${docId}`);
+      },
+    };
+  }
+
+  return {
+    collection(collectionPath) {
+      return makeCollectionRef(collectionPath);
+    },
+    getDocData(docPath) {
+      const entry = docs.get(docPath);
+      return entry ? structuredClone(entry.data) : null;
+    },
+    setDocData(docPath, data) {
+      const prev = docs.get(docPath);
+      docs.set(docPath, { data: structuredClone(data), version: (prev ? prev.version : 0) + 1 });
+    },
+    deleteDoc(docPath) {
+      docs.delete(docPath);
+    },
+    async runTransaction(updateFn) {
+      const maxAttempts = 10;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const readVersions = new Map();
+        const pendingWrites = [];
+        let hasWritten = false;
+
+        const tx = {
+          async get(ref) {
+            if (hasWritten) {
+              throw new Error("Firestore transactions require all reads to be executed before all writes.");
+            }
+            await yieldTick();
+            const entry = docs.get(ref.path);
+            readVersions.set(ref.path, entry ? entry.version : 0);
+            return {
+              exists: Boolean(entry),
+              data: () => (entry ? structuredClone(entry.data) : undefined),
+            };
+          },
+          set(ref, data, options) {
+            hasWritten = true;
+            pendingWrites.push({
+              path: ref.path,
+              data: structuredClone(data),
+              merge: Boolean(options && options.merge),
+            });
+          },
+        };
+
+        const result = await updateFn(tx);
+        await yieldTick();
+
+        let conflict = false;
+        for (const [docPath, expectedVersion] of readVersions.entries()) {
+          const current = docs.get(docPath);
+          const currentVersion = current ? current.version : 0;
+          if (currentVersion !== expectedVersion) {
+            conflict = true;
+            break;
+          }
+        }
+        if (conflict) {
+          continue;
+        }
+
+        for (const write of pendingWrites) {
+          const current = docs.get(write.path);
+          const nextData =
+            write.merge && current ? { ...structuredClone(current.data), ...write.data } : write.data;
+          docs.set(write.path, {
+            data: nextData,
+            version: (current ? current.version : 0) + 1,
+          });
+        }
+        return result;
+      }
+      throw new Error("OCC transaction failed after maximum retry attempts.");
+    },
+  };
+}
+
+function loadCloudFunctionsWithMocks({ db, playProductGet, playProductAck, verifierKeys = [] }) {
+  const indexPath = require.resolve("../index.js");
+  delete require.cache[indexPath];
+
+  const originalLoad = Module._load;
+  const originalFetch = global.fetch;
+
+  class MockHttpsError extends Error {
+    constructor(code, message) {
+      super(message);
+      this.code = code;
+    }
+  }
+
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === "firebase-admin") {
+      return {
+        initializeApp() {},
+        firestore() {
+          return db;
+        },
+      };
+    }
+    if (request === "firebase-functions/v2/https") {
+      return {
+        onCall(_opts, handler) {
+          return handler;
+        },
+        onRequest(handler) {
+          return handler;
+        },
+        HttpsError: MockHttpsError,
+      };
+    }
+    if (request === "firebase-functions/v2/pubsub") {
+      return {
+        onMessagePublished(_topic, handler) {
+          return handler;
+        },
+      };
+    }
+    if (request === "firebase-functions/params") {
+      return {
+        defineSecret() {
+          return {
+            value() {
+              return JSON.stringify({ client_email: "test@example.com", private_key: "test-key" });
+            },
+          };
+        },
+      };
+    }
+    if (request === "googleapis") {
+      return {
+        google: {
+          auth: {
+            GoogleAuth: class GoogleAuth {},
+          },
+          androidpublisher() {
+            return {
+              purchases: {
+                products: {
+                  async get(params) {
+                    const data = playProductGet
+                      ? await playProductGet(params)
+                      : { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.CONCURRENT-1" };
+                    return { data };
+                  },
+                  async acknowledge(params) {
+                    if (playProductAck) {
+                      await playProductAck(params);
+                    }
+                  },
+                },
+              },
+            };
+          },
+        },
+      };
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+
+  global.fetch = async () => ({
+    async json() {
+      return { keys: verifierKeys };
+    },
+  });
+
+  let cloudFunctions;
+  try {
+    cloudFunctions = require(indexPath);
+  } finally {
+    Module._load = originalLoad;
+  }
+
+  return {
+    cloudFunctions,
+    cleanup() {
+      global.fetch = originalFetch;
+      delete require.cache[indexPath];
+    },
+  };
+}
+
+function createMockSsvHttpCall(rawQueryString, query) {
+  const response = { statusCode: null, body: null };
+  const req = {
+    originalUrl: `/admobSsvCallback?${rawQueryString}`,
+    query,
+  };
+  const res = {
+    status(code) {
+      response.statusCode = code;
+      return {
+        json(payload) {
+          response.body = payload;
+        },
+      };
+    },
+  };
+  return { req, res, response };
+}
+
+test("concurrent verifyPlayPurchase calls with one purchase token credit Atom Cores exactly once", async (t) => {
+  const db = createOccFirestoreMock();
+  const { cloudFunctions, cleanup } = loadCloudFunctionsWithMocks({
+    db,
+    playProductGet: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.RACE-1000" };
+    },
+  });
+  t.after(cleanup);
+
+  const purchaseReq = {
+    auth: { uid: "pilot-race-purchase" },
+    data: {
+      productId: "atom_cores_1000",
+      purchaseToken: "tok_concurrent_1000",
+      packageName: "com.aistudio.atomstrike.xrqvkn",
+      orderId: "GPA.RACE-1000",
+    },
+  };
+
+  const [p1, p2] = await Promise.all([
+    cloudFunctions.verifyPlayPurchase(purchaseReq),
+    cloudFunctions.verifyPlayPurchase(purchaseReq),
+  ]);
+
+  const codes = [p1.code, p2.code].sort();
+  assert.deepEqual(codes, ["DUPLICATE_TOKEN", "VERIFIED"]);
+  assert.equal([p1.verified, p2.verified].filter(Boolean).length, 1);
+  assert.equal(db.getDocData("users/pilot-race-purchase/monetization/wallet").atomCores, 1000);
+});
+
+test("concurrent admobSsvCallback calls with one signed transaction_id credit Atom Cores exactly once", async (t) => {
+  const db = createOccFirestoreMock();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+
+  const { cloudFunctions, cleanup } = loadCloudFunctionsWithMocks({
+    db,
+    verifierKeys: [{ keyId: 101, pem: publicKeyPem }],
+  });
+  t.after(cleanup);
+
+  const customData = JSON.stringify({
+    placement: "double_debrief_cores",
+    runId: "run_concurrent_ssv",
+    baseDebriefCores: 180,
+  });
+  const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
+    customData
+  )}&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=tx_ssv_race_1&user_id=pilot-race-ssv`;
+
+  const signer = crypto.createSign("SHA256");
+  signer.update(baseQuery);
+  signer.end();
+  const sig = signer.sign(privateKey).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+  const rawQueryString = `${baseQuery}&signature=${sig}&key_id=101`;
+  const queryObj = {
+    signature: sig,
+    key_id: "101",
+    transaction_id: "tx_ssv_race_1",
+    user_id: "pilot-race-ssv",
+    custom_data: customData,
+  };
+
+  const ssvA = createMockSsvHttpCall(rawQueryString, queryObj);
+  const ssvB = createMockSsvHttpCall(rawQueryString, queryObj);
+
+  await Promise.all([
+    cloudFunctions.admobSsvCallback(ssvA.req, ssvA.res),
+    cloudFunctions.admobSsvCallback(ssvB.req, ssvB.res),
+  ]);
+
+  assert.equal(ssvA.response.statusCode, 200);
+  assert.equal(ssvB.response.statusCode, 200);
+  const codes = [ssvA.response.body.code, ssvB.response.body.code].sort();
+  assert.deepEqual(codes, ["DUPLICATE_TRANSACTION", "REWARD_GRANTED"]);
+  assert.equal(db.getDocData("users/pilot-race-ssv/monetization/wallet").atomCores, 180);
+});
+
+test("concurrent handlePlayRtdn deliveries for one refunded token deduct Atom Cores exactly once", async (t) => {
+  const token = "tok_concurrent_refund";
+  const tokenHash = hashPurchaseToken(token);
+  const uid = "pilot-race-refund";
+
+  const db = createOccFirestoreMock({
+    [`play_receipts/${tokenHash}`]: {
+      uid,
+      productId: "atom_cores_1000",
+      orderId: "GPA.REFUND-RACE",
+      status: "VERIFIED",
+      verifiedAtMs: 1700000000000,
+    },
+    [`users/${uid}/purchases/${tokenHash}`]: {
+      uid,
+      productId: "atom_cores_1000",
+      orderId: "GPA.REFUND-RACE",
+      status: "VERIFIED",
+      verifiedAtMs: 1700000000000,
+    },
+    [`users/${uid}/monetization/wallet`]: {
+      atomCores: 2500,
+      bonusDraftRerolls: 0,
+    },
+    [`users/${uid}/monetization/entitlements`]: {
+      removeAdsOwned: false,
+      ownedSkins: [],
+    },
+  });
+
+  const { cloudFunctions, cleanup } = loadCloudFunctionsWithMocks({ db });
+  t.after(cleanup);
+
+  const messageDataBase64 = Buffer.from(
+    JSON.stringify({
+      packageName: "com.aistudio.atomstrike.xrqvkn",
+      voidedPurchaseNotification: {
+        purchaseToken: token,
+        orderId: "GPA.REFUND-RACE",
+      },
+    }),
+    "utf8"
+  ).toString("base64");
+
+  const rtdnEvent = { data: { message: { data: messageDataBase64 } } };
+
+  const [r1, r2] = await Promise.all([
+    cloudFunctions.handlePlayRtdn(rtdnEvent),
+    cloudFunctions.handlePlayRtdn(rtdnEvent),
+  ]);
+
+  const actions = [r1.action, r2.action].sort();
+  assert.deepEqual(actions, ["ALREADY_REFUNDED", "REVOKED"]);
+  assert.equal(db.getDocData(`users/${uid}/monetization/wallet`).atomCores, 1500);
+  assert.equal(db.getDocData(`play_receipts/${tokenHash}`).status, "REFUNDED");
+});
+
+test("in-flight verifyPlayPurchase cannot overwrite a REFUNDED receipt back to VERIFIED", async (t) => {
+  const token = "tok_refund_races_verify";
+  const tokenHash = hashPurchaseToken(token);
+  const uid = "pilot-refund-vs-verify";
+
+  const db = createOccFirestoreMock();
+  const { cloudFunctions, cleanup } = loadCloudFunctionsWithMocks({
+    db,
+    playProductGet: async () => {
+      // Simulate a refund committing while the Play Developer API call is in flight
+      db.setDocData(`play_receipts/${tokenHash}`, {
+        uid,
+        productId: "atom_cores_1000",
+        orderId: "GPA.RACE-VOID",
+        status: "REFUNDED",
+        refundedAtMs: 1700000001000,
+      });
+      return { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.RACE-VOID" };
+    },
+  });
+  t.after(cleanup);
+
+  const res = await cloudFunctions.verifyPlayPurchase({
+    auth: { uid },
+    data: {
+      productId: "atom_cores_1000",
+      purchaseToken: token,
+      packageName: "com.aistudio.atomstrike.xrqvkn",
+      orderId: "GPA.RACE-VOID",
+    },
+  });
+
+  assert.equal(res.verified, false);
+  assert.equal(res.code, "REFUNDED_TOKEN");
+  assert.equal(db.getDocData(`play_receipts/${tokenHash}`).status, "REFUNDED");
+  assert.equal(db.getDocData(`users/${uid}/monetization/wallet`), null);
+});
+
+test("revokeRefundedPurchase returns UNKNOWN_RECEIPT if receipt disappears before transaction runs", async (t) => {
+  const token = "tok_disappearing_receipt";
+  const tokenHash = hashPurchaseToken(token);
+  const uid = "pilot-missing-receipt";
+
+  const db = createOccFirestoreMock({
+    [`play_receipts/${tokenHash}`]: {
+      uid,
+      productId: "atom_cores_1000",
+      orderId: "GPA.GONE",
+      status: "VERIFIED",
+    },
+    [`users/${uid}/monetization/wallet`]: {
+      atomCores: 2000,
+      bonusDraftRerolls: 0,
+    },
+  });
+
+  const originalRunTx = db.runTransaction.bind(db);
+  db.runTransaction = async (updateFn) => {
+    db.deleteDoc(`play_receipts/${tokenHash}`);
+    return originalRunTx(updateFn);
+  };
+
+  const { cloudFunctions, cleanup } = loadCloudFunctionsWithMocks({ db });
+  t.after(cleanup);
+
+  const messageDataBase64 = Buffer.from(
+    JSON.stringify({
+      packageName: "com.aistudio.atomstrike.xrqvkn",
+      voidedPurchaseNotification: {
+        purchaseToken: token,
+        orderId: "GPA.GONE",
+      },
+    }),
+    "utf8"
+  ).toString("base64");
+
+  const res = await cloudFunctions.handlePlayRtdn({ data: { message: { data: messageDataBase64 } } });
+  assert.equal(res.handled, true);
+  assert.equal(res.action, "UNKNOWN_RECEIPT");
+  assert.equal(db.getDocData(`users/${uid}/monetization/wallet`).atomCores, 2000);
 });
