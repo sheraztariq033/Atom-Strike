@@ -1611,6 +1611,7 @@ class GameSimulation(
             applyMapSelection(dailyOperation.map)
             difficulty = dailyOperation.difficulty
             runRandom = Random(dailyOperation.seed)
+            activeSeed = dailyOperation.seed
         } else if (chapter != null) {
             applyMapSelection(chapter.map)
             runRandom = Random.Default
@@ -1618,7 +1619,7 @@ class GameSimulation(
             runRandom = Random.Default
         }
         clearDynamicEntities()
-        if (autoRandomizeDistrict && selectedMap.isCity) {
+        if (dailyOperation == null && autoRandomizeDistrict && selectedMap.isCity) {
             activeSeed = nextDistinctSeed(activeSeed)
         }
         TerrainHeightfield.activeMap = selectedMap
@@ -1955,9 +1956,13 @@ class GameSimulation(
                 } else {
                     emptyList()
                 },
+            activeSeed = activeSeed,
             selectedShip = selectedShip,
             storyChapterNumber = activeStoryChapter?.chapterNumber,
+            activeStoryChapter = activeStoryChapter,
+            storyChapterAwarded = storyChapterAwarded,
             dailyOperationEpochDay = activeDailyOperation?.epochDay,
+            activeDailyOperation = activeDailyOperation,
             combo = combo,
             peakCombo = peakCombo,
             comboTimer = comboTimer,
@@ -1970,34 +1975,37 @@ class GameSimulation(
         runRecorded = false
         clearDynamicEntities()
         selectedMap = checkpoint.map
+        activeSeed = checkpoint.activeSeed
         TerrainHeightfield.activeMap = checkpoint.map
-        canyonProps = buildCanyonProps()
-        craters.clear()
+        TerrainHeightfield.activeSeed = checkpoint.activeSeed
         selectedSkin = checkpoint.skin
         selectedShip = checkpoint.selectedShip
-        storyChapterAwarded = false
-        storyChapterFirstClear = false
-        storyChapterVictoryAlloyEarned = 0
         difficulty = checkpoint.difficulty
         warheadMode = checkpoint.warheadMode
         val restoredDailyOp =
-            checkpoint.dailyOperationEpochDay?.let { epochDay ->
-                DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
-            }
+            checkpoint.activeDailyOperation
+                ?: checkpoint.dailyOperationEpochDay?.let { epochDay ->
+                    DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+                }
         activeDailyOperation = restoredDailyOp
         activeStoryChapter =
             if (restoredDailyOp == null) {
-                checkpoint.storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) }
+                checkpoint.activeStoryChapter
+                    ?: checkpoint.storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) }
             } else {
                 null
             }
-        storyChapterAwarded = false
+        storyChapterAwarded = checkpoint.storyChapterAwarded
+        storyChapterFirstClear = false
+        storyChapterVictoryAlloyEarned = 0
         runRandom =
             if (restoredDailyOp != null) {
                 Random(restoredDailyOp.seed)
             } else {
                 Random.Default
             }
+        canyonProps = buildCanyonProps()
+        craters.clear()
         runMutatorSeed = runRandom.nextInt(WaveMutator.entries.size)
         wave = checkpoint.wave.coerceAtLeast(1)
         score = checkpoint.score.coerceAtLeast(0)
@@ -2023,6 +2031,10 @@ class GameSimulation(
         upgradeStacks.clear()
         upgradeStacks.putAll(checkpoint.upgradeStacks)
         activeUpgradesSnapshot = upgradeStacks.toMap()
+        baseTransformProgress = 1f
+        baseUpgradePulse = 0f
+        weaponController.reset(hangarUpgrades, upgradeStacks)
+        refreshWeaponAndModularBase(pulseUpgrade = false)
         fireCooldown = 0f
         salvosFiredInRun = if (wave > 1) 1 else 0
         clearBufferedFire()

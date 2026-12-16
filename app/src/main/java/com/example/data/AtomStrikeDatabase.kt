@@ -231,6 +231,11 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
         val MIGRATION_11_12: Migration =
             object : Migration(11, 12) {
                 override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN activeSeed INTEGER NOT NULL DEFAULT 8712873")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN selectedShipName TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN storyChapterNumber INTEGER")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN storyChapterAwarded INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN dailyOpEpochDay INTEGER")
                     db.execSQL(
                         """
                         CREATE TABLE IF NOT EXISTS `settlement_progress` (
