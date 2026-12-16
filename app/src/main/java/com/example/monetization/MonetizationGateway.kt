@@ -72,7 +72,7 @@ interface MonetizationGateway {
     ): PurchaseOutcome
 
     /**
-     * Shows a mediated rewarded ad with AdMob SSV metadata, or grants an instant claim
+     * Shows a mediated rewarded ad with AdMob SSV metadata, or verifies a server-side claim
      * when the player owns Remove Ads Pass. Fails closed with a retry message when offline.
      */
     suspend fun requestRewardedPlacement(
@@ -81,6 +81,15 @@ interface MonetizationGateway {
         runId: String,
         baseDebriefCores: Int = 0,
     ): RewardOutcome
+
+    /**
+     * Atomically consumes one Starter Kit bonus draft reroll via the server-verified
+     * `consumeBonusDraftReroll` callable function. Fails closed when offline or unauthenticated.
+     */
+    suspend fun consumeBonusDraftReroll(
+        runId: String,
+        wave: Int,
+    ): BonusRerollOutcome
 
     fun clearStatusMessage()
 

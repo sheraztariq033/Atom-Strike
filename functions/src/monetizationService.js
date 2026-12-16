@@ -273,6 +273,8 @@ async function handleAdmobSsvCallback({
   };
 }
 
+const MAX_DEBRIEF_BONUS_CORES = 2500;
+
 /**
  * Atomically spends Atom Cores on the server to unlock a Silo Skin entitlement.
  */
@@ -287,12 +289,65 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
   return store.spendCoresForSkin({ uid, skinId, cost, nowMs });
 }
 
+/**
+ * Atomically consumes one Starter Kit bonus draft reroll from wallet.bonusDraftRerolls
+ * with per-(runId, wave) idempotency so retries never double-charge the player.
+ */
+async function consumeBonusDraftReroll({ uid, runId, wave, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
+  if (!normalizedRunId || normalizedRunId.includes("/")) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "A valid runId is required." };
+  }
+  if (!Number.isInteger(wave) || wave < 1) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "A valid positive wave number is required." };
+  }
+  const idempotencyKey = `${normalizedRunId}_w${wave}`;
+  return store.consumeBonusDraftReroll({
+    uid,
+    idempotencyKey,
+    runId: normalizedRunId,
+    wave,
+    nowMs,
+  });
+}
+
+/**
+ * Verifies entitlements.removeAdsOwned on the server, enforces per-runId idempotency,
+ * caps bonus cores at 2,500, and atomically increments wallet.atomCores.
+ */
+async function claimRemoveAdsDebriefBonus({ uid, runId, baseDebriefCores, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
+  if (!normalizedRunId || normalizedRunId.includes("/")) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "A valid runId is required." };
+  }
+  const parsedCores = Math.floor(Number(baseDebriefCores) || 0);
+  const coresToGrant = Math.max(0, Math.min(parsedCores, MAX_DEBRIEF_BONUS_CORES));
+  if (coresToGrant <= 0) {
+    return { verified: false, code: "INVALID_CORES", reason: "Debrief bonus cores must be greater than zero." };
+  }
+  return store.claimRemoveAdsDebriefBonus({
+    uid,
+    runId: normalizedRunId,
+    coresToGrant,
+    nowMs,
+  });
+}
+
 module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
+  MAX_DEBRIEF_BONUS_CORES,
   hashPurchaseToken,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
   spendAtomCoresForSkin,
+  consumeBonusDraftReroll,
+  claimRemoveAdsDebriefBonus,
 };

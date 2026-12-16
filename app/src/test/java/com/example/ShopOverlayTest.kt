@@ -1,19 +1,23 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
 import com.example.data.SiloSkin
 import com.example.data.UpgradeCatalog
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.monetization.CloudSyncStatus
+import com.example.monetization.DefaultShopCatalog
 import com.example.monetization.MonetizationUiState
 import com.example.ui.GameOverOverlay
+import com.example.ui.HangarOverlay
 import com.example.ui.ShopOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -43,8 +47,9 @@ class ShopOverlayTest {
                 pilotDisplayName = "PILOT ACCOUNT",
                 syncStatus = CloudSyncStatus.CLOUD_SYNCED,
                 atomCores = 3400,
-                removeAdsOwned = false,
-                ownedSkins = emptySet(),
+                removeAdsOwned = true,
+                bonusDraftRerolls = 3,
+                ownedSkins = setOf(SiloSkin.ARCTIC_AEGIS.name, SiloSkin.OBSIDIAN_STEALTH.name),
             )
 
         composeRule.setContent {
@@ -61,9 +66,16 @@ class ShopOverlayTest {
             }
         }
 
-        // Header & Hero strip match approved Stitch design
+        // Header, Active Entitlements strip, and Hero strip match approved Stitch design
         composeRule.onNodeWithText("LIVE SUPPLY SHOP").assertIsDisplayed()
         composeRule.onNodeWithText("3,400 ATOM CORES").assertIsDisplayed()
+        composeRule.onNodeWithText("SERVER VERIFIED").assertIsDisplayed()
+        composeRule.onNodeWithText("FEATURED BUNDLE").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_hero_countdown_icon").assertDoesNotExist()
+        composeRule.onNodeWithTag("shop_active_entitlements_strip").assertIsDisplayed()
+        composeRule.onNodeWithText("3 READY").assertIsDisplayed()
+        composeRule.onNodeWithText("VERIFIED").assertIsDisplayed()
+        composeRule.onNodeWithText("2 UNLOCKED").assertIsDisplayed()
         composeRule.onNodeWithText("VANGUARD COMMANDER BUNDLE").assertIsDisplayed()
         composeRule.onNodeWithText("STARTER KIT").assertIsDisplayed()
         composeRule.onNodeWithText("REMOVE ADS PASS").assertIsDisplayed()
@@ -75,17 +87,59 @@ class ShopOverlayTest {
         composeRule.onNodeWithText("5,750 ATOM CORES").assertIsDisplayed()
         composeRule.onNodeWithText("13,000 ATOM CORES").assertIsDisplayed()
 
-        // Switch to SILO SKINS tab and tap purchase
+        // Switch to SILO SKINS tab and tap purchase on an unowned skin
         composeRule.onNodeWithTag("shop_tab_silo_skins").performClick()
         composeRule.onNodeWithText("AEGIS COBALT").assertIsDisplayed()
-        composeRule.onNodeWithText("OBSIDIAN STEALTH").assertIsDisplayed()
-        composeRule.onNodeWithTag("shop_buy_skin_aegis_cobalt").performClick()
-        assertEquals(SiloSkin.ARCTIC_AEGIS.name, purchasedProductId)
+        composeRule.onNodeWithText("ORDNANCE HAZARD").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_buy_skin_ordnance_hazard").performClick()
+        assertEquals(SiloSkin.SOLAR_TITAN.name, purchasedProductId)
     }
 
     @Test
-    fun upgradeDraftOverlay_showsRewardedRerollButtonWhenFreeRerollsExhausted() {
+    fun shopOverlay_neverShowsServerVerifiedWhenOfflineOrGuest_andShowsLiveCountdownWhenExpirySet() {
+        val nowMs = 1_700_000_000_000L
+        val futureExpiryMs = nowMs + (12L * 60L + 45L) * 60_000L + 10_000L
+        val timedCatalog =
+            DefaultShopCatalog.config.copy(
+                heroOffer =
+                    DefaultShopCatalog.config.heroOffer.copy(
+                        expiresAtEpochMs = futureExpiryMs,
+                    ),
+            )
+        val offlineState =
+            MonetizationUiState(
+                initialized = true,
+                isOnline = false,
+                isSignedIn = false,
+                syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                catalog = timedCatalog,
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                ShopOverlay(
+                    state = offlineState,
+                    profile = CareerProfile(),
+                    onSignInOrSync = {},
+                    onPurchaseProduct = {},
+                    onEquipSkin = {},
+                    onDismissStatus = {},
+                    onClose = {},
+                    nowEpochMsProvider = { nowMs },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SERVER VERIFIED").assertDoesNotExist()
+        composeRule.onNodeWithTag("shop_trust_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("LIMITED OFFER · 12H 45M LEFT").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_hero_countdown_icon").assertIsDisplayed()
+    }
+
+    @Test
+    fun upgradeDraftOverlay_showsStarterKitAndRewardedRerollButtons() {
         var rewardedClicked = false
+        var starterKitClicked = false
         val hud =
             GameHudState(
                 phase = GamePhase.UPGRADE_DRAFT,
@@ -103,26 +157,68 @@ class ShopOverlayTest {
                     onPickUpgrade = {},
                     onReroll = {},
                     onSkip = {},
+                    bonusDraftRerolls = 3,
                     rewardStatusMessage = "Offline — reconnect to verify Bonus Draft Reroll.",
                     isRewardError = true,
+                    onConsumeBonusDraftReroll = { starterKitClicked = true },
                     onRewardedReroll = { rewardedClicked = true },
                 )
             }
         }
 
         composeRule
+            .onNodeWithTag("draft_bonus_reroll_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule
             .onNodeWithTag("draft_rewarded_reroll_button")
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag("draft_reward_status_banner").performScrollTo().assertIsDisplayed()
+        assertTrue(starterKitClicked)
         assertTrue(rewardedClicked)
     }
 
     @Test
-    fun gameOverOverlay_showsSecondWindReviveAndDoubleCoresPlacements() {
+    fun hangarAndGameOverOverlays_unlockAndEquipCloudOwnedSkinsWithoutMilestones() {
+        var hangarEquipped: SiloSkin? = null
+        val freshProfile = CareerProfile(highestWave = 1, totalBossesDefeated = 0, totalKills = 0)
+        val cloudSkins = setOf(SiloSkin.OBSIDIAN_STEALTH.name)
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                HangarOverlay(
+                    profile = freshProfile,
+                    previewedShip = DefenseShip.entries.first(),
+                    previewedSkin = SiloSkin.OBSIDIAN_STEALTH,
+                    cloudOwnedSkins = cloudSkins,
+                    onPreviewShip = {},
+                    onUnlockShip = {},
+                    onEquipShip = {},
+                    onDeployShip = {},
+                    onPurchaseUpgrade = {},
+                    onPreviewSkin = {},
+                    onEquipSkin = { hangarEquipped = it },
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("paint_locked_hint").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("paint_swatch_${SiloSkin.OBSIDIAN_STEALTH.name.lowercase()}")
+            .performClick()
+        assertEquals(SiloSkin.OBSIDIAN_STEALTH, hangarEquipped)
+    }
+
+    @Test
+    fun gameOverOverlay_showsSecondWindReviveDoubleCoresAndCloudOwnedSkinEquip() {
         var reviveClicked = false
         var doubleCoresClicked = false
+        var equippedSkin: SiloSkin? = null
         val hud =
             GameHudState(
                 phase = GamePhase.GAME_OVER,
@@ -139,7 +235,8 @@ class ShopOverlayTest {
                 GameOverOverlay(
                     hud = hud,
                     profile = CareerProfile(),
-                    onEquipSkin = {},
+                    cloudOwnedSkins = setOf(SiloSkin.ARCTIC_AEGIS.name),
+                    onEquipSkin = { equippedSkin = it },
                     onRestart = {},
                     onOpenArmory = {},
                     onReturnMenu = {},
@@ -149,8 +246,14 @@ class ShopOverlayTest {
             }
         }
 
+        composeRule.onNodeWithTag("debrief_locked_skin_${SiloSkin.ARCTIC_AEGIS.name.lowercase()}").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("debrief_equip_skin_${SiloSkin.ARCTIC_AEGIS.name.lowercase()}")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.onNodeWithTag("gameover_second_wind_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("gameover_double_cores_button").assertIsDisplayed().performClick()
+        assertEquals(SiloSkin.ARCTIC_AEGIS, equippedSkin)
         assertTrue(reviveClicked)
         assertTrue(doubleCoresClicked)
     }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
@@ -41,7 +42,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,11 +79,13 @@ import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
 import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.SupplyEmerald
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
 private val ShopModalSurface = Color(0xFF161C26)
 private val ShopHeroSurface = Color(0xFF1A202A)
+private val ShopEntitlementBarSurface = Color(0xFF181C25)
 private val ShopCardSurface = Color(0xFF242A35)
 private val ShopOutlineWarm = Color(0xFF534434)
 private val ShopAmberPrimary = Color(0xFFFFC174)
@@ -103,6 +108,7 @@ fun ShopOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onDismissStatus: () -> Unit,
     onClose: () -> Unit,
+    nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
 ) {
     var activeTab by remember { mutableStateOf(ShopTab.BUNDLES) }
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
@@ -212,10 +218,18 @@ fun ShopOverlay(
                         hero = state.catalog.heroOffer,
                         isOwned = heroOwned,
                         isBusy = state.isBusy,
+                        nowEpochMsProvider = nowEpochMsProvider,
                         onBuy = { onPurchaseProduct(state.catalog.heroOffer.productId) },
                     )
 
-                    // 3-Tab Selector Row + SERVER VERIFIED indicator
+                    // Compact Horizontal Active Entitlements Bar
+                    ActiveEntitlementsStrip(
+                        bonusDraftRerolls = state.bonusDraftRerolls,
+                        removeAdsOwned = state.removeAdsOwned,
+                        ownedSkinsCount = state.ownedSkins.size,
+                    )
+
+                    // 3-Tab Selector Row + Truthful Cloud Trust Indicator
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -250,24 +264,7 @@ fun ShopOverlay(
                                 }
                             }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = SupplyEmerald,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.shop_server_verified),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SupplyEmerald,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            ShopTrustIndicatorBadge(syncStatus = state.syncStatus)
                         }
 
                         Box(
@@ -360,7 +357,7 @@ private fun ShopHeaderBar(
 
             CloudSyncStatus.OFFLINE_CACHE -> {
                 Triple(
-                    "OFFLINE · CACHED ENTITLEMENTS",
+                    stringResource(R.string.shop_trust_offline_cached),
                     OrdnanceAmber,
                     Icons.Filled.CloudOff,
                 )
@@ -368,7 +365,7 @@ private fun ShopHeaderBar(
 
             CloudSyncStatus.GUEST_LOCAL -> {
                 Triple(
-                    "LOCAL CACHE · SIGN IN TO SYNC",
+                    "${stringResource(R.string.shop_trust_local_guest)} · SIGN IN TO SYNC",
                     HudTextSecondary,
                     Icons.Filled.CloudSync,
                 )
@@ -498,12 +495,226 @@ private fun ShopHeaderBar(
 }
 
 @Composable
+private fun ShopTrustIndicatorBadge(syncStatus: CloudSyncStatus) {
+    val (label, color, icon) =
+        when (syncStatus) {
+            CloudSyncStatus.CLOUD_SYNCED -> {
+                Triple(
+                    stringResource(R.string.shop_server_verified),
+                    SupplyEmerald,
+                    Icons.Filled.VerifiedUser,
+                )
+            }
+
+            CloudSyncStatus.SYNCING -> {
+                Triple(
+                    stringResource(R.string.shop_trust_syncing),
+                    AegisCyan,
+                    Icons.Filled.CloudSync,
+                )
+            }
+
+            CloudSyncStatus.OFFLINE_CACHE -> {
+                Triple(
+                    stringResource(R.string.shop_trust_offline_cached),
+                    OrdnanceAmber,
+                    Icons.Filled.CloudOff,
+                )
+            }
+
+            CloudSyncStatus.GUEST_LOCAL -> {
+                Triple(
+                    stringResource(R.string.shop_trust_local_guest),
+                    HudTextSecondary,
+                    Icons.Filled.CloudOff,
+                )
+            }
+        }
+
+    Surface(
+        modifier =
+            Modifier
+                .padding(bottom = 6.dp)
+                .testTag("shop_trust_badge"),
+        color = color.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, color),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveEntitlementsStrip(
+    bonusDraftRerolls: Int,
+    removeAdsOwned: Boolean,
+    ownedSkinsCount: Int,
+) {
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("shop_active_entitlements_strip"),
+        color = ShopEntitlementBarSurface,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, ShopOutlineWarm.copy(alpha = 0.65f)),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.testTag("shop_entitlement_rerolls"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.shop_entitlement_rerolls_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.shop_entitlement_rerolls_value, bonusDraftRerolls),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (bonusDraftRerolls > 0) ShopAmberPrimary else HudTextMuted,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Box(
+                modifier =
+                    Modifier
+                        .width(1.dp)
+                        .height(14.dp)
+                        .background(ShopOutlineWarm.copy(alpha = 0.55f)),
+            )
+
+            Row(
+                modifier = Modifier.testTag("shop_entitlement_remove_ads"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (removeAdsOwned) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = SupplyEmerald,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.shop_entitlement_remove_ads_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            if (removeAdsOwned) {
+                                R.string.shop_entitlement_remove_ads_verified
+                            } else {
+                                R.string.shop_entitlement_remove_ads_inactive
+                            },
+                        ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (removeAdsOwned) SupplyEmerald else HudTextMuted,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Box(
+                modifier =
+                    Modifier
+                        .width(1.dp)
+                        .height(14.dp)
+                        .background(ShopOutlineWarm.copy(alpha = 0.55f)),
+            )
+
+            Row(
+                modifier = Modifier.testTag("shop_entitlement_skins"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.shop_entitlement_skins_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.shop_entitlement_skins_value, ownedSkinsCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (ownedSkinsCount > 0) AegisCyan else HudTextMuted,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+internal fun formatHeroOfferCountdown(remainingMs: Long): String {
+    val totalMinutes = remainingMs / 60_000L
+    if (totalMinutes <= 0L) {
+        return "LIMITED OFFER · <1M LEFT"
+    }
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0L) {
+        "LIMITED OFFER · ${hours}H ${minutes}M LEFT"
+    } else {
+        "LIMITED OFFER · ${minutes}M LEFT"
+    }
+}
+
+@Composable
 private fun TimedHeroOfferStrip(
     hero: HeroOfferConfig,
     isOwned: Boolean,
     isBusy: Boolean,
+    nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     onBuy: () -> Unit,
 ) {
+    var nowMs by remember(hero.expiresAtEpochMs) { mutableLongStateOf(nowEpochMsProvider()) }
+    LaunchedEffect(hero.expiresAtEpochMs) {
+        val expiresAt = hero.expiresAtEpochMs ?: return@LaunchedEffect
+        while (nowMs < expiresAt) {
+            delay(30_000L)
+            nowMs = nowEpochMsProvider()
+        }
+    }
+    val remainingMs = hero.expiresAtEpochMs?.let { it - nowMs }?.takeIf { it > 0L }
+    val showLiveCountdown = remainingMs != null
+    val resolvedBadgeText =
+        if (remainingMs != null) {
+            formatHeroOfferCountdown(remainingMs)
+        } else {
+            stringResource(R.string.shop_featured_bundle)
+        }
+
     Surface(
         modifier =
             Modifier
@@ -531,6 +742,7 @@ private fun TimedHeroOfferStrip(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Surface(
+                    modifier = Modifier.testTag("shop_hero_badge"),
                     color = ShopAmberCta.copy(alpha = 0.15f),
                     shape = RoundedCornerShape(4.dp),
                     border = BorderStroke(1.dp, ShopAmberPrimary),
@@ -540,14 +752,19 @@ private fun TimedHeroOfferStrip(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Schedule,
-                            contentDescription = null,
-                            tint = ShopAmberPrimary,
-                            modifier = Modifier.size(12.dp),
-                        )
+                        if (showLiveCountdown) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = ShopAmberPrimary,
+                                modifier =
+                                    Modifier
+                                        .size(12.dp)
+                                        .testTag("shop_hero_countdown_icon"),
+                            )
+                        }
                         Text(
-                            text = hero.badgeText,
+                            text = resolvedBadgeText,
                             style = MaterialTheme.typography.labelSmall,
                             color = ShopAmberPrimary,
                             fontWeight = FontWeight.Bold,
