@@ -586,6 +586,8 @@ class GameSimulation(
     private var bufferedFireSkipLegacyAssist: Boolean = false
     private var bufferedFireIsAerialLock: Boolean = false
     private var bufferedInputSeq: Int = 0
+    private var deniedFireSeq: Int = 0
+    private var deniedFireReason: DeniedFireReason = DeniedFireReason.NONE
 
     // Superweapon charges
     private var empCharge: Float = 45f
@@ -1615,6 +1617,8 @@ class GameSimulation(
         salvosFiredInRun = 0
         clearBufferedFire()
         bufferedInputSeq = 0
+        deniedFireSeq = 0
+        deniedFireReason = DeniedFireReason.NONE
         chargingNotice = null
         chargingNoticeTimer = 0f
         val bonusFrac = selectedShip.startingChargeBonusFraction
@@ -1785,6 +1789,15 @@ class GameSimulation(
             pointerTargetX = aimWorldX
             pointerTargetY = aimWorldY
             pointerTargetZ = aimWorldZ
+            if (orbitalLaserActive) {
+                val wasAutoSweep = orbitalLaserAutoSweep
+                orbitalLaserAutoSweep = false
+                orbitalLaserTargetX = clampPlayableX(targetX)
+                orbitalLaserTargetZ = clampPlayableZ(targetZ)
+                if (wasAutoSweep) {
+                    emitHudNow()
+                }
+            }
         }
         if (firing && !orbitalLaserActive) {
             tryFirePlayerSalvo(aimWorldX, aimWorldY, aimWorldZ, allowBuffer = true)
@@ -1938,6 +1951,8 @@ class GameSimulation(
         salvosFiredInRun = if (wave > 1) 1 else 0
         clearBufferedFire()
         bufferedInputSeq = 0
+        deniedFireSeq = 0
+        deniedFireReason = DeniedFireReason.NONE
         chargingNotice = null
         chargingNoticeTimer = 0f
         empCharge = checkpoint.empCharge.coerceAtLeast(0f)
@@ -3316,9 +3331,19 @@ class GameSimulation(
             return
         }
         if (!weaponController.consumeShot(overdriveActive = overdriveTimer > 0f)) {
+            deniedFireReason =
+                if (weaponController.isOverheated) {
+                    DeniedFireReason.OVERHEATED
+                } else {
+                    DeniedFireReason.RELOADING
+                }
+            deniedFireSeq += 1
+            soundEngine.play(SoundEffect.DENIED_FIRE, 0.72f, 0.04f)
+            soundEngine.triggerHaptic(HapticEvent.DENIED_FIRE)
             emitHudNow()
             return
         }
+        deniedFireReason = DeniedFireReason.NONE
         clearBufferedFire()
         salvosFiredInRun += 1
         if (onboardingStep == OnboardingStep.DRAG_FIRE) {
@@ -3331,6 +3356,12 @@ class GameSimulation(
         aimWorldX = tx
         aimWorldY = ty
         aimWorldZ = tz
+        if (onboardingStep == OnboardingStep.DRAG_FIRE) {
+            onboardingDragSalvosFired += 1
+            if (onboardingDragSalvosFired >= 2 || (onboardingDragSalvosFired >= 1 && pointerDraggedDuringTouch)) {
+                advanceOnboardingTo(OnboardingStep.CRYO_SHATTER)
+            }
+        }
 
         var aimX = tx
         var aimY = ty
@@ -5279,6 +5310,8 @@ class GameSimulation(
                 salvosFiredInRun = salvosFiredInRun,
                 bufferedFireActive = hasBufferedFire,
                 bufferedInputSeq = bufferedInputSeq,
+                deniedFireSeq = deniedFireSeq,
+                deniedFireReason = deniedFireReason,
                 onboarding = buildOnboardingUiState(projector),
                 activeMutators = activeWaveMutators,
                 nextWaveMutators = computeWaveMutators(wave + 1),

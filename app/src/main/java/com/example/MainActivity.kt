@@ -306,6 +306,7 @@ internal fun AtomStrikeScreen(
                     onRedirectOrbitalBeam = viewModel::redirectOrbitalBeamToReticle,
                     onSelectWarhead = viewModel::selectWarhead,
                     onFireSuperweapon = viewModel::fireSuperweapon,
+                    onReloadWeapon = viewModel::reloadWeapon,
                     onPause = viewModel::togglePause,
                 )
             }
@@ -482,6 +483,7 @@ internal fun AtomStrikeScreen(
                         onJoystickAim = viewModel::setJoystickAim,
                         onFireAtCurrentAim = viewModel::fireAtCurrentAim,
                         onReloadWeapon = viewModel::reloadWeapon,
+                        reducedFlashAndShake = profile.reducedFlashAndShake,
                     )
                     if (route.phase == GamePhase.PAUSED) {
                         val pausedHud by viewModel.hudState.collectAsStateWithLifecycle()
@@ -666,6 +668,7 @@ private fun BattlefieldAssistiveLayerHost(
     onRedirectOrbitalBeam: () -> Boolean,
     onSelectWarhead: (WarheadMode) -> Unit,
     onFireSuperweapon: (SuperweaponType) -> Unit,
+    onReloadWeapon: () -> Unit = {},
     onPause: () -> Unit,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -679,6 +682,7 @@ private fun BattlefieldAssistiveLayerHost(
         onSelectWarhead = onSelectWarhead,
         onFireSuperweapon = onFireSuperweapon,
         onPause = onPause,
+        onReloadWeapon = onReloadWeapon,
     )
 }
 
@@ -698,6 +702,7 @@ private fun CombatHudHost(
     onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
+    reducedFlashAndShake: Boolean = false,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     CombatHud(
@@ -713,6 +718,7 @@ private fun CombatHudHost(
         onJoystickAim = onJoystickAim,
         onFireAtCurrentAim = onFireAtCurrentAim,
         onReloadWeapon = onReloadWeapon,
+        reducedFlashAndShake = reducedFlashAndShake,
         isPaused = isPaused,
         projectedOverlayStateFlow = projectedOverlayStateFlow,
     )

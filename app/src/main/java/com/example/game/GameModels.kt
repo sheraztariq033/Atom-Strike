@@ -240,6 +240,12 @@ data class OnboardingUiState(
     val worldCallout: ProjectedTacticalCallout? = null,
 )
 
+enum class DeniedFireReason {
+    NONE,
+    RELOADING,
+    OVERHEATED,
+}
+
 data class SuperweaponChargingNotice(
     val type: SuperweaponType,
     val percent: Int,
@@ -305,6 +311,8 @@ data class GameHudState(
     val salvosFiredInRun: Int = 0,
     val bufferedFireActive: Boolean = false,
     val bufferedInputSeq: Int = 0,
+    val deniedFireSeq: Int = 0,
+    val deniedFireReason: DeniedFireReason = DeniedFireReason.NONE,
     val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList(),

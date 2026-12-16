@@ -40,7 +40,7 @@
     <string name="upgrade_short_oc_fusion">OC FUSION</string>
     <string name="upgrade_short_oc_ciws">OC CIWS</string>
     <string name="meteor_warning">METEOR STORM DETECTED</string>
-    <string name="orbital_laser_hint">TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
+    <string name="orbital_laser_hint">DRAG BATTLEFIELD, JOYSTICK, KEYS, OR AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
     <string name="orbital_auto_sweep_on">AUTO-SWEEP: ON</string>
     <string name="orbital_auto_sweep_off">AUTO-SWEEP: OFF</string>
     <string name="battlefield_content_description">Battlefield tactical targeting area</string>
@@ -48,7 +48,8 @@
     <string name="action_cycle_previous_target">Cycle previous target</string>
     <string name="action_fire_salvo">Fire salvo</string>
     <string name="action_redirect_orbital_beam">Redirect orbital beam</string>
-    <string name="wave1_aim_hint">TAP OR DRAG BATTLEFIELD TO LAUNCH</string>
+    <string name="action_reload_weapon">Reload weapon</string>
+    <string name="wave1_aim_hint">TAP, DRAG BATTLEFIELD, OR USE JOYSTICK TO LAUNCH</string>
     <string name="warhead_role_thermobaric">HE • Wide blast for swarms</string>
     <string name="warhead_role_cryo">CRYO • Slows advancing walkers</string>
     <string name="warhead_role_rail">RAIL • Pierces armored hulls</string>
