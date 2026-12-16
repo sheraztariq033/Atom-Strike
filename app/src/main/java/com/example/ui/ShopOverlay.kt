@@ -3,18 +3,22 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -22,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -52,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,9 +97,12 @@ private val ShopCyanCta = Color(0xFF03B5D3)
 private val ShopOnCyan = Color(0xFF003640)
 
 /**
- * Remote-Config-driven landscape Live Supply Shop modal matching the approved Stitch design:
+ * Remote-Config-driven adaptive Live Supply Shop modal matching the approved Stitch design:
  * cloud-synced pilot status pill, timed Vanguard Commander Bundle hero strip, and 3-tab
  * server-verified catalog (Bundles, Atom Cores, Silo Skins).
+ *
+ * Stacks header pills, hero offer actions, and the 3-column storefront grid into a vertical
+ * layout when in portrait orientation.
  */
 @Composable
 fun ShopOverlay(
@@ -104,6 +114,7 @@ fun ShopOverlay(
     onDismissStatus: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val isPortrait = isPortraitLayout()
     var activeTab by remember { mutableStateOf(ShopTab.BUNDLES) }
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
@@ -125,7 +136,7 @@ fun ShopOverlay(
                 .fillMaxSize()
                 .background(ObsidianBackdrop.copy(alpha = 0.84f))
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = if (isPortrait) 10.dp else 16.dp, vertical = 10.dp)
                 .testTag("shop_overlay_root"),
         contentAlignment = Alignment.Center,
     ) {
@@ -144,6 +155,7 @@ fun ShopOverlay(
                 ShopHeaderBar(
                     state = state,
                     formattedCores = fmt.format(state.atomCores),
+                    isPortrait = isPortrait,
                     onSignInOrSync = onSignInOrSync,
                     onClose = onClose,
                 )
@@ -156,14 +168,14 @@ fun ShopOverlay(
                             .background(ShopOutlineWarm),
                 )
 
-                // Scrollable Modal Body (ensures zero clipping on compact landscape viewports)
+                // Scrollable Modal Body (ensures zero clipping on compact portrait & landscape viewports)
                 Column(
                     modifier =
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .padding(horizontal = if (isPortrait) 12.dp else 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // Optional Inline Status / Error / Offline Retry Banner
@@ -194,7 +206,7 @@ fun ShopOverlay(
                                 )
                                 IconButton(
                                     onClick = onDismissStatus,
-                                    modifier = Modifier.size(28.dp),
+                                    modifier = Modifier.size(MinTouchTargetDp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
@@ -207,30 +219,38 @@ fun ShopOverlay(
                         }
                     }
 
-                    // Horizontal Timed-Offer Hero Strip
+                    // Horizontal Timed-Offer Hero Strip (stacks vertically in portrait)
                     TimedHeroOfferStrip(
                         hero = state.catalog.heroOffer,
                         isOwned = heroOwned,
                         isBusy = state.isBusy,
+                        isPortrait = isPortrait,
                         onBuy = { onPurchaseProduct(state.catalog.heroOffer.productId) },
                     )
 
                     // 3-Tab Selector Row + SERVER VERIFIED indicator
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        val tabsRow: @Composable () -> Unit = {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .let { if (isPortrait) it.fillMaxWidth().horizontalScroll(rememberScrollState()) else it }
+                                        .selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(if (isPortrait) 16.dp else 20.dp),
+                            ) {
                                 ShopTab.entries.forEach { tab ->
                                     val selected = tab == activeTab
                                     Column(
                                         modifier =
                                             Modifier
-                                                .clickable { activeTab = tab }
-                                                .testTag("shop_tab_${tab.name.lowercase()}"),
+                                                .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
+                                                .selectable(
+                                                    selected = selected,
+                                                    role = Role.Tab,
+                                                    onClick = { activeTab = tab },
+                                                ).testTag("shop_tab_${tab.name.lowercase()}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Bottom,
                                     ) {
                                         Text(
                                             text = tab.label,
@@ -249,11 +269,13 @@ fun ShopOverlay(
                                     }
                                 }
                             }
+                        }
 
+                        val verifiedBadge: @Composable () -> Unit = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(bottom = 8.dp),
+                                modifier = Modifier.padding(bottom = if (isPortrait) 0.dp else 8.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.VerifiedUser,
@@ -270,6 +292,22 @@ fun ShopOverlay(
                             }
                         }
 
+                        if (isPortrait) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                tabsRow()
+                                verifiedBadge()
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                tabsRow()
+                                verifiedBadge()
+                            }
+                        }
+
                         Box(
                             modifier =
                                 Modifier
@@ -278,52 +316,67 @@ fun ShopOverlay(
                                     .background(ShopOutlineWarm),
                         )
 
-                        // 3-Column Storefront Card Grid
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            tabItems.forEach { item ->
-                                val matchingSkin =
-                                    item.skinIdGranted?.let { skinName ->
-                                        SiloSkin.entries.firstOrNull { it.name == skinName }
-                                    }
-                                val isSkinUnlocked =
-                                    matchingSkin != null && (
-                                        matchingSkin.name in state.ownedSkins ||
-                                            matchingSkin.isUnlocked(
-                                                profile.highestWave,
-                                                profile.totalBossesDefeated,
-                                                profile.totalKills,
-                                            )
-                                    )
-                                val isEquipped =
-                                    matchingSkin != null &&
-                                        profile.selectedSkinName == matchingSkin.name
-                                val isItemOwned =
-                                    when {
-                                        item.grantsRemoveAds && state.removeAdsOwned -> true
-                                        item.currency == ShopPurchaseCurrency.ATOM_CORES && isSkinUnlocked -> true
-                                        else -> false
-                                    }
-
-                                ShopCatalogCard(
-                                    item = item,
-                                    isOwned = isItemOwned,
-                                    isEquipped = isEquipped,
-                                    isBusy = state.isBusy,
-                                    modifier = Modifier.weight(1f),
-                                    onAction = {
-                                        if (item.currency == ShopPurchaseCurrency.ATOM_CORES &&
-                                            isSkinUnlocked &&
-                                            matchingSkin != null
-                                        ) {
-                                            onEquipSkin(matchingSkin)
-                                        } else {
-                                            onPurchaseProduct(item.productId)
-                                        }
-                                    },
+                        // Storefront Card Grid: single-column stack in portrait, 3-column row in landscape
+                        val renderCatalogCard: @Composable (ShopOfferItem, Modifier) -> Unit = { item, cardModifier ->
+                            val matchingSkin =
+                                item.skinIdGranted?.let { skinName ->
+                                    SiloSkin.entries.firstOrNull { it.name == skinName }
+                                }
+                            val isSkinUnlocked =
+                                matchingSkin != null && (
+                                    matchingSkin.name in state.ownedSkins ||
+                                        matchingSkin.isUnlocked(
+                                            profile.highestWave,
+                                            profile.totalBossesDefeated,
+                                            profile.totalKills,
+                                        )
                                 )
+                            val isEquipped =
+                                matchingSkin != null &&
+                                    profile.selectedSkinName == matchingSkin.name
+                            val isItemOwned =
+                                when {
+                                    item.grantsRemoveAds && state.removeAdsOwned -> true
+                                    item.currency == ShopPurchaseCurrency.ATOM_CORES && isSkinUnlocked -> true
+                                    else -> false
+                                }
+
+                            ShopCatalogCard(
+                                item = item,
+                                isOwned = isItemOwned,
+                                isEquipped = isEquipped,
+                                isBusy = state.isBusy,
+                                modifier = cardModifier,
+                                onAction = {
+                                    if (item.currency == ShopPurchaseCurrency.ATOM_CORES &&
+                                        isSkinUnlocked &&
+                                        matchingSkin != null
+                                    ) {
+                                        onEquipSkin(matchingSkin)
+                                    } else {
+                                        onPurchaseProduct(item.productId)
+                                    }
+                                },
+                            )
+                        }
+
+                        if (isPortrait) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                tabItems.forEach { item ->
+                                    renderCatalogCard(item, Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                tabItems.forEach { item ->
+                                    renderCatalogCard(item, Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -333,10 +386,12 @@ fun ShopOverlay(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShopHeaderBar(
     state: MonetizationUiState,
     formattedCores: String,
+    isPortrait: Boolean,
     onSignInOrSync: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -375,123 +430,174 @@ private fun ShopHeaderBar(
             }
         }
 
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(ShopModalSurface)
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Left: Title & Cloud Synced Pill
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f),
+    val cloudSyncPill: @Composable () -> Unit = {
+        Surface(
+            modifier = Modifier.testTag("shop_cloud_sync_pill"),
+            color = pillColor.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(1.dp, pillColor),
         ) {
-            Text(
-                text = stringResource(R.string.shop_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = HudTextPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Surface(
-                modifier = Modifier.testTag("shop_cloud_sync_pill"),
-                color = pillColor.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, pillColor),
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = pillIcon,
-                        contentDescription = null,
-                        tint = pillColor,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = pillLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = pillColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Icon(
+                    imageVector = pillIcon,
+                    contentDescription = null,
+                    tint = pillColor,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = pillLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = pillColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
+    }
 
-        // Right: Currency Readout, Sign In / Sync, Close
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val atomCoresPill: @Composable () -> Unit = {
+        Surface(
+            modifier = Modifier.testTag("shop_atom_cores_pill"),
+            color = ObsidianBackdrop,
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(1.dp, ShopOutlineWarm),
         ) {
-            Surface(
-                modifier = Modifier.testTag("shop_atom_cores_pill"),
-                color = ObsidianBackdrop,
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, ShopOutlineWarm),
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = null,
-                        tint = ShopAmberPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "$formattedCores ATOM CORES",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HudTextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            OutlinedButton(
-                onClick = onSignInOrSync,
-                enabled = !state.isBusy,
-                modifier =
-                    Modifier
-                        .height(34.dp)
-                        .testTag("shop_sign_in_sync_button"),
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, AegisCyan),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-            ) {
+                Icon(
+                    imageVector = Icons.Filled.Bolt,
+                    contentDescription = null,
+                    tint = ShopAmberPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
                 Text(
-                    text = stringResource(R.string.shop_sign_in_sync),
+                    text = "$formattedCores ATOM CORES",
                     style = MaterialTheme.typography.labelMedium,
+                    color = HudTextPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
             }
+        }
+    }
 
-            IconButton(
-                onClick = onClose,
-                modifier =
-                    Modifier
-                        .size(36.dp)
-                        .border(1.dp, ShopOutlineWarm, RoundedCornerShape(6.dp))
-                        .testTag("shop_close_button"),
+    val signInSyncButton: @Composable () -> Unit = {
+        OutlinedButton(
+            onClick = onSignInOrSync,
+            enabled = !state.isBusy,
+            modifier =
+                Modifier
+                    .heightIn(min = MinTouchTargetDp)
+                    .testTag("shop_sign_in_sync_button"),
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(1.dp, AegisCyan),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.shop_sign_in_sync),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+
+    val closeButton: @Composable () -> Unit = {
+        IconButton(
+            onClick = onClose,
+            modifier =
+                Modifier
+                    .size(MinTouchTargetDp)
+                    .border(1.dp, ShopOutlineWarm, RoundedCornerShape(6.dp))
+                    .testTag("shop_close_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.close),
+                tint = HudTextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+
+    if (isPortrait) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(ShopModalSurface)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.close),
-                    tint = HudTextSecondary,
-                    modifier = Modifier.size(18.dp),
+                OverlayHeading(
+                    text = stringResource(R.string.shop_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = HudTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                Spacer(modifier = Modifier.width(8.dp))
+                closeButton()
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cloudSyncPill()
+                atomCoresPill()
+                signInSyncButton()
+            }
+        }
+    } else {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(ShopModalSurface)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Left: Title & Cloud Synced Pill
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                OverlayHeading(
+                    text = stringResource(R.string.shop_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = HudTextPrimary,
+                    maxLines = 1,
+                )
+                cloudSyncPill()
+            }
+
+            // Right: Currency Readout, Sign In / Sync, Close
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                atomCoresPill()
+                signInSyncButton()
+                closeButton()
             }
         }
     }
@@ -502,6 +608,7 @@ private fun TimedHeroOfferStrip(
     hero: HeroOfferConfig,
     isOwned: Boolean,
     isBusy: Boolean,
+    isPortrait: Boolean,
     onBuy: () -> Unit,
 ) {
     Surface(
@@ -513,21 +620,9 @@ private fun TimedHeroOfferStrip(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, ShopAmberPrimary),
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            0.0f to ShopAmberCta.copy(alpha = 0.16f),
-                            0.45f to Color.Transparent,
-                        ),
-                    ).padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val offerDetails: @Composable (Modifier) -> Unit = { detailsModifier ->
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = detailsModifier,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Surface(
@@ -566,12 +661,13 @@ private fun TimedHeroOfferStrip(
                     color = HudTextSecondary,
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
+        val offerActions: @Composable () -> Unit = {
             Row(
+                modifier = if (isPortrait) Modifier.fillMaxWidth() else Modifier,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = if (isPortrait) Arrangement.SpaceBetween else Arrangement.spacedBy(12.dp),
             ) {
                 if (!isOwned && hero.originalPriceLabel.isNotBlank()) {
                     Text(
@@ -586,7 +682,7 @@ private fun TimedHeroOfferStrip(
                     enabled = !isOwned && !isBusy,
                     modifier =
                         Modifier
-                            .height(42.dp)
+                            .heightIn(min = MinTouchTargetDp)
                             .testTag("shop_hero_buy_button"),
                     shape = RoundedCornerShape(6.dp),
                     colors =
@@ -604,6 +700,36 @@ private fun TimedHeroOfferStrip(
                         fontWeight = FontWeight.ExtraBold,
                     )
                 }
+            }
+        }
+
+        val stripModifier =
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to ShopAmberCta.copy(alpha = 0.16f),
+                        0.45f to Color.Transparent,
+                    ),
+                ).padding(horizontal = if (isPortrait) 14.dp else 18.dp, vertical = 14.dp)
+
+        if (isPortrait) {
+            Column(
+                modifier = stripModifier,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                offerDetails(Modifier.fillMaxWidth())
+                offerActions()
+            }
+        } else {
+            Row(
+                modifier = stripModifier,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                offerDetails(Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(12.dp))
+                offerActions()
             }
         }
     }
@@ -742,7 +868,7 @@ private fun ShopCatalogCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .heightIn(min = MinTouchTargetDp)
                             .testTag("shop_buy_${item.id}"),
                     shape = RoundedCornerShape(6.dp),
                     border = BorderStroke(1.dp, if (isOwned) SupplyEmerald else AegisCyan),
@@ -776,7 +902,7 @@ private fun ShopCatalogCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .heightIn(min = MinTouchTargetDp)
                             .testTag("shop_buy_${item.id}"),
                     shape = RoundedCornerShape(6.dp),
                     colors =

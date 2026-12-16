@@ -12,8 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,12 +52,17 @@ import com.example.R
 import com.example.data.EnemyArchetype
 
 /**
- * Landscape split-view Detailed Enemy Gallery showcasing all 9 enemy archetypes (including
+ * Adaptive Detailed Enemy Gallery showcasing all 9 enemy archetypes (including
  * the 4 animated Cyborg & Hover-Tank units) with live animated visual previews, role/ability
  * badges, and 5 visual stat bars (HP, Speed, Armor, Damage, Threat).
+ *
+ * Uses a side-by-side split view in landscape and stacks the 3-column roster above the
+ * tactical dossier card in portrait.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EnemyGalleryContent(modifier: Modifier = Modifier) {
+    val isPortrait = isPortraitLayout()
     var selected by remember { mutableStateOf(EnemyArchetype.CYBORG_TROOPER) }
     val reducedMotion = LocalReducedMotion.current
     val animPhase =
@@ -69,20 +79,10 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
             phase
         }
 
-    Row(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .testTag("enemy_gallery_root"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Left: Visual Enemy Roster Grid
+    val rosterGrid: @Composable (Modifier) -> Unit = { gridModifier ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
-            modifier =
-                Modifier
-                    .weight(0.54f)
-                    .fillMaxHeight(),
+            modifier = gridModifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -92,6 +92,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 Column(
                     modifier =
                         Modifier
+                            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
                             .testTag("enemy_gallery_tile_${enemy.name}")
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
@@ -107,7 +108,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     EnemyPortraitCanvas(
                         archetype = enemy,
                         animatedPhase = if (isSelected) animPhase else 0.4f,
-                        modifier = Modifier.size(54.dp),
+                        modifier = Modifier.size(if (isPortrait) 48.dp else 54.dp),
                     )
                     Text(
                         text = enemy.label,
@@ -124,12 +125,14 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
+    }
 
-        // Right: Live Animated Tactical Dossier
+    val dossierCard: @Composable (Modifier) -> Unit = { cardModifier ->
         val accent = Color(selected.accentHex)
         val roleClassLabel =
             when {
@@ -140,14 +143,13 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
         val portraitDesc = stringResource(R.string.codex_unit_portrait_cd, selected.label)
         Column(
             modifier =
-                Modifier
-                    .weight(0.46f)
-                    .fillMaxHeight()
+                cardModifier
                     .testTag("enemy_gallery_detail_card")
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xAA0C1522))
                     .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .let { if (isPortrait) it.verticalScroll(rememberScrollState()) else it },
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Top header: Name + Role/Ability Badges
@@ -166,7 +168,10 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         GalleryBadge(text = roleClassLabel, color = accent)
                         GalleryBadge(text = selected.abilityBadge, color = Color(0xFF42E8FF))
                         if (selected.isCyborg) {
@@ -195,7 +200,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .let { if (isPortrait) it else it.weight(1f) },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -203,7 +208,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     modifier =
                         Modifier
                             .width(92.dp)
-                            .fillMaxHeight()
+                            .let { if (isPortrait) it.height(104.dp) else it.fillMaxHeight() }
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0x77050B14))
                             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
@@ -267,6 +272,46 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     )
                 }
             }
+        }
+    }
+
+    if (isPortrait) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .testTag("enemy_gallery_root"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            rosterGrid(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(0.56f),
+            )
+            dossierCard(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(0.44f),
+            )
+        }
+    } else {
+        Row(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .testTag("enemy_gallery_root"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            rosterGrid(
+                Modifier
+                    .weight(0.54f)
+                    .fillMaxHeight(),
+            )
+            dossierCard(
+                Modifier
+                    .weight(0.46f)
+                    .fillMaxHeight(),
+            )
         }
     }
 }
