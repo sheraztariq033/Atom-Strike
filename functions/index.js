@@ -6,11 +6,19 @@ const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { google } = require("googleapis");
 const {
+  isValidFirestoreDocId,
+  normalizeSsvQuery,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
   spendAtomCoresForSkin,
 } = require("./src/monetizationService");
+
+function assertValidFirestoreDocId(value, fieldName) {
+  if (!isValidFirestoreDocId(value)) {
+    throw new Error(`Invalid Firestore document ID for ${fieldName}.`);
+  }
+}
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -102,11 +110,15 @@ function createFirestoreStore() {
     },
 
     async hasAdRewardTransaction(uid, txId) {
+      assertValidFirestoreDocId(uid, "uid");
+      assertValidFirestoreDocId(txId, "txId");
       const snap = await db.collection("users").document(uid).collection("ad_rewards").doc(txId).get();
       return snap.exists;
     },
 
     async recordVerifiedAdReward({ uid, txId, placement, runId, coresToGrant, nowMs }) {
+      assertValidFirestoreDocId(uid, "uid");
+      assertValidFirestoreDocId(txId, "txId");
       return db.runTransaction(async (tx) => {
         const rewardRef = db.collection("users").document(uid).collection("ad_rewards").doc(txId);
         const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
@@ -218,15 +230,43 @@ exports.handlePlayRtdn = onMessagePublished("play-rtdn-notifications", async (ev
 
 exports.admobSsvCallback = onRequest(async (req, res) => {
   try {
-    const keyId = String(req.query.key_id || "");
+    const normalized = normalizeSsvQuery(req.query);
+    if (!normalized.valid) {
+      res.status(400).json({
+        verified: false,
+        code: "INVALID_PARAMETERS",
+        reason: normalized.reason,
+      });
+      return;
+    }
+
+    const { signature, key_id: keyId, transaction_id: txId, user_id: uid } = normalized.query;
+    if (!signature || !keyId || !txId || !uid) {
+      res.status(400).json({
+        verified: false,
+        code: "MISSING_PARAMETERS",
+        reason: "Missing required AdMob SSV parameters.",
+      });
+      return;
+    }
+    if (!isValidFirestoreDocId(uid) || !isValidFirestoreDocId(txId)) {
+      res.status(400).json({
+        verified: false,
+        code: "INVALID_PARAMETERS",
+        reason: "Invalid AdMob SSV user_id or transaction_id.",
+      });
+      return;
+    }
+
     const keysRes = await fetch("https://www.gstatic.com/admob/reward/verifier-keys.json");
     const keysJson = await keysRes.json();
     const keyEntry = (keysJson.keys || []).find((k) => String(k.keyId) === keyId);
-    const rawQueryString = req.originalUrl.includes("?") ? req.originalUrl.split("?")[1] : "";
+    const originalUrl = typeof req.originalUrl === "string" ? req.originalUrl : "";
+    const rawQueryString = originalUrl.includes("?") ? originalUrl.split("?")[1] : "";
 
     const result = await handleAdmobSsvCallback({
       rawQueryString,
-      query: req.query,
+      query: normalized.query,
       publicKeyPem: keyEntry ? keyEntry.pem : null,
       store: createFirestoreStore(),
     });
