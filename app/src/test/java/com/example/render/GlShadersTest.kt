@@ -110,13 +110,19 @@ class GlShadersTest {
         assertTrue("ENTITY_FRAGMENT should define srgbToLinear helper", entity.contains("vec3 srgbToLinear(vec3 c)"))
         assertTrue("fresnelSchlick should compute fifth power via x2 * x2 * x", entity.contains("x2 * x2 * x"))
 
-        // Inline ACES and gamma encoding moved to COMPOSITE_FRAGMENT for linear HDR pipeline
-        assertFalse("SKY_FRAGMENT should output linear HDR without inline acesFilm", GlShaders.SKY_FRAGMENT.contains("acesFilm("))
-        assertFalse("SKY_FRAGMENT should output linear HDR without inline gamma", GlShaders.SKY_FRAGMENT.contains("vec3(1.0 / 2.2)"))
-        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline acesFilm", terrain.contains("acesFilm("))
-        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline gamma", terrain.contains("vec3(1.0 / 2.2)"))
-        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline acesFilm", entity.contains("acesFilm("))
-        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline gamma", entity.contains("vec3(1.0 / 2.2)"))
+        // Inline ACES and gamma encoding are gated by uApplyToneMap for direct framebuffer 0 fallback
+        for ((name, src) in listOf(
+            "SKY_FRAGMENT" to GlShaders.SKY_FRAGMENT,
+            "TERRAIN_FRAGMENT" to terrain,
+            "ENTITY_FRAGMENT" to entity,
+        )) {
+            val guardIdx = src.indexOf("if (uApplyToneMap > 0.5)")
+            val callIdx = src.indexOf("toneMapAndGamma(", startIndex = maxOf(guardIdx, 0))
+            val fragColorIdx = src.lastIndexOf("fragColor = vec4(")
+            assertTrue("$name should guard inline tone mapping with if (uApplyToneMap > 0.5)", guardIdx >= 0)
+            assertTrue("$name should call toneMapAndGamma inside uApplyToneMap guard", callIdx > guardIdx)
+            assertTrue("$name should apply guarded toneMapAndGamma before writing fragColor", fragColorIdx > callIdx)
+        }
 
         val composite = GlShaders.COMPOSITE_FRAGMENT
         assertTrue("COMPOSITE_FRAGMENT should apply acesFilm tone mapping", composite.contains("acesFilm(color)"))
@@ -341,8 +347,12 @@ class GlShadersTest {
             "STATIC_ENTITY_FRAGMENT must sample directional shadow map via sampleShadowPCF",
             fs.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"),
         )
-        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline acesFilm", fs.contains("acesFilm("))
-        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline gamma", fs.contains("vec3(1.0 / 2.2)"))
+        val toneMapGuardIdx = fs.indexOf("if (uApplyToneMap > 0.5)")
+        val toneMapCallIdx = fs.indexOf("toneMapAndGamma(color)", startIndex = maxOf(toneMapGuardIdx, 0))
+        val fragColorIdx = fs.lastIndexOf("fragColor = vec4(color, 1.0);")
+        assertTrue("STATIC_ENTITY_FRAGMENT should guard inline tone mapping with if (uApplyToneMap > 0.5)", toneMapGuardIdx >= 0)
+        assertTrue("STATIC_ENTITY_FRAGMENT should call toneMapAndGamma(color) inside guard", toneMapCallIdx > toneMapGuardIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT should apply guarded toneMapAndGamma before writing fragColor", fragColorIdx > toneMapCallIdx)
     }
 
     @Test
@@ -439,6 +449,7 @@ class GlShadersTest {
                 "uniform int uNumLights;",
                 "uniform vec4 uLightPosRad[8];",
                 "uniform vec3 uLightCol[8];",
+                "uniform float uApplyToneMap;",
             )
         val sharedShadowUniforms =
             listOf(
@@ -457,6 +468,7 @@ class GlShadersTest {
                         "uniform vec2 uSunScreenPos;",
                         "uniform float uDustIntensity;",
                         "uniform float uTime;",
+                        "uniform float uApplyToneMap;",
                     ),
                 "TERRAIN_VERTEX" to
                     listOf(
@@ -646,12 +658,17 @@ class GlShadersTest {
 
     @Test
     fun fragmentShaders_reuseSharedToneMapAndPbrMathSnippets() {
-        assertTrue("COMPOSITE_FRAGMENT must define acesFilm", GlShaders.COMPOSITE_FRAGMENT.contains("vec3 acesFilm(vec3 x)"))
-        assertTrue(
-            "COMPOSITE_FRAGMENT must define toneMapAndGamma",
-            GlShaders.COMPOSITE_FRAGMENT.contains("vec3 toneMapAndGamma(vec3 color)"),
-        )
-        assertTrue("COMPOSITE_FRAGMENT must call toneMapAndGamma", GlShaders.COMPOSITE_FRAGMENT.contains("= toneMapAndGamma("))
+        for ((name, src) in listOf(
+            "COMPOSITE_FRAGMENT" to GlShaders.COMPOSITE_FRAGMENT,
+            "SKY_FRAGMENT" to GlShaders.SKY_FRAGMENT,
+            "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
+            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+            "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
+        )) {
+            assertTrue("$name must define acesFilm", src.contains("vec3 acesFilm(vec3 x)"))
+            assertTrue("$name must define toneMapAndGamma", src.contains("vec3 toneMapAndGamma(vec3 color)"))
+            assertTrue("$name must call toneMapAndGamma", src.contains("= toneMapAndGamma("))
+        }
 
         for ((name, src) in listOf(
             "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
