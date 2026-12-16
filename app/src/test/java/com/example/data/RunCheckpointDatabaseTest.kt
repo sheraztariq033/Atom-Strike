@@ -292,6 +292,7 @@ class RunCheckpointDatabaseTest {
                         ),
                     selectedShip = DefenseShip.TITAN_DREADNOUGHT,
                     storyChapterNumber = 3,
+                    activeStoryChapter = StoryCampaignCatalog.chapterForNumber(3),
                     dailyOperationEpochDay = null,
                     combo = 14,
                     peakCombo = 22,
@@ -358,7 +359,6 @@ class RunCheckpointDatabaseTest {
         assertEquals(DefenseShip.VANGUARD_SILO, decodedDraft.selectedShip)
     }
 
-
     @Test
     fun `codec round-trips activeSeed, selectedShip, activeStoryChapter, storyChapterAwarded, and activeDailyOperation`() {
         val chapter = StoryCampaignCatalog.chapterForNumber(5)!!
@@ -369,8 +369,10 @@ class RunCheckpointDatabaseTest {
                 map = BattleMap.CAIRO,
                 activeSeed = 0x12AB34L,
                 selectedShip = DefenseShip.TITAN_DREADNOUGHT,
+                storyChapterNumber = chapter.chapterNumber,
                 activeStoryChapter = chapter,
                 storyChapterAwarded = true,
+                dailyOperationEpochDay = null,
                 activeDailyOperation = null,
             )
         val decodedStory = RunCheckpointCodec.fromEntityOrNull(RunCheckpointCodec.toEntity(storyCheckpoint))
@@ -382,8 +384,10 @@ class RunCheckpointDatabaseTest {
                 difficulty = dailyOp.difficulty,
                 activeSeed = dailyOp.seed,
                 selectedShip = DefenseShip.AEGIS_CRUISER,
+                storyChapterNumber = null,
                 activeStoryChapter = null,
                 storyChapterAwarded = false,
+                dailyOperationEpochDay = dailyOp.epochDay,
                 activeDailyOperation = dailyOp,
             )
         val decodedDailyOp = RunCheckpointCodec.fromEntityOrNull(RunCheckpointCodec.toEntity(dailyOpCheckpoint))

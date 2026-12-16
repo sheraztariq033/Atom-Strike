@@ -156,7 +156,6 @@ fun ShopOverlay(
                 ShopHeaderBar(
                     state = state,
                     formattedCores = fmt.format(state.atomCores),
-                    onRestorePurchases = onRestorePurchases,
                     onSignInOrSync = onSignInOrSync,
                     onRestorePurchases = onRestorePurchases,
                     onClose = onClose,
@@ -409,7 +408,6 @@ fun ShopOverlay(
 private fun ShopHeaderBar(
     state: MonetizationUiState,
     formattedCores: String,
-    onRestorePurchases: () -> Unit,
     onSignInOrSync: () -> Unit,
     onRestorePurchases: () -> Unit,
     onClose: () -> Unit,

@@ -159,7 +159,6 @@
     <string name="shop_entitlement_skins_label">HANGAR SKINS:</string>
     <string name="shop_entitlement_skins_value">%1$d UNLOCKED</string>
     <string name="draft_bonus_reroll_format">STARTER REROLL (%1$d LEFT)</string>
-    <string name="draft_starter_reroll_format">STARTER REROLL (%1$d LEFT)</string>
     <string name="action_retry">RETRY</string>
     <string name="action_sign_in">SIGN IN</string>
     <string name="dismiss_alert">Dismiss alert</string>

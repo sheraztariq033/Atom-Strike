@@ -742,37 +742,6 @@ class GameViewModel internal constructor(
         monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DEBRIEF_REWARD)
     }
 
-    private var bonusDraftRerollRunId: String = ""
-    private var bonusDraftRerollStep: Int = 0
-    private var bonusDraftRerollInFlight: Boolean = false
-
-    fun useBonusDraftReroll() {
-        if (bonusDraftRerollInFlight) return
-        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
-        val runId = _hudState.value.runId.ifBlank { "run_0" }
-        if (runId != bonusDraftRerollRunId) {
-            bonusDraftRerollRunId = runId
-            bonusDraftRerollStep = 0
-        }
-        val nextStep = bonusDraftRerollStep + 1
-        bonusDraftRerollInFlight = true
-        viewModelScope.launch {
-            try {
-                val outcome =
-                    monetizationGateway.consumeBonusDraftReroll(
-                        runId = runId,
-                        draftStep = nextStep,
-                    )
-                if (outcome is RewardOutcome.Granted) {
-                    bonusDraftRerollStep = nextStep
-                    simulation.grantBonusDraftReroll()
-                }
-            } finally {
-                bonusDraftRerollInFlight = false
-            }
-        }
-    }
-
     fun requestRewardedDraftReroll(activity: Activity?) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         val runId = _hudState.value.runId

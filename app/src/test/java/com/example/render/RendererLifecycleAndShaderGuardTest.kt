@@ -588,6 +588,7 @@ class RendererLifecycleAndShaderGuardTest {
         ShadowGLES30.uniform1fHistory
             .filter { it.first == program && it.second == "uApplyToneMap" }
             .map { it.third }
+
     private fun getIntField(
         renderer: AtomStrikeRenderer,
         name: String,

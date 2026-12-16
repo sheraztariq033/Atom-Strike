@@ -404,12 +404,11 @@ internal fun AtomStrikeScreen(
                                 state = monetization,
                                 profile = profile,
                                 onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
-                                onRestorePurchases = viewModel::restorePurchases,
+                                onRestorePurchases = viewModel::restoreShopPurchases,
                                 onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
                                 onEquipSkin = viewModel::equipSkin,
                                 onDismissStatus = viewModel::dismissShopFeedback,
                                 onClose = viewModel::closeModal,
-                                onRestorePurchases = viewModel::restoreShopPurchases,
                                 onRetryAction = { viewModel.retryShopAction(activity) },
                             )
                         }

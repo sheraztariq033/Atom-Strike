@@ -194,6 +194,10 @@ object TerrainHeightfield {
 
                     com.example.data.BattleMap.CAIRO -> {
                         // Heliopolis solar avenue: ceremonial sandstone causeway, stepped ziggurat terraces, obelisk plinths, and pyramid plateau
+                        val s0 = params.s0
+                        val s1 = params.s1
+                        val s2 = params.s2
+                        val s3 = params.s3
                         val causewayHalf = 13.8f + s0 * 0.9f
                         val zigguratCurb = smoothStep(causewayHalf, causewayHalf + 1.5f, absX) * (0.64f + s1 * 0.26f)
                         val obeliskPlazaZ = -14.0f - s2 * 16.0f
@@ -213,6 +217,10 @@ object TerrainHeightfield {
 
                     com.example.data.BattleMap.NEO_MOSCOW -> {
                         // Iron Citadel frost boulevard: recessed armored rail trench, brutalist stepped bastions, and fortified citadel ridge
+                        val s0 = params.s0
+                        val s1 = params.s1
+                        val s2 = params.s2
+                        val s3 = params.s3
                         val railCorridorHalf = 13.6f + s0 * 0.85f
                         val bastionWall1 = smoothStep(railCorridorHalf, railCorridorHalf + 1.35f, absX) * (0.76f + s2 * 0.28f)
                         val railCrossZ = -16.0f - s1 * 15.0f

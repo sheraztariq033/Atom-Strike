@@ -468,6 +468,46 @@ class CityProceduralGenerationTest {
                     promenadeCrown + balustrade + radialPlaza + haussmannBlock + outerTerrace + champDeMars
                 }
 
+                BattleMap.CAIRO -> {
+                    val causewayHalf = 13.8f + s0 * 0.9f
+                    val zigguratCurb =
+                        TerrainHeightfield.smoothStep(causewayHalf, causewayHalf + 1.5f, absX) * (0.64f + s1 * 0.26f)
+                    val obeliskPlazaZ = -14.0f - s2 * 16.0f
+                    val obeliskPlinth =
+                        (0.42f + s3 * 0.26f) *
+                            exp(-(((z - obeliskPlazaZ) * (z - obeliskPlazaZ)) / 95.0f)) *
+                            TerrainHeightfield.smoothStep(12.5f, 19.5f, absX)
+                    val zigguratTier1 =
+                        TerrainHeightfield.smoothStep(22.5f + s2 * 1.4f, 26.0f + s2 * 1.4f, absX) * (2.25f + s0 * 0.85f)
+                    val zigguratTier2 = TerrainHeightfield.smoothStep(31.5f, 35.5f, absX) * (2.95f + s1 * 1.05f)
+                    val pyramidPlateau = TerrainHeightfield.smoothStep(44.0f, 52.5f, -z) * (3.15f + s3 * 0.95f)
+                    val sandstoneCrown =
+                        0.10f * cos((x / causewayHalf).coerceIn(-1.5f, 1.5f)) +
+                            0.09f * sin(z * (0.18f + s0 * 0.06f) + s1 * 6.2831855f) *
+                            (1f - TerrainHeightfield.smoothStep(13.0f, 17.5f, absX))
+                    sandstoneCrown + zigguratCurb + obeliskPlinth + zigguratTier1 + zigguratTier2 + pyramidPlateau
+                }
+
+                BattleMap.NEO_MOSCOW -> {
+                    val railCorridorHalf = 13.6f + s0 * 0.85f
+                    val bastionWall1 =
+                        TerrainHeightfield.smoothStep(railCorridorHalf, railCorridorHalf + 1.35f, absX) * (0.76f + s2 * 0.28f)
+                    val railCrossZ = -16.0f - s1 * 15.0f
+                    val railEmbankment =
+                        (0.38f + s0 * 0.22f) *
+                            exp(-(((z - railCrossZ) * (z - railCrossZ)) / 80.0f)) *
+                            TerrainHeightfield.smoothStep(11.5f, 17.0f, absX)
+                    val fortressTier1 =
+                        TerrainHeightfield.smoothStep(22.0f + s3 * 1.4f, 25.5f + s3 * 1.4f, absX) * (2.45f + s1 * 0.90f)
+                    val fortressTier2 = TerrainHeightfield.smoothStep(31.0f, 35.0f, absX) * (3.25f + s2 * 1.10f)
+                    val citadelNorthWall = TerrainHeightfield.smoothStep(45.0f, 53.5f, -z) * (3.30f + s0 * 1.05f)
+                    val frostTrench =
+                        -0.09f * cos((x / railCorridorHalf).coerceIn(-1.5f, 1.5f)) +
+                            0.08f * cos(z * (0.20f + s3 * 0.07f) + s2 * 6.2831855f) *
+                            TerrainHeightfield.smoothStep(12.5f, 20.0f, absX)
+                    frostTrench + bastionWall1 + railEmbankment + fortressTier1 + fortressTier2 + citadelNorthWall
+                }
+
                 else -> {
                     val sidewalkStep = TerrainHeightfield.smoothStep(14.0f, 15.6f, absX) * 0.58f
                     val outerBlock =

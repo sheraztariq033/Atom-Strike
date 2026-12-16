@@ -3436,12 +3436,6 @@ class GameSimulation(
         deniedFireReason = DeniedFireReason.NONE
         clearBufferedFire()
         salvosFiredInRun += 1
-        if (onboardingStep == OnboardingStep.DRAG_FIRE) {
-            onboardingDragSalvosFired += 1
-            if (onboardingDragSalvosFired >= 2 || (onboardingDragSalvosFired >= 1 && pointerDraggedDuringTouch)) {
-                advanceOnboardingTo(OnboardingStep.CRYO_SHATTER)
-            }
-        }
         fireCooldown = computeFireCooldown()
         aimWorldX = tx
         aimWorldY = ty

@@ -240,7 +240,7 @@ fun TitleOverlay(
             val verticalPad =
                 when {
                     isPortrait -> 12.dp
-                    compactDock -> 4.dp
+                    compactDock -> 1.dp
                     else -> 10.dp
                 }
             val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
@@ -451,7 +451,7 @@ fun TitleOverlay(
                         // ==================== BOTTOM COMMAND DECK (LANDSCAPE) ====================
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 2.dp else 8.dp),
                         ) {
                             if (savedCheckpoint != null) {
                                 Row(

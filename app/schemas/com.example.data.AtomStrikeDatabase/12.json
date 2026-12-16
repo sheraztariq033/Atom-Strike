@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 12,
-    "identityHash": "88ff8ef0d8aca6a9f4a1c4478e69296b",
+    "identityHash": "2ff8c9a5eeca5c5464bb858aa30e2ac2",
     "entities": [
       {
         "tableName": "high_scores",
@@ -312,7 +312,7 @@
       },
       {
         "tableName": "saved_run_checkpoint",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `mapName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `warheadModeName` TEXT NOT NULL, `wave` INTEGER NOT NULL, `score` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `hull` REAL NOT NULL, `maxHull` REAL NOT NULL, `shield` REAL NOT NULL, `maxShield` REAL NOT NULL, `empCharge` REAL NOT NULL, `laserCharge` REAL NOT NULL, `nukeCharge` REAL NOT NULL, `upgradeStacksEncoded` TEXT NOT NULL, `activePhaseName` TEXT NOT NULL, `pendingUpgradeChoicesEncoded` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `mapName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `warheadModeName` TEXT NOT NULL, `wave` INTEGER NOT NULL, `score` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `hull` REAL NOT NULL, `maxHull` REAL NOT NULL, `shield` REAL NOT NULL, `maxShield` REAL NOT NULL, `empCharge` REAL NOT NULL, `laserCharge` REAL NOT NULL, `nukeCharge` REAL NOT NULL, `upgradeStacksEncoded` TEXT NOT NULL, `activePhaseName` TEXT NOT NULL, `pendingUpgradeChoicesEncoded` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, `activeSeed` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `storyChapterNumber` INTEGER, `storyChapterAwarded` INTEGER NOT NULL, `dailyOpEpochDay` INTEGER, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -433,6 +433,34 @@
             "columnName": "savedAtMs",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "activeSeed",
+            "columnName": "activeSeed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "selectedShipName",
+            "columnName": "selectedShipName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storyChapterNumber",
+            "columnName": "storyChapterNumber",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "storyChapterAwarded",
+            "columnName": "storyChapterAwarded",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dailyOpEpochDay",
+            "columnName": "dailyOpEpochDay",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -780,7 +808,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '88ff8ef0d8aca6a9f4a1c4478e69296b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2ff8c9a5eeca5c5464bb858aa30e2ac2')"
     ]
   }
 }

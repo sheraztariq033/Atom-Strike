@@ -115,6 +115,7 @@ interface CloudMonetizationBackend {
         itemId: String,
         coreCost: Int,
     ): PurchaseOutcome = spendAtomCoresForSkin(uid, itemId, coreCost)
+
     suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig
 }
 
@@ -270,7 +271,7 @@ class FirebaseCloudMonetizationBackend(
         coreCost: Int,
     ): PurchaseOutcome {
         if (!isFirebaseReady()) {
-            val feedback = MonetizationErrorMapper.mapBillingCatalogUnavailable(skinId)
+            val feedback = MonetizationErrorMapper.mapBillingCatalogUnavailable(itemId)
             return PurchaseOutcome.Failed(
                 reason = feedback.message,
                 retryable = true,
@@ -855,6 +856,7 @@ class CloudMonetizationRepository(
             }
         } ?: false
     }
+
     private suspend fun queryLivePlayProducts() {
         val client = billingClient ?: return
         if (!client.isReady) return
