@@ -416,6 +416,11 @@ open class GameRepository(
         careerProfileDao.updateReducedMotionEnabled(enabled)
     }
 
+    open suspend fun setJoystickControlEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateJoystickControlEnabled(enabled)
+    }
+
     open suspend fun selectShip(ship: DefenseShip): CareerProfile =
         writeMutex.withLock {
             val block: suspend () -> CareerProfile = {

@@ -793,6 +793,21 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun toggleJoystickControl() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.joystickControlEnabled
+            current.copy(joystickControlEnabled = next)
+        }
+        if (!next) {
+            simulation.setJoystickAim(0f, 0f, false)
+        }
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setJoystickControlEnabled") {
+            repository.setJoystickControlEnabled(next)
+        }
+    }
+
     fun claimDailyBounty() {
         val today = currentUtcEpochDay()
         var claimed = false

@@ -9,11 +9,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -346,7 +356,9 @@ class OverhaulSystemsTest {
     }
 
     @Test
-    fun captureAndVerify_combatHudWithJoystickAndWeaponTelemetry() {
+    @Config(sdk = [36], qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun captureAndVerify_combatHudDefaultTouchAimAndIntegratedReloadDock() {
+        var reloadClicks = 0
         composeRule.setContent {
             AtomStrikeTheme {
                 Box(
@@ -392,15 +404,108 @@ class OverhaulSystemsTest {
                         onSelectWarhead = {},
                         onJoystickAim = { _, _, _ -> },
                         onFireAtCurrentAim = {},
+                        onReloadWeapon = { reloadClicks++ },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("aim_joystick_pad").assertDoesNotExist()
+        composeRule.onNodeWithTag("aim_fire_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("hud_weapon_telemetry").assertDoesNotExist()
+        composeRule.onNodeWithText("MOD T", substring = true).assertDoesNotExist()
+
+        val dockBounds = composeRule.onNodeWithTag("hud_warhead_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected bottom-left warhead dock height < 115.dp on 360dp landscape, got ${dockBounds.height}",
+            dockBounds.height < 115.dp,
+        )
+
+        composeRule
+            .onNodeWithTag("hud_reload_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertContentDescriptionContains("Reload weapon")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "7 of 10 rounds"))
+            .performClick()
+        assertEquals(1, reloadClicks)
+
+        maybeSaveScreenshot("overhaul_combat_hud.png")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun captureAndVerify_combatHudWithOptInCompactJoystick() {
+        var fireClicks = 0
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF0E1B2B), Color(0xFF1A2838)))),
+                ) {
+                    CombatHud(
+                        hud =
+                            GameHudState(
+                                phase = GamePhase.PLAYING,
+                                wave = 4,
+                                score = 24_800,
+                                hull = 92f,
+                                maxHull = 120f,
+                                shield = 45f,
+                                maxShield = 60f,
+                                selectedMap = BattleMap.CAIRO,
+                                weatherPhase = WeatherPhase.SANDSTORM,
+                                weaponState =
+                                    WeaponSystemState(
+                                        ammo = 7,
+                                        maxAmmo = 10,
+                                        heat = 0.58f,
+                                        isOverheated = false,
+                                        isReloading = false,
+                                        reloadProgress = 1f,
+                                    ),
+                            ),
+                        sfxEnabled = true,
+                        joystickControlEnabled = true,
+                        onPause = {},
+                        onToggleSfx = {},
+                        onFireSuperweapon = {},
+                        onSelectWarhead = {},
+                        onJoystickAim = { _, _, _ -> },
+                        onFireAtCurrentAim = { fireClicks++ },
                         onReloadWeapon = {},
                     )
                 }
             }
         }
-        composeRule.onNodeWithTag("aim_joystick_pad").assertIsDisplayed()
-        composeRule.onNodeWithTag("aim_fire_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_weapon_telemetry").assertIsDisplayed()
-        maybeSaveScreenshot("overhaul_combat_hud.png")
+        val padBounds =
+            composeRule
+                .onNodeWithTag("aim_joystick_pad")
+                .assertIsDisplayed()
+                .assertContentDescriptionContains("Aim joystick")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ready"))
+                .getUnclippedBoundsInRoot()
+        assertEquals(84.dp.value, padBounds.width.value, 1.5f)
+        assertEquals(84.dp.value, padBounds.height.value, 1.5f)
+
+        val fireBounds =
+            composeRule
+                .onNodeWithTag("aim_fire_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertContentDescriptionContains("Fire weapon")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ready"))
+                .getUnclippedBoundsInRoot()
+        assertEquals(48.dp.value, fireBounds.width.value, 1.5f)
+        assertEquals(48.dp.value, fireBounds.height.value, 1.5f)
+
+        composeRule.onNodeWithTag("aim_fire_button").performClick()
+        assertEquals(1, fireClicks)
+
+        maybeSaveScreenshot("overhaul_combat_hud_joystick.png")
     }
 
     @Test

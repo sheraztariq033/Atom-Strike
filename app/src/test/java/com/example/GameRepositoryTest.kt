@@ -102,6 +102,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
         override suspend fun updateTutorialCompleted(completed: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }

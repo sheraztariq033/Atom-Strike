@@ -56,6 +56,9 @@ interface CareerProfileDao {
     @Query("UPDATE career_profile SET reducedMotionEnabled = :enabled WHERE id = 1")
     suspend fun updateReducedMotionEnabled(enabled: Boolean)
 
+    @Query("UPDATE career_profile SET joystickControlEnabled = :enabled WHERE id = 1")
+    suspend fun updateJoystickControlEnabled(enabled: Boolean)
+
     @Query("UPDATE career_profile SET tutorialCompleted = :completed WHERE id = 1")
     suspend fun updateTutorialCompleted(completed: Boolean)
 

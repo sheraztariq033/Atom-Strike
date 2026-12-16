@@ -98,6 +98,10 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
         override suspend fun updateDailyBountyClaimed(
             epochDay: Long,
             progress: Int,

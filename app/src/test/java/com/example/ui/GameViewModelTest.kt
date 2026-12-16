@@ -137,6 +137,8 @@ class GameViewModelTest {
 
         override suspend fun updateReducedMotionEnabled(enabled: Boolean) = Unit
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) = Unit
+
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
 
         override suspend fun updateDailyBountyClaimed(

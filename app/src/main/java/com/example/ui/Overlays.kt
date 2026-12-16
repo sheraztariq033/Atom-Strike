@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -2492,6 +2494,7 @@ fun PauseOverlay(
     reducedFlashAndShake: Boolean = false,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     systemReducedMotion: Boolean = false,
+    joystickControlEnabled: Boolean = false,
     wave: Int = 1,
     score: Int = 0,
     kills: Int = 0,
@@ -2503,6 +2506,7 @@ fun PauseOverlay(
     onToggleHaptics: () -> Unit,
     onToggleReducedFlashAndShake: () -> Unit = {},
     onToggleReducedMotion: () -> Unit = {},
+    onToggleJoystickControl: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
@@ -2674,6 +2678,37 @@ fun PauseOverlay(
                             .heightIn(min = MinTouchTargetDp)
                             .padding(top = 6.dp, bottom = 2.dp),
                 )
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.joystick_controls_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HudTextPrimary,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                    )
+                    TacticalToggleButton(
+                        label = stringResource(R.string.joystick_controls_short),
+                        accessibilityLabel = stringResource(R.string.joystick_controls_label),
+                        checked = joystickControlEnabled,
+                        checkedIcon = Icons.Filled.SportsEsports,
+                        uncheckedIcon = Icons.Filled.TouchApp,
+                        activeColor = AegisCyan,
+                        modifier = Modifier.testTag("pause_joystick_toggle"),
+                        onToggle = onToggleJoystickControl,
+                    )
+                }
             }
         }
     }

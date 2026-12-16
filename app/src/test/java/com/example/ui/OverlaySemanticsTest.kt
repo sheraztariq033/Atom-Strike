@@ -29,6 +29,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -38,6 +39,7 @@ import com.example.data.SuperweaponType
 import com.example.data.UpgradeCatalog
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.WeaponSystemState
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -241,6 +243,17 @@ class OverlaySemanticsTest {
             .assertContentDescriptionContains("Reload progress")
             .assert(hasStateDescription("50%"))
 
+        // Integrated reload button semantics
+        composeRule
+            .onNodeWithTag("hud_reload_button")
+            .assert(hasRole(Role.Button))
+            .assertContentDescriptionContains("Reload weapon")
+            .assert(hasStateDescription("6 of 6 rounds"))
+
+        // Joystick hidden by default in Touch Aim mode
+        composeRule.onNodeWithTag("aim_joystick_pad").assertDoesNotExist()
+        composeRule.onNodeWithTag("aim_fire_button").assertDoesNotExist()
+
         // Warhead radio group
         composeRule
             .onNodeWithTag("warhead_thermobaric")
@@ -431,6 +444,7 @@ class OverlaySemanticsTest {
         var hapticsToggled = false
         var reducedFlashToggled = false
         var reducedMotionToggled = false
+        var joystickToggled = false
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -440,10 +454,12 @@ class OverlaySemanticsTest {
                     reducedFlashAndShake = false,
                     reducedMotionEnabled = false,
                     systemReducedMotion = false,
+                    joystickControlEnabled = false,
                     onToggleSfx = { sfxToggled = true },
                     onToggleHaptics = { hapticsToggled = true },
                     onToggleReducedFlashAndShake = { reducedFlashToggled = true },
                     onToggleReducedMotion = { reducedMotionToggled = true },
+                    onToggleJoystickControl = { joystickToggled = true },
                     onResume = {},
                     onRestart = {},
                     onReturnMenu = {},
@@ -489,13 +505,98 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedMotionToggled)
 
-        // Ensure there are only 4 switch nodes total (no duplicate nested Switch semantics)
+        composeRule
+            .onNodeWithTag("pause_joystick_toggle")
+            .performScrollTo()
+            .assert(hasRole(Role.Switch))
+            .assertIsOff()
+            .assert(hasStateDescription("Off"))
+            .assertContentDescriptionContains("Joystick Controls")
+            .performClick()
+        assertTrue(joystickToggled)
+
+        // Ensure there are only 5 switch nodes total (no duplicate nested Switch semantics)
         val switchNodes =
             composeRule
                 .onAllNodes(
                     SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
                 ).fetchSemanticsNodes()
-        assertEquals(4, switchNodes.size)
+        assertEquals(5, switchNodes.size)
+    }
+
+    @Test
+    fun combatHud_unifiesReloadMeterDuringReloadAndVentingAndExposesJoystickSemantics() {
+        var weaponState by androidx.compose.runtime.mutableStateOf(
+            WeaponSystemState(
+                ammo = 0,
+                maxAmmo = 10,
+                heat = 0.25f,
+                isOverheated = false,
+                isReloading = true,
+                reloadProgress = 0.35f,
+            ),
+        )
+        composeRule.setContent {
+            AtomStrikeTheme {
+                CombatHud(
+                    hud =
+                        GameHudState(
+                            reloadProgress = 1.0f,
+                            weaponState = weaponState,
+                        ),
+                    sfxEnabled = true,
+                    joystickControlEnabled = true,
+                    onPause = {},
+                    onToggleSfx = {},
+                    onFireSuperweapon = {},
+                    onSelectWarhead = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        composeRule
+            .onNodeWithTag("hud_reload_meter")
+            .assert(hasProgressRange(0.35f, 0f..1f))
+            .assert(hasStateDescription("35%"))
+        composeRule
+            .onNodeWithTag("hud_reload_button")
+            .assert(hasRole(Role.Button))
+            .assertContentDescriptionContains("Reload weapon")
+            .assert(hasStateDescription("Reloading 35%"))
+        composeRule
+            .onNodeWithTag("aim_joystick_pad")
+            .assertContentDescriptionContains("Aim joystick")
+            .assert(hasStateDescription("Ready"))
+        composeRule
+            .onNodeWithTag("aim_fire_button")
+            .assert(hasRole(Role.Button))
+            .assertContentDescriptionContains("Fire weapon")
+            .assert(hasStateDescription("Reloading"))
+
+        composeRule.runOnIdle {
+            weaponState =
+                WeaponSystemState(
+                    ammo = 4,
+                    maxAmmo = 10,
+                    heat = 0.9f,
+                    isOverheated = true,
+                    isReloading = false,
+                    reloadProgress = 0.6f,
+                )
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        composeRule
+            .onNodeWithTag("hud_reload_meter")
+            .assert(hasProgressRange(0.6f, 0f..1f))
+            .assert(hasStateDescription("60%"))
+        composeRule
+            .onNodeWithTag("hud_reload_button")
+            .assert(hasStateDescription("Overheated, venting 60%"))
+        composeRule
+            .onNodeWithTag("aim_fire_button")
+            .assert(hasStateDescription("Cooling down"))
     }
 
     @Test

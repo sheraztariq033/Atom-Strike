@@ -230,6 +230,27 @@
     <string name="arsenal_nuke_summary">Launches a high-arc strategic nuclear warhead that detonates in cinematic slow-motion, obliterating meteors, triggering every fuel depot, and dealing 640 area damage.</string>
     <string name="arsenal_nuke_stats">DAMAGE: 640 MASSIVE AOE • CLEARS METEOR STORMS</string>
 
+    <!-- Combat HUD Weapon Reload & Opt-in Joystick Controls -->
+    <string name="joystick_controls_label">Joystick Controls</string>
+    <string name="joystick_controls_short">JOYSTICK</string>
+    <string name="hud_weapon_reload">RELOAD</string>
+    <string name="hud_weapon_venting">VENTING</string>
+    <string name="hud_weapon_reload_percent_format">RELOAD %1$d%%</string>
+    <string name="hud_fire_action">FIRE</string>
+    <string name="hud_fire_cool">COOL</string>
+    <string name="hud_fire_load">LOAD</string>
+    <string name="a11y_reload_weapon">Reload weapon</string>
+    <string name="a11y_weapon_ammo_format">%1$d of %2$d rounds</string>
+    <string name="a11y_weapon_venting_state">Overheated, venting %1$d%%</string>
+    <string name="a11y_weapon_reloading_state">Reloading %1$d%%</string>
+    <string name="a11y_joystick_pad">Aim joystick</string>
+    <string name="a11y_joystick_state_aiming">Aiming</string>
+    <string name="a11y_joystick_state_ready">Ready</string>
+    <string name="a11y_fire_button">Fire weapon</string>
+    <string name="a11y_fire_state_ready">Ready</string>
+    <string name="a11y_fire_state_venting">Cooling down</string>
+    <string name="a11y_fire_state_reloading">Reloading</string>
+
     <!-- Plurals -->
     <plurals name="kills_count">
         <item quantity="one">%1$s Kill</item>
