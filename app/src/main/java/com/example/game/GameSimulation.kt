@@ -623,6 +623,7 @@ class GameSimulation(
         private set
     var onboardingStep: OnboardingStep? = null
         private set
+    private var onboardingForced: Boolean = false
     private var onboardingDragSalvosFired: Int = 0
     private var pointerDraggedDuringTouch: Boolean = false
     private var pointerDownX: Float = 0f
@@ -1407,11 +1408,18 @@ class GameSimulation(
 
     private fun applySetTutorialCompleted(completed: Boolean) {
         tutorialCompleted = completed
+        if (completed && onboardingStep != null && !onboardingForced) {
+            onboardingStep = null
+            onboardingDragSalvosFired = 0
+            pointerDraggedDuringTouch = false
+            emitHudNow()
+        }
     }
 
     private fun applySkipOnboarding() {
         if (onboardingStep == null) return
         onboardingStep = null
+        onboardingForced = false
         onboardingDragSalvosFired = 0
         pointerDraggedDuringTouch = false
         tutorialCompleted = true
@@ -1485,6 +1493,7 @@ class GameSimulation(
         runRandom = Random.Default
         clearDynamicEntities()
         onboardingStep = null
+        onboardingForced = false
         onboardingDragSalvosFired = 0
         pointerDraggedDuringTouch = false
         activeWaveMutators = emptyList()
@@ -1616,6 +1625,7 @@ class GameSimulation(
         streakAdvancedToDay = null
         dailyOpBonusCredits = 0
         newlyUnlockedBadges = emptyList()
+        onboardingForced = dailyOperation == null && forceOnboarding
         onboardingStep = if (dailyOperation == null && (forceOnboarding || !tutorialCompleted)) OnboardingStep.DRAG_FIRE else null
         onboardingDragSalvosFired = 0
         pointerDraggedDuringTouch = false
@@ -2476,7 +2486,6 @@ class GameSimulation(
             pointerDownX = pointerTargetX
             pointerDownZ = pointerTargetZ
             pointerDraggedDuringTouch = false
-            onboardingDragSalvosFired = 0
             // Single-tap waypoint movement: smoothly glide beam to tapped location without requiring drag
             orbitalLaserAutoSweep = false
             orbitalLaserTargetX = clampPlayableX(scratchTerrainHit[0])
@@ -2491,7 +2500,6 @@ class GameSimulation(
             pointerDownX = pointerTargetX
             pointerDownZ = pointerTargetZ
             pointerDraggedDuringTouch = false
-            onboardingDragSalvosFired = 0
             tryFirePlayerSalvo(
                 tx = scratchRayTarget[0],
                 ty = scratchRayTarget[1],
@@ -2580,7 +2588,6 @@ class GameSimulation(
         pointerDownX = worldX
         pointerDownZ = worldZ
         pointerDraggedDuringTouch = false
-        onboardingDragSalvosFired = 0
         if (orbitalLaserActive) {
             // Single-tap waypoint movement: smoothly glide beam to tapped location without requiring drag
             orbitalLaserAutoSweep = false
@@ -2620,7 +2627,6 @@ class GameSimulation(
     private fun applyBattlefieldTouchUp() {
         pointerActive = false
         pointerDraggedDuringTouch = false
-        onboardingDragSalvosFired = 0
         hasPointerRay = false
         pointerLockedAerial = false
     }
@@ -2799,12 +2805,6 @@ class GameSimulation(
                 )
             } else {
                 tryFirePlayerSalvo(pointerTargetX, pointerTargetY, pointerTargetZ)
-            }
-            if (onboardingStep == OnboardingStep.DRAG_FIRE) {
-                onboardingDragSalvosFired += 1
-                if (onboardingDragSalvosFired >= 2 || (onboardingDragSalvosFired >= 1 && pointerDraggedDuringTouch)) {
-                    advanceOnboardingTo(OnboardingStep.CRYO_SHATTER)
-                }
             }
         }
 
@@ -3280,6 +3280,12 @@ class GameSimulation(
         }
         clearBufferedFire()
         salvosFiredInRun += 1
+        if (onboardingStep == OnboardingStep.DRAG_FIRE) {
+            onboardingDragSalvosFired += 1
+            if (onboardingDragSalvosFired >= 2 || (onboardingDragSalvosFired >= 1 && pointerDraggedDuringTouch)) {
+                advanceOnboardingTo(OnboardingStep.CRYO_SHATTER)
+            }
+        }
         fireCooldown = computeFireCooldown()
         aimWorldX = tx
         aimWorldY = ty
@@ -4932,6 +4938,7 @@ class GameSimulation(
 
     private fun completeOnboarding() {
         onboardingStep = null
+        onboardingForced = false
         onboardingDragSalvosFired = 0
         pointerDraggedDuringTouch = false
         tutorialCompleted = true
@@ -4973,7 +4980,7 @@ class GameSimulation(
             OnboardingStep.DRAG_FIRE -> {
                 OnboardingUiState(
                     step = step,
-                    promptText = "HOLD & DRAG ACROSS THE BATTLEFIELD TO FIRE HE SALVOS",
+                    promptText = "USE JOYSTICK OR DRAG BATTLEFIELD TO FIRE HE SALVOS",
                     highlightedWarhead = WarheadMode.THERMOBARIC,
                 )
             }
