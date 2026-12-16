@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -595,20 +596,18 @@ fun UpgradeDraftOverlay(
                     }
                 }
                 if (!rewardStatusMessage.isNullOrBlank()) {
+                    val accent = if (isRewardError) SignalCrimson else SupplyEmerald
                     Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
+                    TacticalStatusBanner(
+                        message = rewardStatusMessage,
+                        isError = isRewardError,
                         modifier = Modifier.testTag("draft_reward_status_banner"),
-                        color = (if (isRewardError) SignalCrimson else SupplyEmerald).copy(alpha = 0.16f),
+                        containerColor = accent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, accent),
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (isRewardError) SignalCrimson else SupplyEmerald),
-                    ) {
-                        Text(
-                            text = rewardStatusMessage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = HudTextPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
-                    }
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        messageStyle = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
         }
@@ -3965,23 +3964,21 @@ fun GameOverOverlay(
                     // Optional Rewarded Ad / SSV Status Feedback Strip
                     if (!rewardStatusMessage.isNullOrBlank()) {
                         val accent = if (isRewardError) SignalCrimson else SupplyEmerald
-                        Row(
+                        TacticalStatusBanner(
+                            message = rewardStatusMessage,
+                            isError = isRewardError,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(accent.copy(alpha = 0.14f))
-                                    .padding(horizontal = 16.dp, vertical = 5.dp)
                                     .testTag("gameover_reward_status_banner"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = rewardStatusMessage,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = HudTextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                            containerColor = accent.copy(alpha = 0.14f),
+                            border = null,
+                            shape = RectangleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 5.dp),
+                            messageStyle = MaterialTheme.typography.labelMedium,
+                            messageMaxLines = 2,
+                            messageOverflow = TextOverflow.Ellipsis,
+                        )
                     }
 
                     // Bottom Action Footer

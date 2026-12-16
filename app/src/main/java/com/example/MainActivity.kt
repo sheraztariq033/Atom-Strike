@@ -13,10 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,6 +76,7 @@ import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.RaidIntroOverlay
 import com.example.ui.ShopOverlay
+import com.example.ui.TacticalStatusBanner
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -542,40 +540,24 @@ internal fun GraphicsRecoveryBanner(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    TacticalStatusBanner(
+        title = "Display issue detected",
+        message = "3D graphics couldn't load properly. Tap Retry to reload the battlefield.",
+        isError = true,
         modifier =
             modifier
                 .fillMaxWidth()
                 .testTag("graphics_recovery_banner"),
-        shape = RoundedCornerShape(12.dp),
-        color = CarbonElevated,
+        containerColor = CarbonElevated,
         border = BorderStroke(1.dp, SignalCrimson),
+        shape = RoundedCornerShape(12.dp),
         tonalElevation = 6.dp,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "Display issue detected",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HudTextPrimary,
-                )
-                Text(
-                    text = "3D graphics couldn't load properly. Tap Retry to reload the battlefield.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HudTextSecondary,
-                )
-            }
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        titleStyle = MaterialTheme.typography.titleSmall,
+        titleColor = HudTextPrimary,
+        messageStyle = MaterialTheme.typography.bodySmall,
+        messageColor = HudTextSecondary,
+        trailingAction = {
             Button(
                 onClick = onRetry,
                 modifier = Modifier.testTag("graphics_recovery_retry_button"),
@@ -590,8 +572,8 @@ internal fun GraphicsRecoveryBanner(
                     fontWeight = FontWeight.Bold,
                 )
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

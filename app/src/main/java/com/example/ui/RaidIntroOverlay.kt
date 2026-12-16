@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,6 +120,10 @@ fun RaidIntroOverlay(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
+                    modifier =
+                        Modifier
+                            .statusLiveRegion(LiveRegionMode.Polite)
+                            .testTag("raid_intro_stage_label"),
                 )
                 Box(
                     modifier =

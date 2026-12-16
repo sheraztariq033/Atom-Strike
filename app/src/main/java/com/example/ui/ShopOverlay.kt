@@ -168,30 +168,14 @@ fun ShopOverlay(
                 ) {
                     // Optional Inline Status / Error / Offline Retry Banner
                     state.statusMessage?.let { message ->
-                        val bannerAccent = if (state.isErrorMessage) SignalCrimson else SupplyEmerald
-                        Surface(
+                        TacticalStatusBanner(
+                            message = message,
+                            isError = state.isErrorMessage,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .testTag("shop_status_banner"),
-                            color = bannerAccent.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.65f)),
-                        ) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = HudTextPrimary,
-                                    modifier = Modifier.weight(1f),
-                                )
+                            trailingAction = {
                                 IconButton(
                                     onClick = onDismissStatus,
                                     modifier = Modifier.size(28.dp),
@@ -203,8 +187,8 @@ fun ShopOverlay(
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
 
                     // Horizontal Timed-Offer Hero Strip
