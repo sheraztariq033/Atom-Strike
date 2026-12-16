@@ -283,6 +283,11 @@ class AtomStrikeRenderer(
     private var initStage = 0
     private var loadedMap: BattleMap? = null
     private var loadedSeed: Long = Long.MIN_VALUE
+    private val cachedArrowHeights = FloatArray(14)
+    private var cachedArrowAimX = Float.NaN
+    private var cachedArrowAimZ = Float.NaN
+    private var cachedArrowMap: BattleMap? = null
+    private var cachedArrowSeed: Long = Long.MIN_VALUE
 
     // Camera state & matrices (owned exclusively by the GL thread)
     private val projMatrix = FloatArray(16)
@@ -3376,18 +3381,41 @@ class AtomStrikeRenderer(
 
                     // 3D Directional Aiming Arrow from base to target ground reticle
                     val sx = TerrainHeightfield.SILO_X
-                    val sy = 2.0f
                     val sz = TerrainHeightfield.SILO_Z - 1.2f
                     val arrowSegments = 7
+                    if (cachedArrowAimX != ax ||
+                        cachedArrowAimZ != az ||
+                        cachedArrowMap != loadedMap ||
+                        cachedArrowSeed != loadedSeed
+                    ) {
+                        val heightMap = loadedMap ?: TerrainHeightfield.activeMap
+                        val heightSeed = if (loadedMap != null) loadedSeed else TerrainHeightfield.activeSeed
+                        for (seg in 0 until arrowSegments) {
+                            val t0 = seg.toFloat() / arrowSegments
+                            val t1 = ((seg + 0.65f) / arrowSegments).coerceAtMost(1f)
+                            val x0 = sx + (ax - sx) * t0
+                            val z0 = sz + (az - sz) * t0
+                            val x1 = sx + (ax - sx) * t1
+                            val z1 = sz + (az - sz) * t1
+                            cachedArrowHeights[seg * 2] =
+                                TerrainHeightfield.getHeight(x0, z0, heightMap, heightSeed) + 0.45f + (1f - t0) * 1.1f
+                            cachedArrowHeights[seg * 2 + 1] =
+                                TerrainHeightfield.getHeight(x1, z1, heightMap, heightSeed) + 0.45f + (1f - t1) * 1.1f
+                        }
+                        cachedArrowAimX = ax
+                        cachedArrowAimZ = az
+                        cachedArrowMap = loadedMap
+                        cachedArrowSeed = loadedSeed
+                    }
                     for (seg in 0 until arrowSegments) {
                         val t0 = seg.toFloat() / arrowSegments
                         val t1 = ((seg + 0.65f) / arrowSegments).coerceAtMost(1f)
                         val x0 = sx + (ax - sx) * t0
                         val z0 = sz + (az - sz) * t0
-                        val y0 = TerrainHeightfield.getHeight(x0, z0) + 0.45f + (1f - t0) * 1.1f
+                        val y0 = cachedArrowHeights[seg * 2]
                         val x1 = sx + (ax - sx) * t1
                         val z1 = sz + (az - sz) * t1
-                        val y1 = TerrainHeightfield.getHeight(x1, z1) + 0.45f + (1f - t1) * 1.1f
+                        val y1 = cachedArrowHeights[seg * 2 + 1]
                         drawBeamSegment(x0, y0, z0, x1, y1, z1, 0.24f, pr, pg, pb, 0.68f * alphaScale)
                     }
                     // Directional arrowhead pointing into the impact zone

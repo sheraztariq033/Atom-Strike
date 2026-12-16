@@ -4194,8 +4194,7 @@ class GameSimulation(
                         gY
                     }
             } else {
-                val gY = TerrainHeightfield.getHeight(e.x, e.z)
-                e.groundY = gY
+                val gY = e.groundY
                 val isHoverUnit =
                     e.archetype == EnemyArchetype.HOVER_DRONE ||
                         e.archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
