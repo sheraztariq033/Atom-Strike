@@ -84,10 +84,10 @@ class ShopOverlayTest {
 
         // Switch to SUPPLIES tab and verify Atom Core Alloy Crates & Draft Reroll Pack
         composeRule.onNodeWithTag("shop_tab_supplies").performClick()
-        composeRule.onNodeWithText("ALLOY SUPPLY CRATE (500)").assertIsDisplayed()
-        composeRule.onNodeWithText("ALLOY VAULT CRATE (1,500)").assertIsDisplayed()
-        composeRule.onNodeWithText("DRAFT REROLL PACK (x5)").assertIsDisplayed()
-        composeRule.onNodeWithTag("shop_buy_atom_alloy_crate_500").performClick()
+        composeRule.onNodeWithText("ALLOY SUPPLY CRATE").assertIsDisplayed()
+        composeRule.onNodeWithText("HEAVY ALLOY CACHE").assertIsDisplayed()
+        composeRule.onNodeWithText("DRAFT REROLL PACK").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_buy_alloy_supply_crate_500").performClick()
         assertEquals("atom_alloy_crate_500", purchasedProductId)
     }
 
