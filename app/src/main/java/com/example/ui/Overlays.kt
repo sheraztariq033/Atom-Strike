@@ -946,15 +946,9 @@ fun HangarOverlay(
                             Modifier
                                 .fillMaxWidth()
                                 .testTag("armory_credits_bar"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SupplyEmerald,
-                            fontWeight = FontWeight.Bold,
-                        )
                         Text(
                             text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
                             style = MaterialTheme.typography.labelSmall,
@@ -1175,12 +1169,20 @@ fun ArmoryOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "CREDITS: ${fmt.format(profile.commandCredits)} CR",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SupplyEmerald,
-                    fontWeight = FontWeight.Bold,
-                )
+                Surface(
+                    color = OrdnanceAmber.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+                ) {
+                    Text(
+                        text = "${fmt.format(profile.alloyBalance)} ALLOY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrdnanceAmber,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = "BADGES $unlockedBadgesCount/${MilestoneBadge.entries.size}",
                     style = MaterialTheme.typography.labelSmall,
@@ -3253,6 +3255,7 @@ fun GameOverOverlay(
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
+    onOpenDailyOps: () -> Unit = {},
     onReturnMenu: () -> Unit,
     removeAdsOwned: Boolean = false,
     debriefCoresDoubled: Boolean = false,
@@ -3668,65 +3671,89 @@ fun GameOverOverlay(
                                     }
                                 }
 
-                                // Daily Ops Debrief Section (shown when Daily Ops progress/rewards occurred)
+                                // Daily Ops Debrief Section (clickable one-tap CTA when Daily Ops progress/rewards occurred)
                                 val hasDailyOpsDebrief =
                                     hud.newlyCompletedContractTitles.isNotEmpty() ||
                                         hud.streakAdvancedToDay != null ||
                                         hud.dailyOpBonusCredits > 0 ||
                                         hud.newlyUnlockedBadges.isNotEmpty()
                                 if (hasDailyOpsDebrief) {
-                                    Column(
-                                        modifier = Modifier.testTag("debrief_daily_ops_section"),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    Surface(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = stringResource(R.string.daily_ops),
+                                                    onClick = onOpenDailyOps,
+                                                ).testTag("debrief_daily_ops_section"),
+                                        color = OrdnanceAmber.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.65f)),
                                     ) {
-                                        Text(
-                                            text = "DAILY OPS DEBRIEF",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = PrototypeGold,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            color = OrdnanceAmber.copy(alpha = 0.10f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
-                                            Column(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                if (hud.dailyOpBonusCredits > 0) {
+                                                Text(
+                                                    text = "DAILY OPS DEBRIEF",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = PrototypeGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(5.dp))
+                                                            .background(OrdnanceAmber.copy(alpha = 0.22f))
+                                                            .border(1.dp, OrdnanceAmber.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                                ) {
                                                     Text(
-                                                        text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} CR AWARDED",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = SupplyEmerald,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
-                                                hud.streakAdvancedToDay?.let { day ->
-                                                    Text(
-                                                        text = "LOGIN STREAK ADVANCED • DAY $day ACTIVE",
+                                                        text = "OPEN DAILY OPS",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = PrototypeGold,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.ExtraBold,
                                                     )
                                                 }
-                                                hud.newlyCompletedContractTitles.forEach { title ->
-                                                    Text(
-                                                        text = "CONTRACT READY: $title",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = AegisCyan,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
-                                                hud.newlyUnlockedBadges.forEach { badge ->
-                                                    Text(
-                                                        text = "BADGE UNLOCKED: ${badge.title.uppercase(Locale.US)}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = SupplyEmerald,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
+                                            }
+                                            if (hud.dailyOpBonusCredits > 0) {
+                                                Text(
+                                                    text = "DAILY OP COMPLETE • +${hud.dailyOpBonusCredits} ALLOY AWARDED",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = SupplyEmerald,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            hud.streakAdvancedToDay?.let { day ->
+                                                Text(
+                                                    text = "LOGIN STREAK ADVANCED • DAY $day ACTIVE",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = PrototypeGold,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            hud.newlyCompletedContractTitles.forEach { title ->
+                                                Text(
+                                                    text = "CONTRACT READY: $title",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AegisCyan,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            hud.newlyUnlockedBadges.forEach { badge ->
+                                                Text(
+                                                    text = "BADGE UNLOCKED: ${badge.title.uppercase(Locale.US)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SupplyEmerald,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
                                             }
                                         }
                                     }

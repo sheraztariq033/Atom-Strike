@@ -66,7 +66,7 @@ class DailyOpsOverlayTest {
         val epochDay = 20_555L
         val profile =
             CareerProfile(
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 3,
                 bestStreak = 5,
                 lastStreakEpochDay = epochDay - 1L,
@@ -156,15 +156,19 @@ class DailyOpsOverlayTest {
             }
         }
 
-        val screenshotPath = System.getProperty("captureDailyOpsScreenshot")
+        val screenshotPath =
+            System.getenv("CAPTURE_DAILY_OPS_SCREENSHOT")
+                ?: System.getProperty("captureDailyOpsScreenshot")
         if (!screenshotPath.isNullOrBlank()) {
             captureWindowToFile(screenshotPath)
         }
 
         // Header & status assertions
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
-        composeRule.onNodeWithText("1,250").assertIsDisplayed()
+        composeRule.onNodeWithTag("daily_ops_alloy_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
+        composeRule.onNodeWithText("CLAIM +100 ALLOY").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
         composeRule
@@ -205,7 +209,7 @@ class DailyOpsOverlayTest {
             CareerProfile(
                 highestScore = 148_500,
                 highestWave = 14,
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 3,
                 lastStreakEpochDay = epochDay - 1L,
                 lastStreakRewardClaimedEpochDay = epochDay - 1L,
@@ -251,7 +255,9 @@ class DailyOpsOverlayTest {
             }
         }
 
-        val screenshotPath = System.getProperty("captureTitleDailyOpsScreenshot")
+        val screenshotPath =
+            System.getenv("CAPTURE_TITLE_DAILY_OPS_SCREENSHOT")
+                ?: System.getProperty("captureTitleDailyOpsScreenshot")
         if (!screenshotPath.isNullOrBlank()) {
             captureWindowToFile(screenshotPath)
         }
@@ -272,10 +278,10 @@ class DailyOpsOverlayTest {
     }
 
     @Test
-    fun armoryOverlay_displaysCreditsAndMilestoneBadges() {
+    fun armoryOverlay_displaysAlloyAndMilestoneBadges() {
         val profile =
             CareerProfile(
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 7,
                 bestStreak = 7,
                 unlockedBadges = "${MilestoneBadge.STREAK_7_SILO.name},${MilestoneBadge.DAILY_OP_VICTOR.name}",
@@ -294,13 +300,14 @@ class DailyOpsOverlayTest {
         }
 
         composeRule.onNodeWithTag("armory_credits_bar").assertIsDisplayed()
-        composeRule.onNodeWithText("CREDITS: 1,250 CR").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
+        composeRule.onNodeWithText("CREDITS: 1,250 CR").assertDoesNotExist()
         composeRule.onNodeWithText("BADGES 2/3").assertIsDisplayed()
     }
 
     @Test
     fun gameOverOverlay_displaysDailyOpsDebriefSection() {
-        val profile = CareerProfile(commandCredits = 950)
+        val profile = CareerProfile(alloyBalance = 950)
         val opConfig =
             DailyOperationConfig(
                 epochDay = 20_555L,
@@ -328,6 +335,7 @@ class DailyOpsOverlayTest {
                 dailyOpBonusCredits = 250,
                 newlyUnlockedBadges = listOf(MilestoneBadge.DAILY_OP_VICTOR),
             )
+        var openedDailyOpsFromDebrief = false
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -336,6 +344,7 @@ class DailyOpsOverlayTest {
                     profile = profile,
                     onEquipSkin = {},
                     onRestart = {},
+                    onOpenDailyOps = { openedDailyOpsFromDebrief = true },
                     onOpenArmory = {},
                     onReturnMenu = {},
                 )
@@ -345,8 +354,33 @@ class DailyOpsOverlayTest {
         composeRule
             .onNodeWithText("OPERATION IRON SKY · ${BattleMap.TOKYO.displayName} · HARDCORE · 1.8x Score")
             .assertIsDisplayed()
-        composeRule.onNodeWithTag("debrief_daily_ops_section").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("LOGIN STREAK ADVANCED • DAY 4 ACTIVE").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("DAILY OP COMPLETE • +250 CR AWARDED").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("debrief_daily_ops_section")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val screenshotPath = System.getenv("CAPTURE_GAME_OVER_SCREENSHOT")
+        if (!screenshotPath.isNullOrBlank()) {
+            composeRule.mainClock.advanceTimeBy(1_000L)
+            captureWindowToFile(screenshotPath)
+        }
+
+        composeRule
+            .onNodeWithTag("debrief_daily_ops_section")
+            .performClick()
+        assertTrue(openedDailyOpsFromDebrief)
+        composeRule
+            .onNodeWithText("LOGIN STREAK ADVANCED • DAY 4 ACTIVE", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("DAILY OP COMPLETE • +250 ALLOY AWARDED", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("OPEN DAILY OPS", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }

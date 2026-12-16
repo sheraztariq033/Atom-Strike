@@ -11,7 +11,6 @@ import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
 import com.example.data.DailyContractRecord
 import com.example.data.DailyOperationRecord
 import com.example.data.DailyOpsGenerator
@@ -26,7 +25,6 @@ import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
-import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
@@ -793,29 +791,6 @@ class GameViewModel internal constructor(
         }
     }
 
-    fun claimDailyBounty() {
-        val today = currentUtcEpochDay()
-        var claimed = false
-        _careerProfile.update { current ->
-            val state = DailyBountyCatalog.resolveState(current, today)
-            if (!state.isClaimable) {
-                current
-            } else {
-                claimed = true
-                current.copy(
-                    dailyBountyEpochDay = today,
-                    dailyBountyProgress = state.progress,
-                    dailyBountyClaimed = true,
-                )
-            }
-        }
-        if (!claimed) return
-        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
-        launchPersistence("claimDailyBounty") {
-            repository.claimDailyBounty()
-        }
-    }
-
     fun togglePause() {
         if (simulation.phase == GamePhase.PLAYING || simulation.phase == GamePhase.UPGRADE_DRAFT) {
             soundEngine.stopCombatStreams()
@@ -858,6 +833,15 @@ class GameViewModel internal constructor(
             simulation.setSkin(previewSkin)
         }
         _activeModal.value = ActiveModal.ARMORY
+    }
+
+    fun openDailyOpsFromGameOver() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        _activeModal.value = ActiveModal.DAILY_OPS
+        launchPersistence("ensureDailyStateSynced") {
+            repository.ensureDailyStateSynced()
+        }
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {

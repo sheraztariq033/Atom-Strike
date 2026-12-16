@@ -408,9 +408,9 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.shieldUpgradeRank)
                 assertEquals(0, profile.turretUpgradeRank)
                 assertEquals(0, profile.commandCredits)
-                assertEquals(0, profile.currentStreak)
-                assertEquals(0, profile.bestStreak)
-                assertEquals(-1L, profile.lastStreakEpochDay)
+                assertEquals(2, profile.currentStreak)
+                assertEquals(2, profile.bestStreak)
+                assertEquals(20_000L, profile.lastStreakEpochDay)
                 assertEquals(-1L, profile.lastStreakRewardClaimedEpochDay)
                 assertEquals(0, profile.completedContractsTotal)
                 assertEquals(0, profile.completedDailyOpsTotal)
@@ -625,7 +625,9 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.alloyBalance)
                 assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
                 assertEquals(0, profile.commandCredits)
-                assertEquals(0, profile.currentStreak)
+                assertEquals(3, profile.currentStreak)
+                assertEquals(3, profile.bestStreak)
+                assertEquals(20_500L, profile.lastStreakEpochDay)
 
                 val cache = migratedDb.monetizationCacheDao().getCacheOnce()
                 assertNotNull(cache)
@@ -633,6 +635,96 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(2200, cache.atomCores)
                 assertTrue(cache.removeAdsOwned)
                 assertEquals(setOf("SOLAR_TITAN"), cache.ownedSkinsSet())
+            } finally {
+                migratedDb.close()
+                context.deleteDatabase(dbName)
+            }
+        }
+
+    @Test
+    fun migratingFromV11ToLatestConvertsCommandCreditsToAlloyAndReconcilesLegacyStreak() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "atom_strike_v11_migration_test_${System.nanoTime()}.db"
+            context.deleteDatabase(dbName)
+
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
+
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
+                sqlite.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `high_scores` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `score` INTEGER NOT NULL, `waveReached` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `difficultyName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `mapName` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL)",
+                )
+                sqlite.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `career_profile` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `sfxVolume` REAL NOT NULL, `reducedFlashAndShake` INTEGER NOT NULL, `tutorialCompleted` INTEGER NOT NULL, `alloyBalance` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `unlockedShipNames` TEXT NOT NULL, `hullUpgradeRank` INTEGER NOT NULL, `shieldUpgradeRank` INTEGER NOT NULL, `fireRateUpgradeRank` INTEGER NOT NULL, `turretUpgradeRank` INTEGER NOT NULL, `warheadUpgradeRank` INTEGER NOT NULL, `reactorUpgradeRank` INTEGER NOT NULL, `commandCredits` INTEGER NOT NULL, `currentStreak` INTEGER NOT NULL, `bestStreak` INTEGER NOT NULL, `lastStreakEpochDay` INTEGER NOT NULL, `lastStreakRewardClaimedEpochDay` INTEGER NOT NULL, `completedContractsTotal` INTEGER NOT NULL, `completedDailyOpsTotal` INTEGER NOT NULL, `unlockedBadges` TEXT NOT NULL, `highestStoryChapterUnlocked` INTEGER NOT NULL, `completedStoryChaptersCsv` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                sqlite.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_run_checkpoint` (`id` INTEGER NOT NULL, `mapName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `warheadModeName` TEXT NOT NULL, `wave` INTEGER NOT NULL, `score` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `hull` REAL NOT NULL, `maxHull` REAL NOT NULL, `shield` REAL NOT NULL, `maxShield` REAL NOT NULL, `empCharge` REAL NOT NULL, `laserCharge` REAL NOT NULL, `nukeCharge` REAL NOT NULL, `upgradeStacksEncoded` TEXT NOT NULL, `activePhaseName` TEXT NOT NULL, `pendingUpgradeChoicesEncoded` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                sqlite.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `monetization_cache` (`id` INTEGER NOT NULL, `uid` TEXT NOT NULL, `pilotDisplayName` TEXT NOT NULL, `isSignedIn` INTEGER NOT NULL, `atomCores` INTEGER NOT NULL, `removeAdsOwned` INTEGER NOT NULL, `ownedSkinsCsv` TEXT NOT NULL, `bonusDraftRerolls` INTEGER NOT NULL, `lastSyncedEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                sqlite.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `daily_contracts` (`id` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `slotIndex` INTEGER NOT NULL, `templateId` TEXT NOT NULL, `title` TEXT NOT NULL, `metricType` TEXT NOT NULL, `targetMapName` TEXT, `targetValue` INTEGER NOT NULL, `progress` INTEGER NOT NULL, `rewardCredits` INTEGER NOT NULL, `isClaimed` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                sqlite.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `daily_operations` (`epochDay` INTEGER NOT NULL, `codeName` TEXT NOT NULL, `seed` INTEGER NOT NULL, `seedDisplayCode` TEXT NOT NULL, `mapName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `modifierId` TEXT NOT NULL, `modifierLabel` TEXT NOT NULL, `scoreBonusPercent` INTEGER NOT NULL, `rewardCredits` INTEGER NOT NULL, `bestScore` INTEGER NOT NULL, `bestWave` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `isCompleted` INTEGER NOT NULL, `completionRewardClaimed` INTEGER NOT NULL, PRIMARY KEY(`epochDay`))",
+                )
+                sqlite.execSQL(
+                    """
+                    INSERT INTO `career_profile` (
+                        `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
+                        `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
+                        `sfxEnabled`, `hapticsEnabled`, `reducedMotionEnabled`,
+                        `dailyBountyEpochDay`, `dailyBountyProgress`, `dailyBountyClaimed`, `loginStreakDays`,
+                        `sfxVolume`, `reducedFlashAndShake`, `tutorialCompleted`,
+                        `alloyBalance`, `selectedShipName`, `unlockedShipNames`,
+                        `hullUpgradeRank`, `shieldUpgradeRank`, `fireRateUpgradeRank`,
+                        `turretUpgradeRank`, `warheadUpgradeRank`, `reactorUpgradeRank`,
+                        `commandCredits`, `currentStreak`, `bestStreak`,
+                        `lastStreakEpochDay`, `lastStreakRewardClaimedEpochDay`,
+                        `completedContractsTotal`, `completedDailyOpsTotal`, `unlockedBadges`,
+                        `highestStoryChapterUnlocked`, `completedStoryChaptersCsv`
+                    ) VALUES (
+                        1, 500, 8, 15, 140000,
+                        18, 'SOLAR_TITAN', 'HARDCORE', 'TOKYO',
+                        1, 1, 0,
+                        20600, 80, 1, 5,
+                        0.9, 0, 1,
+                        400, 'AEGIS_CRUISER', 'VANGUARD_SILO,AEGIS_CRUISER',
+                        1, 2, 1,
+                        1, 0, 1,
+                        350, 2, 3,
+                        20598, 20598,
+                        4, 1, 'CONTRACT_HUNTER',
+                        3, '1,2'
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.version = 11
+            }
+
+            val migratedDb =
+                Room
+                    .databaseBuilder(context, AtomStrikeDatabase::class.java, dbName)
+                    .addMigrations(*AtomStrikeDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+
+            try {
+                val profile = migratedDb.careerProfileDao().getProfileOnce()
+                assertNotNull(profile)
+                profile!!
+                assertEquals(750, profile.alloyBalance)
+                assertEquals(0, profile.commandCredits)
+                assertEquals(5, profile.currentStreak)
+                assertEquals(5, profile.bestStreak)
+                assertEquals(20_600L, profile.lastStreakEpochDay)
+                assertEquals("CONTRACT_HUNTER", profile.unlockedBadges)
+                assertEquals(DefenseShip.AEGIS_CRUISER, profile.selectedShip())
+                assertEquals(setOf(DefenseShip.VANGUARD_SILO, DefenseShip.AEGIS_CRUISER), profile.unlockedShips())
+                assertEquals(3, profile.highestStoryChapterUnlocked)
+                assertEquals("1,2", profile.completedStoryChaptersCsv)
             } finally {
                 migratedDb.close()
                 context.deleteDatabase(dbName)

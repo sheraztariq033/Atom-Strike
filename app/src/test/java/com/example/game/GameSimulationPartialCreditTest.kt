@@ -108,18 +108,6 @@ class GameSimulationPartialCreditTest {
             profile.value = (profile.value ?: CareerProfile()).copy(reducedMotionEnabled = enabled)
         }
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) {
-            profile.value =
-                (profile.value ?: CareerProfile()).copy(
-                    dailyBountyEpochDay = epochDay,
-                    dailyBountyProgress = progress,
-                    dailyBountyClaimed = true,
-                )
-        }
-
         override suspend fun updateTutorialCompleted(completed: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
@@ -180,10 +168,6 @@ class GameSimulationPartialCreditTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
@@ -194,10 +178,6 @@ class GameSimulationPartialCreditTest {
                     highestScore = maxOf(current.highestScore, score),
                     totalRuns = current.totalRuns + 1,
                     alloyBalance = current.alloyBalance + alloyEarned,
-                    dailyBountyEpochDay = dailyBountyEpochDay,
-                    dailyBountyProgress = dailyBountyProgress,
-                    dailyBountyClaimed = dailyBountyClaimed,
-                    loginStreakDays = loginStreakDays,
                 )
         }
 
@@ -206,7 +186,7 @@ class GameSimulationPartialCreditTest {
         }
 
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
@@ -215,7 +195,7 @@ class GameSimulationPartialCreditTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = epochDay,
@@ -225,20 +205,20 @@ class GameSimulationPartialCreditTest {
         }
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
         }
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -248,7 +228,7 @@ class GameSimulationPartialCreditTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,

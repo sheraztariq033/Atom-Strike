@@ -106,18 +106,6 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) {
-            profile.value =
-                (profile.value ?: CareerProfile()).copy(
-                    dailyBountyEpochDay = epochDay,
-                    dailyBountyProgress = progress,
-                    dailyBountyClaimed = true,
-                )
-        }
-
         fun seedProfile(profile: CareerProfile) {
             this.profile.value = profile
         }
@@ -178,10 +166,6 @@ class GameRepositoryTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
@@ -192,10 +176,6 @@ class GameRepositoryTest {
                     highestScore = maxOf(current.highestScore, score),
                     totalRuns = current.totalRuns + 1,
                     alloyBalance = current.alloyBalance + alloyEarned,
-                    dailyBountyEpochDay = dailyBountyEpochDay,
-                    dailyBountyProgress = dailyBountyProgress,
-                    dailyBountyClaimed = dailyBountyClaimed,
-                    loginStreakDays = loginStreakDays,
                 )
         }
 
@@ -204,7 +184,7 @@ class GameRepositoryTest {
         }
 
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
@@ -213,7 +193,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = epochDay,
@@ -223,20 +203,20 @@ class GameRepositoryTest {
         }
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
         }
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -246,7 +226,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,
@@ -421,30 +401,29 @@ class GameRepositoryTest {
         }
 
     @Test
-    fun recordCompletedRun_advancesDailyBountyAndIncrementsStreakOncePerUtcDay() =
+    fun recordCompletedRun_incrementsUnifiedDailyOpsStreakOncePerUtcDayAndAwardsAlloy() =
         runTest {
             val highScoreDao = FakeHighScoreDao()
             val profileDao = FakeCareerProfileDao()
-            // Epoch day 20000 -> 20000 % 8 == 0 -> INTERCEPT 80 HOSTILES (KILLS, target 80)
             var currentDay = 20_000L
             val repository = GameRepository(highScoreDao, profileDao) { currentDay }
 
-            // First run of day 20000: 35 kills -> progress 35, streak 1
-            repository.recordCompletedRun(
-                score = 20_000,
-                waveReached = 4,
-                kills = 35,
-                bossesDefeated = 0,
-                difficulty = DifficultyMode.STANDARD,
-                skin = SiloSkin.DESERT_VANGUARD,
-            )
+            // First run of day 20000: advances unified Daily Ops streak to 1
+            val run1 =
+                repository.recordCompletedRun(
+                    score = 20_000,
+                    waveReached = 4,
+                    kills = 35,
+                    bossesDefeated = 0,
+                    difficulty = DifficultyMode.STANDARD,
+                    skin = SiloSkin.DESERT_VANGUARD,
+                )
             val afterRun1 = profileDao.getProfileOnce()!!
-            assertEquals(20_000L, afterRun1.dailyBountyEpochDay)
-            assertEquals(35, afterRun1.dailyBountyProgress)
-            assertFalse(afterRun1.dailyBountyClaimed)
-            assertEquals(1, afterRun1.loginStreakDays)
+            assertEquals(1, afterRun1.currentStreak)
+            assertEquals(20_000L, afterRun1.lastStreakEpochDay)
+            assertEquals(run1.alloyEarned, afterRun1.alloyBalance)
 
-            // Second run same UTC day: 55 kills -> capped at 80, streak remains 1
+            // Second run same UTC day: streak remains 1
             repository.recordCompletedRun(
                 score = 35_000,
                 waveReached = 6,
@@ -454,17 +433,16 @@ class GameRepositoryTest {
                 skin = SiloSkin.DESERT_VANGUARD,
             )
             val afterRun2 = profileDao.getProfileOnce()!!
-            assertEquals(80, afterRun2.dailyBountyProgress)
-            assertEquals(1, afterRun2.loginStreakDays)
-            assertFalse(afterRun2.dailyBountyClaimed)
+            assertEquals(1, afterRun2.currentStreak)
 
-            // Claim completed daily bounty
-            assertTrue(repository.claimDailyBounty())
-            assertTrue(profileDao.getProfileOnce()!!.dailyBountyClaimed)
-            // Re-claiming returns false
-            assertFalse(repository.claimDailyBounty())
+            // Claim Day 1 streak reward -> adds directly to alloyBalance
+            val alloyBeforeClaim = afterRun2.alloyBalance
+            val day1Claim = repository.claimDailyStreakReward()
+            assertTrue(day1Claim != null && day1Claim.creditsAwarded == 50)
+            assertEquals(alloyBeforeClaim + 50, profileDao.getProfileOnce()!!.alloyBalance)
+            assertEquals(0, profileDao.getProfileOnce()!!.commandCredits)
 
-            // Next UTC day (20001 -> REACH WAVE 8): resets progress/claimed and increments streak to 2
+            // Next UTC day (20001): increments unified streak to 2
             currentDay = 20_001L
             repository.recordCompletedRun(
                 score = 18_000,
@@ -475,12 +453,8 @@ class GameRepositoryTest {
                 skin = SiloSkin.DESERT_VANGUARD,
             )
             val afterNextDay = profileDao.getProfileOnce()!!
-            assertEquals(20_001L, afterNextDay.dailyBountyEpochDay)
-            assertEquals(5, afterNextDay.dailyBountyProgress)
-            assertFalse(afterNextDay.dailyBountyClaimed)
-            assertEquals(2, afterNextDay.loginStreakDays)
-            // Cannot claim incomplete bounty
-            assertFalse(repository.claimDailyBounty())
+            assertEquals(2, afterNextDay.currentStreak)
+            assertEquals(20_001L, afterNextDay.lastStreakEpochDay)
 
             // Skip 2 days (20004): streak resets to 1
             currentDay = 20_004L
@@ -493,7 +467,7 @@ class GameRepositoryTest {
                 skin = SiloSkin.DESERT_VANGUARD,
             )
             val afterGap = profileDao.getProfileOnce()!!
-            assertEquals(20_004L, afterGap.dailyBountyEpochDay)
-            assertEquals(1, afterGap.loginStreakDays)
+            assertEquals(1, afterGap.currentStreak)
+            assertEquals(20_004L, afterGap.lastStreakEpochDay)
         }
 }

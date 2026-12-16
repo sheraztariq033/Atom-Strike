@@ -83,12 +83,6 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(reducedMotionEnabled = enabled)
         }
 
-        override suspend fun claimDailyBounty(): Boolean {
-            if (failOnWrites) throw SQLiteException("Simulated claimDailyBounty failure")
-            profileFlow.value = profileFlow.value.copy(dailyBountyClaimed = true)
-            return true
-        }
-
         override suspend fun recordCompletedRun(
             score: Int,
             waveReached: Int,
@@ -139,11 +133,6 @@ class GameViewModelTest {
 
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) = Unit
-
         override suspend fun updateSelectedShip(shipName: String) = Unit
 
         override suspend fun updateStoryProgress(
@@ -173,16 +162,12 @@ class GameViewModelTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
         ) = Unit
 
         override suspend fun resetCurrentStreak() = Unit
 
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
@@ -190,12 +175,12 @@ class GameViewModelTest {
         ) = Unit
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) = Unit
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -297,6 +282,31 @@ class GameViewModelTest {
 
             assertEquals(listOf(false, true), repo.sfxWriteHistory)
             assertEquals(listOf(false), repo.hapticsWriteHistory)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `openDailyOpsFromGameOver transitions to title phase and opens Daily Ops modal`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.startGame(playRaidIntro = false)
+            viewModel.openDailyOpsFromGameOver()
+            advanceUntilIdle()
+
+            assertEquals(com.example.game.GamePhase.TITLE, viewModel.screenRouteState.value.phase)
+            assertEquals(ActiveModal.DAILY_OPS, viewModel.activeModal.value)
 
             viewModel.soundEngine.release()
         }
