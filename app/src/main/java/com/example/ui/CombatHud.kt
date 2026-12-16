@@ -105,6 +105,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
+import com.example.game.DeniedFireReason
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.OnboardingUiState
@@ -145,12 +146,14 @@ fun CombatHud(
     onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
+    reducedFlashAndShake: Boolean = false,
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null,
 ) {
     val fmt = rememberIntegerFormatter()
     val reducedMotion = LocalReducedMotion.current
     val freezePulses = reducedMotion || isPaused || hud.phase == GamePhase.PAUSED
+    val suppressDeniedFlash = freezePulses || reducedFlashAndShake
 
     Box(modifier = Modifier.fillMaxSize()) {
         // =========================================================================
@@ -791,6 +794,14 @@ fun CombatHud(
                     reloadPulseActive = false
                 }
             }
+            var deniedFirePulseActive by remember { mutableStateOf(false) }
+            LaunchedEffect(hud.deniedFireSeq) {
+                if (hud.deniedFireSeq > 0) {
+                    deniedFirePulseActive = true
+                    delay(if (suppressDeniedFlash) 320L else 240L)
+                    deniedFirePulseActive = false
+                }
+            }
             val highlightReloadStrip = reloadPulseActive || hud.bufferedFireActive
             Row(
                 modifier =
@@ -829,6 +840,26 @@ fun CombatHud(
                     }
 
                     val weapon = hud.weaponState
+                    val deniedAccent =
+                        when {
+                            hud.deniedFireReason == DeniedFireReason.OVERHEATED || weapon.isOverheated -> SignalCrimson
+                            hud.deniedFireReason == DeniedFireReason.RELOADING || weapon.isReloading -> OrdnanceAmber
+                            else -> OrdnanceAmber
+                        }
+                    val telemetryBackground =
+                        if (deniedFirePulseActive && !suppressDeniedFlash) {
+                            deniedAccent.copy(alpha = 0.24f)
+                        } else {
+                            CarbonGlass
+                        }
+                    val telemetryBorderWidth = if (deniedFirePulseActive) 2.dp else 1.dp
+                    val telemetryBorderColor =
+                        when {
+                            deniedFirePulseActive -> deniedAccent
+                            weapon.isOverheated -> SignalCrimson
+                            weapon.isReloading -> OrdnanceAmber
+                            else -> CarbonBorder
+                        }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Bottom,
@@ -839,6 +870,9 @@ fun CombatHud(
                             isReloading = weapon.isReloading,
                             onAimChanged = onJoystickAim,
                             onFireTap = onFireAtCurrentAim,
+                            orbitalLaserActive = hud.orbitalLaserActive,
+                            deniedFirePulse = deniedFirePulseActive,
+                            reducedMotion = suppressDeniedFlash,
                         )
                         // Compact visual Magazine / Heat / Reload pill (tap to manual reload)
                         Surface(
@@ -846,17 +880,12 @@ fun CombatHud(
                                 Modifier
                                     .testTag("hud_weapon_telemetry")
                                     .clickable(onClick = onReloadWeapon),
-                            color = CarbonGlass,
+                            color = telemetryBackground,
                             shape = RoundedCornerShape(10.dp),
                             border =
                                 BorderStroke(
-                                    width = 1.dp,
-                                    color =
-                                        when {
-                                            weapon.isOverheated -> SignalCrimson
-                                            weapon.isReloading -> OrdnanceAmber
-                                            else -> CarbonBorder
-                                        },
+                                    width = telemetryBorderWidth,
+                                    color = telemetryBorderColor,
                                 ),
                         ) {
                             Column(

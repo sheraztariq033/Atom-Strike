@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,15 +30,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AegisCyan
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
+internal const val AUTO_FIRE_THRESHOLD = 0.72f
+
 /**
  * Responsive on-screen tactical aiming joystick + Fire button.
  * Dragging the joystick smoothly steers the 3D directional aiming arrow & ground impact reticle;
- * holding past 65% deflection or tapping FIRE launches warheads at the aimed coordinates.
+ * holding past 72% deflection or tapping FIRE launches warheads at the aimed coordinates.
  */
 @Composable
 fun AimJoystickControl(
@@ -47,6 +51,9 @@ fun AimJoystickControl(
     onAimChanged: (normX: Float, normY: Float, firing: Boolean) -> Unit,
     onFireTap: () -> Unit,
     modifier: Modifier = Modifier,
+    orbitalLaserActive: Boolean = false,
+    deniedFirePulse: Boolean = false,
+    reducedMotion: Boolean = LocalReducedMotion.current,
 ) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
@@ -54,9 +61,33 @@ fun AimJoystickControl(
 
     val statusColor =
         when {
+            orbitalLaserActive -> AegisCyan
             isOverheated -> Color(0xFFFF3E4D)
             isReloading -> Color(0xFFFFB020)
             else -> accentColor
+        }
+    val canFire = !isOverheated && !isReloading && !orbitalLaserActive
+    val deflection = hypot(knobX, knobY)
+    val autoFireActive = dragging && canFire && deflection >= AUTO_FIRE_THRESHOLD
+    val padBorderWidth = if (autoFireActive || orbitalLaserActive) 2.dp else 1.5.dp
+    val padBorderAlpha =
+        when {
+            autoFireActive -> 1.0f
+            dragging || orbitalLaserActive -> 0.95f
+            else -> 0.55f
+        }
+    val fireBorderWidth = if (deniedFirePulse) 3.dp else 2.dp
+    val fireBorderColor =
+        when {
+            deniedFirePulse && !reducedMotion -> Color.White
+            deniedFirePulse -> statusColor
+            else -> statusColor
+        }
+    val fireBgAlpha =
+        when {
+            deniedFirePulse && !reducedMotion -> 0.52f
+            isOverheated || isReloading -> 0.22f
+            else -> 0.34f
         }
 
     Row(
@@ -72,7 +103,7 @@ fun AimJoystickControl(
                     .testTag("aim_joystick_pad")
                     .clip(CircleShape)
                     .background(Color(0x8809121C))
-                    .border(1.5.dp, statusColor.copy(alpha = if (dragging) 0.95f else 0.55f), CircleShape)
+                    .border(padBorderWidth, statusColor.copy(alpha = padBorderAlpha), CircleShape)
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragStart = { offset ->
@@ -111,7 +142,7 @@ fun AimJoystickControl(
                                 val ny = (dy / dist) * (clamped / radius)
                                 knobX = nx
                                 knobY = ny
-                                val autoFire = (clamped / radius) >= 0.72f
+                                val autoFire = (clamped / radius) >= AUTO_FIRE_THRESHOLD
                                 onAimChanged(nx, ny, autoFire)
                             },
                         )
@@ -122,10 +153,29 @@ fun AimJoystickControl(
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.5f
                 val maxR = size.width * 0.34f
+                val thresholdR = maxR * AUTO_FIRE_THRESHOLD
                 // Subtle tactical crosshair rings
                 drawCircle(statusColor.copy(alpha = 0.22f), radius = maxR, center = Offset(cx, cy), style = Stroke(width = 1.5f))
+                drawCircle(
+                    color = statusColor.copy(alpha = if (autoFireActive) 0.85f else 0.45f),
+                    radius = thresholdR,
+                    center = Offset(cx, cy),
+                    style =
+                        Stroke(
+                            width = if (autoFireActive) 2.2f else 1.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                        ),
+                )
                 drawLine(statusColor.copy(alpha = 0.20f), Offset(cx - maxR, cy), Offset(cx + maxR, cy), strokeWidth = 1.2f)
                 drawLine(statusColor.copy(alpha = 0.20f), Offset(cx, cy - maxR), Offset(cx, cy + maxR), strokeWidth = 1.2f)
+
+                if (autoFireActive) {
+                    drawCircle(
+                        color = statusColor.copy(alpha = 0.16f),
+                        radius = maxR + 6f,
+                        center = Offset(cx, cy),
+                    )
+                }
 
                 val kx = cx + knobX * maxR
                 val ky = cy + knobY * maxR
@@ -143,28 +193,32 @@ fun AimJoystickControl(
                     val ry = cy + sin(ang) * (maxR + 7f)
                     drawCircle(statusColor, radius = 4f, center = Offset(rx, ry))
                 }
-                // Thumb nub
-                drawCircle(statusColor.copy(alpha = 0.35f), radius = 19f, center = Offset(kx, ky))
+                // Thumb nub with active-fire glow when past 72% threshold
+                if (autoFireActive) {
+                    drawCircle(statusColor.copy(alpha = 0.28f), radius = 25f, center = Offset(kx, ky))
+                }
+                drawCircle(statusColor.copy(alpha = if (autoFireActive) 0.55f else 0.35f), radius = 19f, center = Offset(kx, ky))
                 drawCircle(statusColor, radius = 12f, center = Offset(kx, ky))
                 drawCircle(Color.White, radius = 4.5f, center = Offset(kx, ky))
             }
         }
 
-        // Dedicated crisp FIRE trigger button
+        // Dedicated crisp FIRE trigger button (kept clickable during reload/overheat to emit denied-fire feedback)
         Box(
             modifier =
                 Modifier
                     .size(58.dp)
                     .testTag("aim_fire_button")
                     .clip(CircleShape)
-                    .background(statusColor.copy(alpha = if (isOverheated || isReloading) 0.22f else 0.34f))
-                    .border(2.dp, statusColor, CircleShape)
-                    .clickable(enabled = !isOverheated && !isReloading, onClick = onFireTap),
+                    .background(statusColor.copy(alpha = fireBgAlpha))
+                    .border(fireBorderWidth, fireBorderColor, CircleShape)
+                    .clickable(onClick = onFireTap),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text =
                     when {
+                        orbitalLaserActive -> "BEAM"
                         isOverheated -> "COOL"
                         isReloading -> "LOAD"
                         else -> "FIRE"

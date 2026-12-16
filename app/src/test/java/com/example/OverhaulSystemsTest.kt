@@ -404,6 +404,54 @@ class OverhaulSystemsTest {
     }
 
     @Test
+    fun aimFireButtonRemainsClickableDuringReloadAndOverheat_andShowsDeniedFeedback() {
+        var fireTaps = 0
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF14243B), Color(0xFF1D334A)))),
+                ) {
+                    CombatHud(
+                        hud =
+                            GameHudState(
+                                phase = GamePhase.PLAYING,
+                                wave = 1,
+                                score = 450,
+                                waveEnemiesRemaining = 5,
+                                deniedFireSeq = 1,
+                                deniedFireReason = com.example.game.DeniedFireReason.RELOADING,
+                                weaponState =
+                                    WeaponSystemState(
+                                        ammo = 0,
+                                        maxAmmo = 6,
+                                        heat = 0.72f,
+                                        isOverheated = false,
+                                        isReloading = true,
+                                        reloadProgress = 0.45f,
+                                    ),
+                            ),
+                        sfxEnabled = true,
+                        onPause = {},
+                        onToggleSfx = {},
+                        onFireSuperweapon = {},
+                        onSelectWarhead = {},
+                        onJoystickAim = { _, _, _ -> },
+                        onFireAtCurrentAim = { fireTaps += 1 },
+                        onReloadWeapon = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("LOAD").assertIsDisplayed()
+        composeRule.onNodeWithTag("aim_fire_button").assertIsDisplayed().performClick()
+        assertEquals(1, fireTaps)
+        maybeSaveScreenshot("overhaul_combat_hud_denied_reload.png")
+    }
+
+    @Test
     fun captureAndVerify_compactFloatingUpgradeDock() {
         var picked: UpgradeId? = null
         val choices =
