@@ -392,6 +392,8 @@ internal fun AtomStrikeScreen(
                                 profile = profile,
                                 previewedShip = hangarHud.selectedShip,
                                 previewedSkin = route.selectedSkin,
+                                atomCores = monetization.atomCores,
+                                cloudOwnedSkins = monetization.ownedSkins,
                                 onPreviewShip = viewModel::previewShipLive,
                                 onUnlockShip = viewModel::unlockShip,
                                 onEquipShip = viewModel::equipShip,
@@ -399,6 +401,8 @@ internal fun AtomStrikeScreen(
                                 onPurchaseUpgrade = viewModel::purchaseHangarUpgrade,
                                 onPreviewSkin = viewModel::previewSkinLive,
                                 onEquipSkin = viewModel::equipSkin,
+                                onOpenShop = viewModel::openShop,
+                                onOpenDailyOps = viewModel::openDailyOps,
                                 onClose = viewModel::closeModal,
                             )
                         }

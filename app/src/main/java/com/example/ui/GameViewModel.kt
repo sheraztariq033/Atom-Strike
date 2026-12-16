@@ -69,9 +69,12 @@ class GameViewModel internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val bootstrapDelayMs: Long = 140L,
     monetizationGatewayProvider: () -> MonetizationGateway = {
+        val db = AtomStrikeDatabase.getInstance(application)
+        val alloyRepo = GameRepository(db)
         CloudMonetizationRepository(
-            application,
-            AtomStrikeDatabase.getInstance(application).monetizationCacheDao(),
+            context = application,
+            cacheDao = db.monetizationCacheDao(),
+            onAlloyGranted = { amount -> alloyRepo.grantAlloy(amount) },
         )
     },
 ) : AndroidViewModel(application),

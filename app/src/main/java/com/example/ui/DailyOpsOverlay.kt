@@ -250,13 +250,13 @@ fun DailyOpsOverlay(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = "COMMAND CREDITS:",
+                                    text = "ALLOY:",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = HudTextSecondary,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = fmt.format(profile.commandCredits),
+                                    text = fmt.format(profile.alloyBalance),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = PrototypeGold,
                                     fontWeight = FontWeight.ExtraBold,
@@ -445,7 +445,7 @@ fun DailyOpsOverlay(
                                             if (resolvedOperation.bestScore > 0) {
                                                 "BEST: ${fmt.format(resolvedOperation.bestScore)}"
                                             } else {
-                                                "BONUS +${resolvedOperation.rewardCredits} CR"
+                                                "BONUS +${resolvedOperation.rewardCredits} ALLOY"
                                             },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (resolvedOperation.bestScore > 0) PrototypeGold else OrdnanceAmber,
@@ -652,7 +652,7 @@ private fun StreakDayCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = if (isReady) "TODAY • +${state.rewardCredits} CR" else "DAY ${state.dayNumber}",
+                text = if (isReady) "TODAY • +${state.rewardCredits} ALLOY" else "DAY ${state.dayNumber}",
                 style = MaterialTheme.typography.labelSmall,
                 color =
                     when {
@@ -706,7 +706,7 @@ private fun StreakDayCard(
                     )
                 }
                 Text(
-                    text = if (state.isMilestoneDay) "SILO +${state.rewardCredits} CR" else "+${state.rewardCredits} CR",
+                    text = if (state.isMilestoneDay) "SILO +${state.rewardCredits} ALLOY" else "+${state.rewardCredits} ALLOY",
                     style = MaterialTheme.typography.labelSmall,
                     color = SupplyEmerald,
                     fontWeight = FontWeight.Bold,
@@ -731,7 +731,7 @@ private fun StreakDayCard(
                         )
                     }
                     Text(
-                        text = "SILO +${state.rewardCredits} CR",
+                        text = "SILO +${state.rewardCredits} ALLOY",
                         style = MaterialTheme.typography.labelSmall,
                         color = PrototypeGold,
                         fontWeight = FontWeight.Bold,
@@ -745,7 +745,7 @@ private fun StreakDayCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "+${state.rewardCredits} CR",
+                        text = "+${state.rewardCredits} ALLOY",
                         style = MaterialTheme.typography.labelSmall,
                         color = HudTextMuted,
                         fontWeight = FontWeight.Bold,
@@ -852,7 +852,7 @@ private fun DailyContractCard(
                             ),
                     ) {
                         Text(
-                            text = "CLAIM +${contract.rewardCredits} CR",
+                            text = "CLAIM +${contract.rewardCredits} ALLOY",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
@@ -892,7 +892,7 @@ private fun DailyContractCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "+${contract.rewardCredits} CR",
+                            text = "+${contract.rewardCredits} ALLOY",
                             style = MaterialTheme.typography.labelMedium,
                             color = PrototypeGold,
                             fontWeight = FontWeight.Bold,

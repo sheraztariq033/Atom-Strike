@@ -68,19 +68,27 @@ class ShopOverlayTest {
         composeRule.onNodeWithText("STARTER KIT").assertIsDisplayed()
         composeRule.onNodeWithText("REMOVE ADS PASS").assertIsDisplayed()
         composeRule.onNodeWithText("ELITE ARMOR CRATE").assertIsDisplayed()
+        composeRule.onNodeWithText("DRAFT REROLL PACK").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("ALLOY RESERVE PACK").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_buy_pack_alloy_reserve_1500").performScrollTo().performClick()
+        assertEquals(com.example.monetization.DefaultShopCatalog.PRODUCT_PACK_ALLOY_RESERVE, purchasedProductId)
 
         // Switch to ATOM CORES tab
-        composeRule.onNodeWithTag("shop_tab_atom_cores").performClick()
-        composeRule.onNodeWithText("1,000 ATOM CORES").assertIsDisplayed()
-        composeRule.onNodeWithText("5,750 ATOM CORES").assertIsDisplayed()
-        composeRule.onNodeWithText("13,000 ATOM CORES").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_tab_atom_cores").performScrollTo().performClick()
+        composeRule.onNodeWithText("1,000 ATOM CORES").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("5,750 ATOM CORES").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("13,000 ATOM CORES").performScrollTo().assertIsDisplayed()
 
-        // Switch to SILO SKINS tab and tap purchase
-        composeRule.onNodeWithTag("shop_tab_silo_skins").performClick()
-        composeRule.onNodeWithText("AEGIS COBALT").assertIsDisplayed()
-        composeRule.onNodeWithText("OBSIDIAN STEALTH").assertIsDisplayed()
-        composeRule.onNodeWithTag("shop_buy_skin_aegis_cobalt").performClick()
+        // Switch to SILO SKINS tab and tap purchase on both milestone and shop-exclusive skins
+        composeRule.onNodeWithTag("shop_tab_silo_skins").performScrollTo().performClick()
+        composeRule.onNodeWithText("AEGIS COBALT").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("OBSIDIAN STEALTH").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_buy_skin_aegis_cobalt").performScrollTo().performClick()
         assertEquals(SiloSkin.ARCTIC_AEGIS.name, purchasedProductId)
+        composeRule.onNodeWithText("EMERALD VECTOR").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CRIMSON STRIKE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_buy_skin_emerald_vector").performScrollTo().performClick()
+        assertEquals(SiloSkin.EMERALD_VECTOR.name, purchasedProductId)
     }
 
     @Test

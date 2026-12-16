@@ -69,6 +69,7 @@ data class ShopOfferItem(
     val coreCost: Int = 0,
     val atomCoresGranted: Int = 0,
     val bonusRerollsGranted: Int = 0,
+    val alloyGranted: Int = 0,
     val skinIdGranted: String? = null,
     val grantsRemoveAds: Boolean = false,
     val badgeText: String? = null,
@@ -97,6 +98,7 @@ sealed interface PurchaseOutcome {
         val productId: String,
         val message: String,
         val updatedWallet: CloudWalletSnapshot? = null,
+        val alloyGranted: Int = 0,
     ) : PurchaseOutcome
 
     data class Pending(
@@ -151,6 +153,8 @@ object DefaultShopCatalog {
     const val PRODUCT_CORES_1000 = "atom_cores_1000"
     const val PRODUCT_CORES_5750 = "atom_cores_5750"
     const val PRODUCT_CORES_13000 = "atom_cores_13000"
+    const val PRODUCT_PACK_DRAFT_REROLLS = "pack_tactical_rerolls_5"
+    const val PRODUCT_PACK_ALLOY_RESERVE = "pack_alloy_reserve_1500"
 
     val allPlayBillingProductIds: List<String> =
         listOf(
@@ -216,6 +220,33 @@ object DefaultShopCatalog {
                         skinIdGranted = SiloSkin.OBSIDIAN_STEALTH.name,
                         badgeText = "BEST VALUE",
                         artRes = R.drawable.img_tex_armor_metal_1796816560847,
+                    ),
+                    ShopOfferItem(
+                        id = "pack_tactical_rerolls_5",
+                        productId = PRODUCT_PACK_DRAFT_REROLLS,
+                        tab = ShopTab.BUNDLES,
+                        title = "DRAFT REROLL PACK",
+                        subtitle = "5 Bonus Upgrade Draft Rerolls synced to cloud",
+                        displayPrice = "400 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 400,
+                        bonusRerollsGranted = 5,
+                        badgeText = "TACTICAL PACK",
+                        isCyanAccent = true,
+                        artRes = R.drawable.img_wpn_emp_1796907724945,
+                    ),
+                    ShopOfferItem(
+                        id = "pack_alloy_reserve_1500",
+                        productId = PRODUCT_PACK_ALLOY_RESERVE,
+                        tab = ShopTab.BUNDLES,
+                        title = "ALLOY RESERVE PACK",
+                        subtitle = "1,500 Hangar Alloy for immediate ships & upgrades",
+                        displayPrice = "600 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 600,
+                        alloyGranted = 1500,
+                        badgeText = "HANGAR FUEL",
+                        artRes = R.drawable.img_wpn_warheads_1796907689640,
                     ),
                     // ATOM CORES TAB
                     ShopOfferItem(
@@ -286,6 +317,31 @@ object DefaultShopCatalog {
                         coreCost = 2400,
                         skinIdGranted = SiloSkin.OBSIDIAN_STEALTH.name,
                         isCyanAccent = true,
+                    ),
+                    ShopOfferItem(
+                        id = "skin_emerald_vector",
+                        productId = SiloSkin.EMERALD_VECTOR.name,
+                        tab = ShopTab.SILO_SKINS,
+                        title = "EMERALD VECTOR",
+                        subtitle = "Quantum-emerald composite plating with ionized plasma canopy",
+                        displayPrice = "2,200 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 2200,
+                        skinIdGranted = SiloSkin.EMERALD_VECTOR.name,
+                        badgeText = "SHOP EXCLUSIVE",
+                        isCyanAccent = true,
+                    ),
+                    ShopOfferItem(
+                        id = "skin_crimson_strike",
+                        productId = SiloSkin.CRIMSON_STRIKE.name,
+                        tab = ShopTab.SILO_SKINS,
+                        title = "CRIMSON STRIKE",
+                        subtitle = "Orbital strike-command crimson titanium hull with ruby lattice",
+                        displayPrice = "2,800 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 2800,
+                        skinIdGranted = SiloSkin.CRIMSON_STRIKE.name,
+                        badgeText = "SHOP EXCLUSIVE",
                     ),
                 ),
         )

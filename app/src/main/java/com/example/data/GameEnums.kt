@@ -48,6 +48,7 @@ enum class SiloSkin(
     val shieldB: Float,
     val metallic: Float,
     val roughness: Float,
+    val isShopExclusive: Boolean = false,
 ) {
     DESERT_VANGUARD(
         displayName = "Desert Vanguard",
@@ -113,6 +114,40 @@ enum class SiloSkin(
         metallic = 0.92f,
         roughness = 0.22f,
     ),
+    EMERALD_VECTOR(
+        displayName = "Emerald Vector",
+        description = "Experimental quantum-emerald composite plating with ionized plasma canopy.",
+        unlockRuleText = "Exclusive to Live Supply Shop",
+        armorR = 0.12f,
+        armorG = 0.62f,
+        armorB = 0.44f,
+        trimR = 0.36f,
+        trimG = 0.92f,
+        trimB = 0.68f,
+        shieldR = 0.30f,
+        shieldG = 0.96f,
+        shieldB = 0.72f,
+        metallic = 0.88f,
+        roughness = 0.24f,
+        isShopExclusive = true,
+    ),
+    CRIMSON_STRIKE(
+        displayName = "Crimson Strike",
+        description = "Orbital strike-command crimson titanium hull with high-energy ruby lattice.",
+        unlockRuleText = "Exclusive to Live Supply Shop",
+        armorR = 0.68f,
+        armorG = 0.12f,
+        armorB = 0.16f,
+        trimR = 1.0f,
+        trimG = 0.32f,
+        trimB = 0.36f,
+        shieldR = 1.0f,
+        shieldG = 0.24f,
+        shieldB = 0.30f,
+        metallic = 0.90f,
+        roughness = 0.22f,
+        isShopExclusive = true,
+    ),
     ;
 
     fun isUnlocked(
@@ -125,6 +160,7 @@ enum class SiloSkin(
             OBSIDIAN_STEALTH -> bestWave >= 4
             ARCTIC_AEGIS -> totalBosses >= 1
             SOLAR_TITAN -> totalKills >= 150
+            EMERALD_VECTOR, CRIMSON_STRIKE -> false
         }
 
     fun unlockProgressFraction(
@@ -137,6 +173,7 @@ enum class SiloSkin(
             OBSIDIAN_STEALTH -> (bestWave / 4f).coerceIn(0f, 1f)
             ARCTIC_AEGIS -> (totalBosses / 1f).coerceIn(0f, 1f)
             SOLAR_TITAN -> (totalKills / 150f).coerceIn(0f, 1f)
+            EMERALD_VECTOR, CRIMSON_STRIKE -> 0f
         }
 
     fun unlockProgressLabel(
@@ -149,6 +186,7 @@ enum class SiloSkin(
             OBSIDIAN_STEALTH -> "Wave ${bestWave.coerceAtMost(4)} / 4"
             ARCTIC_AEGIS -> "Bosses ${totalBosses.coerceAtMost(1)} / 1"
             SOLAR_TITAN -> "Kills ${totalKills.coerceAtMost(150)} / 150"
+            EMERALD_VECTOR, CRIMSON_STRIKE -> "Shop Exclusive"
         }
 }
 

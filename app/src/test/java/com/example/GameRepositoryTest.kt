@@ -203,6 +203,11 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
         }
 
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
+        }
+
         override suspend fun applyStreakRewardClaim(
             creditsDelta: Int,
             currentStreak: Int,
@@ -213,7 +218,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + creditsDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = epochDay,
@@ -229,7 +234,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + creditsDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
@@ -246,7 +251,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + creditsDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,

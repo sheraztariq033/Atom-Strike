@@ -181,6 +181,8 @@ class GameViewModelTest {
 
         override suspend fun resetCurrentStreak() = Unit
 
+        override suspend fun addAlloy(alloyDelta: Int) = Unit
+
         override suspend fun applyStreakRewardClaim(
             creditsDelta: Int,
             currentStreak: Int,

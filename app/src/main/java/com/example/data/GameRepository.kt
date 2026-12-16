@@ -496,6 +496,25 @@ open class GameRepository(
             }
         }
 
+    open suspend fun grantAlloy(amount: Int): CareerProfile =
+        writeMutex.withLock {
+            val block: suspend () -> CareerProfile = {
+                val current = ensureProfileInitialized()
+                val safeAmount = amount.coerceAtLeast(0)
+                if (safeAmount <= 0) {
+                    current
+                } else {
+                    careerProfileDao.addAlloy(safeAmount)
+                    current.copy(alloyBalance = current.alloyBalance + safeAmount)
+                }
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
+        }
+
     open suspend fun claimDailyBounty(): Boolean {
         val claimBlock: suspend () -> Boolean = {
             val current = ensureProfileInitialized()
@@ -671,7 +690,7 @@ open class GameRepository(
                     highestWave = maxOf(before.highestWave, waveReached),
                     highestScore = maxOf(before.highestScore, score),
                     totalRuns = before.totalRuns + 1,
-                    alloyBalance = before.alloyBalance + alloyEarned,
+                    alloyBalance = before.alloyBalance + alloyEarned + dailyOpBonusCredits,
                 )
 
             val nowUnlocked =
