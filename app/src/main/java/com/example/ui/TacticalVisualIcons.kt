@@ -308,11 +308,12 @@ fun CityLandmarkIcon(
 @Composable
 fun EnemyPortraitCanvas(
     archetype: EnemyArchetype,
-    animatedPhase: Float,
+    animatedPhaseProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val accent = Color(archetype.accentHex)
     Canvas(modifier = modifier) {
+        val animatedPhase = animatedPhaseProvider()
         val w = size.width
         val h = size.height
         val cx = w * 0.5f

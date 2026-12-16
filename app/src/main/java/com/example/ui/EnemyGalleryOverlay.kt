@@ -46,28 +46,39 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.EnemyArchetype
 
+private val staticReducedMotionPhaseProvider: () -> Float = { 0.5f }
+private val staticUnselectedPhaseProvider: () -> Float = { 0.4f }
+
+@Composable
+internal fun rememberEnemyGalleryPhaseProvider(reducedMotion: Boolean): () -> Float =
+    if (reducedMotion) {
+        staticReducedMotionPhaseProvider
+    } else {
+        val infinite = rememberInfiniteTransition(label = "enemy_gallery_anim")
+        val phaseState =
+            infinite.animateFloat(
+                initialValue = 0f,
+                targetValue = 6.28318f,
+                animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+                label = "enemy_anim_phase",
+            )
+        remember(phaseState) { { phaseState.value } }
+    }
+
 /**
  * Landscape split-view Detailed Enemy Gallery showcasing all 9 enemy archetypes (including
  * the 4 animated Cyborg & Hover-Tank units) with live animated visual previews, role/ability
  * badges, and 5 visual stat bars (HP, Speed, Armor, Damage, Threat).
  */
 @Composable
-fun EnemyGalleryContent(modifier: Modifier = Modifier) {
+fun EnemyGalleryContent(
+    modifier: Modifier = Modifier,
+    onCompose: (() -> Unit)? = null,
+) {
+    onCompose?.invoke()
     var selected by remember { mutableStateOf(EnemyArchetype.CYBORG_TROOPER) }
     val reducedMotion = LocalReducedMotion.current
-    val animPhase =
-        if (reducedMotion) {
-            0.5f
-        } else {
-            val infinite = rememberInfiniteTransition(label = "enemy_gallery_anim")
-            val phase by infinite.animateFloat(
-                initialValue = 0f,
-                targetValue = 6.28318f,
-                animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-                label = "enemy_anim_phase",
-            )
-            phase
-        }
+    val animPhaseProvider = rememberEnemyGalleryPhaseProvider(reducedMotion)
 
     Row(
         modifier =
@@ -106,7 +117,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 ) {
                     EnemyPortraitCanvas(
                         archetype = enemy,
-                        animatedPhase = if (isSelected) animPhase else 0.4f,
+                        animatedPhaseProvider = if (isSelected) animPhaseProvider else staticUnselectedPhaseProvider,
                         modifier = Modifier.size(54.dp),
                     )
                     Text(
@@ -212,7 +223,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 ) {
                     EnemyPortraitCanvas(
                         archetype = selected,
-                        animatedPhase = animPhase,
+                        animatedPhaseProvider = animPhaseProvider,
                         modifier = Modifier.size(68.dp),
                     )
                     Text(
