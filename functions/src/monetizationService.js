@@ -3,6 +3,12 @@
 const crypto = require("crypto");
 
 /**
+ * Authoritative Android application ID (matches app/build.gradle.kts).
+ * All Google Play purchase verifications and RTDN notifications are pinned to this package.
+ */
+const EXPECTED_PACKAGE_NAME = "com.aistudio.atomstrike.xrqvkn";
+
+/**
  * Authoritative server-side SKU catalog.
  * Client requests never dictate granted Atom Cores, skins, or Remove Ads flags.
  */
@@ -102,6 +108,13 @@ async function verifyPlayPurchase({
   if (!uid) {
     return { verified: false, code: "UNAUTHENTICATED", reason: "Authenticated Firebase user required." };
   }
+  if (packageName !== EXPECTED_PACKAGE_NAME) {
+    return {
+      verified: false,
+      code: "INVALID_PACKAGE_NAME",
+      reason: "Package name does not match the authoritative application ID.",
+    };
+  }
   const sku = PRODUCT_CATALOG[productId];
   if (!sku) {
     return { verified: false, code: "INVALID_PRODUCT", reason: `Unknown productId: ${productId}` };
@@ -141,7 +154,7 @@ async function verifyPlayPurchase({
   }
 
   const playReceipt = await playApi.getProductPurchase({
-    packageName,
+    packageName: EXPECTED_PACKAGE_NAME,
     productId,
     purchaseToken,
   });
@@ -158,7 +171,7 @@ async function verifyPlayPurchase({
   // Acknowledge server-side if not already acknowledged
   if (playReceipt.acknowledgementState !== 1) {
     await playApi.acknowledgeProductPurchase({
-      packageName,
+      packageName: EXPECTED_PACKAGE_NAME,
       productId,
       purchaseToken,
     });
@@ -207,6 +220,9 @@ async function handlePlayRtdnNotification({ messageDataBase64, store, nowMs = Da
     return { handled: false, reason: "Missing Pub/Sub data payload." };
   }
   const decoded = JSON.parse(Buffer.from(messageDataBase64, "base64").toString("utf8"));
+  if (!decoded || decoded.packageName !== EXPECTED_PACKAGE_NAME) {
+    return { handled: true, action: "IGNORED_FOREIGN_PACKAGE" };
+  }
   const voided = decoded.voidedPurchaseNotification;
   const oneTime = decoded.oneTimeProductNotification;
 
@@ -671,6 +687,7 @@ async function claimRemoveAdsDebriefBonus({ uid, runId, baseDebriefCores, store,
 }
 
 module.exports = {
+  EXPECTED_PACKAGE_NAME,
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
   MAX_DEBRIEF_CORES,
