@@ -108,6 +108,7 @@ import com.example.data.HighScoreRecord
 import com.example.data.MilestoneBadge
 import com.example.data.OverclockCatalog
 import com.example.data.SiloSkin
+import com.example.data.StoryCampaignCatalog
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
@@ -4387,5 +4388,402 @@ private fun formatScoreMultiplier(multiplier: Float): String {
         String.format(Locale.getDefault(), "%.1f", rounded)
     } else {
         String.format(Locale.getDefault(), "%.2f", rounded)
+    }
+}
+
+// =========================================================================
+// STORY MODE CHAPTER VICTORY DEBRIEF MODAL
+// =========================================================================
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StoryVictoryOverlay(
+    hud: GameHudState,
+    onNextChapter: () -> Unit,
+    onContinueEndless: () -> Unit,
+    onReturnMenu: () -> Unit,
+) {
+    val expandedFontScale = isExpandedFontScale()
+    val fmt = rememberIntegerFormatter()
+    val chapterNumber = hud.storyChapterNumber ?: 1
+    val chapter = remember(chapterNumber) { StoryCampaignCatalog.chapterForNumber(chapterNumber) }
+    val nextChapter =
+        remember(hud.nextStoryChapterNumber) {
+            hud.nextStoryChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) }
+        }
+    val codeName = hud.storyChapterCodeName ?: chapter?.codeName ?: hud.selectedMap.displayName
+    val cityName = (chapter?.map?.shortName ?: hud.selectedMap.shortName).uppercase(Locale.getDefault())
+    val subtitle = chapter?.subtitle ?: hud.selectedMap.sectorCode
+    val targetWaves = hud.storyChapterTargetWaves ?: chapter?.targetWaves ?: hud.wave
+    val rewardAlloy = if (hud.storyChapterRewardAlloy > 0) hud.storyChapterRewardAlloy else (chapter?.rewardAlloy ?: 0)
+    val hullPercent = ((hud.hull / hud.maxHull.coerceAtLeast(1f)) * 100f).roundToInt().coerceIn(0, 100)
+
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_story_victory),
+        onDismissRequest = {},
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        testTag = "story_victory_modal",
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .consumeModalBackdropPointers(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ScalableScrollableModal(
+                scrimAlpha = 0f,
+                maxWidth = if (expandedFontScale) 520.dp else 404.dp,
+                horizontalPadding = 16.dp,
+                verticalPadding = 14.dp,
+            ) {
+                Surface(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("story_victory_card"),
+                    color = CarbonSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, CarbonBorder),
+                ) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        // Header: Chapter Cleared badge + Code Name + City Subtitle + Wave Complete pill
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = SupplyEmerald,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.story_chapter_cleared_format, chapterNumber),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PrototypeGold,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.testTag("story_victory_chapter_badge"),
+                                )
+                            }
+                            Text(
+                                text = codeName,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = HudTextPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                modifier =
+                                    Modifier
+                                        .semantics { heading() }
+                                        .testTag("story_victory_code_name"),
+                            )
+                            Text(
+                                text = "$cityName · $subtitle",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HudTextSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                            Surface(
+                                color = CarbonElevated,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, CarbonBorder),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.story_wave_complete_format, targetWaves, targetWaves),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HudTextSecondary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier =
+                                        Modifier
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .testTag("story_victory_wave_badge"),
+                                )
+                            }
+                        }
+
+                        // Run Telemetry + Alloy Reward Card
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = CarbonElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CarbonBorder),
+                        ) {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (expandedFontScale) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        DebriefMetric(
+                                            label = stringResource(R.string.pause_confirm_score_label),
+                                            value = fmt.format(hud.score),
+                                            color = HudTextPrimary,
+                                        )
+                                        DebriefMetric(
+                                            label = stringResource(R.string.pause_confirm_kills_label),
+                                            value = fmt.format(hud.kills),
+                                            color = HudTextPrimary,
+                                        )
+                                        DebriefMetric(
+                                            label = stringResource(R.string.hull_label),
+                                            value = "$hullPercent%",
+                                            color = AegisCyan,
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        DebriefMetric(
+                                            label = stringResource(R.string.pause_confirm_score_label),
+                                            value = fmt.format(hud.score),
+                                            color = HudTextPrimary,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        DebriefMetricDivider()
+                                        DebriefMetric(
+                                            label = stringResource(R.string.pause_confirm_kills_label),
+                                            value = fmt.format(hud.kills),
+                                            color = HudTextPrimary,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        DebriefMetricDivider()
+                                        DebriefMetric(
+                                            label = stringResource(R.string.hull_label),
+                                            value = "$hullPercent%",
+                                            color = AegisCyan,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+
+                                // First-clear Alloy reward vs Replay Cleared strip
+                                if (hud.storyChapterFirstClear) {
+                                    Surface(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("story_victory_reward_banner"),
+                                        color = SupplyEmerald.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(6.dp),
+                                        border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.45f)),
+                                    ) {
+                                        FlowRow(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.story_first_clear_bonus),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SupplyEmerald,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.story_alloy_reward_format, rewardAlloy),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = SupplyEmerald,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("story_victory_replay_banner"),
+                                        color = CarbonSurface.copy(alpha = 0.72f),
+                                        shape = RoundedCornerShape(6.dp),
+                                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.8f)),
+                                    ) {
+                                        FlowRow(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.story_replay_cleared),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextSecondary,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.story_replay_cleared_detail),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextMuted,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Next Chapter Preview OR Campaign Complete Summary
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = CarbonElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border =
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color = if (nextChapter == null) PrototypeGold.copy(alpha = 0.55f) else CarbonBorder,
+                                ),
+                        ) {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (nextChapter != null) {
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                R.string.story_next_chapter_preview_format,
+                                                nextChapter.chapterNumber,
+                                                nextChapter.codeName,
+                                                nextChapter.map.shortName.uppercase(Locale.getDefault()),
+                                            ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = HudTextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.testTag("story_victory_next_preview"),
+                                    )
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                R.string.story_next_chapter_meta_format,
+                                                nextChapter.targetWaves,
+                                                nextChapter.rewardAlloy,
+                                            ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HudTextSecondary,
+                                    )
+                                } else {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = PrototypeGold,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.story_campaign_complete),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = PrototypeGold,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.testTag("story_victory_campaign_complete"),
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.story_campaign_complete_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = HudTextSecondary,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Action Footer
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (nextChapter != null) {
+                                ScalablePrimaryButton(
+                                    text = stringResource(R.string.story_next_chapter_action),
+                                    onClick = onNextChapter,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("story_victory_next_chapter_button"),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors =
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = OrdnanceAmber,
+                                            contentColor = ObsidianBackdrop,
+                                        ),
+                                    textStyle = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.story_continue_endless_action),
+                                onClick = onContinueEndless,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("story_victory_continue_endless_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.2.dp, AegisCyan),
+                                colors =
+                                    ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color.Transparent,
+                                        contentColor = AegisCyan,
+                                    ),
+                                textStyle = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                            ScalableOutlinedActionButton(
+                                text = stringResource(R.string.return_command),
+                                onClick = onReturnMenu,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("story_victory_command_menu_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color.Transparent),
+                                colors =
+                                    ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color.Transparent,
+                                        contentColor = HudTextSecondary,
+                                    ),
+                                textStyle = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -105,6 +105,9 @@ class GameViewModel internal constructor(
     private val _activeModal = MutableStateFlow(ActiveModal.NONE)
     val activeModal: StateFlow<ActiveModal> = _activeModal.asStateFlow()
 
+    private val _mapsInitialTab = MutableStateFlow(0)
+    val mapsInitialTab: StateFlow<Int> = _mapsInitialTab.asStateFlow()
+
     private val _careerProfile = MutableStateFlow(CareerProfile())
     val careerProfile: StateFlow<CareerProfile> = _careerProfile.asStateFlow()
 
@@ -274,6 +277,7 @@ class GameViewModel internal constructor(
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
+        simulation.setCompletedStoryChapters(profile.completedStoryChapters())
         if (simulation.phase == GamePhase.TITLE && simulation.activeDailyOperation == null) {
             simulation.setSkin(skin)
             simulation.setShip(ship)
@@ -419,6 +423,24 @@ class GameViewModel internal constructor(
         simulation.startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
     }
 
+    fun continueEndlessFromVictory() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        simulation.continueEndlessFromVictory()
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        simulation.setDifficulty(diff)
+        simulation.startNextStoryChapter(playRaidIntro = playRaidIntro)
+    }
+
     fun skipRaidIntro() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         simulation.skipRaidIntro()
@@ -510,6 +532,13 @@ class GameViewModel internal constructor(
 
     fun openMaps() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _mapsInitialTab.value = 0
+        _activeModal.value = ActiveModal.MAPS
+    }
+
+    fun openStoryMode() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+        _mapsInitialTab.value = 0
         _activeModal.value = ActiveModal.MAPS
     }
 

@@ -79,6 +79,7 @@ import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.RaidIntroOverlay
 import com.example.ui.ShopOverlay
+import com.example.ui.StoryVictoryOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -243,7 +244,7 @@ internal fun AtomStrikeScreen(
 
             route.phase == GamePhase.TITLE &&
                 activeModal == ActiveModal.NONE &&
-                previousPhase == GamePhase.GAME_OVER -> {
+                (previousPhase == GamePhase.GAME_OVER || previousPhase == GamePhase.STORY_VICTORY) -> {
                 restoreTitleFocusModal = ActiveModal.NONE
             }
 
@@ -328,6 +329,7 @@ internal fun AtomStrikeScreen(
                                 onResumeRun = viewModel::resumeSavedRun,
                                 onOpenDailyOps = viewModel::openDailyOps,
                                 onOpenMaps = viewModel::openMaps,
+                                onOpenStory = viewModel::openStoryMode,
                                 onOpenArmory = viewModel::openArmory,
                                 onOpenShop = viewModel::openShop,
                                 onOpenCodex = viewModel::openCodex,
@@ -369,6 +371,7 @@ internal fun AtomStrikeScreen(
 
                         ActiveModal.MAPS -> {
                             val mapsHud by viewModel.hudState.collectAsStateWithLifecycle()
+                            val mapsInitialTab by viewModel.mapsInitialTab.collectAsStateWithLifecycle()
                             MapsOverlay(
                                 selectedMap = route.selectedMap,
                                 activeSeed = mapsHud.activeSeed,
@@ -381,6 +384,7 @@ internal fun AtomStrikeScreen(
                                 onLaunchStoryChapter = { chapter ->
                                     viewModel.startStoryChapter(chapterNumber = chapter, playRaidIntro = true)
                                 },
+                                initialFilterTab = mapsInitialTab,
                                 onDeployNow = requestNewRun,
                                 onClose = viewModel::closeModal,
                             )
@@ -486,6 +490,15 @@ internal fun AtomStrikeScreen(
                         rewardStatusMessage = monetization.statusMessage,
                         isRewardError = monetization.isErrorMessage,
                         onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) },
+                    )
+                }
+
+                GamePhase.STORY_VICTORY -> {
+                    StoryVictoryHost(
+                        hudStateFlow = viewModel.hudState,
+                        onNextChapter = viewModel::startNextStoryChapter,
+                        onContinueEndless = viewModel::continueEndlessFromVictory,
+                        onReturnMenu = viewModel::returnToMenu,
                     )
                 }
 
@@ -740,6 +753,22 @@ private fun GameOverHost(
     )
 }
 
+@Composable
+private fun StoryVictoryHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    onNextChapter: () -> Unit,
+    onContinueEndless: () -> Unit,
+    onReturnMenu: () -> Unit,
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    StoryVictoryOverlay(
+        hud = hud,
+        onNextChapter = onNextChapter,
+        onContinueEndless = onContinueEndless,
+        onReturnMenu = onReturnMenu,
+    )
+}
+
 internal fun orientationForPhase(phase: GamePhase): Int =
     when (phase) {
         GamePhase.TITLE,
@@ -747,6 +776,7 @@ internal fun orientationForPhase(phase: GamePhase): Int =
         GamePhase.PLAYING,
         GamePhase.PAUSED,
         GamePhase.UPGRADE_DRAFT,
+        GamePhase.STORY_VICTORY,
         GamePhase.GAME_OVER,
         -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }

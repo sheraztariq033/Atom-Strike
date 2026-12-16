@@ -131,6 +131,16 @@ class GameSimulation(
             val playRaidIntro: Boolean = true,
         ) : SimulationCommand
 
+        data class SetCompletedStoryChapters(
+            val chapters: Set<Int>,
+        ) : SimulationCommand
+
+        data object ContinueEndlessFromVictory : SimulationCommand
+
+        data class StartNextStoryChapter(
+            val playRaidIntro: Boolean = true,
+        ) : SimulationCommand
+
         data object SkipRaidIntro : SimulationCommand
 
         data class SetJoystickAim(
@@ -542,6 +552,8 @@ class GameSimulation(
     var activeStoryChapter: StoryChapter? = null
         private set
     private var storyChapterAwarded: Boolean = false
+    private var storyChapterFirstClear: Boolean = false
+    private var completedStoryChapters: Set<Int> = emptySet()
     var raidIntroElapsed: Float = 0f
         private set
     val raidIntroDuration: Float = 4.8f
@@ -852,6 +864,18 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.StartStoryChapter(chapterNumber, playRaidIntro))
     }
 
+    fun setCompletedStoryChapters(chapters: Set<Int>) {
+        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters))
+    }
+
+    fun continueEndlessFromVictory() {
+        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        commandQueue.offer(SimulationCommand.StartNextStoryChapter(playRaidIntro))
+    }
+
     fun skipRaidIntro() {
         commandQueue.offer(SimulationCommand.SkipRaidIntro)
     }
@@ -1142,6 +1166,18 @@ class GameSimulation(
                     playRaidIntro = command.playRaidIntro,
                     storyChapterNumber = command.chapterNumber,
                 )
+            }
+
+            is SimulationCommand.SetCompletedStoryChapters -> {
+                completedStoryChapters = command.chapters
+            }
+
+            SimulationCommand.ContinueEndlessFromVictory -> {
+                applyContinueEndlessFromVictory()
+            }
+
+            is SimulationCommand.StartNextStoryChapter -> {
+                applyStartNextStoryChapter(command.playRaidIntro)
             }
 
             SimulationCommand.SkipRaidIntro -> {
@@ -1482,6 +1518,9 @@ class GameSimulation(
         phase = GamePhase.TITLE
         pausedReturnPhase = GamePhase.PLAYING
         activeDailyOperation = null
+        activeStoryChapter = null
+        storyChapterAwarded = false
+        storyChapterFirstClear = false
         runRandom = Random.Default
         clearDynamicEntities()
         onboardingStep = null
@@ -1535,6 +1574,7 @@ class GameSimulation(
         val chapter = storyChapterNumber?.let { num -> StoryCampaignCatalog.chapters.firstOrNull { it.chapterNumber == num } }
         activeStoryChapter = chapter
         storyChapterAwarded = false
+        storyChapterFirstClear = false
         if (dailyOperation != null) {
             applyMapSelection(dailyOperation.map)
             difficulty = dailyOperation.difficulty
@@ -2628,7 +2668,7 @@ class GameSimulation(
     fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
 
-        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT) {
+        if (phase == GamePhase.PAUSED || phase == GamePhase.UPGRADE_DRAFT || phase == GamePhase.STORY_VICTORY) {
             val prevFlash = nukeFlashAlpha
             nukeFlashAlpha =
                 if (reducedMotionEnabled) {
@@ -2831,11 +2871,10 @@ class GameSimulation(
             } else {
                 val chapter = activeStoryChapter
                 if (chapter != null && !storyChapterAwarded && wave >= chapter.targetWaves) {
-                    storyChapterAwarded = true
-                    showCallout("CHAPTER ${chapter.chapterNumber} CLEARED • +${chapter.rewardAlloy} ALLOY")
-                    listener?.onStoryChapterCompleted(chapter.chapterNumber, chapter.rewardAlloy)
+                    enterStoryVictory(chapter)
+                } else {
+                    openUpgradeDraft()
                 }
-                openUpgradeDraft()
             }
         }
 
@@ -4443,6 +4482,45 @@ class GameSimulation(
         captureCheckpointLocked()?.let { listener?.onCheckpointReady(it) }
     }
 
+    private fun enterStoryVictory(chapter: StoryChapter) {
+        storyChapterAwarded = true
+        storyChapterFirstClear = chapter.chapterNumber !in completedStoryChapters
+        completedStoryChapters = completedStoryChapters + chapter.chapterNumber
+        phase = GamePhase.STORY_VICTORY
+        pointerActive = false
+        clearBufferedFire()
+        if (orbitalLaserActive && orbitalLaserRemaining > 0f) {
+            val refundFraction = (orbitalLaserRemaining / 4.8f).coerceIn(0f, 1f)
+            val refund = refundFraction * SuperweaponType.ORBITAL_LASER.chargeRequired
+            laserCharge = (laserCharge + refund).coerceAtMost(SuperweaponType.ORBITAL_LASER.chargeRequired)
+        }
+        orbitalLaserActive = false
+        orbitalLaserRemaining = 0f
+        soundEngine.stopOrbitalLaserLoop()
+        enemyShots.clear()
+        meteors.clear()
+        meteorStormActive = false
+        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.04f)
+        emitHudNow()
+        listener?.onStoryChapterCompleted(chapter.chapterNumber, chapter.rewardAlloy)
+    }
+
+    private fun applyContinueEndlessFromVictory() {
+        if (phase != GamePhase.STORY_VICTORY) return
+        openUpgradeDraft()
+    }
+
+    private fun applyStartNextStoryChapter(playRaidIntro: Boolean) {
+        val current = activeStoryChapter ?: return
+        val nextChapter = StoryCampaignCatalog.chapterForNumber(current.chapterNumber + 1) ?: return
+        applyStartNewRun(
+            forceOnboarding = false,
+            dailyOperation = null,
+            playRaidIntro = playRaidIntro,
+            storyChapterNumber = nextChapter.chapterNumber,
+        )
+    }
+
     @VisibleForTesting
     internal fun triggerGameOverForTest() {
         triggerGameOver()
@@ -5179,6 +5257,13 @@ class GameSimulation(
                 modularBase = modularBaseState,
                 storyChapterNumber = activeStoryChapter?.chapterNumber,
                 storyChapterCodeName = activeStoryChapter?.codeName,
+                storyChapterTargetWaves = activeStoryChapter?.targetWaves,
+                storyChapterRewardAlloy = activeStoryChapter?.rewardAlloy ?: 0,
+                storyChapterFirstClear = storyChapterFirstClear,
+                nextStoryChapterNumber =
+                    activeStoryChapter?.let { chapter ->
+                        StoryCampaignCatalog.chapterForNumber(chapter.chapterNumber + 1)?.chapterNumber
+                    },
                 raidIntroProgress =
                     if (phase == GamePhase.RAID_INTRO) {
                         (raidIntroElapsed / raidIntroDuration).coerceIn(0f, 1f)

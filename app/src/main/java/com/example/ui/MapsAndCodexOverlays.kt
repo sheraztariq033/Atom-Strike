@@ -101,11 +101,12 @@ fun MapsOverlay(
     onRerollDistrict: () -> Unit = {},
     onToggleAutoRandomize: (Boolean) -> Unit = {},
     onLaunchStoryChapter: ((Int) -> Unit)? = null,
+    initialFilterTab: Int = if (onLaunchStoryChapter != null) 0 else 3,
     onDeployNow: () -> Unit,
     onClose: () -> Unit,
 ) {
     // 0 = STORY (6), 1 = CITIES (6), 2 = WILDS (4), 3 = ALL (10)
-    var filterTab by remember { mutableStateOf(if (onLaunchStoryChapter != null) 0 else 3) }
+    var filterTab by remember(initialFilterTab) { mutableStateOf(initialFilterTab) }
     val expandedFontScale = isExpandedFontScale()
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }
@@ -318,7 +319,7 @@ fun MapsOverlay(
                                     ),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
@@ -329,10 +330,13 @@ fun MapsOverlay(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             Text(
-                                                text = "CH ${chapter.chapterNumber} · ${chapter.map.displayName}",
+                                                text = "CH ${chapter.chapterNumber} · ${chapter.codeName}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = HudTextPrimary,
                                                 fontWeight = FontWeight.Black,
+                                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
                                             if (completed) {
                                                 Icon(
@@ -342,6 +346,46 @@ fun MapsOverlay(
                                                     modifier = Modifier.size(14.dp),
                                                 )
                                             }
+                                        }
+                                        Text(
+                                            text = "${chapter.map.displayName} · ${chapter.subtitle}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = HudTextSecondary,
+                                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.story_chapter_waves_format, chapter.targetWaves),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OrdnanceAmber,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = "·",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextMuted,
+                                            )
+                                            Text(
+                                                text = chapter.featuredEnemy.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AegisCyan,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = "·",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextMuted,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.story_alloy_reward_format, chapter.rewardAlloy),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SupplyEmerald,
+                                                fontWeight = FontWeight.Bold,
+                                            )
                                         }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,

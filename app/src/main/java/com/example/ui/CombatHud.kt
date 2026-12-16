@@ -230,12 +230,20 @@ fun CombatHud(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val storyTargetWaves = hud.storyChapterTargetWaves
+                            val waveText =
+                                if (storyTargetWaves != null && hud.wave <= storyTargetWaves) {
+                                    stringResource(R.string.wave_target_format, hud.wave, storyTargetWaves)
+                                } else {
+                                    stringResource(R.string.wave_format, hud.wave)
+                                }
                             Text(
-                                text = stringResource(R.string.wave_format, hud.wave),
+                                text = waveText,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = OrdnanceAmber,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                modifier = Modifier.testTag("hud_wave_label"),
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(

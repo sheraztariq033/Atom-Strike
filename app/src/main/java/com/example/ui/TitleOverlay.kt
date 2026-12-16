@@ -93,6 +93,7 @@ import com.example.data.DailyContractRecord
 import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
+import com.example.data.StoryCampaignCatalog
 import com.example.data.StreakDayStatus
 import com.example.data.currentUtcEpochDay
 import com.example.ui.theme.AegisCyan
@@ -104,6 +105,7 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 import com.example.ui.theme.ObsidianBackdrop
 import com.example.ui.theme.OrdnanceAmber
+import com.example.ui.theme.PrototypeGold
 import com.example.ui.theme.SupplyEmerald
 import java.text.NumberFormat
 import java.util.Locale
@@ -128,6 +130,7 @@ fun TitleOverlay(
     onResumeRun: () -> Unit = {},
     onOpenDailyOps: () -> Unit = {},
     onOpenMaps: () -> Unit,
+    onOpenStory: () -> Unit = onOpenMaps,
     onOpenArmory: () -> Unit,
     onOpenShop: () -> Unit = {},
     onOpenCodex: () -> Unit,
@@ -159,6 +162,12 @@ fun TitleOverlay(
         remember(profile) {
             CareerMilestoneLadder.evaluate(profile)
         }
+    val completedStoryCount =
+        remember(profile.completedStoryChaptersCsv) {
+            profile.completedStoryChapters().size
+        }
+    val totalStoryChapters = StoryCampaignCatalog.chapters.size
+    val storyBadgeText = "$completedStoryCount/$totalStoryChapters"
     val mapsButtonFocus = remember { FocusRequester() }
     val armoryButtonFocus = remember { FocusRequester() }
     val codexButtonFocus = remember { FocusRequester() }
@@ -435,6 +444,16 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     DockActionButton(
+                                        label = stringResource(R.string.story_mode_short),
+                                        icon = Icons.Filled.Public,
+                                        accent = PrototypeGold,
+                                        highlighted = completedStoryCount < totalStoryChapters,
+                                        tag = "story_button",
+                                        badgeText = storyBadgeText,
+                                        badgeTag = "story_progress_badge",
+                                        onClick = onOpenStory,
+                                    )
+                                    DockActionButton(
                                         label = "OPS",
                                         icon = Icons.Filled.CalendarMonth,
                                         accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
@@ -490,12 +509,23 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         DockActionButton(
+                                            label = stringResource(R.string.story_mode_short),
+                                            icon = Icons.Filled.Public,
+                                            accent = PrototypeGold,
+                                            highlighted = completedStoryCount < totalStoryChapters,
+                                            tag = "story_button",
+                                            badgeText = storyBadgeText,
+                                            badgeTag = "story_progress_badge",
+                                            modifier = Modifier.weight(1.08f),
+                                            onClick = onOpenStory,
+                                        )
+                                        DockActionButton(
                                             label = "OPS",
                                             icon = Icons.Filled.CalendarMonth,
                                             accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                             highlighted = hasClaimableDailyReward,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(0.96f),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(
@@ -506,24 +536,24 @@ fun TitleOverlay(
                                             tag = "armory_button",
                                             modifier =
                                                 Modifier
-                                                    .weight(1f)
+                                                    .weight(0.96f)
                                                     .focusRequester(armoryButtonFocus),
                                             onClick = onOpenArmory,
-                                        )
-                                        DockActionButton(
-                                            label = stringResource(R.string.shop),
-                                            icon = Icons.Filled.Storefront,
-                                            accent = OrdnanceAmber,
-                                            highlighted = true,
-                                            tag = "shop_button",
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onOpenShop,
                                         )
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
+                                        DockActionButton(
+                                            label = stringResource(R.string.shop),
+                                            icon = Icons.Filled.Storefront,
+                                            accent = OrdnanceAmber,
+                                            highlighted = true,
+                                            tag = "shop_button",
+                                            modifier = Modifier.weight(0.95f),
+                                            onClick = onOpenShop,
+                                        )
                                         DockActionButton(
                                             label = stringResource(R.string.intel),
                                             icon = Icons.Filled.MenuBook,
@@ -532,7 +562,7 @@ fun TitleOverlay(
                                             tag = "codex_button",
                                             modifier =
                                                 Modifier
-                                                    .weight(1f)
+                                                    .weight(0.95f)
                                                     .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex,
                                         )
@@ -546,7 +576,7 @@ fun TitleOverlay(
                                             badgeTag = "scores_milestone_badge",
                                             modifier =
                                                 Modifier
-                                                    .weight(1.22f)
+                                                    .weight(1.15f)
                                                     .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard,
                                         )
@@ -872,6 +902,16 @@ fun TitleOverlay(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     DockActionButton(
+                                        label = stringResource(R.string.story_mode_short),
+                                        icon = Icons.Filled.Public,
+                                        accent = PrototypeGold,
+                                        highlighted = completedStoryCount < totalStoryChapters,
+                                        tag = "story_button",
+                                        badgeText = storyBadgeText,
+                                        badgeTag = "story_progress_badge",
+                                        onClick = onOpenStory,
+                                    )
+                                    DockActionButton(
                                         label = "OPS",
                                         icon = Icons.Filled.CalendarMonth,
                                         accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
@@ -985,9 +1025,21 @@ fun TitleOverlay(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.22f else 1f),
-                                        horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
+                                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.32f else 1f),
+                                        horizontalArrangement = Arrangement.spacedBy(if (compactDock) 5.dp else 6.dp),
                                     ) {
+                                        DockActionButton(
+                                            label = stringResource(R.string.story_mode_short),
+                                            icon = Icons.Filled.Public,
+                                            accent = PrototypeGold,
+                                            highlighted = completedStoryCount < totalStoryChapters,
+                                            compact = compactDock,
+                                            tag = "story_button",
+                                            badgeText = storyBadgeText,
+                                            badgeTag = "story_progress_badge",
+                                            modifier = Modifier.weight(1.14f),
+                                            onClick = onOpenStory,
+                                        )
                                         DockActionButton(
                                             label = "OPS",
                                             icon = Icons.Filled.CalendarMonth,
@@ -995,7 +1047,7 @@ fun TitleOverlay(
                                             highlighted = hasClaimableDailyReward,
                                             compact = compactDock,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.95f),
+                                            modifier = Modifier.weight(0.86f),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(
@@ -1018,7 +1070,7 @@ fun TitleOverlay(
                                             highlighted = true,
                                             compact = compactDock,
                                             tag = "shop_button",
-                                            modifier = Modifier.weight(0.92f),
+                                            modifier = Modifier.weight(0.88f),
                                             onClick = onOpenShop,
                                         )
                                         DockActionButton(
@@ -1030,7 +1082,7 @@ fun TitleOverlay(
                                             tag = "codex_button",
                                             modifier =
                                                 Modifier
-                                                    .weight(0.88f)
+                                                    .weight(0.86f)
                                                     .focusRequester(codexButtonFocus),
                                             onClick = onOpenCodex,
                                         )
@@ -1045,7 +1097,7 @@ fun TitleOverlay(
                                             badgeTag = "scores_milestone_badge",
                                             modifier =
                                                 Modifier
-                                                    .weight(1.22f)
+                                                    .weight(1.18f)
                                                     .focusRequester(leaderboardButtonFocus),
                                             onClick = onOpenLeaderboard,
                                         )

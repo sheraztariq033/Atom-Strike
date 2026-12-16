@@ -5,6 +5,7 @@
     <string name="leaderboard">LEADERBOARD</string>
     <string name="difficulty_label">COMBAT PROTOCOL</string>
     <string name="wave_format">WAVE %1$d</string>
+    <string name="wave_target_format">WAVE %1$d / %2$d</string>
     <string name="combo_format">x%1$d COMBO</string>
     <string name="hull_label">SILO HULL</string>
     <string name="shield_label">AEGIS SHIELD</string>
@@ -119,6 +120,7 @@
     <string name="modal_pane_leaderboard">Local leaderboard</string>
     <string name="modal_pane_pause">Command paused</string>
     <string name="modal_pane_upgrade_draft">Silo upgrade protocol</string>
+    <string name="modal_pane_story_victory">Chapter victory debrief</string>
     <string name="modal_pane_game_over">Mission debrief</string>
     <string name="pause_confirm_redeploy_title">REDEPLOY MISSION?</string>
     <string name="pause_confirm_redeploy_subtitle">Current wave progress will reset to Wave 1.</string>
@@ -167,6 +169,22 @@
     <string name="change_action">CHANGE ▸</string>
     <string name="score_multiplier_format">%1$sx SCORE</string>
     <string name="intel">INTEL</string>
+    <string name="story_mode_short">STORY</string>
+
+    <!-- Story Victory Overlay -->
+    <string name="story_chapter_cleared_format">CHAPTER %1$d CLEARED</string>
+    <string name="story_wave_complete_format">WAVE %1$d / %2$d COMPLETE</string>
+    <string name="story_first_clear_bonus">FIRST CLEAR BONUS</string>
+    <string name="story_alloy_reward_format">+%1$d ALLOY</string>
+    <string name="story_replay_cleared">REPLAY CLEARED</string>
+    <string name="story_replay_cleared_detail">FIRST-CLEAR BONUS COLLECTED</string>
+    <string name="story_next_chapter_preview_format">NEXT: CH %1$d · %2$s (%3$s)</string>
+    <string name="story_next_chapter_meta_format">%1$d WAVES · +%2$d ALLOY</string>
+    <string name="story_campaign_complete">CAMPAIGN COMPLETE</string>
+    <string name="story_campaign_complete_subtitle">All 6 global defense sectors secured. Continue into endless waves or replay any chapter.</string>
+    <string name="story_next_chapter_action">NEXT CHAPTER</string>
+    <string name="story_continue_endless_action">CONTINUE ENDLESS</string>
+    <string name="story_chapter_waves_format">%1$d WAVES</string>
 
     <!-- Debrief Overlay -->
     <string name="debrief_subtitle_format">%1$s · %2$s · %3$sx Score</string>
