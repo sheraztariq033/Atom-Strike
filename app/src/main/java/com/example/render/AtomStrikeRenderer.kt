@@ -61,6 +61,7 @@ class AtomStrikeRenderer(
         val uNumLights = GLES30.glGetUniformLocation(prog, "uNumLights")
         val uLightPosRad = GLES30.glGetUniformLocation(prog, "uLightPosRad")
         val uLightCol = GLES30.glGetUniformLocation(prog, "uLightCol")
+        val uApplyToneMap = GLES30.glGetUniformLocation(prog, "uApplyToneMap")
     }
 
     private class PendingTextureUpload(
@@ -93,6 +94,7 @@ class AtomStrikeRenderer(
     private var uSkySunScreenPos = -1
     private var uSkyDustIntensity = -1
     private var uSkyTime = -1
+    private var uSkyApplyToneMap = -1
 
     private var terrainLights: LightUniforms? = null
     private var uTerrainViewProj = -1
@@ -447,6 +449,7 @@ class AtomStrikeRenderer(
                     uSkySunScreenPos = GLES30.glGetUniformLocation(skyProg, "uSunScreenPos")
                     uSkyDustIntensity = GLES30.glGetUniformLocation(skyProg, "uDustIntensity")
                     uSkyTime = GLES30.glGetUniformLocation(skyProg, "uTime")
+                    uSkyApplyToneMap = GLES30.glGetUniformLocation(skyProg, "uApplyToneMap")
                 } else {
                     notifyCoreShaderFailure("sky")
                 }
@@ -697,10 +700,10 @@ class AtomStrikeRenderer(
             advanceInitStage()
             if (initStage >= 2) {
                 updateCamera(0.016f)
-                drawSky()
+                drawSky(applyToneMap = true)
                 if (initStage >= 4) {
                     collectDynamicLights()
-                    drawTerrain()
+                    drawTerrain(applyToneMap = true)
                 }
             }
             return
@@ -773,15 +776,16 @@ class AtomStrikeRenderer(
 
         // 2. Main linear HDR scene pass (with automatic fallback to default framebuffer if float FBO or post shaders unavailable)
         val useHdrPipeline = hdrReady && bloomBrightProg != 0 && bloomBlurProg != 0 && compositeProg != 0
+        val applyInlineToneMap = !useHdrPipeline
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, if (useHdrPipeline) hdrFbo else 0)
         GLES30.glViewport(0, 0, viewportW, viewportH)
         GLES30.glClearColor(0.05f, 0.06f, 0.09f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
-        drawSky()
-        drawTerrain()
+        drawSky(applyInlineToneMap)
+        drawTerrain(applyInlineToneMap)
         drawContactShadows()
-        drawEntitiesPass()
+        drawEntitiesPass(applyInlineToneMap)
         drawShieldDome()
         drawVfxPass()
         drawWeatherParticlesPass()
@@ -1107,7 +1111,7 @@ class AtomStrikeRenderer(
         activeLightCount = idx
     }
 
-    private fun drawSky() {
+    private fun drawSky(applyToneMap: Boolean) {
         if (skyProg == 0) return
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
@@ -1119,6 +1123,7 @@ class AtomStrikeRenderer(
         GLES30.glUniform2f(uSkySunScreenPos, 0.72f, 0.80f)
         GLES30.glUniform1f(uSkyDustIntensity, atm.dustIntensity)
         GLES30.glUniform1f(uSkyTime, simulation.worldTime)
+        GLES30.glUniform1f(uSkyApplyToneMap, if (applyToneMap) 1f else 0f)
 
         GLES30.glBindVertexArray(skyVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
@@ -1127,13 +1132,13 @@ class AtomStrikeRenderer(
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
 
-    private fun drawTerrain() {
+    private fun drawTerrain(applyToneMap: Boolean) {
         if (terrainProg == 0) return
         val lights = terrainLights ?: return
         GLES30.glUseProgram(terrainProg)
         GLES30.glUniformMatrix4fv(uTerrainViewProj, 1, false, viewProjMatrix, 0)
         GLES30.glUniformMatrix4fv(uTerrainLightViewProj, 1, false, lightViewProjMatrix, 0)
-        bindLightingUniforms(lights)
+        bindLightingUniforms(lights, applyToneMap)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texGround)
@@ -1303,7 +1308,7 @@ class AtomStrikeRenderer(
         }
     }
 
-    private fun drawEntitiesPass() {
+    private fun drawEntitiesPass(applyToneMap: Boolean) {
         val invShadow = 1f / ShadowMapMath.SHADOW_MAP_SIZE.toFloat()
 
         // 0. Baked Static Scenery Pass (at most 2 draw calls: 1 texCliff + 1 texArmor)
@@ -1312,7 +1317,7 @@ class AtomStrikeRenderer(
             GLES30.glUseProgram(staticEntityProg)
             GLES30.glUniformMatrix4fv(uStaticEntityViewProj, 1, false, viewProjMatrix, 0)
             GLES30.glUniformMatrix4fv(uStaticEntityLightViewProj, 1, false, lightViewProjMatrix, 0)
-            bindLightingUniforms(staticLights)
+            bindLightingUniforms(staticLights, applyToneMap)
 
             GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
@@ -1344,7 +1349,7 @@ class AtomStrikeRenderer(
         GLES30.glUseProgram(entityProg)
         GLES30.glUniformMatrix4fv(uEntityViewProj, 1, false, viewProjMatrix, 0)
         GLES30.glUniformMatrix4fv(uEntityLightViewProj, 1, false, lightViewProjMatrix, 0)
-        bindLightingUniforms(lights)
+        bindLightingUniforms(lights, applyToneMap)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
@@ -3464,7 +3469,10 @@ class AtomStrikeRenderer(
         drawMeshVfx(cylMesh, r, g, b, alpha, 0.9f)
     }
 
-    private fun bindLightingUniforms(u: LightUniforms) {
+    private fun bindLightingUniforms(
+        u: LightUniforms,
+        applyToneMap: Boolean,
+    ) {
         val atm = simulation.atmosphere
         GLES30.glUniform3f(u.uCameraPos, currentCamX, currentCamY, currentCamZ)
         GLES30.glUniform3f(u.uSunDir, atm.sunDirX, atm.sunDirY, atm.sunDirZ)
@@ -3479,6 +3487,7 @@ class AtomStrikeRenderer(
             GLES30.glUniform4fv(u.uLightPosRad, activeLightCount, lightPosRad, 0)
             GLES30.glUniform3fv(u.uLightCol, activeLightCount, lightCol, 0)
         }
+        GLES30.glUniform1f(u.uApplyToneMap, if (applyToneMap) 1f else 0f)
     }
 
     private inline fun withBlendPass(

@@ -33,6 +33,7 @@ object GlShaders {
         uniform int uNumLights;
         uniform vec4 uLightPosRad[8];
         uniform vec3 uLightCol[8];
+        uniform float uApplyToneMap;
     """
 
     private const val GLSL_SHADOW_UNIFORMS = """
@@ -143,8 +144,9 @@ $localDirOut
         uniform vec2 uSunScreenPos;
         uniform float uDustIntensity;
         uniform float uTime;
+        uniform float uApplyToneMap;
         out vec4 fragColor;
-
+$GLSL_TONEMAP_GAMMA
         void main() {
             float h = clamp(vUv.y, 0.0, 1.0);
             float curve = pow(h, 0.58);
@@ -161,6 +163,9 @@ $localDirOut
             float halo = exp(-dist * 3.8) * 0.55 + exp(-dist * 18.0) * 1.1;
             sky += uSunColor * halo;
 
+            if (uApplyToneMap > 0.5) {
+                sky = toneMapAndGamma(sky);
+            }
             fragColor = vec4(sky, 1.0);
         }
     """
@@ -206,6 +211,7 @@ $GLSL_PBR_LIGHTING_UNIFORMS
         out vec4 fragColor;
 $GLSL_PBR_MATH
 $GLSL_SHADOW_PCF
+$GLSL_TONEMAP_GAMMA
         void main() {
             vec3 Ngeom = normalize(vNormal);
 
@@ -310,6 +316,9 @@ $GLSL_SHADOW_PCF
             float fogFactor = 1.0 - exp(-camDist * uFogDensity * (0.72 + 0.45 * heightFog));
             color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.92));
 
+            if (uApplyToneMap > 0.5) {
+                color = toneMapAndGamma(color);
+            }
             fragColor = vec4(color, 1.0);
         }
     """
@@ -349,6 +358,7 @@ $GLSL_PBR_LIGHTING_UNIFORMS
         out vec4 fragColor;
 $GLSL_PBR_MATH
 $GLSL_SHADOW_PCF
+$GLSL_TONEMAP_GAMMA
         float geometrySchlickGGX(float NdotV, float roughness) {
             float r = roughness + 1.0;
             float k = (r * r) / 8.0;
@@ -490,6 +500,9 @@ $GLSL_SHADOW_PCF
             float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
             color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
 
+            if (uApplyToneMap > 0.5) {
+                color = toneMapAndGamma(color);
+            }
             fragColor = vec4(color, 1.0);
         }
     """
@@ -700,9 +713,10 @@ $GLSL_TONEMAP_GAMMA
         uniform int uNumLights;
         uniform vec4 uLightPosRad[8];
         uniform vec3 uLightCol[8];
+        uniform float uApplyToneMap;
 
         out vec4 fragColor;
-
+$GLSL_TONEMAP_GAMMA
         const float PI = 3.14159265;
 
         float distributionGGX(vec3 N, vec3 H, float roughness) {
@@ -835,6 +849,9 @@ $GLSL_TONEMAP_GAMMA
             float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
             color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
 
+            if (uApplyToneMap > 0.5) {
+                color = toneMapAndGamma(color);
+            }
             fragColor = vec4(color, 1.0);
         }
     """
