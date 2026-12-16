@@ -673,8 +673,10 @@ class GlShadersTest {
         for ((name, src) in listOf(
             "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
             "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+            "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
         )) {
             assertTrue("$name must define PI", src.contains("const float PI = 3.14159265;"))
+            assertTrue("$name must define srgbToLinear", src.contains("vec3 srgbToLinear(vec3 c)"))
             assertTrue("$name must define distributionGGX", src.contains("float distributionGGX(vec3 N, vec3 H, float roughness)"))
             assertTrue("$name must define pointLightAttenuation", src.contains("float pointLightAttenuation(float dist, float radius)"))
             assertTrue("$name must call pointLightAttenuation(dist, lRad)", src.contains("pointLightAttenuation(dist, lRad)"))
@@ -682,14 +684,75 @@ class GlShadersTest {
             assertTrue("$name must call sampleShadowPCF", src.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"))
         }
 
-        // Distinct point-light BRDF formulas must remain intact
+        // Shared entity PBR helpers and shading blocks in ENTITY_FRAGMENT and STATIC_ENTITY_FRAGMENT
+        for ((name, src) in listOf(
+            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+            "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
+        )) {
+            assertTrue(
+                "$name must define geometrySchlickGGX",
+                src.contains("float geometrySchlickGGX(float NdotV, float roughness)"),
+            )
+            assertTrue(
+                "$name must define fresnelSchlick",
+                src.contains("vec3 fresnelSchlick(float cosTheta, vec3 F0)"),
+            )
+            assertTrue(
+                "$name must define perturbNormalGrad",
+                src.contains("vec3 perturbNormalGrad("),
+            )
+            assertTrue(
+                "$name must preserve its point-light BRDF formula",
+                src.contains("((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8"),
+            )
+        }
+
+        // Point-light loop squared-distance culling in STATIC_ENTITY_FRAGMENT
+        val staticEntity = GlShaders.STATIC_ENTITY_FRAGMENT
+        val staticLightLoop =
+            staticEntity.substring(
+                staticEntity.indexOf("for (int i = 0; i < 8; i++)"),
+                staticEntity.indexOf("color += vEmissive;"),
+            )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should compute squared distance via dot()",
+            staticLightLoop.contains("dot(toL, toL)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should use strict dSq < rSq check",
+            staticLightLoop.contains("if (dSq < rSq)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should compute sqrt(dSq) inside bounds check",
+            staticLightLoop.indexOf("sqrt(dSq)") > staticLightLoop.indexOf("if (dSq < rSq)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should preserve max(dist, 0.001)",
+            staticLightLoop.contains("max(dist, 0.001)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should call pointLightAttenuation(dist, lRad)",
+            staticLightLoop.contains("pointLightAttenuation(dist, lRad)"),
+        )
+        assertFalse(
+            "STATIC_ENTITY_FRAGMENT light loop should not call length()",
+            staticLightLoop.contains("length("),
+        )
+        val staticNdlGuardIdx = staticLightLoop.indexOf("if (ndl > 0.0)")
+        assertTrue("STATIC_ENTITY_FRAGMENT light loop should guard specular math with if (ndl > 0.0)", staticNdlGuardIdx >= 0)
+        assertTrue(
+            "distributionGGX should be inside if (ndl > 0.0) in STATIC_ENTITY_FRAGMENT",
+            staticLightLoop.indexOf("distributionGGX(") > staticNdlGuardIdx,
+        )
+        assertTrue(
+            "fresnelSchlick should be inside if (ndl > 0.0) in STATIC_ENTITY_FRAGMENT",
+            staticLightLoop.indexOf("fresnelSchlick(") > staticNdlGuardIdx,
+        )
+
+        // Distinct terrain point-light BRDF formula must remain intact
         assertTrue(
             "TERRAIN_FRAGMENT must preserve its point-light BRDF formula",
             GlShaders.TERRAIN_FRAGMENT.contains("(albedo / PI + vec3(pSpec)) * uLightCol[i] * ndl * atten * 2.4"),
-        )
-        assertTrue(
-            "ENTITY_FRAGMENT must preserve its point-light BRDF formula",
-            GlShaders.ENTITY_FRAGMENT.contains("((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8"),
         )
     }
 }
