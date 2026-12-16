@@ -124,6 +124,12 @@ function createFirestoreStore() {
     },
 
     async spendCoresForSkin({ uid, skinId, cost, nowMs }) {
+      if (typeof skinId !== "string" || !skinId) {
+        return { verified: false, code: "INVALID_SKIN", reason: "Invalid skinId." };
+      }
+      if (typeof cost !== "number" || !Number.isFinite(cost) || cost <= 0) {
+        return { verified: false, code: "INVALID_COST", reason: "Invalid skin cost." };
+      }
       return db.runTransaction(async (tx) => {
         const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
         const entRef = db.collection("users").document(uid).collection("monetization").doc("entitlements");
@@ -134,11 +140,12 @@ function createFirestoreStore() {
         if (owned.has(skinId)) {
           return { verified: false, code: "ALREADY_OWNED", reason: "Skin is already owned." };
         }
-        if ((wallet.atomCores || 0) < cost) {
+        const currentCores = Number.isFinite(wallet.atomCores) ? wallet.atomCores : 0;
+        if (currentCores < cost) {
           return { verified: false, code: "INSUFFICIENT_CORES", reason: "Insufficient Atom Cores." };
         }
         owned.add(skinId);
-        const nextWallet = { ...wallet, atomCores: wallet.atomCores - cost, updatedAtMs: nowMs };
+        const nextWallet = { ...wallet, atomCores: currentCores - cost, updatedAtMs: nowMs };
         const nextEnt = { ...ent, ownedSkins: Array.from(owned).sort(), updatedAtMs: nowMs };
         tx.set(walletRef, nextWallet, { merge: true });
         tx.set(entRef, nextEnt, { merge: true });

@@ -6,63 +6,81 @@ const crypto = require("crypto");
  * Authoritative server-side SKU catalog.
  * Client requests never dictate granted Atom Cores, skins, or Remove Ads flags.
  */
-const PRODUCT_CATALOG = Object.freeze({
-  atom_vanguard_commander_bundle: {
-    atomCores: 4000,
-    skinId: "ARCTIC_AEGIS",
-    removeAds: true,
-    bonusDraftRerolls: 0,
-    consumable: false,
-  },
-  atom_starter_kit: {
-    atomCores: 1200,
-    skinId: null,
-    removeAds: false,
-    bonusDraftRerolls: 3,
-    consumable: true,
-  },
-  atom_remove_ads_pass: {
-    atomCores: 0,
-    skinId: null,
-    removeAds: true,
-    bonusDraftRerolls: 0,
-    consumable: false,
-  },
-  atom_elite_armor_crate: {
-    atomCores: 2500,
-    skinId: "OBSIDIAN_STEALTH",
-    removeAds: false,
-    bonusDraftRerolls: 0,
-    consumable: false,
-  },
-  atom_cores_1000: {
-    atomCores: 1000,
-    skinId: null,
-    removeAds: false,
-    bonusDraftRerolls: 0,
-    consumable: true,
-  },
-  atom_cores_5750: {
-    atomCores: 5750,
-    skinId: null,
-    removeAds: false,
-    bonusDraftRerolls: 0,
-    consumable: true,
-  },
-  atom_cores_13000: {
-    atomCores: 13000,
-    skinId: null,
-    removeAds: false,
-    bonusDraftRerolls: 0,
-    consumable: true,
-  },
-});
+const PRODUCT_CATALOG = Object.freeze(
+  Object.assign(Object.create(null), {
+    atom_vanguard_commander_bundle: {
+      atomCores: 4000,
+      skinId: "ARCTIC_AEGIS",
+      removeAds: true,
+      bonusDraftRerolls: 0,
+      consumable: false,
+    },
+    atom_starter_kit: {
+      atomCores: 1200,
+      skinId: null,
+      removeAds: false,
+      bonusDraftRerolls: 3,
+      consumable: true,
+    },
+    atom_remove_ads_pass: {
+      atomCores: 0,
+      skinId: null,
+      removeAds: true,
+      bonusDraftRerolls: 0,
+      consumable: false,
+    },
+    atom_elite_armor_crate: {
+      atomCores: 2500,
+      skinId: "OBSIDIAN_STEALTH",
+      removeAds: false,
+      bonusDraftRerolls: 0,
+      consumable: false,
+    },
+    atom_cores_1000: {
+      atomCores: 1000,
+      skinId: null,
+      removeAds: false,
+      bonusDraftRerolls: 0,
+      consumable: true,
+    },
+    atom_cores_5750: {
+      atomCores: 5750,
+      skinId: null,
+      removeAds: false,
+      bonusDraftRerolls: 0,
+      consumable: true,
+    },
+    atom_cores_13000: {
+      atomCores: 13000,
+      skinId: null,
+      removeAds: false,
+      bonusDraftRerolls: 0,
+      consumable: true,
+    },
+  })
+);
 
-const SKIN_CORE_PRICES = Object.freeze({
-  ARCTIC_AEGIS: 1200,
-  SOLAR_TITAN: 1800,
-  OBSIDIAN_STEALTH: 2400,
-});
+const SKIN_CORE_PRICES = Object.freeze(
+  Object.assign(Object.create(null), {
+    ARCTIC_AEGIS: 1200,
+    SOLAR_TITAN: 1800,
+    OBSIDIAN_STEALTH: 2400,
+  })
+);
+
+function getCatalogSku(productId) {
+  if (typeof productId !== "string" || !Object.hasOwn(PRODUCT_CATALOG, productId)) {
+    return null;
+  }
+  return PRODUCT_CATALOG[productId];
+}
+
+function getSkinCorePrice(skinId) {
+  if (typeof skinId !== "string" || !Object.hasOwn(SKIN_CORE_PRICES, skinId)) {
+    return null;
+  }
+  return SKIN_CORE_PRICES[skinId];
+}
 
 function hashPurchaseToken(purchaseToken) {
   return crypto.createHash("sha256").update(String(purchaseToken)).digest("hex");
@@ -86,9 +104,10 @@ async function verifyPlayPurchase({
   if (!uid) {
     return { verified: false, code: "UNAUTHENTICATED", reason: "Authenticated Firebase user required." };
   }
-  const sku = PRODUCT_CATALOG[productId];
+  const sku = getCatalogSku(productId);
   if (!sku) {
-    return { verified: false, code: "INVALID_PRODUCT", reason: `Unknown productId: ${productId}` };
+    const reason = typeof productId === "string" ? `Unknown productId: ${productId}` : "Invalid productId.";
+    return { verified: false, code: "INVALID_PRODUCT", reason };
   }
   if (!purchaseToken || typeof purchaseToken !== "string") {
     return { verified: false, code: "INVALID_TOKEN", reason: "Missing purchaseToken." };
@@ -185,7 +204,7 @@ async function handlePlayRtdnNotification({ messageDataBase64, store, nowMs = Da
     return { handled: true, action: "ALREADY_REFUNDED" };
   }
 
-  const sku = PRODUCT_CATALOG[receipt.productId];
+  const sku = getCatalogSku(receipt.productId);
   const revoked = await store.revokeRefundedPurchase({
     uid: receipt.uid,
     tokenHash,
@@ -280,9 +299,10 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
   if (!uid) {
     return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
   }
-  const cost = SKIN_CORE_PRICES[skinId];
-  if (!cost) {
-    return { verified: false, code: "INVALID_SKIN", reason: `Unknown skinId: ${skinId}` };
+  const cost = getSkinCorePrice(skinId);
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost <= 0) {
+    const reason = typeof skinId === "string" ? `Unknown skinId: ${skinId}` : "Invalid skinId.";
+    return { verified: false, code: "INVALID_SKIN", reason };
   }
   return store.spendCoresForSkin({ uid, skinId, cost, nowMs });
 }
@@ -290,6 +310,8 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
 module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
+  getCatalogSku,
+  getSkinCorePrice,
   hashPurchaseToken,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
