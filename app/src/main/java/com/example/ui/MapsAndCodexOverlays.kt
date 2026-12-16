@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -846,27 +845,10 @@ fun CodexOverlay(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                ReplayTrainingOutlinedButton(
                     onClick = onReplayTraining,
-                    modifier =
-                        Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("codex_replay_training_button"),
-                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = AegisCyan,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.replay_training),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AegisCyan,
-                    )
-                }
+                    testTag = "codex_replay_training_button",
+                )
             }
         }
     }
