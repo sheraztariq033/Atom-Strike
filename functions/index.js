@@ -44,11 +44,31 @@ function createFirestoreStore() {
     async applyVerifiedPurchase({ uid, tokenHash, productId, orderId, sku, nowMs }) {
       return db.runTransaction(async (tx) => {
         const receiptRef = db.collection("play_receipts").doc(tokenHash);
-        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
-        const entRef = db.collection("users").document(uid).collection("monetization").doc("entitlements");
-        const userReceiptRef = db.collection("users").document(uid).collection("purchases").doc(tokenHash);
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+        const entRef = db.collection("users").doc(uid).collection("monetization").doc("entitlements");
+        const userReceiptRef = db.collection("users").doc(uid).collection("purchases").doc(tokenHash);
 
-        const [walletSnap, entSnap] = await Promise.all([tx.get(walletRef), tx.get(entRef)]);
+        const [receiptSnap, walletSnap, entSnap] = await Promise.all([
+          tx.get(receiptRef),
+          tx.get(walletRef),
+          tx.get(entRef),
+        ]);
+        if (receiptSnap.exists) {
+          const existingReceipt = receiptSnap.data() || {};
+          if (existingReceipt.status === "REFUNDED" || existingReceipt.status === "VOIDED") {
+            return {
+              applied: false,
+              code: "REFUNDED_TOKEN",
+              reason: "This purchase has been refunded or voided and cannot be re-claimed.",
+            };
+          }
+          return {
+            applied: false,
+            code: "DUPLICATE_TOKEN",
+            reason: "Purchase token has already been verified and fulfilled.",
+          };
+        }
+
         const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
         const ent = entSnap.exists ? entSnap.data() : { removeAdsOwned: false, ownedSkins: [] };
 
@@ -79,18 +99,30 @@ function createFirestoreStore() {
         tx.set(walletRef, nextWallet, { merge: true });
         tx.set(entRef, nextEntitlements, { merge: true });
 
-        return { wallet: nextWallet, entitlements: nextEntitlements };
+        return { applied: true, code: "VERIFIED", wallet: nextWallet, entitlements: nextEntitlements };
       });
     },
 
     async revokeRefundedPurchase({ uid, tokenHash, sku, nowMs }) {
       return db.runTransaction(async (tx) => {
         const receiptRef = db.collection("play_receipts").doc(tokenHash);
-        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
-        const entRef = db.collection("users").document(uid).collection("monetization").doc("entitlements");
-        const userReceiptRef = db.collection("users").document(uid).collection("purchases").doc(tokenHash);
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+        const entRef = db.collection("users").doc(uid).collection("monetization").doc("entitlements");
+        const userReceiptRef = db.collection("users").doc(uid).collection("purchases").doc(tokenHash);
 
-        const [walletSnap, entSnap] = await Promise.all([tx.get(walletRef), tx.get(entRef)]);
+        const [receiptSnap, walletSnap, entSnap] = await Promise.all([
+          tx.get(receiptRef),
+          tx.get(walletRef),
+          tx.get(entRef),
+        ]);
+        if (!receiptSnap.exists) {
+          return { revoked: false, action: "UNKNOWN_RECEIPT" };
+        }
+        const existingReceipt = receiptSnap.data() || {};
+        if (existingReceipt.status === "REFUNDED") {
+          return { revoked: false, action: "ALREADY_REFUNDED" };
+        }
+
         const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
         const ent = entSnap.exists ? entSnap.data() : { removeAdsOwned: false, ownedSkins: [] };
 
@@ -113,20 +145,28 @@ function createFirestoreStore() {
         tx.set(walletRef, nextWallet, { merge: true });
         tx.set(entRef, nextEntitlements, { merge: true });
 
-        return { wallet: nextWallet, entitlements: nextEntitlements };
+        return { revoked: true, action: "REVOKED", wallet: nextWallet, entitlements: nextEntitlements };
       });
     },
 
     async hasAdRewardTransaction(uid, txId) {
-      const snap = await db.collection("users").document(uid).collection("ad_rewards").doc(txId).get();
+      const snap = await db.collection("users").doc(uid).collection("ad_rewards").doc(txId).get();
       return snap.exists;
     },
 
     async recordVerifiedAdReward({ uid, txId, placement, runId, coresToGrant, nowMs }) {
       return db.runTransaction(async (tx) => {
-        const rewardRef = db.collection("users").document(uid).collection("ad_rewards").doc(txId);
-        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
-        const walletSnap = await tx.get(walletRef);
+        const rewardRef = db.collection("users").doc(uid).collection("ad_rewards").doc(txId);
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+        const [rewardSnap, walletSnap] = await Promise.all([tx.get(rewardRef), tx.get(walletRef)]);
+        if (rewardSnap.exists) {
+          return {
+            recorded: false,
+            code: "DUPLICATE_TRANSACTION",
+            message: "SSV transaction already processed.",
+          };
+        }
+
         const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
         const nextWallet = {
           atomCores: (wallet.atomCores || 0) + coresToGrant,
@@ -135,14 +175,14 @@ function createFirestoreStore() {
         };
         tx.set(rewardRef, { txId, placement, runId, coresAwarded: coresToGrant, verifiedAtMs: nowMs });
         tx.set(walletRef, nextWallet, { merge: true });
-        return { wallet: nextWallet };
+        return { recorded: true, code: "REWARD_GRANTED", wallet: nextWallet };
       });
     },
 
     async spendCoresForSkin({ uid, skinId, cost, nowMs }) {
       return db.runTransaction(async (tx) => {
-        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
-        const entRef = db.collection("users").document(uid).collection("monetization").doc("entitlements");
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+        const entRef = db.collection("users").doc(uid).collection("monetization").doc("entitlements");
         const [walletSnap, entSnap] = await Promise.all([tx.get(walletRef), tx.get(entRef)]);
         const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
         const ent = entSnap.exists ? entSnap.data() : { removeAdsOwned: false, ownedSkins: [] };

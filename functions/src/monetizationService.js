@@ -173,6 +173,21 @@ async function verifyPlayPurchase({
     nowMs,
   });
 
+  if (result && result.code === "REFUNDED_TOKEN") {
+    return {
+      verified: false,
+      code: "REFUNDED_TOKEN",
+      reason: result.reason || "This purchase has been refunded or voided and cannot be re-claimed.",
+    };
+  }
+  if (result && result.code === "DUPLICATE_TOKEN") {
+    return {
+      verified: false,
+      code: "DUPLICATE_TOKEN",
+      reason: result.reason || "Purchase token has already been verified and fulfilled.",
+    };
+  }
+
   return {
     verified: true,
     code: "VERIFIED",
@@ -222,6 +237,10 @@ async function handlePlayRtdnNotification({ messageDataBase64, store, nowMs = Da
     sku,
     nowMs,
   });
+
+  if (revoked && (revoked.action === "UNKNOWN_RECEIPT" || revoked.action === "ALREADY_REFUNDED")) {
+    return { handled: true, action: revoked.action };
+  }
 
   return {
     handled: true,
@@ -416,6 +435,14 @@ async function handleAdmobSsvCallback({
     coresToGrant,
     nowMs,
   });
+
+  if (updated && updated.code === "DUPLICATE_TRANSACTION") {
+    return {
+      verified: true,
+      code: "DUPLICATE_TRANSACTION",
+      message: updated.message || "SSV transaction already processed.",
+    };
+  }
 
   return {
     verified: true,
