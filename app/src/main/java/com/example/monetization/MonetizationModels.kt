@@ -97,6 +97,7 @@ sealed interface PurchaseOutcome {
         val productId: String,
         val message: String,
         val updatedWallet: CloudWalletSnapshot? = null,
+        val consumable: Boolean = false,
     ) : PurchaseOutcome
 
     data class Pending(
@@ -116,6 +117,7 @@ sealed interface RewardOutcome {
         val atomCoresAwarded: Int = 0,
         val instantClaim: Boolean = false,
         val message: String,
+        val updatedWallet: CloudWalletSnapshot? = null,
     ) : RewardOutcome
 
     data class FailedClosed(
@@ -158,6 +160,14 @@ object DefaultShopCatalog {
             PRODUCT_STARTER_KIT,
             PRODUCT_REMOVE_ADS,
             PRODUCT_ELITE_ARMOR,
+            PRODUCT_CORES_1000,
+            PRODUCT_CORES_5750,
+            PRODUCT_CORES_13000,
+        )
+
+    val consumablePlayBillingProductIds: Set<String> =
+        setOf(
+            PRODUCT_STARTER_KIT,
             PRODUCT_CORES_1000,
             PRODUCT_CORES_5750,
             PRODUCT_CORES_13000,

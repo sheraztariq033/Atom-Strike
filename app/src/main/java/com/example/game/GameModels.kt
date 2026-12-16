@@ -210,6 +210,7 @@ data class GameHudState(
     val draftRerollsRemaining: Int = 0,
     val canRerollDraft: Boolean = false,
     val canUseRewardedReroll: Boolean = false,
+    val canUseBonusDraftReroll: Boolean = false,
     val canUseSecondWindRevive: Boolean = false,
     val debriefAtomCoresEarned: Int = 0,
     val runId: String = "",

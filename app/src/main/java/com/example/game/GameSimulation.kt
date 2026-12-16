@@ -2071,6 +2071,8 @@ class GameSimulation(
     private fun canUseRewardedDraftReroll(): Boolean =
         phase == GamePhase.UPGRADE_DRAFT && draftRerollsRemaining == 0 && eligibleUpgrades().size > 3
 
+    private fun canUseBonusDraftReroll(): Boolean = phase == GamePhase.UPGRADE_DRAFT && eligibleUpgrades().size > 3
+
     private fun computeDebriefAtomCores(): Int {
         if (score <= 0 && wave <= 1 && kills <= 0) return 0
         val waveBonus = wave * 25
@@ -5148,6 +5150,7 @@ class GameSimulation(
                 draftRerollsRemaining = draftRerollsRemaining,
                 canRerollDraft = canRerollCurrentDraft(),
                 canUseRewardedReroll = canUseRewardedDraftReroll(),
+                canUseBonusDraftReroll = canUseBonusDraftReroll(),
                 canUseSecondWindRevive = phase == GamePhase.GAME_OVER && !secondWindUsedThisRun,
                 debriefAtomCoresEarned = if (phase == GamePhase.GAME_OVER) computeDebriefAtomCores() else 0,
                 runId = currentRunId,

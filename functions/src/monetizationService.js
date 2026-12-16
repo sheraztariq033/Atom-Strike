@@ -81,6 +81,7 @@ async function verifyPlayPurchase({
   orderId,
   store,
   playApi,
+  isRestore = false,
   nowMs = Date.now(),
 }) {
   if (!uid) {
@@ -101,12 +102,25 @@ async function verifyPlayPurchase({
       return {
         verified: false,
         code: "REFUNDED_TOKEN",
+        consumable: Boolean(sku.consumable),
         reason: "This purchase has been refunded or voided and cannot be re-claimed.",
+      };
+    }
+    if (isRestore && existing.uid === uid) {
+      const current = await store.getWalletAndEntitlements(uid);
+      return {
+        verified: true,
+        code: "ALREADY_OWNED_SYNCED",
+        consumable: Boolean(sku.consumable),
+        message: "Purchase already verified and synced to your Pilot Account.",
+        wallet: current.wallet,
+        entitlements: current.entitlements,
       };
     }
     return {
       verified: false,
       code: "DUPLICATE_TOKEN",
+      consumable: Boolean(sku.consumable),
       reason: "Purchase token has already been verified and fulfilled.",
     };
   }
@@ -147,6 +161,7 @@ async function verifyPlayPurchase({
   return {
     verified: true,
     code: "VERIFIED",
+    consumable: Boolean(sku.consumable),
     message: "Purchase verified on server, acknowledged, and synced.",
     wallet: result.wallet,
     entitlements: result.entitlements,
@@ -287,6 +302,37 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
   return store.spendCoresForSkin({ uid, skinId, cost, nowMs });
 }
 
+/**
+ * Atomically consumes one Starter Kit bonus draft reroll from the player's cloud wallet.
+ */
+async function consumeBonusDraftReroll({ uid, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  return store.consumeBonusDraftReroll({ uid, nowMs });
+}
+
+/**
+ * Credits 2x debrief Atom Cores server-side for verified Remove Ads Pass owners,
+ * enforcing one claim per runId and clamping baseDebriefCores to 2500.
+ */
+async function claimRemoveAdsDebriefBonus({ uid, runId, baseDebriefCores, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
+  if (!normalizedRunId) {
+    return { verified: false, code: "INVALID_RUN_ID", reason: "Missing runId." };
+  }
+  const clampedCores = Math.max(0, Math.min(Math.floor(Number(baseDebriefCores) || 0), 2500));
+  return store.claimRemoveAdsDebriefBonus({
+    uid,
+    runId: normalizedRunId,
+    coresToGrant: clampedCores,
+    nowMs,
+  });
+}
+
 module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
@@ -295,4 +341,6 @@ module.exports = {
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
   spendAtomCoresForSkin,
+  consumeBonusDraftReroll,
+  claimRemoveAdsDebriefBonus,
 };

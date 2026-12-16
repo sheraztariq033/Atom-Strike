@@ -537,6 +537,13 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun restorePurchases() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.restorePurchases()
+        }
+    }
+
     fun purchaseShopProduct(
         activity: Activity?,
         productId: String,
@@ -562,6 +569,16 @@ class GameViewModel internal constructor(
                     runId = runId,
                 )
             if (outcome is RewardOutcome.Granted) {
+                simulation.grantBonusDraftReroll()
+            }
+        }
+    }
+
+    fun useBonusDraftReroll() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            val consumed = monetizationGateway.consumeBonusDraftReroll()
+            if (consumed) {
                 simulation.grantBonusDraftReroll()
             }
         }

@@ -1,7 +1,11 @@
 package com.example
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,16 +28,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w1024dp-h600dp-land")
 class ShopOverlayTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun shopOverlay_displaysHeroOfferAndSwitchesAcrossAllThreeCatalogTabs() {
         var purchasedProductId: String? = null
+        var restoreClicked = false
         val state =
             MonetizationUiState(
                 initialized = true,
@@ -43,6 +52,7 @@ class ShopOverlayTest {
                 pilotDisplayName = "PILOT ACCOUNT",
                 syncStatus = CloudSyncStatus.CLOUD_SYNCED,
                 atomCores = 3400,
+                bonusDraftRerolls = 3,
                 removeAdsOwned = false,
                 ownedSkins = emptySet(),
             )
@@ -53,6 +63,7 @@ class ShopOverlayTest {
                     state = state,
                     profile = CareerProfile(),
                     onSignInOrSync = {},
+                    onRestorePurchases = { restoreClicked = true },
                     onPurchaseProduct = { purchasedProductId = it },
                     onEquipSkin = {},
                     onDismissStatus = {},
@@ -64,10 +75,36 @@ class ShopOverlayTest {
         // Header & Hero strip match approved Stitch design
         composeRule.onNodeWithText("LIVE SUPPLY SHOP").assertIsDisplayed()
         composeRule.onNodeWithText("3,400 ATOM CORES").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_bonus_rerolls_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("3 REROLLS").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("shop_restore_purchases_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(restoreClicked)
+        composeRule.onNodeWithTag("shop_sign_in_sync_button").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("shop_close_button").assertIsDisplayed()
         composeRule.onNodeWithText("VANGUARD COMMANDER BUNDLE").assertIsDisplayed()
         composeRule.onNodeWithText("STARTER KIT").assertIsDisplayed()
         composeRule.onNodeWithText("REMOVE ADS PASS").assertIsDisplayed()
         composeRule.onNodeWithText("ELITE ARMOR CRATE").assertIsDisplayed()
+
+        if (System.getenv("CAPTURE_SHOP_SCREENSHOT") == "1") {
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val rootView = composeRule.activity.window.decorView
+                if (rootView.width > 0 && rootView.height > 0) {
+                    val bitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bitmap)
+                    rootView.draw(canvas)
+                    FileOutputStream(File("/tmp/shop_overlay_live.png")).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    bitmap.recycle()
+                }
+            }
+        }
 
         // Switch to ATOM CORES tab
         composeRule.onNodeWithTag("shop_tab_atom_cores").performClick()
@@ -81,6 +118,42 @@ class ShopOverlayTest {
         composeRule.onNodeWithText("OBSIDIAN STEALTH").assertIsDisplayed()
         composeRule.onNodeWithTag("shop_buy_skin_aegis_cobalt").performClick()
         assertEquals(SiloSkin.ARCTIC_AEGIS.name, purchasedProductId)
+    }
+
+    @Test
+    fun upgradeDraftOverlay_showsStarterKitBonusRerollCtaWhenAvailable() {
+        var starterRerollClicked = false
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 2,
+                upgradeChoices = UpgradeCatalog.all.take(3),
+                draftRerollsRemaining = 0,
+                canRerollDraft = false,
+                canUseRewardedReroll = true,
+                canUseBonusDraftReroll = true,
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                UpgradeDraftOverlay(
+                    hud = hud,
+                    onPickUpgrade = {},
+                    onReroll = {},
+                    onSkip = {},
+                    bonusDraftRerolls = 3,
+                    onUseBonusDraftReroll = { starterRerollClicked = true },
+                    onRewardedReroll = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithTag("draft_bonus_reroll_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(starterRerollClicked)
     }
 
     @Test

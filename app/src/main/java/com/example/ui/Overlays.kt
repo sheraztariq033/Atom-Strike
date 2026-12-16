@@ -172,8 +172,10 @@ fun UpgradeDraftOverlay(
     onSkip: () -> Unit,
     onPause: (() -> Unit)? = null,
     removeAdsOwned: Boolean = false,
+    bonusDraftRerolls: Int = 0,
     rewardStatusMessage: String? = null,
     isRewardError: Boolean = false,
+    onUseBonusDraftReroll: (() -> Unit)? = null,
     onRewardedReroll: (() -> Unit)? = null,
 ) {
     val isPortrait = isPortraitLayout()
@@ -546,6 +548,31 @@ fun UpgradeDraftOverlay(
                     )
                 }
 
+                val canRollDraft = hud.canUseBonusDraftReroll || hud.canRerollDraft || hud.canUseRewardedReroll
+                val bonusRerollButton: (@Composable (Modifier) -> Unit)? =
+                    if (bonusDraftRerolls > 0 && canRollDraft && onUseBonusDraftReroll != null) {
+                        { btnModifier ->
+                            ScalablePrimaryButton(
+                                text = stringResource(R.string.draft_starter_reroll_format, bonusDraftRerolls),
+                                onClick = onUseBonusDraftReroll,
+                                modifier = btnModifier.testTag("draft_bonus_reroll_button"),
+                                icon = Icons.Filled.Refresh,
+                                iconSize = 18.dp,
+                                shape = RoundedCornerShape(10.dp),
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = OrdnanceAmber,
+                                        contentColor = ObsidianBackdrop,
+                                    ),
+                                textStyle = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    }
+
                 val rewardedRerollButton: (@Composable (Modifier) -> Unit)? =
                     if (hud.canUseRewardedReroll && onRewardedReroll != null) {
                         { btnModifier ->
@@ -581,6 +608,7 @@ fun UpgradeDraftOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rerollButton(Modifier.fillMaxWidth())
+                        bonusRerollButton?.invoke(Modifier.fillMaxWidth())
                         rewardedRerollButton?.invoke(Modifier.fillMaxWidth())
                         skipButton(Modifier.fillMaxWidth())
                     }
@@ -590,6 +618,7 @@ fun UpgradeDraftOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rerollButton(Modifier)
+                        bonusRerollButton?.invoke(Modifier)
                         rewardedRerollButton?.invoke(Modifier)
                         skipButton(Modifier)
                     }
