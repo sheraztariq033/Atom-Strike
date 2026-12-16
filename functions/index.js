@@ -216,22 +216,145 @@ exports.handlePlayRtdn = onMessagePublished("play-rtdn-notifications", async (ev
   });
 });
 
+const ADMOB_VERIFIER_KEYS_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
+const ADMOB_KEYS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const ADMOB_KEYS_REFRESH_COOLDOWN_MS = 60 * 1000;
+const ADMOB_KEYS_FETCH_TIMEOUT_MS = 5000;
+
+let admobKeysCache = {
+  keysById: null,
+  fetchedAtMs: 0,
+  lastMissRefreshAtMs: null,
+};
+let inFlightKeysFetch = null;
+
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+async function fetchAdmobVerifierKeys() {
+  const keysRes = await fetch(ADMOB_VERIFIER_KEYS_URL, {
+    signal: AbortSignal.timeout(ADMOB_KEYS_FETCH_TIMEOUT_MS),
+  });
+  if (!keysRes || !keysRes.ok) {
+    const status = keysRes && typeof keysRes.status === "number" ? keysRes.status : "unknown";
+    throw new Error(`Failed to fetch AdMob verifier keys (HTTP ${status}).`);
+  }
+
+  const keysJson = await keysRes.json();
+  if (!keysJson || !Array.isArray(keysJson.keys)) {
+    throw new Error("Malformed AdMob verifier keys payload.");
+  }
+
+  const keysById = new Map();
+  for (const entry of keysJson.keys) {
+    if (entry && entry.keyId != null && isNonEmptyString(entry.pem)) {
+      keysById.set(String(entry.keyId), entry.pem);
+    }
+  }
+  if (keysById.size === 0) {
+    throw new Error("AdMob verifier keys payload contained no valid keys.");
+  }
+
+  return keysById;
+}
+
+async function refreshAdmobVerifierKeys() {
+  if (!inFlightKeysFetch) {
+    inFlightKeysFetch = fetchAdmobVerifierKeys()
+      .then((keysById) => {
+        admobKeysCache = {
+          keysById,
+          fetchedAtMs: Date.now(),
+          lastMissRefreshAtMs: admobKeysCache.lastMissRefreshAtMs,
+        };
+        return keysById;
+      })
+      .finally(() => {
+        inFlightKeysFetch = null;
+      });
+  }
+  return inFlightKeysFetch;
+}
+
+async function getAdmobVerifierKey(keyId) {
+  const nowMs = Date.now();
+  const hasFreshCache =
+    admobKeysCache.keysById !== null &&
+    nowMs - admobKeysCache.fetchedAtMs < ADMOB_KEYS_CACHE_TTL_MS;
+
+  if (hasFreshCache) {
+    const cachedPem = admobKeysCache.keysById.get(keyId);
+    if (cachedPem) {
+      return cachedPem;
+    }
+    const inCooldown =
+      admobKeysCache.lastMissRefreshAtMs !== null &&
+      nowMs - admobKeysCache.lastMissRefreshAtMs < ADMOB_KEYS_REFRESH_COOLDOWN_MS;
+    if (inCooldown) {
+      return null;
+    }
+    admobKeysCache.lastMissRefreshAtMs = nowMs;
+    const refreshedKeys = await refreshAdmobVerifierKeys();
+    return refreshedKeys.get(keyId) || null;
+  }
+
+  const keysById = await refreshAdmobVerifierKeys();
+  return keysById.get(keyId) || null;
+}
+
 exports.admobSsvCallback = onRequest(async (req, res) => {
   try {
-    const keyId = String(req.query.key_id || "");
-    const keysRes = await fetch("https://www.gstatic.com/admob/reward/verifier-keys.json");
-    const keysJson = await keysRes.json();
-    const keyEntry = (keysJson.keys || []).find((k) => String(k.keyId) === keyId);
-    const rawQueryString = req.originalUrl.includes("?") ? req.originalUrl.split("?")[1] : "";
+    if (req.method !== "GET") {
+      if (typeof res.set === "function") {
+        res.set("Allow", "GET");
+      }
+      res.status(405).json({
+        verified: false,
+        code: "METHOD_NOT_ALLOWED",
+        reason: "Only GET requests are allowed.",
+      });
+      return;
+    }
+
+    const query = req.query && typeof req.query === "object" ? req.query : {};
+    if (
+      !isNonEmptyString(query.signature) ||
+      !isNonEmptyString(query.key_id) ||
+      !isNonEmptyString(query.transaction_id) ||
+      !isNonEmptyString(query.user_id)
+    ) {
+      res.status(400).json({
+        verified: false,
+        code: "MISSING_PARAMETERS",
+        reason: "Missing required AdMob SSV parameters.",
+      });
+      return;
+    }
+
+    const publicKeyPem = await getAdmobVerifierKey(query.key_id);
+    const requestUrl =
+      typeof req.originalUrl === "string"
+        ? req.originalUrl
+        : typeof req.url === "string"
+          ? req.url
+          : "";
+    const queryStart = requestUrl.indexOf("?");
+    const rawQueryString = queryStart >= 0 ? requestUrl.slice(queryStart + 1) : "";
 
     const result = await handleAdmobSsvCallback({
       rawQueryString,
-      query: req.query,
-      publicKeyPem: keyEntry ? keyEntry.pem : null,
+      query,
+      publicKeyPem,
       store: createFirestoreStore(),
     });
     res.status(result.verified ? 200 : 400).json(result);
   } catch (err) {
-    res.status(500).json({ verified: false, reason: err.message });
+    console.error("admobSsvCallback failed:", err);
+    res.status(500).json({
+      verified: false,
+      code: "INTERNAL_ERROR",
+      reason: "Internal server error.",
+    });
   }
 });
