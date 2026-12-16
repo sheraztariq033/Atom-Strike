@@ -34,17 +34,24 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 /**
@@ -70,31 +77,55 @@ interface CloudMonetizationBackend {
     suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig
 }
 
-class FirebaseCloudMonetizationBackend(
+class FirebaseCloudMonetizationBackend internal constructor(
     private val context: Context,
+    private val isFirebaseReadyProvider: () -> Boolean = {
+        runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    },
+    private val currentDisplayNameProvider: () -> String = {
+        runCatching {
+            FirebaseAuth
+                .getInstance()
+                .currentUser
+                ?.displayName
+                .orEmpty()
+        }.getOrDefault("")
+    },
+    private val callHttpsFunction: suspend (String, Map<String, Any?>) -> Map<String, Any?> = { functionName, payload ->
+        val result =
+            FirebaseFunctions
+                .getInstance()
+                .getHttpsCallable(functionName)
+                .call(payload)
+                .await()
+
+        @Suppress("UNCHECKED_CAST")
+        result.getData() as? Map<String, Any?> ?: emptyMap()
+    },
+    private val walletFetcherOverride: (suspend (String) -> CloudWalletSnapshot?)? = null,
 ) : CloudMonetizationBackend {
-    private fun isFirebaseReady(): Boolean = runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    constructor(context: Context) : this(context = context, walletFetcherOverride = null)
+
+    private fun isFirebaseReady(): Boolean = isFirebaseReadyProvider()
 
     override suspend fun fetchWalletAndEntitlements(uid: String): CloudWalletSnapshot? {
+        if (walletFetcherOverride != null) {
+            return walletFetcherOverride.invoke(uid)
+        }
         if (!isFirebaseReady() || uid.isBlank()) return null
         return runCatching {
             val firestore = FirebaseFirestore.getInstance()
-            val walletDoc =
+            val monetizationCol =
                 firestore
                     .collection("users")
                     .document(uid)
                     .collection("monetization")
-                    .document("wallet")
-                    .get()
-                    .await()
-            val entitlementsDoc =
-                firestore
-                    .collection("users")
-                    .document(uid)
-                    .collection("monetization")
-                    .document("entitlements")
-                    .get()
-                    .await()
+            val (walletDoc, entitlementsDoc) =
+                coroutineScope {
+                    val walletDeferred = async { monetizationCol.document("wallet").get().await() }
+                    val entitlementsDeferred = async { monetizationCol.document("entitlements").get().await() }
+                    walletDeferred.await() to entitlementsDeferred.await()
+                }
 
             val cores = (walletDoc.getLong("atomCores") ?: 0L).toInt().coerceAtLeast(0)
             val bonusRerolls = (walletDoc.getLong("bonusDraftRerolls") ?: 0L).toInt().coerceAtLeast(0)
@@ -104,12 +135,7 @@ class FirebaseCloudMonetizationBackend(
                     ?.mapNotNull { it as? String }
                     ?.toSet()
                     ?: emptySet()
-            val displayName =
-                FirebaseAuth
-                    .getInstance()
-                    .currentUser
-                    ?.displayName
-                    .orEmpty()
+            val displayName = currentDisplayNameProvider()
 
             CloudWalletSnapshot(
                 uid = uid,
@@ -123,6 +149,37 @@ class FirebaseCloudMonetizationBackend(
         }.getOrNull()
     }
 
+    internal fun parseWalletSnapshotFromFunctionResponse(
+        uid: String,
+        data: Map<String, Any?>,
+    ): CloudWalletSnapshot? {
+        val walletMap = data["wallet"] as? Map<*, *> ?: return null
+        val entitlementsMap = data["entitlements"] as? Map<*, *> ?: return null
+
+        val cores = (walletMap["atomCores"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+        val bonusRerolls = (walletMap["bonusDraftRerolls"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+        val removeAds = entitlementsMap["removeAdsOwned"] as? Boolean ?: false
+        val ownedSkins =
+            (entitlementsMap["ownedSkins"] as? Iterable<*>)
+                ?.mapNotNull { it as? String }
+                ?.toSet()
+                ?: emptySet()
+        val walletUpdatedAtMs = (walletMap["updatedAtMs"] as? Number)?.toLong() ?: 0L
+        val entitlementsUpdatedAtMs = (entitlementsMap["updatedAtMs"] as? Number)?.toLong() ?: 0L
+        val lastSyncedEpochMs = maxOf(walletUpdatedAtMs, entitlementsUpdatedAtMs).takeIf { it > 0L } ?: System.currentTimeMillis()
+        val displayName = currentDisplayNameProvider()
+
+        return CloudWalletSnapshot(
+            uid = uid,
+            pilotDisplayName = displayName.ifBlank { "PILOT ACCOUNT" },
+            atomCores = cores,
+            removeAdsOwned = removeAds,
+            ownedSkins = ownedSkins,
+            bonusDraftRerolls = bonusRerolls,
+            lastSyncedEpochMs = lastSyncedEpochMs,
+        )
+    }
+
     override suspend fun verifyPlayPurchase(
         uid: String,
         productId: String,
@@ -134,28 +191,20 @@ class FirebaseCloudMonetizationBackend(
         }
         return runCatching {
             val payload =
-                hashMapOf(
+                hashMapOf<String, Any?>(
                     "productId" to productId,
                     "purchaseToken" to purchaseToken,
                     "packageName" to context.packageName,
                 ).apply {
                     if (!orderId.isNullOrBlank()) put("orderId", orderId)
                 }
-            val result =
-                FirebaseFunctions
-                    .getInstance()
-                    .getHttpsCallable("verifyPlayPurchase")
-                    .call(payload)
-                    .await()
-
-            @Suppress("UNCHECKED_CAST")
-            val data = result.getData() as? Map<String, Any?> ?: emptyMap()
+            val data = callHttpsFunction("verifyPlayPurchase", payload)
             val verified = data["verified"] as? Boolean ?: false
             if (!verified) {
                 val reason = data["reason"] as? String ?: "Receipt verification rejected."
                 PurchaseOutcome.Failed(reason, retryable = false)
             } else {
-                val refreshed = fetchWalletAndEntitlements(uid)
+                val refreshed = parseWalletSnapshotFromFunctionResponse(uid, data) ?: fetchWalletAndEntitlements(uid)
                 PurchaseOutcome.Verified(
                     productId = productId,
                     message = data["message"] as? String ?: "Purchase verified and synced to cloud.",
@@ -180,19 +229,11 @@ class FirebaseCloudMonetizationBackend(
         }
         return runCatching {
             val payload =
-                hashMapOf(
+                hashMapOf<String, Any?>(
                     "skinId" to skinId,
                     "coreCost" to coreCost,
                 )
-            val result =
-                FirebaseFunctions
-                    .getInstance()
-                    .getHttpsCallable("spendAtomCores")
-                    .call(payload)
-                    .await()
-
-            @Suppress("UNCHECKED_CAST")
-            val data = result.getData() as? Map<String, Any?> ?: emptyMap()
+            val data = callHttpsFunction("spendAtomCores", payload)
             val verified = data["verified"] as? Boolean ?: false
             if (!verified) {
                 PurchaseOutcome.Failed(
@@ -200,7 +241,7 @@ class FirebaseCloudMonetizationBackend(
                     retryable = false,
                 )
             } else {
-                val refreshed = fetchWalletAndEntitlements(uid)
+                val refreshed = parseWalletSnapshotFromFunctionResponse(uid, data) ?: fetchWalletAndEntitlements(uid)
                 PurchaseOutcome.Verified(
                     productId = skinId,
                     message = "Skin unlocked and synced across devices.",
@@ -269,9 +310,17 @@ class CloudMonetizationRepository(
 
     private var billingClient: BillingClient? = null
     private val liveProductDetails = ConcurrentHashMap<String, ProductDetails>()
+    private val roomWriteMutex = Mutex()
+    private val activeVerifications = AtomicInteger(0)
     private var walletListener: ListenerRegistration? = null
     private var entitlementsListener: ListenerRegistration? = null
     private val enablePlatformSdks: Boolean = backend is FirebaseCloudMonetizationBackend
+
+    internal data class PendingPlayPurchase(
+        val productId: String,
+        val purchaseToken: String,
+        val orderId: String?,
+    )
 
     override suspend fun initializePostFirstFrame() =
         withContext(ioDispatcher) {
@@ -287,42 +336,94 @@ class CloudMonetizationRepository(
                 }
             }
 
-            // 2. Initialize Firebase App Check cleanly off-frame
+            // 2. Initialize Firebase App Check cleanly off-frame before any Firebase network calls
             if (enablePlatformSdks) {
                 initializeFirebaseAppCheck()
             }
 
-            // 3. Initialize AdMob mediation adapters off-frame
-            val adapters = if (online) rewardedAdGateway.initialize() else emptyList()
-
-            // 4. Initialize Google Play Billing v7 client
+            // 3. Start Google Play Billing v7 connection immediately after App Check
             if (enablePlatformSdks) {
                 initializePlayBilling()
             }
 
-            // 5. Fetch Remote Config offers & sync cloud entitlements if signed in & online
-            val updatedCatalog =
-                if (online) {
-                    backend.fetchRemoteCatalogConfig(_uiState.value.catalog)
-                } else {
-                    _uiState.value.catalog
-                }
+            val currentUid = (if (enablePlatformSdks) resolveCurrentFirebaseUid() else null) ?: cached?.uid.orEmpty()
+            val shouldSyncCloud = currentUid.isNotBlank() && online
 
-            _uiState.update {
-                it.copy(
-                    initialized = true,
-                    isOnline = online,
-                    catalog = updatedCatalog,
-                    activeMediationAdapters = adapters,
-                )
+            if (!online) {
+                _uiState.update {
+                    it.copy(
+                        initialized = true,
+                        isOnline = false,
+                        activeMediationAdapters = emptyList(),
+                    )
+                }
+                return@withContext
             }
 
-            val currentUid = (if (enablePlatformSdks) resolveCurrentFirebaseUid() else null) ?: cached?.uid.orEmpty()
-            if (currentUid.isNotBlank() && online) {
+            if (shouldSyncCloud) {
                 if (enablePlatformSdks) {
                     attachFirestoreRealtimeListeners(currentUid)
                 }
-                syncCloudEntitlements()
+                _uiState.update { it.copy(syncStatus = CloudSyncStatus.SYNCING) }
+            }
+
+            // 4. Fan out AdMob mediation init, Remote Config fetch, and signed-in cloud sync concurrently
+            val initialCatalog = _uiState.value.catalog
+            val (adapters, remoteCatalog, snapshot) =
+                coroutineScope {
+                    val adaptersDeferred = async { rewardedAdGateway.initialize() }
+                    val catalogDeferred = async { backend.fetchRemoteCatalogConfig(initialCatalog) }
+                    val snapshotDeferred =
+                        if (shouldSyncCloud) {
+                            async { backend.fetchWalletAndEntitlements(currentUid) }
+                        } else {
+                            null
+                        }
+                    Triple(
+                        adaptersDeferred.await(),
+                        catalogDeferred.await(),
+                        snapshotDeferred?.await(),
+                    )
+                }
+
+            val fallbackPilotName = _uiState.value.pilotDisplayName.ifBlank { "PILOT ACCOUNT" }
+            val normalizedSnapshot =
+                snapshot?.copy(
+                    pilotDisplayName = snapshot.pilotDisplayName.ifBlank { fallbackPilotName },
+                )
+            if (normalizedSnapshot != null) {
+                persistSnapshotToRoom(normalizedSnapshot)
+            }
+
+            _uiState.update { current ->
+                val mergedCatalog = mergeRemoteCatalogPreservingLivePrices(current.catalog, remoteCatalog)
+                val base =
+                    current.copy(
+                        initialized = true,
+                        isOnline = true,
+                        catalog = mergedCatalog,
+                        activeMediationAdapters = adapters,
+                    )
+                when {
+                    !shouldSyncCloud -> {
+                        base
+                    }
+
+                    normalizedSnapshot != null -> {
+                        applySnapshotToUiState(base, normalizedSnapshot)
+                    }
+
+                    else -> {
+                        base.copy(
+                            syncStatus =
+                                if (connectivityChecker.isOnline()) {
+                                    CloudSyncStatus.GUEST_LOCAL
+                                } else {
+                                    CloudSyncStatus.OFFLINE_CACHE
+                                },
+                        )
+                    }
+                }
             }
         }
 
@@ -417,10 +518,8 @@ class CloudMonetizationRepository(
                 object : BillingClientStateListener {
                     override fun onBillingSetupFinished(result: BillingResult) {
                         if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                            scope.launch {
-                                queryLivePlayProducts()
-                                reconcileUnverifiedPlayPurchases()
-                            }
+                            scope.launch { queryLivePlayProducts() }
+                            scope.launch { reconcileUnverifiedPlayPurchases() }
                         }
                     }
 
@@ -486,6 +585,73 @@ class CloudMonetizationRepository(
         }
     }
 
+    private fun mergeRemoteCatalogPreservingLivePrices(
+        currentCatalog: ShopCatalogConfig,
+        remoteCatalog: ShopCatalogConfig,
+    ): ShopCatalogConfig {
+        val livePrices =
+            liveProductDetails
+                .mapNotNull { (productId, details) ->
+                    val price = details.oneTimePurchaseOfferDetails?.formattedPrice ?: return@mapNotNull null
+                    productId to price
+                }.toMap()
+        return mergeRemoteCatalog(currentCatalog, remoteCatalog, livePrices)
+    }
+
+    internal fun mergeRemoteCatalog(
+        currentCatalog: ShopCatalogConfig,
+        remoteCatalog: ShopCatalogConfig,
+        livePricesByProductId: Map<String, String> = emptyMap(),
+    ): ShopCatalogConfig {
+        val liveHeroPrice = livePricesByProductId[remoteCatalog.heroOffer.productId]
+        val preservedHeroPrice =
+            when {
+                liveHeroPrice != null -> {
+                    liveHeroPrice
+                }
+
+                remoteCatalog.heroOffer.productId == currentCatalog.heroOffer.productId &&
+                    currentCatalog.heroOffer.displayPrice != DefaultShopCatalog.config.heroOffer.displayPrice -> {
+                    currentCatalog.heroOffer.displayPrice
+                }
+
+                else -> {
+                    remoteCatalog.heroOffer.displayPrice
+                }
+            }
+        val mergedHero = remoteCatalog.heroOffer.copy(displayPrice = preservedHeroPrice)
+        val currentItemsByProductId = currentCatalog.items.associateBy { it.productId }
+        val mergedItems =
+            remoteCatalog.items.map { remoteItem ->
+                val livePrice = livePricesByProductId[remoteItem.productId]
+                val currentItem = currentItemsByProductId[remoteItem.productId]
+                val resolvedPrice =
+                    when {
+                        livePrice != null -> {
+                            livePrice
+                        }
+
+                        currentItem != null && currentItem.displayPrice != remoteItem.displayPrice -> {
+                            currentItem.displayPrice
+                        }
+
+                        else -> {
+                            remoteItem.displayPrice
+                        }
+                    }
+                if (resolvedPrice != remoteItem.displayPrice) {
+                    remoteItem.copy(displayPrice = resolvedPrice)
+                } else {
+                    remoteItem
+                }
+            }
+        return currentCatalog.copy(
+            heroOffer = mergedHero,
+            items = mergedItems,
+            remoteConfigVersion = remoteCatalog.remoteConfigVersion,
+        )
+    }
+
     private suspend fun reconcileUnverifiedPlayPurchases() {
         val client = billingClient ?: return
         if (!client.isReady || !connectivityChecker.isOnline()) return
@@ -506,10 +672,36 @@ class CloudMonetizationRepository(
                     }
                 }
             }
-        for (purchase in purchases) {
-            if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED && !purchase.isAcknowledged) {
-                val productId = purchase.products.firstOrNull() ?: continue
-                verifyPlayPurchaseToken(productId, purchase.purchaseToken, purchase.orderId)
+        val unacknowledged =
+            purchases.mapNotNull { purchase ->
+                if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED && !purchase.isAcknowledged) {
+                    val productId = purchase.products.firstOrNull() ?: return@mapNotNull null
+                    PendingPlayPurchase(
+                        productId = productId,
+                        purchaseToken = purchase.purchaseToken,
+                        orderId = purchase.orderId,
+                    )
+                } else {
+                    null
+                }
+            }
+        reconcilePendingPlayPurchases(unacknowledged)
+    }
+
+    internal suspend fun reconcilePendingPlayPurchases(purchases: List<PendingPlayPurchase>) {
+        if (purchases.isEmpty() || !connectivityChecker.isOnline()) return
+        val semaphore = Semaphore(MAX_CONCURRENT_PURCHASE_VERIFICATIONS)
+        coroutineScope {
+            purchases.forEach { purchase ->
+                launch {
+                    semaphore.withPermit {
+                        verifyPlayPurchaseToken(
+                            productId = purchase.productId,
+                            purchaseToken = purchase.purchaseToken,
+                            orderId = purchase.orderId,
+                        )
+                    }
+                }
             }
         }
     }
@@ -687,51 +879,76 @@ class CloudMonetizationRepository(
         pilotName: String,
     ): Boolean {
         _uiState.update { it.copy(syncStatus = CloudSyncStatus.SYNCING) }
-        val snapshot = backend.fetchWalletAndEntitlements(uid)
-        val updatedCatalog = backend.fetchRemoteCatalogConfig(_uiState.value.catalog)
+        val initialCatalog = _uiState.value.catalog
+        val (snapshot, remoteCatalog) =
+            coroutineScope {
+                val snapshotDeferred = async { backend.fetchWalletAndEntitlements(uid) }
+                val catalogDeferred = async { backend.fetchRemoteCatalogConfig(initialCatalog) }
+                snapshotDeferred.await() to catalogDeferred.await()
+            }
         if (snapshot == null) {
-            _uiState.update {
-                it.copy(
-                    catalog = updatedCatalog,
+            _uiState.update { current ->
+                current.copy(
+                    catalog = mergeRemoteCatalogPreservingLivePrices(current.catalog, remoteCatalog),
                     syncStatus = if (connectivityChecker.isOnline()) CloudSyncStatus.GUEST_LOCAL else CloudSyncStatus.OFFLINE_CACHE,
                 )
             }
             return false
         }
-        persistSnapshotToRoom(snapshot.copy(pilotDisplayName = snapshot.pilotDisplayName.ifBlank { pilotName }))
-        _uiState.update {
-            it.copy(
-                isOnline = true,
-                isSignedIn = true,
-                uid = snapshot.uid,
-                pilotDisplayName = snapshot.pilotDisplayName.ifBlank { pilotName },
-                syncStatus = CloudSyncStatus.CLOUD_SYNCED,
-                atomCores = snapshot.atomCores,
-                removeAdsOwned = snapshot.removeAdsOwned,
-                ownedSkins = snapshot.ownedSkins,
-                bonusDraftRerolls = snapshot.bonusDraftRerolls,
-                lastSyncedEpochMs = snapshot.lastSyncedEpochMs,
-                catalog = updatedCatalog,
+        val normalizedSnapshot = snapshot.copy(pilotDisplayName = snapshot.pilotDisplayName.ifBlank { pilotName })
+        persistSnapshotToRoom(normalizedSnapshot)
+        _uiState.update { current ->
+            val mergedCatalog = mergeRemoteCatalogPreservingLivePrices(current.catalog, remoteCatalog)
+            applySnapshotToUiState(
+                current = current.copy(isOnline = true, catalog = mergedCatalog),
+                snapshot = normalizedSnapshot,
             )
         }
         return true
     }
 
-    private suspend fun persistSnapshotToRoom(snapshot: CloudWalletSnapshot) {
-        cacheDao.upsertCache(
-            MonetizationCacheEntity(
-                id = 1,
-                uid = snapshot.uid,
-                pilotDisplayName = snapshot.pilotDisplayName,
-                isSignedIn = snapshot.uid.isNotBlank(),
-                atomCores = snapshot.atomCores,
-                removeAdsOwned = snapshot.removeAdsOwned,
-                ownedSkinsCsv = MonetizationCacheEntity.encodeSkins(snapshot.ownedSkins),
-                bonusDraftRerolls = snapshot.bonusDraftRerolls,
-                lastSyncedEpochMs = snapshot.lastSyncedEpochMs,
-            ),
+    private fun applySnapshotToUiState(
+        current: MonetizationUiState,
+        snapshot: CloudWalletSnapshot,
+    ): MonetizationUiState {
+        if (snapshot.uid == current.uid && snapshot.lastSyncedEpochMs < current.lastSyncedEpochMs) {
+            return current.copy(syncStatus = CloudSyncStatus.CLOUD_SYNCED)
+        }
+        return current.copy(
+            isOnline = true,
+            isSignedIn = snapshot.uid.isNotBlank(),
+            uid = snapshot.uid,
+            pilotDisplayName = snapshot.pilotDisplayName.ifBlank { current.pilotDisplayName },
+            syncStatus = CloudSyncStatus.CLOUD_SYNCED,
+            atomCores = snapshot.atomCores,
+            removeAdsOwned = snapshot.removeAdsOwned,
+            ownedSkins = snapshot.ownedSkins,
+            bonusDraftRerolls = snapshot.bonusDraftRerolls,
+            lastSyncedEpochMs = snapshot.lastSyncedEpochMs,
         )
     }
+
+    private suspend fun persistSnapshotToRoom(snapshot: CloudWalletSnapshot): Boolean =
+        roomWriteMutex.withLock {
+            val existing = cacheDao.getCacheOnce()
+            if (existing != null && existing.uid == snapshot.uid && snapshot.lastSyncedEpochMs < existing.lastSyncedEpochMs) {
+                return@withLock false
+            }
+            cacheDao.upsertCache(
+                MonetizationCacheEntity(
+                    id = 1,
+                    uid = snapshot.uid,
+                    pilotDisplayName = snapshot.pilotDisplayName,
+                    isSignedIn = snapshot.uid.isNotBlank(),
+                    atomCores = snapshot.atomCores,
+                    removeAdsOwned = snapshot.removeAdsOwned,
+                    ownedSkinsCsv = MonetizationCacheEntity.encodeSkins(snapshot.ownedSkins),
+                    bonusDraftRerolls = snapshot.bonusDraftRerolls,
+                    lastSyncedEpochMs = snapshot.lastSyncedEpochMs,
+                ),
+            )
+            true
+        }
 
     private fun attachFirestoreRealtimeListeners(uid: String) {
         if (!enablePlatformSdks) return
@@ -882,25 +1099,39 @@ class CloudMonetizationRepository(
                 return@withContext PurchaseOutcome.Failed(msg, retryable = true)
             }
 
+            activeVerifications.incrementAndGet()
             _uiState.update { it.copy(isBusy = true, statusMessage = "Verifying Play receipt on server...", isErrorMessage = false) }
-            val outcome = backend.verifyPlayPurchase(uid, productId, purchaseToken, orderId)
+            val outcome =
+                try {
+                    backend.verifyPlayPurchase(uid, productId, purchaseToken, orderId)
+                } finally {
+                    activeVerifications.decrementAndGet()
+                }
             handlePurchaseOutcome(outcome)
             return@withContext outcome
         }
 
     private suspend fun handlePurchaseOutcome(outcome: PurchaseOutcome) {
+        val stillBusy = activeVerifications.get() > 0
         when (outcome) {
             is PurchaseOutcome.Verified -> {
                 outcome.updatedWallet?.let { persistSnapshotToRoom(it) }
                 _uiState.update { current ->
                     val w = outcome.updatedWallet
-                    current.copy(
-                        isBusy = false,
-                        atomCores = w?.atomCores ?: current.atomCores,
-                        removeAdsOwned = w?.removeAdsOwned ?: current.removeAdsOwned,
-                        ownedSkins = w?.ownedSkins ?: current.ownedSkins,
-                        bonusDraftRerolls = w?.bonusDraftRerolls ?: current.bonusDraftRerolls,
-                        lastSyncedEpochMs = w?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
+                    val base =
+                        if (w != null && (w.uid != current.uid || w.lastSyncedEpochMs >= current.lastSyncedEpochMs)) {
+                            current.copy(
+                                atomCores = w.atomCores,
+                                removeAdsOwned = w.removeAdsOwned,
+                                ownedSkins = w.ownedSkins,
+                                bonusDraftRerolls = w.bonusDraftRerolls,
+                                lastSyncedEpochMs = w.lastSyncedEpochMs,
+                            )
+                        } else {
+                            current
+                        }
+                    base.copy(
+                        isBusy = stillBusy,
                         syncStatus = CloudSyncStatus.CLOUD_SYNCED,
                         statusMessage = outcome.message,
                         isErrorMessage = false,
@@ -910,13 +1141,13 @@ class CloudMonetizationRepository(
 
             is PurchaseOutcome.Pending -> {
                 _uiState.update {
-                    it.copy(isBusy = false, statusMessage = outcome.message, isErrorMessage = false)
+                    it.copy(isBusy = stillBusy, statusMessage = outcome.message, isErrorMessage = false)
                 }
             }
 
             is PurchaseOutcome.Failed -> {
                 _uiState.update {
-                    it.copy(isBusy = false, statusMessage = outcome.reason, isErrorMessage = true)
+                    it.copy(isBusy = stillBusy, statusMessage = outcome.reason, isErrorMessage = true)
                 }
             }
         }
@@ -988,5 +1219,9 @@ class CloudMonetizationRepository(
         billingClient?.endConnection()
         billingClient = null
         scope.cancel()
+    }
+
+    companion object {
+        internal const val MAX_CONCURRENT_PURCHASE_VERIFICATIONS = 3
     }
 }
