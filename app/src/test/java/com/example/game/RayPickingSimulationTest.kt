@@ -4,7 +4,10 @@ import android.content.Context
 import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
+import com.example.data.BattleMap
+import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
+import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
 import com.example.render.AtomStrikeGlView
@@ -290,6 +293,130 @@ class RayPickingSimulationTest {
 
         val groundY = TerrainHeightfield.getHeight(simulation.orbitalLaserX, simulation.orbitalLaserZ)
         assertEquals(groundY, simulation.pointerTargetY, 0.01f)
+    }
+
+    @Test
+    fun `orbital laser ray press sets clamped glide target emits hud and resets press tracking without firing`() {
+        val chargeField = GameSimulation::class.java.getDeclaredField("laserCharge")
+        chargeField.isAccessible = true
+        chargeField.setFloat(simulation, 200f)
+        simulation.activateSuperweapon(SuperweaponType.ORBITAL_LASER)
+        simulation.drainPendingCommands()
+        assertTrue(simulation.orbitalLaserActive)
+
+        val autoSweepField = GameSimulation::class.java.getDeclaredField("orbitalLaserAutoSweep")
+        autoSweepField.isAccessible = true
+        autoSweepField.setBoolean(simulation, true)
+        val laserXField = GameSimulation::class.java.getDeclaredField("orbitalLaserX")
+        laserXField.isAccessible = true
+        laserXField.setFloat(simulation, -3f)
+        val laserZField = GameSimulation::class.java.getDeclaredField("orbitalLaserZ")
+        laserZField.isAccessible = true
+        laserZField.setFloat(simulation, -18f)
+        val draggedField = GameSimulation::class.java.getDeclaredField("pointerDraggedDuringTouch")
+        draggedField.isAccessible = true
+        draggedField.setBoolean(simulation, true)
+        val onboardingField = GameSimulation::class.java.getDeclaredField("onboardingDragSalvosFired")
+        onboardingField.isAccessible = true
+        onboardingField.setInt(simulation, 2)
+        val pointerDownXField = GameSimulation::class.java.getDeclaredField("pointerDownX")
+        pointerDownXField.isAccessible = true
+        val pointerDownZField = GameSimulation::class.java.getDeclaredField("pointerDownZ")
+        pointerDownZField.isAccessible = true
+
+        var hudEmits = 0
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    hudEmits++
+                }
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
+
+        val targetZ = -20f
+        val targetX = 6f
+        val targetY = TerrainHeightfield.getHeight(targetX, targetZ)
+        val ray = rayFromCameraTo(targetX, targetY, targetZ)
+        simulation.onBattlefieldRayDown(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5])
+        simulation.drainPendingCommands()
+
+        assertFalse("Ray press should disable orbital laser auto-sweep", simulation.orbitalLaserAutoSweep)
+        assertEquals(targetX, simulation.orbitalLaserTargetX, 0.15f)
+        assertEquals(targetZ, simulation.orbitalLaserTargetZ, 0.15f)
+        assertEquals("Ray press should glide rather than snap beam X", -3f, simulation.orbitalLaserX, 0.001f)
+        assertEquals("Ray press should glide rather than snap beam Z", -18f, simulation.orbitalLaserZ, 0.001f)
+        assertFalse("Ray press should reset pointerDraggedDuringTouch", draggedField.getBoolean(simulation))
+        assertEquals("Ray press should reset onboardingDragSalvosFired", 0, onboardingField.getInt(simulation))
+        assertEquals(simulation.pointerTargetX, pointerDownXField.getFloat(simulation), 0.001f)
+        assertEquals(simulation.pointerTargetZ, pointerDownZField.getFloat(simulation), 0.001f)
+        assertEquals("Ray press with orbital laser active should emit HUD once", 1, hudEmits)
+        assertTrue("Ray press with orbital laser active should not launch missiles", simulation.missiles.isEmpty())
+    }
+
+    @Test
+    fun `orbital laser ray drag snaps beam immediately without emitting hud or firing`() {
+        val chargeField = GameSimulation::class.java.getDeclaredField("laserCharge")
+        chargeField.isAccessible = true
+        chargeField.setFloat(simulation, 200f)
+        simulation.activateSuperweapon(SuperweaponType.ORBITAL_LASER)
+        simulation.drainPendingCommands()
+        assertTrue(simulation.orbitalLaserActive)
+
+        val startZ = -18f
+        val startX = -4f
+        val startRay = rayFromCameraTo(startX, TerrainHeightfield.getHeight(startX, startZ), startZ)
+        simulation.onBattlefieldRayDown(startRay[0], startRay[1], startRay[2], startRay[3], startRay[4], startRay[5])
+        simulation.drainPendingCommands()
+
+        val autoSweepField = GameSimulation::class.java.getDeclaredField("orbitalLaserAutoSweep")
+        autoSweepField.isAccessible = true
+        autoSweepField.setBoolean(simulation, true)
+        val draggedField = GameSimulation::class.java.getDeclaredField("pointerDraggedDuringTouch")
+        draggedField.isAccessible = true
+
+        var hudEmits = 0
+        simulation.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    hudEmits++
+                }
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
+
+        val dragZ = -24f
+        val dragX = 7f
+        val dragRay = rayFromCameraTo(dragX, TerrainHeightfield.getHeight(dragX, dragZ), dragZ)
+        simulation.onBattlefieldRayMove(dragRay[0], dragRay[1], dragRay[2], dragRay[3], dragRay[4], dragRay[5])
+        simulation.drainPendingCommands()
+
+        assertFalse("Ray drag should disable orbital laser auto-sweep", simulation.orbitalLaserAutoSweep)
+        assertEquals(dragX, simulation.orbitalLaserTargetX, 0.15f)
+        assertEquals(dragZ, simulation.orbitalLaserTargetZ, 0.15f)
+        assertEquals("Ray drag should snap beam X to target", simulation.orbitalLaserTargetX, simulation.orbitalLaserX, 0.001f)
+        assertEquals("Ray drag should snap beam Z to target", simulation.orbitalLaserTargetZ, simulation.orbitalLaserZ, 0.001f)
+        assertTrue("Ray drag beyond 0.5 units should mark pointerDraggedDuringTouch", draggedField.getBoolean(simulation))
+        assertEquals("Ray drag should not emit HUD updates", 0, hudEmits)
+        assertTrue("Ray drag with orbital laser active should not launch missiles", simulation.missiles.isEmpty())
     }
 
     @Test
