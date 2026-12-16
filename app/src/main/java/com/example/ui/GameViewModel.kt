@@ -924,7 +924,7 @@ class GameViewModel internal constructor(
         soundEngine.stopCombatStreams()
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
-        simulation.returnToTitle()
+        simulation.returnToTitle(preserveCheckpoint = true)
         val profile = _careerProfile.value
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.fromSavedName(profile.selectedMapName)

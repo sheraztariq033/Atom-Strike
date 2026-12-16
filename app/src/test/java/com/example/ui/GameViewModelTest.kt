@@ -10,8 +10,10 @@ import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreDao
 import com.example.data.HighScoreRecord
+import com.example.data.RunCheckpoint
 import com.example.data.RunSaveResult
 import com.example.data.SiloSkin
+import com.example.game.GamePhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,9 +44,22 @@ class GameViewModelTest {
         val sfxWriteHistory = mutableListOf<Boolean>()
         val hapticsWriteHistory = mutableListOf<Boolean>()
         val profileFlow = MutableStateFlow(CareerProfile())
+        val savedCheckpointFlow = MutableStateFlow<RunCheckpoint?>(null)
+        var clearCheckpointCalls = 0
+        var recordCompletedRunCalls = 0
 
         override val topScores: Flow<List<HighScoreRecord>> = emptyFlow()
         override val careerProfile: Flow<CareerProfile> = profileFlow
+        override val savedCheckpoint: Flow<RunCheckpoint?> = savedCheckpointFlow
+
+        override suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
+            savedCheckpointFlow.value = checkpoint
+        }
+
+        override suspend fun clearCheckpoint() {
+            clearCheckpointCalls++
+            savedCheckpointFlow.value = null
+        }
 
         override suspend fun ensureProfileInitialized(): CareerProfile {
             if (failOnBootstrap) throw SQLiteException("Simulated bootstrap failure")
@@ -99,6 +114,7 @@ class GameViewModelTest {
             map: BattleMap,
             dailyOperationEpochDay: Long?,
         ): RunSaveResult {
+            recordCompletedRunCalls++
             if (failOnWrites) throw SQLiteException("Simulated recordCompletedRun failure")
             return RunSaveResult(isNewHighScore = true, newlyUnlockedSkins = emptyList())
         }
@@ -297,6 +313,51 @@ class GameViewModelTest {
 
             assertEquals(listOf(false, true), repo.sfxWriteHistory)
             assertEquals(listOf(false), repo.hapticsWriteHistory)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `returnToMenu from paused run preserves saved checkpoint without recording career completion`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.simulation.setTutorialCompleted(true)
+            viewModel.startGame()
+            viewModel.simulation.drainPendingCommands()
+            listOf("score" to 18_500, "kills" to 72, "wave" to 6).forEach { (name, value) ->
+                val field = viewModel.simulation::class.java.getDeclaredField(name)
+                field.isAccessible = true
+                field.setInt(viewModel.simulation, value)
+            }
+            viewModel.togglePause()
+            viewModel.simulation.drainPendingCommands()
+            advanceUntilIdle()
+            assertEquals(GamePhase.PAUSED, viewModel.simulation.phase)
+            repo.clearCheckpointCalls = 0
+            repo.recordCompletedRunCalls = 0
+
+            viewModel.returnToMenu()
+            viewModel.simulation.drainPendingCommands()
+            advanceUntilIdle()
+
+            assertEquals(GamePhase.TITLE, viewModel.simulation.phase)
+            assertEquals(0, repo.clearCheckpointCalls)
+            assertEquals(0, repo.recordCompletedRunCalls)
+            assertTrue(viewModel.savedCheckpoint.value != null)
+            assertEquals(6, viewModel.savedCheckpoint.value?.wave)
+            assertEquals(18_500, viewModel.savedCheckpoint.value?.score)
+            assertEquals(6, repo.savedCheckpointFlow.value?.wave)
 
             viewModel.soundEngine.release()
         }

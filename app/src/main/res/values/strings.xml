@@ -124,13 +124,14 @@
     <string name="pause_confirm_redeploy_title">REDEPLOY MISSION?</string>
     <string name="pause_confirm_redeploy_subtitle">Current wave progress will reset to Wave 1.</string>
     <string name="pause_confirm_redeploy_action">CONFIRM REDEPLOY</string>
-    <string name="pause_confirm_menu_title">EXIT TO COMMAND MENU?</string>
-    <string name="pause_confirm_menu_subtitle">Current run will end and return to Command Menu.</string>
-    <string name="pause_confirm_menu_action">CONFIRM EXIT</string>
+    <string name="pause_confirm_menu_title">SAVE &amp; EXIT TO MENU?</string>
+    <string name="pause_confirm_menu_subtitle">Your upgrades, ship loadout, and mode context are saved. You will resume at the start of Wave %1$d.</string>
+    <string name="pause_confirm_menu_action">SAVE &amp; EXIT</string>
     <string name="pause_confirm_wave_label">WAVE</string>
     <string name="pause_confirm_score_label">SCORE</string>
     <string name="pause_confirm_kills_label">KILLS</string>
     <string name="pause_confirm_save_notice">Earned kills, wave record, and score will be saved to your career profile.</string>
+    <string name="pause_confirm_checkpoint_notice">Checkpoint saved locally. Career records update when the run finishes.</string>
 
     <!-- Daily Ops, Daily Bounty & Career Milestones -->
     <string name="daily_ops">DAILY OPS</string>

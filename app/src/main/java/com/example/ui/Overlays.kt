@@ -2495,6 +2495,11 @@ fun PauseOverlay(
     wave: Int = 1,
     score: Int = 0,
     kills: Int = 0,
+    selectedMap: BattleMap = BattleMap.NEW_YORK,
+    selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
+    storyChapterNumber: Int? = null,
+    isDailyOperation: Boolean = false,
+    overclockStacks: Int = 0,
     pendingAction: PauseConfirmAction? = null,
     onPendingActionChange: ((PauseConfirmAction?) -> Unit)? = null,
     onToggleSfx: () -> Unit,
@@ -2765,28 +2770,41 @@ fun PauseOverlay(
     }
 
     val pauseConfirmCard: @Composable (PauseConfirmAction) -> Unit = { confirmAction ->
+        val isSaveExit = confirmAction == PauseConfirmAction.EXIT_MENU
         val headingRes =
             when (confirmAction) {
                 PauseConfirmAction.REDEPLOY -> R.string.pause_confirm_redeploy_title
                 PauseConfirmAction.EXIT_MENU -> R.string.pause_confirm_menu_title
             }
-        val subtitleRes =
+        val subtitleText =
             when (confirmAction) {
-                PauseConfirmAction.REDEPLOY -> R.string.pause_confirm_redeploy_subtitle
-                PauseConfirmAction.EXIT_MENU -> R.string.pause_confirm_menu_subtitle
+                PauseConfirmAction.REDEPLOY -> stringResource(R.string.pause_confirm_redeploy_subtitle)
+                PauseConfirmAction.EXIT_MENU -> stringResource(R.string.pause_confirm_menu_subtitle, wave)
             }
         val confirmLabelRes =
             when (confirmAction) {
                 PauseConfirmAction.REDEPLOY -> R.string.pause_confirm_redeploy_action
                 PauseConfirmAction.EXIT_MENU -> R.string.pause_confirm_menu_action
             }
+        val confirmButtonColors =
+            if (isSaveExit) {
+                ButtonDefaults.buttonColors(
+                    containerColor = SupplyEmerald,
+                    contentColor = ObsidianBackdrop,
+                )
+            } else {
+                ButtonDefaults.buttonColors(
+                    containerColor = ConfirmCrimsonContainer,
+                    contentColor = HudTextPrimary,
+                )
+            }
 
         Column(
             modifier =
                 Modifier
-                    .padding(20.dp)
+                    .padding(16.dp)
                     .testTag("pause_confirm_card"),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OverlayHeading(
@@ -2796,7 +2814,7 @@ fun PauseOverlay(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = stringResource(subtitleRes),
+                    text = subtitleText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = HudTextSecondary,
                 )
@@ -2852,28 +2870,110 @@ fun PauseOverlay(
                 }
             }
 
-            // Emerald career-save notice strip
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ObsidianBackdrop.copy(alpha = 0.65f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (isSaveExit) {
+                val modeTagText =
+                    when {
+                        storyChapterNumber != null -> {
+                            "STORY CH. $storyChapterNumber · ${selectedMap.shortName.uppercase(Locale.US)}"
+                        }
+
+                        isDailyOperation -> {
+                            "DAILY OP · ${selectedMap.shortName.uppercase(Locale.US)}"
+                        }
+
+                        else -> {
+                            "ENDLESS · ${selectedMap.shortName.uppercase(Locale.US)}"
+                        }
+                    }
+                val shipTagText =
+                    if (overclockStacks > 0) {
+                        val suffix = if (overclockStacks == 1) "OVERCLOCK" else "OVERCLOCKS"
+                        "${selectedShip.displayName.uppercase(Locale.US)} · $overclockStacks $suffix"
+                    } else {
+                        selectedShip.displayName.uppercase(Locale.US)
+                    }
+
+                FlowRow(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("pause_confirm_context_tags"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(
+                        color = ObsidianBackdrop.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.65f)),
+                    ) {
+                        Text(
+                            text = modeTagText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    Surface(
+                        color = ObsidianBackdrop.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.65f)),
+                    ) {
+                        Text(
+                            text = shipTagText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HudTextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            // Emerald notice strip (checkpoint saved locally vs career profile save on redeploy)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color =
+                    if (isSaveExit) {
+                        SupplyEmerald.copy(alpha = 0.12f)
+                    } else {
+                        ObsidianBackdrop.copy(alpha = 0.65f)
+                    },
+                shape = RoundedCornerShape(10.dp),
+                border =
+                    if (isSaveExit) {
+                        BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.35f))
+                    } else {
+                        null
+                    },
             ) {
-                Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = SupplyEmerald,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.pause_confirm_save_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SupplyEmerald,
-                )
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = SupplyEmerald,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text =
+                            stringResource(
+                                if (isSaveExit) {
+                                    R.string.pause_confirm_checkpoint_notice
+                                } else {
+                                    R.string.pause_confirm_save_notice
+                                },
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isSaveExit) HudTextPrimary else SupplyEmerald,
+                    )
+                }
             }
 
             val onConfirmAction: () -> Unit = {
@@ -2902,11 +3002,7 @@ fun PauseOverlay(
                                 .fillMaxWidth()
                                 .testTag("pause_confirm_action_button"),
                         shape = RoundedCornerShape(10.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = ConfirmCrimsonContainer,
-                                contentColor = HudTextPrimary,
-                            ),
+                        colors = confirmButtonColors,
                         textStyle = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -2952,11 +3048,7 @@ fun PauseOverlay(
                                 .weight(1f)
                                 .testTag("pause_confirm_action_button"),
                         shape = RoundedCornerShape(10.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = ConfirmCrimsonContainer,
-                                contentColor = HudTextPrimary,
-                            ),
+                        colors = confirmButtonColors,
                         textStyle = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),

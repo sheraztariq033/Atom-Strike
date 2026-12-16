@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.OverclockCatalog
 import com.example.data.SettlementProgressEntity
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
@@ -497,6 +498,14 @@ internal fun AtomStrikeScreen(
                             wave = pausedHud.wave,
                             score = pausedHud.score,
                             kills = pausedHud.kills,
+                            selectedMap = pausedHud.selectedMap,
+                            selectedShip = pausedHud.selectedShip,
+                            storyChapterNumber = pausedHud.storyChapterNumber,
+                            isDailyOperation = pausedHud.activeDailyOperation != null,
+                            overclockStacks =
+                                pausedHud.activeUpgrades.entries
+                                    .filter { (id, _) -> OverclockCatalog.all.any { it.id == id } }
+                                    .sumOf { it.value },
                             pendingAction = pauseConfirmAction,
                             onPendingActionChange = { pauseConfirmAction = it },
                             onToggleSfx = viewModel::toggleSfx,
