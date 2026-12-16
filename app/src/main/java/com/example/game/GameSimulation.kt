@@ -208,15 +208,6 @@ class GameSimulation(
             val dz: Float,
         ) : SimulationCommand
 
-        data class SecondaryTapRay(
-            val ox: Float,
-            val oy: Float,
-            val oz: Float,
-            val dx: Float,
-            val dy: Float,
-            val dz: Float,
-        ) : SimulationCommand
-
         data class ScreenTouchDown(
             val screenX: Float,
             val screenY: Float,
@@ -938,17 +929,6 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.RayMove(ox, oy, oz, dx, dy, dz))
     }
 
-    fun onBattlefieldSecondaryTapRay(
-        ox: Float,
-        oy: Float,
-        oz: Float,
-        dx: Float,
-        dy: Float,
-        dz: Float,
-    ) {
-        commandQueue.offer(SimulationCommand.SecondaryTapRay(ox, oy, oz, dx, dy, dz))
-    }
-
     fun onBattlefieldTouchDown(
         worldX: Float,
         worldY: Float,
@@ -1226,17 +1206,6 @@ class GameSimulation(
 
             is SimulationCommand.RayMove -> {
                 applyBattlefieldRayMove(
-                    command.ox,
-                    command.oy,
-                    command.oz,
-                    command.dx,
-                    command.dy,
-                    command.dz,
-                )
-            }
-
-            is SimulationCommand.SecondaryTapRay -> {
-                applyBattlefieldSecondaryTapRay(
                     command.ox,
                     command.oy,
                     command.oz,
