@@ -204,37 +204,160 @@ async function handlePlayRtdnNotification({ messageDataBase64, store, nowMs = Da
 }
 
 /**
+ * Extracts the full raw query string after the first '?' so a second '?'
+ * in the URL cannot truncate trailing query parameters.
+ */
+function extractRawQueryString(originalUrl) {
+  if (typeof originalUrl !== "string") {
+    return "";
+  }
+  const qIndex = originalUrl.indexOf("?");
+  return qIndex >= 0 ? originalUrl.slice(qIndex + 1) : "";
+}
+
+/**
+ * Splits a raw AdMob SSV query string at '&signature=' and strictly validates
+ * that the trailing suffix contains only single 'signature' and 'key_id' parameters.
+ */
+function parseAdmobSsvQuery(rawQueryString) {
+  if (typeof rawQueryString !== "string" || !rawQueryString) {
+    return {
+      ok: false,
+      code: "MALFORMED_QUERY",
+      reason: "Missing or non-string AdMob SSV query string.",
+    };
+  }
+
+  const sigMarker = "&signature=";
+  const sigIndex = rawQueryString.indexOf(sigMarker);
+  if (sigIndex <= 0 || sigIndex !== rawQueryString.lastIndexOf(sigMarker)) {
+    return {
+      ok: false,
+      code: "MALFORMED_QUERY",
+      reason: "Signature parameter missing or duplicated in query string.",
+    };
+  }
+
+  const signedContent = rawQueryString.slice(0, sigIndex);
+  const trailingQuery = rawQueryString.slice(sigIndex + 1);
+  if (trailingQuery.includes("?")) {
+    return {
+      ok: false,
+      code: "MALFORMED_QUERY",
+      reason: "Unexpected '?' in trailing AdMob SSV query string.",
+    };
+  }
+
+  const trailingSegments = trailingQuery.split("&");
+  if (trailingSegments.length !== 2 || !trailingSegments.every((seg) => seg.includes("="))) {
+    return {
+      ok: false,
+      code: "MALFORMED_QUERY",
+      reason: "Trailing query after signature must contain only signature and key_id.",
+    };
+  }
+
+  const trailingParams = new URLSearchParams(trailingQuery);
+  const trailingEntries = Array.from(trailingParams.entries());
+  if (
+    trailingEntries.length !== 2 ||
+    trailingEntries[0][0] !== "signature" ||
+    trailingEntries[1][0] !== "key_id"
+  ) {
+    return {
+      ok: false,
+      code: "MALFORMED_QUERY",
+      reason: "Trailing query must contain exactly signature followed by key_id.",
+    };
+  }
+
+  const signature = trailingEntries[0][1];
+  const keyId = trailingEntries[1][1];
+  if (typeof signature !== "string" || !signature || typeof keyId !== "string" || !keyId) {
+    return {
+      ok: false,
+      code: "MISSING_PARAMETERS",
+      reason: "Missing required AdMob SSV signature or key_id.",
+    };
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(keyId)) {
+    return {
+      ok: false,
+      code: "MALFORMED_QUERY",
+      reason: "Invalid AdMob SSV key_id format.",
+    };
+  }
+
+  return {
+    ok: true,
+    signedContent,
+    signature,
+    keyId,
+  };
+}
+
+/**
  * Verifies an AdMob Server-Side Verification (SSV) callback signature and grants
  * the verified reward idempotently by transaction_id.
  */
 async function handleAdmobSsvCallback({
   rawQueryString,
-  query,
+  query, // Ignored; kept for backward compatibility with callers. All fields are parsed from rawQueryString.
   publicKeyPem,
   store,
   nowMs = Date.now(),
 }) {
-  const { signature, key_id: keyId, transaction_id: txId, user_id: uid, custom_data: customDataRaw } = query || {};
-  if (!signature || !keyId || !txId || !uid) {
-    return { verified: false, code: "MISSING_PARAMETERS", reason: "Missing required AdMob SSV parameters." };
+  void query;
+  const parsed = parseAdmobSsvQuery(rawQueryString);
+  if (!parsed.ok) {
+    return { verified: false, code: parsed.code, reason: parsed.reason };
   }
+
+  const { signedContent, signature, keyId } = parsed;
   if (!publicKeyPem) {
     return { verified: false, code: "UNKNOWN_KEY_ID", reason: `No AdMob public key found for key_id=${keyId}` };
   }
 
-  const sigIndex = rawQueryString.indexOf("&signature=");
-  if (sigIndex <= 0) {
-    return { verified: false, code: "MALFORMED_QUERY", reason: "Signature parameter missing from query string." };
-  }
-  const signedContent = rawQueryString.slice(0, sigIndex);
   const signatureBytes = Buffer.from(signature.replace(/-/g, "+").replace(/_/g, "/"), "base64");
 
-  const verifier = crypto.createVerify("SHA256");
-  verifier.update(signedContent);
-  verifier.end();
-  const isValidSig = verifier.verify(publicKeyPem, signatureBytes);
+  let isValidSig = false;
+  try {
+    const verifier = crypto.createVerify("SHA256");
+    verifier.update(signedContent);
+    verifier.end();
+    isValidSig = verifier.verify(publicKeyPem, signatureBytes);
+  } catch (_) {
+    isValidSig = false;
+  }
   if (!isValidSig) {
     return { verified: false, code: "INVALID_SIGNATURE", reason: "AdMob SSV ECDSA signature check failed." };
+  }
+
+  const signedParams = new URLSearchParams(signedContent);
+  const seenKeys = new Set();
+  for (const [key] of signedParams.entries()) {
+    if (key === "signature" || key === "key_id") {
+      return {
+        verified: false,
+        code: "MALFORMED_QUERY",
+        reason: `Unexpected ${key} parameter in signed AdMob SSV content.`,
+      };
+    }
+    if (seenKeys.has(key)) {
+      return {
+        verified: false,
+        code: "DUPLICATE_PARAMETER",
+        reason: `Duplicate AdMob SSV parameter: ${key}`,
+      };
+    }
+    seenKeys.add(key);
+  }
+
+  const txId = signedParams.get("transaction_id");
+  const uid = signedParams.get("user_id");
+  const customDataRaw = signedParams.get("custom_data");
+  if (!txId || !uid) {
+    return { verified: false, code: "MISSING_PARAMETERS", reason: "Missing required AdMob SSV parameters." };
   }
 
   const alreadyProcessed = await store.hasAdRewardTransaction(uid, txId);
@@ -291,6 +414,8 @@ module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
   hashPurchaseToken,
+  extractRawQueryString,
+  parseAdmobSsvQuery,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,

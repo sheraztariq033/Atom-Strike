@@ -6,6 +6,8 @@ const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { google } = require("googleapis");
 const {
+  extractRawQueryString,
+  parseAdmobSsvQuery,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -218,15 +220,24 @@ exports.handlePlayRtdn = onMessagePublished("play-rtdn-notifications", async (ev
 
 exports.admobSsvCallback = onRequest(async (req, res) => {
   try {
-    const keyId = String(req.query.key_id || "");
+    const rawQueryString = extractRawQueryString(req.originalUrl);
+    const parsedQuery = parseAdmobSsvQuery(rawQueryString);
+    if (!parsedQuery.ok) {
+      res.status(400).json({
+        verified: false,
+        code: parsedQuery.code,
+        reason: parsedQuery.reason,
+      });
+      return;
+    }
+
+    const keyId = parsedQuery.keyId;
     const keysRes = await fetch("https://www.gstatic.com/admob/reward/verifier-keys.json");
     const keysJson = await keysRes.json();
     const keyEntry = (keysJson.keys || []).find((k) => String(k.keyId) === keyId);
-    const rawQueryString = req.originalUrl.includes("?") ? req.originalUrl.split("?")[1] : "";
 
     const result = await handleAdmobSsvCallback({
       rawQueryString,
-      query: req.query,
       publicKeyPem: keyEntry ? keyEntry.pem : null,
       store: createFirestoreStore(),
     });

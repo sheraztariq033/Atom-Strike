@@ -4,6 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const {
+  extractRawQueryString,
+  parseAdmobSsvQuery,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -276,6 +278,168 @@ test("handleAdmobSsvCallback verifies ECDSA signature, grants 2x debrief cores, 
   });
   assert.equal(tampered.verified, false);
   assert.equal(tampered.code, "INVALID_SIGNATURE");
+});
+
+function createSignedAdmobSsvFixture(baseQuery) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+  const signer = crypto.createSign("SHA256");
+  signer.update(baseQuery);
+  signer.end();
+  const sig = signer.sign(privateKey).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+  return { publicKeyPem, sig };
+}
+
+test("handleAdmobSsvCallback rejects unsigned trailing custom_data appended after key_id", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const baseQuery =
+    "ad_network=5450213213286189855&ad_unit=12345&reward_amount=1&reward_item=cores" +
+    "&timestamp=1700000000&transaction_id=tx_marker_1&user_id=pilot-test";
+  const { publicKeyPem, sig } = createSignedAdmobSsvFixture(baseQuery);
+  const fullQuery = `${baseQuery}&signature=${sig}&key_id=101&custom_data=${encodeURIComponent(
+    JSON.stringify({ placement: "double_debrief_cores", runId: "inert_marker", baseDebriefCores: 250 })
+  )}`;
+
+  const res = await handleAdmobSsvCallback({
+    rawQueryString: fullQuery,
+    query: Object.fromEntries(new URLSearchParams(fullQuery)),
+    publicKeyPem,
+    store,
+  });
+  assert.equal(res.verified, false);
+  assert.equal(res.code, "MALFORMED_QUERY");
+  assert.equal(store.getWallet("pilot-test").atomCores, 0);
+});
+
+test("handleAdmobSsvCallback rejects unsigned trailing user_id appended after key_id", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const customData = JSON.stringify({
+    placement: "double_debrief_cores",
+    runId: "run_trailing_uid",
+    baseDebriefCores: 200,
+  });
+  const baseQuery =
+    `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(customData)}` +
+    "&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=tx_uid_1&user_id=pilot-legit";
+  const { publicKeyPem, sig } = createSignedAdmobSsvFixture(baseQuery);
+  const fullQuery = `${baseQuery}&signature=${sig}&key_id=101&user_id=pilot-attacker`;
+
+  const res = await handleAdmobSsvCallback({
+    rawQueryString: fullQuery,
+    query: Object.fromEntries(new URLSearchParams(fullQuery)),
+    publicKeyPem,
+    store,
+  });
+  assert.equal(res.verified, false);
+  assert.equal(res.code, "MALFORMED_QUERY");
+  assert.equal(store.getWallet("pilot-legit").atomCores, 0);
+  assert.equal(store.getWallet("pilot-attacker").atomCores, 0);
+});
+
+test("handleAdmobSsvCallback rejects duplicate parameters in signed content or trailing suffix", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const customData = JSON.stringify({
+    placement: "double_debrief_cores",
+    runId: "run_dup",
+    baseDebriefCores: 150,
+  });
+
+  // Duplicate user_id inside signedContent
+  const dupSignedQuery =
+    `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(customData)}` +
+    "&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=tx_dup_1&user_id=pilot-a&user_id=pilot-b";
+  const { publicKeyPem: pk1, sig: sig1 } = createSignedAdmobSsvFixture(dupSignedQuery);
+  const dupSignedRes = await handleAdmobSsvCallback({
+    rawQueryString: `${dupSignedQuery}&signature=${sig1}&key_id=101`,
+    publicKeyPem: pk1,
+    store,
+  });
+  assert.equal(dupSignedRes.verified, false);
+  assert.equal(dupSignedRes.code, "DUPLICATE_PARAMETER");
+  assert.equal(store.getWallet("pilot-a").atomCores, 0);
+  assert.equal(store.getWallet("pilot-b").atomCores, 0);
+
+  // Duplicate signature and key_id in trailing suffix
+  const cleanBase =
+    `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(customData)}` +
+    "&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=tx_dup_2&user_id=pilot-c";
+  const { publicKeyPem: pk2, sig: sig2 } = createSignedAdmobSsvFixture(cleanBase);
+
+  const dupSigRes = await handleAdmobSsvCallback({
+    rawQueryString: `${cleanBase}&signature=${sig2}&signature=${sig2}&key_id=101`,
+    publicKeyPem: pk2,
+    store,
+  });
+  assert.equal(dupSigRes.verified, false);
+  assert.equal(dupSigRes.code, "MALFORMED_QUERY");
+
+  const dupKeyIdRes = await handleAdmobSsvCallback({
+    rawQueryString: `${cleanBase}&signature=${sig2}&key_id=101&key_id=102`,
+    publicKeyPem: pk2,
+    store,
+  });
+  assert.equal(dupKeyIdRes.verified, false);
+  assert.equal(dupKeyIdRes.code, "MALFORMED_QUERY");
+  assert.equal(store.getWallet("pilot-c").atomCores, 0);
+});
+
+test("handleAdmobSsvCallback rejects second '?' in URL without truncating rawQueryString", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const baseQuery =
+    "ad_network=5450213213286189855&ad_unit=12345&reward_amount=1&reward_item=cores" +
+    "&timestamp=1700000000&transaction_id=tx_qmark_1&user_id=pilot-qmark";
+  const { publicKeyPem, sig } = createSignedAdmobSsvFixture(baseQuery);
+
+  const injectedCustomData = encodeURIComponent(
+    JSON.stringify({ placement: "double_debrief_cores", runId: "run_qmark", baseDebriefCores: 300 })
+  );
+  const originalUrl = `/admobSsvCallback?${baseQuery}&signature=${sig}&key_id=101?custom_data=${injectedCustomData}`;
+  const rawQueryString = extractRawQueryString(originalUrl);
+
+  assert.equal(rawQueryString.includes("?custom_data="), true);
+  assert.equal(parseAdmobSsvQuery(rawQueryString).ok, false);
+
+  const res = await handleAdmobSsvCallback({
+    rawQueryString,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(res.verified, false);
+  assert.equal(res.code, "MALFORMED_QUERY");
+  assert.equal(store.getWallet("pilot-qmark").atomCores, 0);
+});
+
+test("handleAdmobSsvCallback ignores spoofed query object including array signature from Express qs", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const customData = JSON.stringify({
+    placement: "double_debrief_cores",
+    runId: "run_qs",
+    baseDebriefCores: 120,
+  });
+  const baseQuery =
+    `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(customData)}` +
+    "&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=tx_qs_1&user_id=pilot-qs";
+  const { publicKeyPem, sig } = createSignedAdmobSsvFixture(baseQuery);
+  const rawQueryString = `${baseQuery}&signature=${sig}&key_id=101`;
+
+  // Even if Express qs produces arrays or spoofed fields in query, only signedContent is trusted
+  const res = await handleAdmobSsvCallback({
+    rawQueryString,
+    query: {
+      signature: [sig, "extra"],
+      key_id: ["101", "999"],
+      user_id: "pilot-attacker",
+      transaction_id: "tx_forged",
+      custom_data: JSON.stringify({ placement: "double_debrief_cores", baseDebriefCores: 2500 }),
+    },
+    publicKeyPem,
+    store,
+  });
+  assert.equal(res.verified, true);
+  assert.equal(res.code, "REWARD_GRANTED");
+  assert.equal(res.coresAwarded, 120);
+  assert.equal(store.getWallet("pilot-qs").atomCores, 120);
+  assert.equal(store.getWallet("pilot-attacker").atomCores, 0);
 });
 
 test("spendAtomCoresForSkin deducts cores and grants skin entitlement atomically", async () => {
