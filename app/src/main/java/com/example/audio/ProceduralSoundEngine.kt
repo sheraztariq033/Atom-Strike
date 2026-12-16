@@ -165,7 +165,7 @@ class ProceduralSoundEngine internal constructor(
         get() = bytesWrittenCounter.get()
 
     private val audioManager: AudioManager? =
-        audioManagerOverride ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+        audioManagerOverride ?: context.getSystemService(AudioManager::class.java)
 
     private val vibrator: Vibrator? by lazy {
         vibratorOverride ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -420,7 +420,7 @@ class ProceduralSoundEngineTest {
                 } else {
                     Vibrator::class.java
                 }
-            assertEquals(listOf(expectedClass), requestedClasses)
+            assertEquals(listOf(AudioManager::class.java, expectedClass), requestedClasses)
             assertTrue("Expected vibrator to be active after triggerHaptic", shadowVibrator.isVibrating)
         } finally {
             engine.release()
