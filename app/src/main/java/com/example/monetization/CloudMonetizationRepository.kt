@@ -20,9 +20,6 @@ import com.example.data.MonetizationCacheEntity
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
-import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
@@ -260,6 +257,7 @@ class CloudMonetizationRepository(
     private val backend: CloudMonetizationBackend = FirebaseCloudMonetizationBackend(context),
     private val rewardedAdGateway: RewardedAdGateway = AdMediationManager(context),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val appCheckInstaller: AppCheckProviderInstaller = DefaultAppCheckProviderInstaller,
 ) : MonetizationGateway,
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -288,7 +286,7 @@ class CloudMonetizationRepository(
             }
 
             // 2. Initialize Firebase App Check cleanly off-frame
-            if (enablePlatformSdks) {
+            if (enablePlatformSdks || appCheckInstaller !== DefaultAppCheckProviderInstaller) {
                 initializeFirebaseAppCheck()
             }
 
@@ -367,30 +365,7 @@ class CloudMonetizationRepository(
 
     private fun initializeFirebaseAppCheck() {
         runCatching {
-            if (FirebaseApp.getApps(context).isEmpty()) {
-                FirebaseApp.initializeApp(context)
-            }
-            if (FirebaseApp.getApps(context).isNotEmpty()) {
-                val appCheck = FirebaseAppCheck.getInstance()
-                if (BuildConfig.DEBUG) {
-                    appCheck.installAppCheckProviderFactory(
-                        DebugAppCheckProviderFactory.getInstance(),
-                    )
-                } else {
-                    val siteKeyResId =
-                        context.resources.getIdentifier(
-                            "firebase_appcheck_recaptcha_site_key",
-                            "string",
-                            context.packageName,
-                        )
-                    val siteKey = if (siteKeyResId != 0) context.getString(siteKeyResId) else ""
-                    if (siteKey.isNotBlank()) {
-                        appCheck.installAppCheckProviderFactory(
-                            RecaptchaAppCheckProviderFactory.getInstance(siteKey),
-                        )
-                    }
-                }
-            }
+            appCheckInstaller.install(context)
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AtomStrikeDatabase
 import com.example.data.MonetizationCacheEntity
 import com.example.data.SiloSkin
+import com.example.monetization.AppCheckProviderInstaller
 import com.example.monetization.CloudMonetizationBackend
 import com.example.monetization.CloudMonetizationRepository
 import com.example.monetization.CloudSyncStatus
@@ -281,6 +282,91 @@ class MonetizationRepositoryTest {
             assertEquals(true, cachedAfterRestore?.removeAdsOwned)
 
             freshRepo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun initializePostFirstFrame_delegatesAppCheckSetupToInjectedInstaller() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+            var installCount = 0
+            var installedContext: Context? = null
+            val installer =
+                AppCheckProviderInstaller { ctx ->
+                    installCount += 1
+                    installedContext = ctx
+                }
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { false },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                    appCheckInstaller = installer,
+                )
+
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, installCount)
+            assertEquals(context, installedContext)
+            assertTrue(repo.uiState.value.initialized)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun initializePostFirstFrame_hydratesRoomCacheEvenWhenAppCheckInstallerThrows() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+            var installAttempts = 0
+            val failingInstaller =
+                AppCheckProviderInstaller {
+                    installAttempts += 1
+                    throw IllegalStateException("Play Integrity unavailable")
+                }
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-non-play-1",
+                    pilotDisplayName = "OfflinePilot",
+                    isSignedIn = true,
+                    atomCores = 900,
+                    removeAdsOwned = true,
+                    ownedSkinsCsv = SiloSkin.ARCTIC_AEGIS.name,
+                    lastSyncedEpochMs = 1700000000000L,
+                ),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { false },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                    appCheckInstaller = failingInstaller,
+                )
+
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(1, installAttempts)
+            assertTrue(repo.uiState.value.initialized)
+            assertEquals(900, repo.uiState.value.atomCores)
+            assertTrue(repo.uiState.value.removeAdsOwned)
+            assertEquals(setOf(SiloSkin.ARCTIC_AEGIS.name), repo.uiState.value.ownedSkins)
+
+            repo.release()
             testScheduler.advanceUntilIdle()
         }
 }
