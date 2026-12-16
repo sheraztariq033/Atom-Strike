@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BattleMap
+import com.example.data.EnemyEvolutionCatalog
 import com.example.data.SettlementBranch
 import com.example.data.SettlementCatalog
 import com.example.data.SettlementProgressEntity
@@ -188,6 +189,15 @@ fun EarthGlobeOverlay(
             }
         }
     val totalGlobalUpgrades = remember(settlements) { settlements.values.sumOf { it.totalUpgradeLevels } }
+    val enemyThreatProfile =
+        remember(selectedMap, reclaimedCount, selectedEntity.missionsCompleted, selectedEntity.totalUpgradeLevels) {
+            EnemyEvolutionCatalog.computeSectorThreatProfile(
+                map = selectedMap,
+                reclaimedSettlementCount = reclaimedCount,
+                wave = (selectedEntity.missionsCompleted + 1).coerceAtLeast(1),
+                settlementTotalUpgrades = selectedEntity.totalUpgradeLevels,
+            )
+        }
 
     TacticalModalDialog(
         paneTitle = "Post-Nuclear Earth Globe",
@@ -770,6 +780,18 @@ fun EarthGlobeOverlay(
                                     1f,
                                 ),
                             color = AegisCyan,
+                        )
+                        GlobeProgressBar(
+                            label = "ENEMY EVOLUTION · ${enemyThreatProfile.stageLabel}",
+                            valueText =
+                                "LV ${enemyThreatProfile.totalEvolutionLevel} / ${enemyThreatProfile.maxEvolutionLevel} · " +
+                                    "${enemyThreatProfile.regionalVariantCount} TYPES",
+                            fraction =
+                                (
+                                    enemyThreatProfile.totalEvolutionLevel.toFloat() /
+                                        enemyThreatProfile.maxEvolutionLevel
+                                ).coerceIn(0f, 1f),
+                            color = SignalCrimson,
                         )
 
                         // Quick-jump continent selector pills

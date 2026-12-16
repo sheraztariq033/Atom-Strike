@@ -11,6 +11,7 @@ import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
 import com.example.data.EnemyArchetype
+import com.example.data.EnemyEvolutionCatalog
 import com.example.data.HangarUpgradeRanks
 import com.example.data.MilestoneBadge
 import com.example.data.OverclockCatalog
@@ -3212,7 +3213,22 @@ class GameSimulation(
         val opArmorMult = activeDailyOperation?.modifier?.armorHpMult ?: 1.0f
         val armorMutatorMult = if (hasMutator(WaveMutator.ARMORED_PLATING)) 1.25f else 1.0f
         val eliteHpMult = eliteTrait?.hpMult ?: 1.0f
-        val hp = archetype.baseHp * waveScale * difficulty.enemyHpMultiplier * opArmorMult * armorMutatorMult * eliteHpMult
+        val evolutionProfile =
+            EnemyEvolutionCatalog.computeSectorThreatProfile(
+                map = selectedMap,
+                reclaimedSettlementCount = 1,
+                wave = wave,
+                settlementTotalUpgrades = settlementBonuses.totalUpgrades,
+            )
+        val evoHpMult = if (wave > 1 || settlementBonuses.totalUpgrades > 0) evolutionProfile.hpMultiplier else 1.0f
+        val hp =
+            archetype.baseHp *
+                waveScale *
+                difficulty.enemyHpMultiplier *
+                opArmorMult *
+                armorMutatorMult *
+                eliteHpMult *
+                evoHpMult
         enemies.add(
             EnemyUnit(
                 id = nextEntityId++,

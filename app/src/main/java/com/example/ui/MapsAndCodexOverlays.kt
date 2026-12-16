@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
+import com.example.data.EnemyRosterCatalog
 import com.example.data.StoryCampaignCatalog
 import com.example.data.StoryChapter
 import com.example.game.TerrainHeightfield
@@ -826,7 +827,7 @@ fun CodexOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TacticalTabPill(
-                            label = stringResource(R.string.codex_tab_hostiles_format, EnemyArchetype.entries.size),
+                            label = stringResource(R.string.codex_tab_hostiles_format, EnemyRosterCatalog.totalEnemyTypes),
                             selected = activeTab == 0,
                             accentColor = SignalCrimson,
                             modifier = Modifier.testTag("codex_tab_hostiles"),

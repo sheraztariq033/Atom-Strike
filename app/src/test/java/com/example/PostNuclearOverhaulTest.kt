@@ -539,8 +539,17 @@ class PostNuclearOverhaulTest {
 
         composeRule.onNodeWithTag("enemy_gallery_root").assertIsDisplayed()
         composeRule.onNodeWithTag("enemy_gallery_detail_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_search").assertIsDisplayed()
         composeRule.onNodeWithTag("enemy_gallery_cat_${VillainCategory.ALL.name}").assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_faction_filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_area_filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_tier_filter").assertIsDisplayed()
         maybeSaveScreenshot("enemy_gallery.png")
+
+        // Switch to the 1,200 Enemy Upgrades / Evolution Tiers inspector
+        composeRule.onNodeWithTag("enemy_gallery_tab_evolution").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("enemy_evolution_inspector").assertIsDisplayed()
+        maybeSaveScreenshot("enemy_evolution.png")
     }
 
     @Test

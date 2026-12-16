@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,20 +36,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
+import com.example.data.EnemyEvolutionBranch
+import com.example.data.EnemyEvolutionCatalog
+import com.example.data.EnemyFaction
+import com.example.data.EnemyRosterCatalog
 import com.example.data.VillainCategory
-import com.example.data.VillainCodexCatalog
+import java.util.Locale
 
 private data class GalleryItemUi(
     val id: String,
@@ -55,6 +65,11 @@ private data class GalleryItemUi(
     val roleTag: String,
     val abilityBadge: String,
     val movementStyle: String,
+    val factionLabel: String,
+    val faction: EnemyFaction,
+    val mutationLabel: String,
+    val nativeArea: BattleMap,
+    val attachmentLoadout: String,
     val lore: String,
     val tacticalTip: String,
     val baseHp: Float,
@@ -62,6 +77,7 @@ private data class GalleryItemUi(
     val armorRating: Int,
     val damagePerHit: Float,
     val threatTier: Int,
+    val evolutionTier: Int,
     val scoreValue: Int,
     val isBoss: Boolean,
     val isAerial: Boolean,
@@ -71,17 +87,23 @@ private data class GalleryItemUi(
     val category: VillainCategory,
 )
 
+private enum class GallerySectionMode {
+    ROSTER,
+    EVOLUTION,
+}
+
 /**
- * Landscape split-view Detailed Villain & Enemy Gallery showcasing all playable
- * combat archetypes plus the expanded 34-entry Post-Nuclear Villain & War-Machine Codex
- * with crisp bundled artwork portraits, category filters, lore, and 5 visual stat bars.
+ * Landscape split-view Detailed Villain & Enemy Gallery showcasing:
+ * - **1,088+ Distinct Enemy Types** (searchable & filterable by category, faction, Earth area, and evolution tier
+ *   in a zero-lag LazyVerticalGrid with bundled artwork portraits & 3D attachment loadouts).
+ * - **1,200 Enemy Upgrade / Evolution Tiers** across 6 hostile escalation branches in a lazy-scrolled inspector.
  */
 @Composable
 fun EnemyGalleryContent(modifier: Modifier = Modifier) {
     val allItems =
         remember {
             val archetypeItems =
-                EnemyArchetype.entries.map { enemy ->
+                EnemyArchetype.entries.mapIndexed { idx, enemy ->
                     val cat =
                         when {
                             enemy.isBoss -> {
@@ -104,6 +126,16 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                                 VillainCategory.SIEGE_RIG
                             }
                         }
+                    val faction =
+                        when (cat) {
+                            VillainCategory.CYBORG_MECH -> EnemyFaction.IRON_SYNDICATE
+                            VillainCategory.BIO_HORROR -> EnemyFaction.FALLOUT_HIVEMIND
+                            VillainCategory.AERIAL_ARMADA -> EnemyFaction.SKY_ARMADA
+                            VillainCategory.APEX_OVERLORD -> EnemyFaction.CHRONO_ORDER
+                            VillainCategory.SIEGE_RIG -> EnemyFaction.ASH_FORGE_CARTEL
+                            VillainCategory.MUTANT_CREATURE -> EnemyFaction.EMERALD_MUTANTS
+                            VillainCategory.ALL -> EnemyFaction.IRON_SYNDICATE
+                        }
                     GalleryItemUi(
                         id = "arch_${enemy.name}",
                         testTagKey = enemy.name,
@@ -111,6 +143,11 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         roleTag = enemy.roleTag,
                         abilityBadge = enemy.abilityBadge,
                         movementStyle = enemy.movementStyle,
+                        factionLabel = faction.shortLabel,
+                        faction = faction,
+                        mutationLabel = "CORE ARCHETYPE",
+                        nativeArea = BattleMap.entries[idx % BattleMap.entries.size],
+                        attachmentLoadout = "Standard Combat Chassis",
                         lore = enemy.tacticalTip,
                         tacticalTip = enemy.tacticalTip,
                         baseHp = enemy.baseHp,
@@ -118,6 +155,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         armorRating = enemy.armorRating,
                         damagePerHit = enemy.damagePerHit,
                         threatTier = enemy.threatTier,
+                        evolutionTier = enemy.threatTier.coerceIn(1, 5),
                         scoreValue = enemy.scoreValue,
                         isBoss = enemy.isBoss,
                         isAerial = enemy.isAerial,
@@ -127,301 +165,591 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                         category = cat,
                     )
                 }
-            val linkedNames = EnemyArchetype.entries.map { it.label.lowercase() }.toSet()
-            val extraCodexItems =
-                VillainCodexCatalog.all
-                    .filter { it.name.lowercase() !in linkedNames }
-                    .map { entry ->
-                        GalleryItemUi(
-                            id = "codex_${entry.id}",
-                            testTagKey = entry.id.uppercase(),
-                            label = entry.name,
-                            roleTag = entry.category.label.uppercase(),
-                            abilityBadge = entry.abilityTag,
-                            movementStyle = entry.title,
-                            lore = entry.lore,
-                            tacticalTip = entry.lore,
-                            baseHp = (120f + entry.hpRating * 3.6f),
-                            speed = (entry.speedRating / 10f).coerceIn(2f, 12f),
-                            armorRating = (entry.armorRating / 20).coerceIn(1, 5),
-                            damagePerHit = (entry.damageRating / 3.5f).coerceIn(6f, 30f),
-                            threatTier = entry.threatStars,
-                            scoreValue = entry.threatStars * 140,
-                            isBoss = entry.category == VillainCategory.APEX_OVERLORD,
-                            isAerial = entry.category == VillainCategory.AERIAL_ARMADA,
-                            isCyborg = entry.category == VillainCategory.CYBORG_MECH,
-                            accentHex = entry.accentHex,
-                            portraitRes = entry.portraitRes,
-                            category = entry.category,
-                        )
-                    }
-            archetypeItems + extraCodexItems
+            val expandedItems =
+                EnemyRosterCatalog.all.map { enemy ->
+                    GalleryItemUi(
+                        id = "roster_${enemy.id}",
+                        testTagKey = enemy.id.uppercase(Locale.US),
+                        label = enemy.name,
+                        roleTag = enemy.tacticalRole.badgeLabel,
+                        abilityBadge = enemy.abilityTag,
+                        movementStyle = enemy.attachmentLoadout,
+                        factionLabel = enemy.faction.shortLabel,
+                        faction = enemy.faction,
+                        mutationLabel = enemy.mutationStrain.badgeLabel,
+                        nativeArea = enemy.nativeArea,
+                        attachmentLoadout = enemy.attachmentLoadout,
+                        lore = enemy.lore,
+                        tacticalTip = enemy.lore,
+                        baseHp = enemy.baseHp,
+                        speed = enemy.speed,
+                        armorRating = enemy.armorRating,
+                        damagePerHit = enemy.damagePerHit,
+                        threatTier = enemy.threatStars,
+                        evolutionTier = enemy.evolutionTier,
+                        scoreValue = enemy.scoreValue,
+                        isBoss = enemy.isBoss,
+                        isAerial = enemy.isAerial,
+                        isCyborg = enemy.isCyborg,
+                        accentHex = enemy.visualSkinHex,
+                        portraitRes = enemy.portraitRes,
+                        category = enemy.category,
+                    )
+                }
+            archetypeItems + expandedItems
         }
 
+    var sectionMode by remember { mutableStateOf(GallerySectionMode.ROSTER) }
+    var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(VillainCategory.ALL) }
+    var selectedFaction by remember { mutableStateOf<EnemyFaction?>(null) }
+    var selectedArea by remember { mutableStateOf<BattleMap?>(null) }
+    var selectedTier by remember { mutableStateOf<Int?>(null) }
+
     val filteredItems =
-        remember(allItems, selectedCategory) {
-            if (selectedCategory == VillainCategory.ALL) allItems else allItems.filter { it.category == selectedCategory }
+        remember(allItems, searchQuery, selectedCategory, selectedFaction, selectedArea, selectedTier) {
+            val q = searchQuery.trim().lowercase(Locale.US)
+            allItems.filter { item ->
+                (selectedCategory == VillainCategory.ALL || item.category == selectedCategory) &&
+                    (selectedFaction == null || item.faction == selectedFaction) &&
+                    (selectedArea == null || item.nativeArea == selectedArea) &&
+                    (selectedTier == null || item.evolutionTier == selectedTier) &&
+                    (
+                        q.isEmpty() ||
+                            item.label.lowercase(Locale.US).contains(q) ||
+                            item.factionLabel.lowercase(Locale.US).contains(q) ||
+                            item.mutationLabel.lowercase(Locale.US).contains(q) ||
+                            item.abilityBadge.lowercase(Locale.US).contains(q) ||
+                            item.nativeArea.displayName
+                                .lowercase(Locale.US)
+                                .contains(q)
+                    )
+            }
         }
+
     var selected by remember {
         mutableStateOf(
             allItems.firstOrNull { it.testTagKey == EnemyArchetype.CYBORG_TROOPER.name } ?: allItems.first(),
         )
     }
 
-    Row(
+    var selectedEvoBranch by remember { mutableStateOf<EnemyEvolutionBranch?>(null) }
+    var milestonesOnly by remember { mutableStateOf(false) }
+
+    Column(
         modifier =
             modifier
                 .fillMaxSize()
                 .testTag("enemy_gallery_root"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Left: Category Filter Strip + Visual Villain Roster Grid
-        Column(
-            modifier =
-                Modifier
-                    .weight(0.54f)
-                    .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Mode Switcher Bar: 1,088+ Enemy Types vs 1,200 Enemy Upgrades/Evolution Tiers
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                for (cat in VillainCategory.entries) {
-                    val labelText = if (cat == VillainCategory.ALL) "ALL (${allItems.size})" else cat.label
-                    GalleryFilterChip(
-                        label = labelText,
-                        selected = selectedCategory == cat,
-                        accent = Color(cat.accentHex),
-                        modifier = Modifier.testTag("enemy_gallery_cat_${cat.name}"),
-                        onClick = {
-                            selectedCategory = cat
-                            val firstInCat =
-                                if (cat == VillainCategory.ALL) allItems.firstOrNull() else allItems.firstOrNull { it.category == cat }
-                            if (firstInCat != null) selected = firstInCat
-                        },
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GalleryFilterChip(
+                    label = "HOSTILE ROSTER (${EnemyRosterCatalog.totalEnemyTypes})",
+                    selected = sectionMode == GallerySectionMode.ROSTER,
+                    accent = Color(0xFFFF4D6D),
+                    modifier = Modifier.testTag("enemy_gallery_tab_roster"),
+                    onClick = { sectionMode = GallerySectionMode.ROSTER },
+                )
+                GalleryFilterChip(
+                    label = "ENEMY UPGRADES (${EnemyEvolutionCatalog.totalEnemyUpgrades})",
+                    selected = sectionMode == GallerySectionMode.EVOLUTION,
+                    accent = Color(0xFFC084FC),
+                    modifier = Modifier.testTag("enemy_gallery_tab_evolution"),
+                    onClick = { sectionMode = GallerySectionMode.EVOLUTION },
+                )
             }
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                items(filteredItems, key = { it.id }) { item ->
-                    val isSelected = item.id == selected.id
-                    val accent = Color(item.accentHex)
-                    Column(
-                        modifier =
-                            Modifier
-                                .testTag("enemy_gallery_tile_${item.testTagKey}")
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
-                                .border(
-                                    width = if (isSelected) 1.8.dp else 1.dp,
-                                    color = if (isSelected) accent else Color(0x33FFFFFF),
-                                    shape = RoundedCornerShape(10.dp),
-                                ).clickable { selected = item }
-                                .padding(5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(id = item.portraitRes),
-                            contentDescription = item.label,
-                            contentScale = ContentScale.Crop,
-                            modifier =
-                                Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(7.dp)),
-                        )
-                        Text(
-                            text = item.label,
-                            color = Color.White,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = item.roleTag,
-                            color = accent,
-                            fontSize = 7.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.6.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            if (sectionMode == GallerySectionMode.ROSTER) {
+                Text(
+                    text = "SHOWING ${filteredItems.size} / ${allItems.size}",
+                    color = Color(0xFF9AB4FF),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            } else {
+                Text(
+                    text = "6 BRANCHES × 200 LV = ${EnemyEvolutionCatalog.totalEnemyUpgrades} TIERS",
+                    color = Color(0xFFC084FC),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
             }
         }
 
-        // Right: Illustrated Tactical Dossier
-        val accent = Color(selected.accentHex)
-        val roleClassLabel =
-            when {
-                selected.isBoss -> stringResource(R.string.unit_role_boss)
-                selected.isAerial -> stringResource(R.string.unit_role_aerial)
-                else -> stringResource(R.string.unit_role_ground)
-            }
-        val portraitDesc = stringResource(R.string.codex_unit_portrait_cd, selected.label)
-        Column(
-            modifier =
-                Modifier
-                    .weight(0.46f)
-                    .fillMaxHeight()
-                    .testTag("enemy_gallery_detail_card")
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xAA0C1522))
-                    .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Top header: Name + Role/Ability Badges
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = selected.label.uppercase(),
-                        color = Color.White,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.9.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        GalleryBadge(text = roleClassLabel, color = accent)
-                        GalleryBadge(text = selected.abilityBadge, color = Color(0xFF42E8FF))
-                        if (selected.isCyborg) {
-                            GalleryBadge(text = "CYBORG", color = Color(0xFFFF4D8D))
-                        }
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "★".repeat(selected.threatTier.coerceIn(1, 5)),
-                        color = Color(0xFFFFD166),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                    Text(
-                        text = "${stringResource(R.string.stat_bounty)} +${selected.scoreValue}",
-                        color = Color(0xFF9AB4FF),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+        if (sectionMode == GallerySectionMode.EVOLUTION) {
+            EnemyEvolutionInspector(
+                selectedBranch = selectedEvoBranch,
+                milestonesOnly = milestonesOnly,
+                onSelectBranch = { selectedEvoBranch = it },
+                onToggleMilestonesOnly = { milestonesOnly = !milestonesOnly },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
 
-            // Body: Side-by-side Crisp Villain Artwork Portrait + 5 Color-Coded Visual Stat Bars
-            Row(
+        Row(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Left: Search + Category/Faction/Area/Tier Filter Strip + Zero-Lag LazyVerticalGrid
+            Column(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                        .weight(0.54f)
+                        .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(106.dp)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x77050B14))
-                            .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                            .semantics { contentDescription = portraitDesc },
-                    contentAlignment = Alignment.Center,
+                // Compact Search + Multi-axis Filter Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Image(
-                        painter = painterResource(id = selected.portraitRes),
-                        contentDescription = portraitDesc,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
                     Box(
                         modifier =
                             Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color(0xCC040911))
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center,
+                                .weight(1f)
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0x990A1422))
+                                .border(1.dp, Color(0x444CD7F6), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        Text(
-                            text = selected.movementStyle,
-                            color = Color(0xFFD6E4F0),
-                            fontSize = 7.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Search 1,000+ hostiles, factions, mutations...",
+                                color = Color(0x889AB4CC),
+                                fontSize = 8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            cursorBrush = SolidColor(Color(0xFF4CD7F6)),
+                            textStyle =
+                                TextStyle(
+                                    color = Color.White,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            modifier = Modifier.fillMaxWidth().testTag("enemy_gallery_search"),
+                        )
+                    }
+                    GalleryFilterChip(
+                        label = selectedFaction?.shortLabel ?: "FACTION: ALL",
+                        selected = selectedFaction != null,
+                        accent = Color(selectedFaction?.accentHex ?: 0xFF4CD7F6),
+                        modifier = Modifier.testTag("enemy_gallery_faction_filter"),
+                        onClick = {
+                            val entries = EnemyFaction.entries
+                            selectedFaction =
+                                when (selectedFaction) {
+                                    null -> entries.first()
+                                    entries.last() -> null
+                                    else -> entries[entries.indexOf(selectedFaction) + 1]
+                                }
+                        },
+                    )
+                    GalleryFilterChip(
+                        label = selectedArea?.displayName?.uppercase(Locale.US) ?: "AREA: ALL",
+                        selected = selectedArea != null,
+                        accent = Color(0xFF34E89E),
+                        modifier = Modifier.testTag("enemy_gallery_area_filter"),
+                        onClick = {
+                            val maps = BattleMap.entries
+                            selectedArea =
+                                when (selectedArea) {
+                                    null -> maps.first()
+                                    maps.last() -> null
+                                    else -> maps[maps.indexOf(selectedArea) + 1]
+                                }
+                        },
+                    )
+                    GalleryFilterChip(
+                        label = if (selectedTier == null) "TIER: ALL" else "T$selectedTier",
+                        selected = selectedTier != null,
+                        accent = Color(0xFFFFD166),
+                        modifier = Modifier.testTag("enemy_gallery_tier_filter"),
+                        onClick = {
+                            selectedTier =
+                                when (selectedTier) {
+                                    null -> 1
+                                    5 -> null
+                                    else -> selectedTier!! + 1
+                                }
+                        },
+                    )
+                }
+
+                // Category Chips Row
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    for (cat in VillainCategory.entries) {
+                        val labelText = if (cat == VillainCategory.ALL) "ALL (${allItems.size})" else cat.label
+                        GalleryFilterChip(
+                            label = labelText,
+                            selected = selectedCategory == cat,
+                            accent = Color(cat.accentHex),
+                            modifier = Modifier.testTag("enemy_gallery_cat_${cat.name}"),
+                            onClick = {
+                                selectedCategory = cat
+                                val firstInCat =
+                                    if (cat == VillainCategory.ALL) allItems.firstOrNull() else allItems.firstOrNull { it.category == cat }
+                                if (firstInCat != null) selected = firstInCat
+                            },
                         )
                     }
                 }
 
-                // 5 Color-Coded Visual Stat Bars
-                Column(
-                    modifier = Modifier.weight(1f),
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.fillMaxSize().testTag("enemy_gallery_grid"),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    EnemyStatBar(
-                        label = stringResource(R.string.stat_hp),
-                        valueText = "${selected.baseHp.toInt()}",
-                        fraction = (selected.baseHp / 480f).coerceIn(0.08f, 1f),
-                        color = Color(0xFF39E68B),
-                    )
-                    EnemyStatBar(
-                        label = stringResource(R.string.stat_spd),
-                        valueText = String.format("%.1f", selected.speed),
-                        fraction = (selected.speed / 12f).coerceIn(0.10f, 1f),
-                        color = Color(0xFF42E8FF),
-                    )
-                    EnemyStatBar(
-                        label = "ARMOR",
-                        valueText = "A${selected.armorRating}",
-                        fraction = (selected.armorRating / 5f).coerceIn(0.20f, 1f),
-                        color = Color(0xFF9AB4FF),
-                    )
-                    EnemyStatBar(
-                        label = stringResource(R.string.stat_dmg),
-                        valueText = "${selected.damagePerHit.toInt()}",
-                        fraction = (selected.damagePerHit / 30f).coerceIn(0.10f, 1f),
-                        color = Color(0xFFFF6B35),
-                    )
-                    EnemyStatBar(
-                        label = "THREAT",
-                        valueText = "T${selected.threatTier}",
-                        fraction = (selected.threatTier / 5f).coerceIn(0.2f, 1f),
-                        color = Color(0xFFFFD166),
-                    )
+                    items(filteredItems, key = { it.id }) { item ->
+                        val isSelected = item.id == selected.id
+                        val accent = Color(item.accentHex)
+                        Column(
+                            modifier =
+                                Modifier
+                                    .testTag("enemy_gallery_tile_${item.testTagKey}")
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
+                                    .border(
+                                        width = if (isSelected) 1.8.dp else 1.dp,
+                                        color = if (isSelected) accent else Color(0x33FFFFFF),
+                                        shape = RoundedCornerShape(9.dp),
+                                    ).clickable { selected = item }
+                                    .padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(id = item.portraitRes),
+                                contentDescription = item.label,
+                                contentScale = ContentScale.Crop,
+                                modifier =
+                                    Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(6.dp)),
+                            )
+                            Text(
+                                text = item.label,
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${item.factionLabel} · T${item.evolutionTier}",
+                                color = accent,
+                                fontSize = 7.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
 
-            // Tactical Counter / Lore strip at bottom of dossier
-            Text(
-                text = selected.tacticalTip,
-                color = Color(0xFFB8CCE0),
-                fontSize = 8.5.sp,
-                lineHeight = 11.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            // Right: Illustrated Tactical Dossier
+            val accent = Color(selected.accentHex)
+            val roleClassLabel =
+                when {
+                    selected.isBoss -> stringResource(R.string.unit_role_boss)
+                    selected.isAerial -> stringResource(R.string.unit_role_aerial)
+                    else -> stringResource(R.string.unit_role_ground)
+                }
+            val portraitDesc = stringResource(R.string.codex_unit_portrait_cd, selected.label)
+            Column(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color(0x66050B14))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .testTag("enemy_gallery_detail_card")
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xAA0C1522))
+                        .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                // Top header: Name + Role/Faction/Mutation Badges
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = selected.label.uppercase(Locale.US),
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.7.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            GalleryBadge(text = roleClassLabel, color = accent)
+                            GalleryBadge(text = selected.factionLabel, color = Color(selected.faction.accentHex))
+                            GalleryBadge(text = selected.mutationLabel, color = Color(0xFF42E8FF))
+                            GalleryBadge(text = selected.nativeArea.displayName.uppercase(Locale.US), color = Color(0xFF34E89E))
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "★".repeat(selected.threatTier.coerceIn(1, 5)),
+                            color = Color(0xFFFFD166),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Black,
+                        )
+                        Text(
+                            text = "${stringResource(R.string.stat_bounty)} +${selected.scoreValue}",
+                            color = Color(0xFF9AB4FF),
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                // Body: Side-by-side Crisp Villain Artwork Portrait + 5 Color-Coded Visual Stat Bars
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(102.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x77050B14))
+                                .border(1.4.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                .semantics { contentDescription = portraitDesc },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(id = selected.portraitRes),
+                            contentDescription = portraitDesc,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(Color(0xCC040911))
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = selected.attachmentLoadout,
+                                color = Color(0xFFD6E4F0),
+                                fontSize = 6.8.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    // 5 Color-Coded Visual Stat Bars
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        EnemyStatBar(
+                            label = stringResource(R.string.stat_hp),
+                            valueText = "${selected.baseHp.toInt()}",
+                            fraction = (selected.baseHp / 650f).coerceIn(0.08f, 1f),
+                            color = Color(0xFF39E68B),
+                        )
+                        EnemyStatBar(
+                            label = stringResource(R.string.stat_spd),
+                            valueText = String.format(Locale.US, "%.1f", selected.speed),
+                            fraction = (selected.speed / 14f).coerceIn(0.10f, 1f),
+                            color = Color(0xFF42E8FF),
+                        )
+                        EnemyStatBar(
+                            label = "ARMOR",
+                            valueText = "A${selected.armorRating}",
+                            fraction = (selected.armorRating / 5f).coerceIn(0.20f, 1f),
+                            color = Color(0xFF9AB4FF),
+                        )
+                        EnemyStatBar(
+                            label = stringResource(R.string.stat_dmg),
+                            valueText = "${selected.damagePerHit.toInt()}",
+                            fraction = (selected.damagePerHit / 42f).coerceIn(0.10f, 1f),
+                            color = Color(0xFFFF6B35),
+                        )
+                        EnemyStatBar(
+                            label = "EVO",
+                            valueText = "T${selected.evolutionTier}",
+                            fraction = (selected.evolutionTier / 5f).coerceIn(0.2f, 1f),
+                            color = Color(0xFFFFD166),
+                        )
+                    }
+                }
+
+                // Tactical Counter / Lore strip at bottom of dossier
+                Text(
+                    text = selected.tacticalTip,
+                    color = Color(0xFFB8CCE0),
+                    fontSize = 8.sp,
+                    lineHeight = 10.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x66050B14))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EnemyEvolutionInspector(
+    selectedBranch: EnemyEvolutionBranch?,
+    milestonesOnly: Boolean,
+    onSelectBranch: (EnemyEvolutionBranch?) -> Unit,
+    onToggleMilestonesOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val visibleTiers =
+        remember(selectedBranch, milestonesOnly) {
+            val base =
+                if (selectedBranch == null) {
+                    EnemyEvolutionCatalog.allTiers
+                } else {
+                    EnemyEvolutionCatalog.byBranch(selectedBranch)
+                }
+            if (milestonesOnly) base.filter { it.isMilestone } else base
+        }
+
+    Column(
+        modifier = modifier.fillMaxWidth().testTag("enemy_evolution_inspector"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            GalleryFilterChip(
+                label = "ALL (${EnemyEvolutionCatalog.totalEnemyUpgrades})",
+                selected = selectedBranch == null,
+                accent = Color(0xFFC084FC),
+                onClick = { onSelectBranch(null) },
             )
+            for (branch in EnemyEvolutionBranch.entries) {
+                GalleryFilterChip(
+                    label = "${branch.shortLabel} (200)",
+                    selected = selectedBranch == branch,
+                    accent = Color(branch.accentHex),
+                    modifier = Modifier.testTag("enemy_evo_branch_${branch.name}"),
+                    onClick = { onSelectBranch(branch) },
+                )
+            }
+            GalleryFilterChip(
+                label = if (milestonesOnly) "MILESTONES ONLY ✓" else "MILESTONES",
+                selected = milestonesOnly,
+                accent = Color(0xFFFFD166),
+                onClick = onToggleMilestonesOnly,
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            items(visibleTiers, key = { it.id }) { tier ->
+                val accent = Color(tier.branch.accentHex)
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (tier.isMilestone) accent.copy(alpha = 0.16f) else Color(0x880D1726))
+                            .border(
+                                width = if (tier.isMilestone) 1.4.dp else 1.dp,
+                                color = if (tier.isMilestone) accent else Color(0x28FFFFFF),
+                                shape = RoundedCornerShape(8.dp),
+                            ).padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GalleryBadge(text = "TIER #${tier.tierIndex}", color = accent)
+                            GalleryBadge(text = "${tier.branch.shortLabel} LV.${tier.branchLevel}", color = Color(0xFF4CD7F6))
+                            if (tier.isMilestone) {
+                                GalleryBadge(text = "MILESTONE", color = Color(0xFFFFD166))
+                            }
+                        }
+                        Text(
+                            text = tier.title,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = tier.effectSummary,
+                            color = Color(0xFFB8CCE0),
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = tier.visualMutationTag,
+                            color = accent,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            text = "+${tier.hpBonusPercent}% HP · +${tier.damageBonusPercent}% DMG",
+                            color = Color(0xFF9AB4FF),
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -446,7 +774,7 @@ private fun GalleryFilterChip(
         Text(
             text = label,
             color = if (selected) Color.White else Color(0xFFAEC2D6),
-            fontSize = 8.sp,
+            fontSize = 7.8.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
         )
@@ -464,14 +792,15 @@ private fun GalleryBadge(
                 .clip(RoundedCornerShape(5.dp))
                 .background(color.copy(alpha = 0.18f))
                 .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 5.dp, vertical = 2.dp),
     ) {
         Text(
             text = text,
             color = color,
-            fontSize = 8.sp,
+            fontSize = 7.5.sp,
             fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
         )
     }
 }
