@@ -1539,6 +1539,7 @@ class GameSimulation(
             applyMapSelection(dailyOperation.map)
             difficulty = dailyOperation.difficulty
             runRandom = Random(dailyOperation.seed)
+            activeSeed = dailyOperation.seed
         } else if (chapter != null) {
             applyMapSelection(chapter.map)
             runRandom = Random.Default
@@ -1546,7 +1547,7 @@ class GameSimulation(
             runRandom = Random.Default
         }
         clearDynamicEntities()
-        if (autoRandomizeDistrict && selectedMap.isCity) {
+        if (dailyOperation == null && autoRandomizeDistrict && selectedMap.isCity) {
             activeSeed = nextDistinctSeed(activeSeed)
         }
         TerrainHeightfield.activeMap = selectedMap
@@ -1867,6 +1868,11 @@ class GameSimulation(
                 } else {
                     emptyList()
                 },
+            activeSeed = activeSeed,
+            selectedShip = selectedShip,
+            activeStoryChapter = activeStoryChapter,
+            storyChapterAwarded = storyChapterAwarded,
+            activeDailyOperation = activeDailyOperation,
         )
     }
 
@@ -1874,7 +1880,14 @@ class GameSimulation(
         activeRunId += 1L
         clearDynamicEntities()
         selectedMap = checkpoint.map
+        activeSeed = checkpoint.activeSeed
         TerrainHeightfield.activeMap = checkpoint.map
+        TerrainHeightfield.activeSeed = checkpoint.activeSeed
+        selectedShip = checkpoint.selectedShip
+        activeStoryChapter = checkpoint.activeStoryChapter
+        storyChapterAwarded = checkpoint.storyChapterAwarded
+        activeDailyOperation = checkpoint.activeDailyOperation
+        runRandom = checkpoint.activeDailyOperation?.let { Random(it.seed) } ?: Random.Default
         canyonProps = buildCanyonProps()
         craters.clear()
         selectedSkin = checkpoint.skin
@@ -1899,6 +1912,10 @@ class GameSimulation(
         upgradeStacks.clear()
         upgradeStacks.putAll(checkpoint.upgradeStacks)
         activeUpgradesSnapshot = upgradeStacks.toMap()
+        baseTransformProgress = 1f
+        baseUpgradePulse = 0f
+        weaponController.reset(hangarUpgrades, upgradeStacks)
+        refreshWeaponAndModularBase(pulseUpgrade = false)
         fireCooldown = 0f
         salvosFiredInRun = if (wave > 1) 1 else 0
         clearBufferedFire()

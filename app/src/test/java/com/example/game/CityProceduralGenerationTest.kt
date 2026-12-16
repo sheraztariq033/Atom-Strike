@@ -207,6 +207,38 @@ class CityProceduralGenerationTest {
         assertNotEquals(beforeProps, simulation.canyonProps.map { Triple(it.x, it.y, it.z) })
     }
 
+    @Test
+    fun cairoAndNeoMoscow_produceDistinctSeededHeightsAndFlatSiloPad() {
+        val seedA = 0x123456L
+        val seedB = 0xFEDCBAL
+        for (city in listOf(BattleMap.CAIRO, BattleMap.NEO_MOSCOW)) {
+            assertEquals(
+                "$city must have 0f height at (SILO_X, SILO_Z) for seedA",
+                0f,
+                TerrainHeightfield.getHeight(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, city, seedA),
+                0.0001f,
+            )
+            assertEquals(
+                "$city must have 0f height at (SILO_X, SILO_Z) for seedB",
+                0f,
+                TerrainHeightfield.getHeight(TerrainHeightfield.SILO_X, TerrainHeightfield.SILO_Z, city, seedB),
+                0.0001f,
+            )
+
+            val heightsA = sampleTerrainGrid(city, seedA)
+            val heightsB = sampleTerrainGrid(city, seedB)
+            assertNotEquals("$city heightfield must vary across district seeds", heightsA, heightsB)
+            assertEquals("$city heightfield must be deterministic for the same seed", heightsA, sampleTerrainGrid(city, seedA))
+        }
+
+        // Verify CAIRO and NEO_MOSCOW have distinct urban terrain profiles for the same seed
+        assertNotEquals(
+            "CAIRO and NEO_MOSCOW should produce distinct heightfields for the same seed",
+            sampleTerrainGrid(BattleMap.CAIRO, seedA),
+            sampleTerrainGrid(BattleMap.NEO_MOSCOW, seedA),
+        )
+    }
+
     private fun sampleTerrainGrid(
         map: BattleMap,
         seed: Long,

@@ -4,9 +4,13 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
+import com.example.data.DailyOpsGenerator
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
+import com.example.data.HangarUpgradeRanks
 import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
+import com.example.data.StoryCampaignCatalog
 import com.example.data.UpgradeId
 import com.example.data.WarheadMode
 import org.junit.After
@@ -253,5 +257,101 @@ class GameSimulationCheckpointTest {
         sim.returnToTitle()
         sim.drainPendingCommands()
         assertNull(sim.captureCheckpoint())
+    }
+
+    @Test
+    fun `restoring checkpoint preserves seed, props, ship, story chapter, daily op, base, and weapon state`() {
+        val hangar =
+            HangarUpgradeRanks(
+                hullRank = 2,
+                shieldRank = 1,
+                fireRateRank = 2,
+                turretRank = 1,
+                warheadRank = 2,
+                reactorRank = 1,
+            )
+        val chapter = StoryCampaignCatalog.chapterForNumber(5)!!
+        val customSeed = 0x5A3C19L
+
+        val sim = GameSimulation(soundEngine)
+        sim.setTutorialCompleted(true)
+        sim.setShip(DefenseShip.TITAN_DREADNOUGHT)
+        sim.setHangarUpgrades(hangar)
+        sim.setAutoRandomizeDistrict(false)
+        sim.selectMap(BattleMap.CAIRO)
+        sim.setDistrictSeed(customSeed)
+        sim.startStoryChapter(chapter.chapterNumber, playRaidIntro = false)
+        sim.drainPendingCommands()
+
+        // Apply in-run upgrades via draft selection so weaponController and modularBaseState scale up
+        val pendingField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
+        pendingField.isAccessible = true
+        (pendingField.get(sim) as ArrayDeque<*>).clear()
+        sim.enemies.clear()
+        sim.step(0.016f)
+
+        val picked =
+            UpgradeId.RAPID_AUTOLOADER.let { id ->
+                com.example.data.UpgradeCatalog.all
+                    .first { it.id == id }
+            }
+        sim.selectUpgrade(picked)
+        sim.drainPendingCommands()
+
+        val expectedProps = sim.canyonProps.map { Triple(it.x, it.y, it.z) }
+        val expectedBaseState = sim.modularBaseState
+        val expectedMaxAmmo = sim.weaponController.maxAmmo
+        val capturedStoryCheckpoint = sim.captureCheckpoint()!!
+        assertEquals(customSeed, capturedStoryCheckpoint.activeSeed)
+        assertEquals(DefenseShip.TITAN_DREADNOUGHT, capturedStoryCheckpoint.selectedShip)
+        assertEquals(chapter, capturedStoryCheckpoint.activeStoryChapter)
+        assertNull(capturedStoryCheckpoint.activeDailyOperation)
+
+        // Restore into a fresh simulation configured with a different map/seed/ship
+        val restoredSim = GameSimulation(soundEngine)
+        restoredSim.setShip(DefenseShip.VANGUARD_SILO)
+        restoredSim.setHangarUpgrades(hangar)
+        restoredSim.selectMap(BattleMap.NEW_YORK)
+        restoredSim.setDistrictSeed(0x111111L)
+        restoredSim.drainPendingCommands()
+
+        restoredSim.restoreCheckpoint(capturedStoryCheckpoint)
+        restoredSim.drainPendingCommands()
+
+        assertEquals(customSeed, restoredSim.activeSeed)
+        assertEquals(customSeed, TerrainHeightfield.activeSeed)
+        assertEquals(BattleMap.CAIRO, restoredSim.selectedMap)
+        assertEquals(BattleMap.CAIRO, TerrainHeightfield.activeMap)
+        assertEquals(expectedProps, restoredSim.canyonProps.map { Triple(it.x, it.y, it.z) })
+        assertEquals(DefenseShip.TITAN_DREADNOUGHT, restoredSim.selectedShip)
+        assertEquals(chapter, restoredSim.activeStoryChapter)
+        assertNull(restoredSim.activeDailyOperation)
+        assertEquals(expectedBaseState.armorPlateTier, restoredSim.modularBaseState.armorPlateTier)
+        assertEquals(expectedBaseState.turretPodTier, restoredSim.modularBaseState.turretPodTier)
+        assertEquals(expectedBaseState.missilePodTier, restoredSim.modularBaseState.missilePodTier)
+        assertEquals(expectedBaseState.shieldEmitterTier, restoredSim.modularBaseState.shieldEmitterTier)
+        assertEquals(expectedBaseState.reactorCoreTier, restoredSim.modularBaseState.reactorCoreTier)
+        assertEquals(expectedMaxAmmo, restoredSim.weaponController.maxAmmo)
+        assertEquals(expectedMaxAmmo, restoredSim.weaponController.ammo)
+
+        // Also verify Daily Operation checkpoint capture and restore
+        val dailyOp = DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(20_555L))
+        val dailySim = GameSimulation(soundEngine)
+        dailySim.setShip(DefenseShip.VALKYRIE_GUNSHIP)
+        dailySim.setHangarUpgrades(hangar)
+        dailySim.startDailyOperation(dailyOp)
+        dailySim.drainPendingCommands()
+        val dailyCheckpoint = dailySim.captureCheckpoint()!!
+        assertEquals(dailyOp.seed, dailyCheckpoint.activeSeed)
+        assertEquals(DefenseShip.VALKYRIE_GUNSHIP, dailyCheckpoint.selectedShip)
+        assertEquals(dailyOp, dailyCheckpoint.activeDailyOperation)
+
+        val restoredDailySim = GameSimulation(soundEngine)
+        restoredDailySim.restoreCheckpoint(dailyCheckpoint)
+        restoredDailySim.drainPendingCommands()
+        assertEquals(dailyOp.seed, restoredDailySim.activeSeed)
+        assertEquals(dailyOp.seed, TerrainHeightfield.activeSeed)
+        assertEquals(DefenseShip.VALKYRIE_GUNSHIP, restoredDailySim.selectedShip)
+        assertEquals(dailyOp, restoredDailySim.activeDailyOperation)
     }
 }
