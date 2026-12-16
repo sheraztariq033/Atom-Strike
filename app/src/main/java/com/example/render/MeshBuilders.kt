@@ -135,10 +135,14 @@ object BakedTransformMatrix {
         sx: Float,
         sy: Float,
         sz: Float,
+        pitchDeg: Float = 0f,
+        rollDeg: Float = 0f,
     ) {
         setIdentity(m)
         translate(m, x, y, z)
         if (yawDeg != 0f) rotateY(m, yawDeg)
+        if (pitchDeg != 0f) rotateX(m, pitchDeg)
+        if (rollDeg != 0f) rotateZ(m, rollDeg)
         scale(m, sx, sy, sz)
     }
 }
@@ -604,13 +608,21 @@ object StaticSceneryBaker {
                     bakeIndustrialStackStatic(armor, m, prop)
                 }
 
-                PropKind.EMPIRE_SPIRE,
-                PropKind.BIG_BEN_TOWER,
-                PropKind.TOKYO_TOWER,
-                PropKind.EIFFEL_TOWER,
-                -> {
-                    Unit
-                } // Hero real-world landmarks drawn dynamically
+                PropKind.EMPIRE_SPIRE -> {
+                    bakeEmpireSpireStatic(cliff, m, prop, map)
+                }
+
+                PropKind.BIG_BEN_TOWER -> {
+                    bakeBigBenTowerStatic(cliff, m, prop)
+                }
+
+                PropKind.TOKYO_TOWER -> {
+                    bakeTokyoTowerStatic(armor, m, prop)
+                }
+
+                PropKind.EIFFEL_TOWER -> {
+                    bakeEiffelTowerStatic(armor, m, prop)
+                }
             }
         }
 
@@ -653,23 +665,44 @@ object StaticSceneryBaker {
                     PropKind.RADAR_TOWER -> 2
 
                     // Spinning radar dish + blinking beacon
-                    PropKind.EMPIRE_SPIRE -> 8
+                    PropKind.EMPIRE_SPIRE -> 1
 
-                    // Hero Empire State spire
-                    PropKind.BIG_BEN_TOWER -> 8
+                    // Pulsing summit beacon (structure baked)
+                    PropKind.BIG_BEN_TOWER -> 2
 
-                    // Hero Elizabeth Tower clockface
-                    PropKind.TOKYO_TOWER -> 8
+                    // Pulsing clock chamber + finial beacon (structure baked)
+                    PropKind.TOKYO_TOWER -> 1
 
-                    // Hero Tokyo lattice tower
-                    PropKind.EIFFEL_TOWER -> 8
+                    // Blinking summit beacon (structure baked)
+                    PropKind.EIFFEL_TOWER -> 1
 
-                    // Hero Eiffel lattice tower
+                    // Pulsing summit searchlight beacon (structure baked)
                     PropKind.BOULDER -> 0
 
                     PropKind.CRYSTAL_SPIRE -> 0
 
                     PropKind.STREET_PYLON -> 0
+                }
+        }
+        return count
+    }
+
+    /** Counts the dynamic scenery draw calls still issued during the directional shadow depth pass. */
+    fun countShadowDynamicSceneryDrawCalls(props: List<CanyonProp>): Int {
+        var count = 0
+        for (prop in props) {
+            count +=
+                when (prop.kind) {
+                    PropKind.LAVA_VENT -> 1
+
+                    // Solid basalt cone (magma core skipped in shadow pass)
+                    PropKind.RADAR_TOWER -> 1
+
+                    // Solid spinning radar dish bar (warning beacon skipped in shadow pass)
+                    PropKind.BIG_BEN_TOWER -> 1
+
+                    // Pulsing solid clock chamber (finial beacon skipped in shadow pass)
+                    else -> 0
                 }
         }
         return count
@@ -1307,6 +1340,209 @@ object StaticSceneryBaker {
         out.addPart(boxRaw, m, nr, ng, nb, nr * 2.8f, ng * 2.4f, nb * 2.6f, 0.15f, 0.2f, 0f)
         BakedTransformMatrix.setTransform(m, x, y + deckH - 0.65f, z, prop.yawDeg, fullSpan * 0.96f, 0.24f, 2.95f * prop.scaleZ)
         out.addPart(boxRaw, m, nr, ng, nb, nr * 2.2f, ng * 2.0f, nb * 2.2f, 0.15f, 0.2f, 0f)
+    }
+
+    /** New York — Empire Spire: stepped Art Deco limestone-and-steel skyscraper (summit beacon stays dynamic). */
+    private fun bakeEmpireSpireStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, 0)
+
+        // Wide Art Deco base podium
+        val baseH = h * 0.18f
+        BakedTransformMatrix.setTransform(m, x, y + baseH * 0.5f, z, prop.yawDeg, w * 1.16f, baseH, d * 1.12f)
+        out.addPart(boxRaw, m, 0.42f, 0.46f, 0.54f, 0.04f, 0.08f, 0.12f, 0.62f, 0.42f, 0.84f)
+
+        // Lower main shaft
+        val tier1H = h * 0.38f
+        BakedTransformMatrix.setTransform(m, x, y + baseH + tier1H * 0.5f, z, prop.yawDeg, w * 0.88f, tier1H, d * 0.86f)
+        out.addPart(boxRaw, m, 0.54f, 0.58f, 0.66f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.72f, 0.30f, 0.92f)
+
+        // Mid Art Deco setback
+        val tier2H = h * 0.20f
+        val tier2Base = y + baseH + tier1H
+        BakedTransformMatrix.setTransform(m, x, tier2Base + tier2H * 0.5f, z, prop.yawDeg, w * 0.62f, tier2H, d * 0.62f)
+        out.addPart(boxRaw, m, 0.62f, 0.66f, 0.74f, nr * 0.20f, ng * 0.20f, nb * 0.24f, 0.78f, 0.26f, 0.88f)
+
+        // Illuminated crown lantern & observation deck band
+        val crownH = h * 0.10f
+        val crownBase = tier2Base + tier2H
+        BakedTransformMatrix.setTransform(m, x, crownBase + crownH * 0.5f, z, prop.yawDeg, w * 0.38f, crownH, d * 0.38f)
+        out.addPart(boxRaw, m, 0.78f, 0.84f, 0.92f, nr * 1.5f, ng * 1.5f, nb * 1.6f, 0.85f, 0.22f, 0.40f)
+
+        // Twin glowing Art Deco setback trim rings
+        BakedTransformMatrix.setTransform(m, x, tier2Base + 0.2f, z, prop.yawDeg, w * 0.92f, 0.42f, d * 0.90f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.4f, ng * 2.4f, nb * 2.4f, 0.2f, 0.2f, 0f)
+        BakedTransformMatrix.setTransform(m, x, crownBase + crownH, z, prop.yawDeg, w * 0.42f, 0.38f, d * 0.42f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.8f, ng * 2.8f, nb * 2.8f, 0.2f, 0.2f, 0f)
+
+        // Tapered Art Deco mooring mast + broadcast needle
+        val needleBase = crownBase + crownH
+        val needleH = h * 0.24f
+        BakedTransformMatrix.setTransform(m, x, needleBase + needleH * 0.5f, z, 0f, 0.42f, needleH, 0.42f)
+        out.addPart(coneRaw, m, 0.82f, 0.86f, 0.92f, nr * 0.6f, ng * 0.6f, nb * 0.8f, 0.90f, 0.20f, 0.25f)
+    }
+
+    /** London — Elizabeth Tower (Big Ben): Gothic sandstone clock tower (pulsing clock chamber & finial beacon stay dynamic). */
+    private fun bakeBigBenTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+
+        // Reinforced Westminster stone plinth
+        val plinthH = h * 0.12f
+        BakedTransformMatrix.setTransform(m, x, y + plinthH * 0.5f, z, prop.yawDeg, w * 1.18f, plinthH, d * 1.18f)
+        out.addPart(boxRaw, m, 0.46f, 0.42f, 0.36f, 0f, 0f, 0f, 0.25f, 0.72f, 0.90f)
+
+        // Main Gothic sandstone clock shaft
+        val shaftH = h * 0.52f
+        val shaftBase = y + plinthH
+        BakedTransformMatrix.setTransform(m, x, shaftBase + shaftH * 0.5f, z, prop.yawDeg, w * 0.86f, shaftH, d * 0.86f)
+        out.addPart(boxRaw, m, 0.68f, 0.60f, 0.46f, 0.12f, 0.09f, 0.05f, 0.30f, 0.62f, 0.92f)
+
+        // Belfry gallery collar (clock chamber between shaftBase + shaftH and belfryBase stays dynamic)
+        val clockH = h * 0.14f
+        val belfryBase = shaftBase + shaftH + clockH
+        BakedTransformMatrix.setTransform(m, x, belfryBase + h * 0.03f, z, prop.yawDeg, w * 0.78f, h * 0.06f, d * 0.78f)
+        out.addPart(boxRaw, m, 0.42f, 0.38f, 0.34f, 0.08f, 0.06f, 0.04f, 0.45f, 0.55f, 0.75f)
+
+        // Steep Gothic slate spire roof
+        val spireH = h * 0.24f
+        BakedTransformMatrix.setTransform(
+            m,
+            x,
+            belfryBase + h * 0.06f + spireH * 0.5f,
+            z,
+            prop.yawDeg + 45f,
+            w * 0.72f,
+            spireH,
+            d * 0.72f,
+        )
+        out.addPart(coneRaw, m, 0.26f, 0.30f, 0.34f, 0.04f, 0.05f, 0.06f, 0.65f, 0.38f, 0.55f)
+    }
+
+    /** Tokyo — Tokyo Tower: vermilion-and-white splayed lattice tower (summit beacon stays dynamic). */
+    private fun bakeTokyoTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val halfFoot = w * 0.42f
+        val deck1Y = y + h * 0.42f
+        val deck2Y = y + h * 0.72f
+        val pulse = 0.82f
+
+        // Four angled vermilion steel legs converging toward the main observation deck
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                BakedTransformMatrix.setTransform(
+                    m,
+                    x + sx * halfFoot * 0.62f,
+                    y + h * 0.22f,
+                    z + sz * halfFoot * 0.62f,
+                    prop.yawDeg,
+                    w * 0.16f,
+                    h * 0.48f,
+                    w * 0.16f,
+                    pitchDeg = -sz * 13f,
+                    rollDeg = sx * 13f,
+                )
+                out.addPart(boxRaw, m, 0.94f, 0.26f, 0.14f, 0.42f * pulse, 0.10f * pulse, 0.04f, 0.76f, 0.34f, 0.45f)
+            }
+        }
+
+        // Main observation deck (white & warm amber illuminated collar)
+        BakedTransformMatrix.setTransform(m, x, deck1Y, z, prop.yawDeg, w * 0.58f, h * 0.08f, w * 0.58f)
+        out.addPart(boxRaw, m, 0.96f, 0.94f, 0.90f, 1.35f * pulse, 0.78f * pulse, 0.28f * pulse, 0.55f, 0.28f, 0.35f)
+
+        // Upper tapered vermilion/white lattice shaft
+        val upperH = h * 0.30f
+        BakedTransformMatrix.setTransform(m, x, deck1Y + upperH * 0.5f, z, prop.yawDeg, w * 0.28f, upperH, w * 0.28f)
+        out.addPart(coneRaw, m, 0.96f, 0.30f, 0.16f, 0.48f * pulse, 0.14f * pulse, 0.06f, 0.80f, 0.32f, 0.40f)
+
+        // Top observation deck
+        BakedTransformMatrix.setTransform(m, x, deck2Y, z, prop.yawDeg, w * 0.30f, h * 0.06f, w * 0.30f)
+        out.addPart(boxRaw, m, 0.98f, 0.96f, 0.92f, 1.5f * pulse, 0.92f * pulse, 0.34f * pulse, 0.55f, 0.25f, 0.30f)
+
+        // Tall white-and-vermilion broadcast antenna spire
+        val spireH = h * 0.28f
+        BakedTransformMatrix.setTransform(m, x, deck2Y + spireH * 0.5f, z, 0f, 0.38f, spireH, 0.38f)
+        out.addPart(cylRaw, m, 0.96f, 0.94f, 0.92f, 0.35f, 0.20f, 0.12f, 0.88f, 0.24f, 0.25f)
+    }
+
+    /** Paris — Eiffel Tower: 4-legged wrought-iron lattice arch base and tapered spire (summit beacon stays dynamic). */
+    private fun bakeEiffelTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val halfFoot = w * 0.46f
+        val deck1Y = y + h * 0.26f
+        val deck2Y = y + h * 0.52f
+        val shimmer = 0.84f
+
+        // Four sweeping splayed wrought-iron legs
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                BakedTransformMatrix.setTransform(
+                    m,
+                    x + sx * halfFoot * 0.66f,
+                    y + h * 0.14f,
+                    z + sz * halfFoot * 0.66f,
+                    prop.yawDeg,
+                    w * 0.17f,
+                    h * 0.32f,
+                    w * 0.17f,
+                    pitchDeg = -sz * 18f,
+                    rollDeg = sx * 18f,
+                )
+                out.addPart(boxRaw, m, 0.38f, 0.34f, 0.30f, 0.22f * shimmer, 0.16f * shimmer, 0.06f, 0.82f, 0.36f, 0.55f)
+            }
+        }
+
+        // First-level viewing deck with champagne golden floodlights
+        BakedTransformMatrix.setTransform(m, x, deck1Y, z, prop.yawDeg, w * 0.72f, h * 0.055f, w * 0.72f)
+        out.addPart(boxRaw, m, 0.56f, 0.48f, 0.36f, 1.35f * shimmer, 0.98f * shimmer, 0.36f * shimmer, 0.72f, 0.30f, 0.45f)
+
+        // Mid-section converging lattice legs
+        val midH = h * 0.26f
+        BakedTransformMatrix.setTransform(m, x, deck1Y + midH * 0.5f, z, prop.yawDeg, w * 0.48f, midH, w * 0.48f)
+        out.addPart(coneRaw, m, 0.40f, 0.36f, 0.32f, 0.32f * shimmer, 0.24f * shimmer, 0.09f, 0.80f, 0.36f, 0.55f)
+
+        // Second-level observation deck
+        BakedTransformMatrix.setTransform(m, x, deck2Y, z, prop.yawDeg, w * 0.40f, h * 0.05f, w * 0.40f)
+        out.addPart(boxRaw, m, 0.62f, 0.54f, 0.40f, 1.55f * shimmer, 1.15f * shimmer, 0.42f * shimmer, 0.72f, 0.28f, 0.40f)
+
+        // Slender tapered upper tower + summit spire
+        val upperH = h * 0.46f
+        BakedTransformMatrix.setTransform(m, x, deck2Y + upperH * 0.5f, z, prop.yawDeg, w * 0.26f, upperH, w * 0.26f)
+        out.addPart(coneRaw, m, 0.46f, 0.42f, 0.36f, 0.46f * shimmer, 0.34f * shimmer, 0.14f, 0.84f, 0.32f, 0.45f)
     }
 }
 
