@@ -515,6 +515,50 @@ $GLSL_SHADOW_PCF
         }
     """
 
+    const val SHADOW_DEPTH_INSTANCED_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 3) in mat4 aInstModel;
+
+        uniform mat4 uLightViewProj;
+
+        void main() {
+            gl_Position = uLightViewProj * (aInstModel * vec4(aPos, 1.0));
+        }
+    """
+
+    const val ENTITY_INSTANCED_VERTEX = """#version 300 es
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in mat4 aInstModel;
+        layout(location = 7) in vec3 aInstAlbedo;
+        layout(location = 8) in vec3 aInstEmissive;
+        layout(location = 9) in vec3 aInstMaterial;
+
+        uniform mat4 uViewProj;
+        uniform mat4 uLightViewProj;
+
+        out vec3 vWorldPos;
+        out vec3 vNormal;
+        out vec2 vUv;
+        out vec3 vAlbedo;
+        out vec3 vEmissive;
+        out vec3 vMaterial;
+        out vec4 vLightSpacePos;
+
+        void main() {
+            vec4 wp = aInstModel * vec4(aPos, 1.0);
+            vWorldPos = wp.xyz;
+            vNormal = mat3(aInstModel) * aNormal;
+            vUv = aUv;
+            vAlbedo = aInstAlbedo;
+            vEmissive = aInstEmissive;
+            vMaterial = aInstMaterial;
+            vLightSpacePos = uLightViewProj * wp;
+            gl_Position = uViewProj * wp;
+        }
+    """
+
     // =========================================================================
     // 3C. HDR BLOOM & ACES TONE-MAPPING COMPOSITE POST-PROCESSING SHADERS
     // =========================================================================

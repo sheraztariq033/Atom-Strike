@@ -73,6 +73,7 @@ class AtomStrikeRenderer(
     private var skyProg = 0
     private var terrainProg = 0
     private var entityProg = 0
+    private var entityInstancedProg = 0
     private var staticEntityProg = 0
     private var shieldProg = 0
     private var vfxProg = 0
@@ -81,6 +82,7 @@ class AtomStrikeRenderer(
     private var shadowProg = 0
     private var staticShadowProg = 0
     private var shadowDepthProg = 0
+    private var shadowDepthInstancedProg = 0
     private var bloomBrightProg = 0
     private var bloomBlurProg = 0
     private var compositeProg = 0
@@ -127,6 +129,16 @@ class AtomStrikeRenderer(
 
     private var uShadowDepthModel = -1
     private var uShadowDepthLightViewProj = -1
+    private var uShadowDepthInstLightViewProj = -1
+
+    private var entityInstancedLights: LightUniforms? = null
+    private var uEntityInstViewProj = -1
+    private var uEntityInstLightViewProj = -1
+    private var uEntityInstArmorTex = -1
+    private var uEntityInstArmorSurfaceTex = -1
+    private var uEntityInstShadowMap = -1
+    private var uEntityInstShadowEnabled = -1
+    private var uEntityInstShadowTexelSize = -1
 
     private var uBrightSceneTex = -1
     private var uBrightThreshold = -1
@@ -250,6 +262,13 @@ class AtomStrikeRenderer(
     private lateinit var ringMesh: GlMesh
     private lateinit var shadowDiscMesh: GlMesh
 
+    // Instanced dynamic PBR entities (player base, enemies, depots, supply pods, missiles, meteors)
+    private val dynamicEntityBatch = DynamicEntityBatchBuilder()
+    private val dynamicEntityInstVaos = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
+    private val dynamicEntityInstVbos = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
+    private val dynamicEntityVboCapacities = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
+    private var instancedDynamicReady = false
+
     // Instanced VFX particles + ambient dust GPU buffer and reusable direct native buffer
     private var particleInstanceVbo = 0
     private var particleVboCapacity = 0
@@ -370,19 +389,28 @@ class AtomStrikeRenderer(
         skyProg = 0
         terrainProg = 0
         entityProg = 0
+        entityInstancedProg = 0
         staticEntityProg = 0
         shieldProg = 0
         vfxProg = 0
         shadowProg = 0
         staticShadowProg = 0
         shadowDepthProg = 0
+        shadowDepthInstancedProg = 0
         bloomBrightProg = 0
         bloomBlurProg = 0
         compositeProg = 0
         weatherProg = 0
         terrainLights = null
         entityLights = null
+        entityInstancedLights = null
         staticEntityLights = null
+        instancedDynamicReady = false
+        for (i in 0 until DynamicEntityBatchBuilder.BUCKET_COUNT) {
+            dynamicEntityInstVaos[i] = 0
+            dynamicEntityInstVbos[i] = 0
+            dynamicEntityVboCapacities[i] = 0
+        }
         coreShaderFailureNotified = false
         armorTexUploaded = false
         mechTexUploaded = false
@@ -458,6 +486,11 @@ class AtomStrikeRenderer(
                 // Stage 2: Shadow + ShadowDepth + VFX shaders & lightweight geometric primitives
                 shadowProg = GlShaders.createProgram(GlShaders.SHADOW_VERTEX, GlShaders.SHADOW_FRAGMENT)
                 shadowDepthProg = GlShaders.createProgram(GlShaders.SHADOW_DEPTH_VERTEX, GlShaders.SHADOW_DEPTH_FRAGMENT)
+                shadowDepthInstancedProg =
+                    GlShaders.createProgram(GlShaders.SHADOW_DEPTH_INSTANCED_VERTEX, GlShaders.SHADOW_DEPTH_FRAGMENT)
+                if (shadowDepthInstancedProg == 0) {
+                    Log.w(TAG, "Instanced shadow depth shader unavailable; falling back to unbatched drawMeshPbr path")
+                }
                 vfxProg = GlShaders.createProgram(GlShaders.VFX_VERTEX, GlShaders.VFX_FRAGMENT)
                 vfxInstancedProg =
                     GlShaders.createProgram(
@@ -542,6 +575,20 @@ class AtomStrikeRenderer(
                     notifyCoreShaderFailure("staticEntity")
                 }
 
+                entityInstancedProg = GlShaders.createProgram(GlShaders.ENTITY_INSTANCED_VERTEX, GlShaders.STATIC_ENTITY_FRAGMENT)
+                if (entityInstancedProg != 0) {
+                    entityInstancedLights = LightUniforms(entityInstancedProg)
+                    uEntityInstViewProj = GLES30.glGetUniformLocation(entityInstancedProg, "uViewProj")
+                    uEntityInstLightViewProj = GLES30.glGetUniformLocation(entityInstancedProg, "uLightViewProj")
+                    uEntityInstArmorTex = GLES30.glGetUniformLocation(entityInstancedProg, "uArmorTex")
+                    uEntityInstArmorSurfaceTex = GLES30.glGetUniformLocation(entityInstancedProg, "uArmorSurfaceTex")
+                    uEntityInstShadowMap = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowMap")
+                    uEntityInstShadowEnabled = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowEnabled")
+                    uEntityInstShadowTexelSize = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowTexelSize")
+                } else {
+                    Log.w(TAG, "Instanced entity shader unavailable; falling back to unbatched drawMeshPbr path")
+                }
+
                 staticShadowProg = GlShaders.createProgram(GlShaders.STATIC_SHADOW_VERTEX, GlShaders.STATIC_SHADOW_FRAGMENT)
                 if (staticShadowProg != 0) {
                     uStaticShadowViewProj = GLES30.glGetUniformLocation(staticShadowProg, "uViewProj")
@@ -600,6 +647,7 @@ class AtomStrikeRenderer(
                     uWeatherAlpha = GLES30.glGetUniformLocation(weatherProg, "uAlpha")
                 }
                 sphereMesh = MeshBuilders.createSphere(12, 18)
+                initDynamicEntityInstancing()
                 initShadowMapFbo()
                 initHdrAndBloomFbos(viewportW, viewportH)
                 initWeatherParticleMesh()
@@ -648,6 +696,10 @@ class AtomStrikeRenderer(
         if (shadowDepthProg != 0) {
             uShadowDepthModel = GLES30.glGetUniformLocation(shadowDepthProg, "uModel")
             uShadowDepthLightViewProj = GLES30.glGetUniformLocation(shadowDepthProg, "uLightViewProj")
+        }
+
+        if (shadowDepthInstancedProg != 0) {
+            uShadowDepthInstLightViewProj = GLES30.glGetUniformLocation(shadowDepthInstancedProg, "uLightViewProj")
         }
     }
 
@@ -757,7 +809,12 @@ class AtomStrikeRenderer(
         updateCamera(dt)
         collectDynamicLights()
 
-        // 1. Single-cascade 1024x1024 directional depth shadow map aligned with atmosphere.sunDir
+        // 1. Collect & upload dynamic entity instance batches once per frame (reused by shadow & main passes)
+        if (isDynamicEntityInstancingAvailable()) {
+            collectAndUploadDynamicEntityBatches()
+        }
+
+        // 2. Single-cascade 1024x1024 directional depth shadow map aligned with atmosphere.sunDir
         val atm = simulation.atmosphere
         ShadowMapMath.computeLightViewProj(
             atm.sunDirX,
@@ -1214,7 +1271,12 @@ class AtomStrikeRenderer(
                 staticCliffMesh?.draw()
                 staticArmorMesh?.draw()
             }
-            drawAllEntityGeometry()
+            drawDynamicSceneryGeometry()
+            if (isDynamicEntityInstancingAvailable()) {
+                drawDynamicEntitiesShadowInstanced()
+            } else {
+                drawDynamicEntitiesUnbatched()
+            }
         } finally {
             shadowDepthPass = false
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
@@ -1339,6 +1401,13 @@ class AtomStrikeRenderer(
             }
         }
 
+        // 1. GPU-instanced dynamic PBR entities (base, enemies, depots, pods, missiles, meteors)
+        val useInstancedDynamic = isDynamicEntityInstancingAvailable()
+        if (useInstancedDynamic) {
+            drawDynamicEntitiesMainInstanced(invShadow)
+        }
+
+        // 2. Unbatched dynamic scenery beacons/landmarks (and fallback for dynamic entities if instancing unavailable)
         if (entityProg == 0) return
         val lights = entityLights ?: return
         GLES30.glUseProgram(entityProg)
@@ -1353,7 +1422,238 @@ class AtomStrikeRenderer(
         GLES30.glUniform2f(uEntityShadowTexelSize, invShadow, invShadow)
         GLES30.glUniform1f(uEntityFacadeMode, 0f)
 
-        drawAllEntityGeometry()
+        drawDynamicSceneryGeometry()
+        if (!useInstancedDynamic) {
+            drawDynamicEntitiesUnbatched()
+        }
+    }
+
+    internal fun isDynamicEntityInstancingAvailable(): Boolean =
+        instancedDynamicReady &&
+            entityInstancedProg != 0 &&
+            shadowDepthInstancedProg != 0 &&
+            entityInstancedLights != null
+
+    private fun meshForDynamicKind(kind: DynamicEntityBatchBuilder.MeshKind): GlMesh =
+        when (kind) {
+            DynamicEntityBatchBuilder.MeshKind.BOX -> boxMesh
+            DynamicEntityBatchBuilder.MeshKind.ARMORED_HULL -> armoredHullMesh
+            DynamicEntityBatchBuilder.MeshKind.SPHERE -> sphereMesh
+            DynamicEntityBatchBuilder.MeshKind.CYL -> cylMesh
+            DynamicEntityBatchBuilder.MeshKind.CONE -> coneMesh
+            DynamicEntityBatchBuilder.MeshKind.BOULDER -> boulderMesh
+        }
+
+    private fun initDynamicEntityInstancing() {
+        releaseDynamicEntityInstancing()
+        val bucketCount = DynamicEntityBatchBuilder.BUCKET_COUNT
+        GLES30.glGenVertexArrays(bucketCount, dynamicEntityInstVaos, 0)
+        GLES30.glGenBuffers(bucketCount, dynamicEntityInstVbos, 0)
+
+        val geoStride = 8 * 4 // 3 pos + 3 normal + 2 uv
+        val instStride = DynamicEntityBatchBuilder.INSTANCE_STRIDE_BYTES
+
+        for (i in 0 until bucketCount) {
+            val bucket = dynamicEntityBatch.bucketAt(i)
+            val mesh = meshForDynamicKind(bucket.meshKind)
+            val vao = dynamicEntityInstVaos[i]
+            val instVbo = dynamicEntityInstVbos[i]
+            dynamicEntityVboCapacities[i] = bucket.capacity
+
+            GLES30.glBindVertexArray(vao)
+
+            // Share existing primitive mesh geometry VBO & IBO without mutating mesh.vao
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, mesh.vbo)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.ibo)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, geoStride, 0)
+            GLES30.glEnableVertexAttribArray(1)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, geoStride, 3 * 4)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, geoStride, 6 * 4)
+
+            // Per-instance STREAM_DRAW buffer: mat4 (locs 3..6), albedo (7), emissive (8), material (9)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bucket.capacity * instStride, null, GLES30.GL_STREAM_DRAW)
+
+            for (col in 0 until 4) {
+                val loc = 3 + col
+                GLES30.glEnableVertexAttribArray(loc)
+                GLES30.glVertexAttribPointer(loc, 4, GLES30.GL_FLOAT, false, instStride, col * 16)
+                GLES30.glVertexAttribDivisor(loc, 1)
+            }
+            GLES30.glEnableVertexAttribArray(7)
+            GLES30.glVertexAttribPointer(7, 3, GLES30.GL_FLOAT, false, instStride, 16 * 4)
+            GLES30.glVertexAttribDivisor(7, 1)
+
+            GLES30.glEnableVertexAttribArray(8)
+            GLES30.glVertexAttribPointer(8, 3, GLES30.GL_FLOAT, false, instStride, 19 * 4)
+            GLES30.glVertexAttribDivisor(8, 1)
+
+            GLES30.glEnableVertexAttribArray(9)
+            GLES30.glVertexAttribPointer(9, 3, GLES30.GL_FLOAT, false, instStride, 22 * 4)
+            GLES30.glVertexAttribDivisor(9, 1)
+
+            GLES30.glBindVertexArray(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        }
+        instancedDynamicReady = true
+    }
+
+    internal fun releaseDynamicEntityInstancing() {
+        val bucketCount = DynamicEntityBatchBuilder.BUCKET_COUNT
+        var hasVaos = false
+        var hasVbos = false
+        for (i in 0 until bucketCount) {
+            if (dynamicEntityInstVaos[i] != 0) hasVaos = true
+            if (dynamicEntityInstVbos[i] != 0) hasVbos = true
+        }
+        if (hasVaos) {
+            GLES30.glDeleteVertexArrays(bucketCount, dynamicEntityInstVaos, 0)
+        }
+        if (hasVbos) {
+            GLES30.glDeleteBuffers(bucketCount, dynamicEntityInstVbos, 0)
+        }
+        for (i in 0 until bucketCount) {
+            dynamicEntityInstVaos[i] = 0
+            dynamicEntityInstVbos[i] = 0
+            dynamicEntityVboCapacities[i] = 0
+        }
+        instancedDynamicReady = false
+    }
+
+    private fun collectAndUploadDynamicEntityBatches() {
+        dynamicEntityBatch.collectFrame(
+            selectedShip = simulation.selectedShip,
+            selectedSkin = simulation.selectedSkin,
+            modularBaseState = simulation.modularBaseState,
+            siloRecoil = simulation.siloRecoil,
+            leftTurretYaw = simulation.leftTurretYaw,
+            rightTurretYaw = simulation.rightTurretYaw,
+            worldTime = simulation.worldTime,
+            reducedMotionEnabled = simulation.reducedMotionEnabled,
+            enemies = simulation.enemies,
+            fuelDepots = simulation.fuelDepots,
+            supplyPods = simulation.supplyPods,
+            missiles = simulation.missiles,
+            meteors = simulation.meteors,
+        )
+
+        val instStride = DynamicEntityBatchBuilder.INSTANCE_STRIDE_BYTES
+        var boundAny = false
+        for (i in 0 until DynamicEntityBatchBuilder.BUCKET_COUNT) {
+            val bucket = dynamicEntityBatch.bucketAt(i)
+            val count = bucket.instanceCount
+            if (count <= 0) continue
+            val vbo = dynamicEntityInstVbos[i]
+            if (vbo == 0) continue
+
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+            boundAny = true
+            if (dynamicEntityVboCapacities[i] < bucket.capacity) {
+                dynamicEntityVboCapacities[i] = bucket.capacity
+                GLES30.glBufferData(
+                    GLES30.GL_ARRAY_BUFFER,
+                    bucket.capacity * instStride,
+                    null,
+                    GLES30.GL_STREAM_DRAW,
+                )
+            }
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, count * instStride, bucket.buffer)
+        }
+        if (boundAny) {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        }
+    }
+
+    private fun drawDynamicEntitiesShadowInstanced() {
+        if (shadowDepthInstancedProg == 0) return
+        var programBound = false
+        for (i in 0 until DynamicEntityBatchBuilder.BUCKET_COUNT) {
+            val bucket = dynamicEntityBatch.bucketAt(i)
+            val count = bucket.instanceCount
+            if (count <= 0) continue
+            val vao = dynamicEntityInstVaos[i]
+            if (vao == 0) continue
+
+            if (!programBound) {
+                GLES30.glUseProgram(shadowDepthInstancedProg)
+                GLES30.glUniformMatrix4fv(uShadowDepthInstLightViewProj, 1, false, lightViewProjMatrix, 0)
+                programBound = true
+            }
+            val mesh = meshForDynamicKind(bucket.meshKind)
+            GLES30.glBindVertexArray(vao)
+            GLES30.glDrawElementsInstanced(
+                GLES30.GL_TRIANGLES,
+                mesh.indexCount,
+                GLES30.GL_UNSIGNED_INT,
+                0,
+                count,
+            )
+            GLES30.glBindVertexArray(0)
+        }
+    }
+
+    private fun drawDynamicEntitiesMainInstanced(invShadow: Float) {
+        val lights = entityInstancedLights ?: return
+        if (entityInstancedProg == 0) return
+
+        var programBound = false
+        for (groupIdx in 0 until DynamicEntityBatchBuilder.TEXTURE_GROUP_COUNT) {
+            val baseBucket = groupIdx * DynamicEntityBatchBuilder.MESH_KIND_COUNT
+            var groupHasInstances = false
+            for (m in 0 until DynamicEntityBatchBuilder.MESH_KIND_COUNT) {
+                if (dynamicEntityBatch.bucketAt(baseBucket + m).instanceCount > 0) {
+                    groupHasInstances = true
+                    break
+                }
+            }
+            if (!groupHasInstances) continue
+
+            if (!programBound) {
+                GLES30.glUseProgram(entityInstancedProg)
+                GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, viewProjMatrix, 0)
+                GLES30.glUniformMatrix4fv(uEntityInstLightViewProj, 1, false, lightViewProjMatrix, 0)
+                bindLightingUniforms(lights)
+
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+                GLES30.glUniform1i(uEntityInstShadowMap, 2)
+                GLES30.glUniform1f(uEntityInstShadowEnabled, if (shadowMapReady) 1f else 0f)
+                GLES30.glUniform2f(uEntityInstShadowTexelSize, invShadow, invShadow)
+                GLES30.glUniform1i(uEntityInstArmorTex, 0)
+                GLES30.glUniform1i(uEntityInstArmorSurfaceTex, 1)
+                programBound = true
+            }
+
+            // Bind diffuse + surface PBR maps once per texture group (texArmor or texMech)
+            val diffuseTex = if (groupIdx == DynamicEntityBatchBuilder.TextureGroup.ARMOR.index) texArmor else texMech
+            val surfaceTex = if (groupIdx == DynamicEntityBatchBuilder.TextureGroup.ARMOR.index) texArmorSurface else texMechSurface
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, diffuseTex)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, surfaceTex)
+
+            for (m in 0 until DynamicEntityBatchBuilder.MESH_KIND_COUNT) {
+                val bucketIdx = baseBucket + m
+                val bucket = dynamicEntityBatch.bucketAt(bucketIdx)
+                val count = bucket.instanceCount
+                if (count <= 0) continue
+                val vao = dynamicEntityInstVaos[bucketIdx]
+                if (vao == 0) continue
+
+                val mesh = meshForDynamicKind(bucket.meshKind)
+                GLES30.glBindVertexArray(vao)
+                GLES30.glDrawElementsInstanced(
+                    GLES30.GL_TRIANGLES,
+                    mesh.indexCount,
+                    GLES30.GL_UNSIGNED_INT,
+                    0,
+                    count,
+                )
+                GLES30.glBindVertexArray(0)
+            }
+        }
     }
 
     private fun bindEntityMaterialTextures(
@@ -1370,7 +1670,7 @@ class AtomStrikeRenderer(
         GLES30.glUniform1i(uEntityArmorSurfaceTex, 1)
     }
 
-    private fun drawAllEntityGeometry() {
+    private fun drawDynamicSceneryGeometry() {
         // 1. Theater Environmental Dressing (Skyscrapers with procedural window facade, Crystals, Lava Vents, Ruins, Boulders)
         bindEntityMaterialTextures(texCliff, texCliffSurface)
         val bMap = simulation.selectedMap
@@ -1397,7 +1697,7 @@ class AtomStrikeRenderer(
             }
         }
 
-        // 2. Dynamic time-dependent scenery sub-parts & lattice landmarks using texArmor + Nuclear Silo
+        // 2. Dynamic time-dependent scenery sub-parts & lattice landmarks using texArmor
         bindEntityMaterialTextures(texArmor, texArmorSurface)
         for (prop in simulation.canyonProps) {
             when (prop.kind) {
@@ -1418,9 +1718,14 @@ class AtomStrikeRenderer(
                 else -> Unit
             }
         }
+    }
+
+    /** Fallback unbatched submission path used if instanced dynamic entity shaders fail to compile/link. */
+    private fun drawDynamicEntitiesUnbatched() {
+        bindEntityMaterialTextures(texArmor, texArmorSurface)
         drawNuclearSilo()
 
-        // 3. Robotic Invaders, Bosses, Fuel Depots, Supply Pods & Missiles (High-tech carbon-weave mech chassis texture)
+        // Robotic Invaders, Bosses, Fuel Depots, Supply Pods, Missiles & Meteors (High-tech carbon-weave mech chassis texture)
         bindEntityMaterialTextures(texMech, texMechSurface)
         for (e in simulation.enemies) drawEnemy(e)
         for (depot in simulation.fuelDepots) drawFuelDepot(depot.x, depot.y, depot.z, depot.pulsePhase)

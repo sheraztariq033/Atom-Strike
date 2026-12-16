@@ -314,6 +314,77 @@ class RendererLifecycleAndShaderGuardTest {
         assertTrue("Clicking Retry must invoke onRetry callback", retried)
     }
 
+    @Test
+    fun instancedEntityShaderFailure_fallsBackCleanlyToUnbatchedPathWithoutCoreFailure() {
+        val instancedShaderMarkers = listOf("aInstAlbedo", "in mat4 aInstModel")
+        for (marker in instancedShaderMarkers) {
+            ShadowGLES30.reset()
+            ShadowGLES30.failLinkWhenSourceContains = marker
+
+            var failureCallbacks = 0
+            val renderer =
+                AtomStrikeRenderer(appContext, simulation) {
+                    failureCallbacks += 1
+                }
+            try {
+                initializeRendererToStage6(renderer)
+                assertFalse(
+                    "Instanced dynamic entity path must be disabled when $marker fails to link",
+                    renderer.isDynamicEntityInstancingAvailable(),
+                )
+                repeat(2) { renderer.onDrawFrame(null) }
+
+                assertEquals(
+                    "Optional instanced shader failure must not trigger core shader recovery banner",
+                    0,
+                    failureCallbacks,
+                )
+                assertFalse(
+                    "Fallback path must never call glUseProgram(0)",
+                    ShadowGLES30.useProgramCalls.contains(0),
+                )
+            } finally {
+                renderer.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun dynamicEntityInstancing_releasesAllVaosAndVbosOnTeardownAndRecreatesOnSurfaceReset() {
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            initializeRendererToStage6(renderer)
+            assertTrue("Instanced dynamic entity path should be active", renderer.isDynamicEntityInstancingAvailable())
+
+            val vaosBeforeRelease = ShadowGLES30.liveVaos.size
+            val buffersBeforeRelease = ShadowGLES30.liveBuffers.size
+
+            renderer.releaseDynamicEntityInstancing()
+
+            assertFalse("Instanced path should be inactive after teardown", renderer.isDynamicEntityInstancingAvailable())
+            assertEquals(
+                "Teardown must delete all 12 instanced VAOs",
+                vaosBeforeRelease - DynamicEntityBatchBuilder.BUCKET_COUNT,
+                ShadowGLES30.liveVaos.size,
+            )
+            assertEquals(
+                "Teardown must delete all 12 instance VBOs",
+                buffersBeforeRelease - DynamicEntityBatchBuilder.BUCKET_COUNT,
+                ShadowGLES30.liveBuffers.size,
+            )
+
+            // Surface recreation cleanly rebuilds instanced VAOs and VBOs
+            initializeRendererToStage6(renderer)
+            assertTrue(
+                "Instanced dynamic entity path should be restored after surface recreation",
+                renderer.isDynamicEntityInstancingAvailable(),
+            )
+            renderer.onDrawFrame(null)
+        } finally {
+            renderer.dispose()
+        }
+    }
+
     private fun initializeRendererToStage6(renderer: AtomStrikeRenderer) {
         renderer.onSurfaceCreated(null, null)
         renderer.onSurfaceChanged(null, 1080, 1920)
