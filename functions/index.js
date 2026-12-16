@@ -6,6 +6,7 @@ const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { google } = require("googleapis");
 const {
+  EXPECTED_PACKAGE_NAME,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -158,16 +159,22 @@ function createPlayDeveloperApi(serviceAccountJson) {
 
   return {
     async getProductPurchase({ packageName, productId, purchaseToken }) {
+      if (packageName !== EXPECTED_PACKAGE_NAME) {
+        throw new Error("Package name does not match the authoritative application ID.");
+      }
       const res = await publisher.purchases.products.get({
-        packageName,
+        packageName: EXPECTED_PACKAGE_NAME,
         productId,
         token: purchaseToken,
       });
       return res.data;
     },
     async acknowledgeProductPurchase({ packageName, productId, purchaseToken }) {
+      if (packageName !== EXPECTED_PACKAGE_NAME) {
+        throw new Error("Package name does not match the authoritative application ID.");
+      }
       await publisher.purchases.products.acknowledge({
-        packageName,
+        packageName: EXPECTED_PACKAGE_NAME,
         productId,
         token: purchaseToken,
       });
@@ -182,11 +189,18 @@ exports.verifyPlayPurchase = onCall(
       throw new HttpsError("unauthenticated", "Firebase Auth ID token is required.");
     }
     const { productId, purchaseToken, packageName, orderId } = request.data || {};
+    if (packageName !== EXPECTED_PACKAGE_NAME) {
+      return {
+        verified: false,
+        code: "INVALID_PACKAGE_NAME",
+        reason: "Package name does not match the authoritative application ID.",
+      };
+    }
     const store = createFirestoreStore();
     const playApi = createPlayDeveloperApi(PLAY_PUBLISHER_SA_JSON.value());
     return verifyPlayPurchase({
       uid: request.auth.uid,
-      packageName,
+      packageName: EXPECTED_PACKAGE_NAME,
       productId,
       purchaseToken,
       orderId,

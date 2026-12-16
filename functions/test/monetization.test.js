@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const {
+  EXPECTED_PACKAGE_NAME,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -108,11 +109,14 @@ function createInMemoryFirestoreEmulator() {
 test("verifyPlayPurchase validates valid token, acknowledges server-side, and grants entitlements", async () => {
   const store = createInMemoryFirestoreEmulator();
   let acknowledgedCount = 0;
+  const observedPackages = [];
   const playApi = {
-    async getProductPurchase() {
+    async getProductPurchase({ packageName }) {
+      observedPackages.push(packageName);
       return { purchaseState: 0, acknowledgementState: 0, orderId: "GPA.1111-2222-3333" };
     },
-    async acknowledgeProductPurchase() {
+    async acknowledgeProductPurchase({ packageName }) {
+      observedPackages.push(packageName);
       acknowledgedCount += 1;
     },
   };
@@ -130,6 +134,7 @@ test("verifyPlayPurchase validates valid token, acknowledges server-side, and gr
   assert.equal(res.verified, true);
   assert.equal(res.code, "VERIFIED");
   assert.equal(acknowledgedCount, 1);
+  assert.deepEqual(observedPackages, [EXPECTED_PACKAGE_NAME, EXPECTED_PACKAGE_NAME]);
   assert.equal(store.getWallet("pilot-001").atomCores, 4000);
   assert.equal(store.getEntitlements("pilot-001").removeAdsOwned, true);
   assert.deepEqual(store.getEntitlements("pilot-001").ownedSkins, ["ARCTIC_AEGIS"]);
@@ -304,4 +309,104 @@ test("spendAtomCoresForSkin deducts cores and grants skin entitlement atomically
   assert.equal(unlocked.verified, true);
   assert.equal(store.getWallet("pilot-005").atomCores, 5750 - 2400);
   assert.deepEqual(store.getEntitlements("pilot-005").ownedSkins, ["OBSIDIAN_STEALTH"]);
+});
+
+test("verifyPlayPurchase rejects foreign, missing, empty, whitespace-padded, and non-string packageName without calling store or playApi", async () => {
+  assert.equal(EXPECTED_PACKAGE_NAME, "com.aistudio.atomstrike.xrqvkn");
+
+  const invalidPackageNames = [
+    "com.other.unrelated.app",
+    undefined,
+    null,
+    "",
+    ` ${EXPECTED_PACKAGE_NAME} `,
+    12345,
+  ];
+
+  for (const invalidPackageName of invalidPackageNames) {
+    let storeReads = 0;
+    let storeWrites = 0;
+    let playApiCalls = 0;
+
+    const store = {
+      async getPurchaseReceipt() {
+        storeReads += 1;
+        return null;
+      },
+      async applyVerifiedPurchase() {
+        storeWrites += 1;
+        return {};
+      },
+    };
+    const playApi = {
+      async getProductPurchase() {
+        playApiCalls += 1;
+        return { purchaseState: 0, acknowledgementState: 0, orderId: "GPA.INERT-0001" };
+      },
+      async acknowledgeProductPurchase() {
+        playApiCalls += 1;
+      },
+    };
+
+    const verifyRes = await verifyPlayPurchase({
+      uid: "pilot-test",
+      packageName: invalidPackageName,
+      productId: "atom_cores_13000",
+      purchaseToken: "inert_token_marker",
+      orderId: "GPA.INERT-0001",
+      store,
+      playApi,
+    });
+
+    assert.equal(verifyRes.verified, false);
+    assert.equal(verifyRes.code, "INVALID_PACKAGE_NAME");
+    assert.equal(playApiCalls, 0);
+    assert.equal(storeReads, 0);
+    assert.equal(storeWrites, 0);
+  }
+});
+
+test("handlePlayRtdnNotification ignores payloads with foreign, missing, or whitespace-padded packageName", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.KEEP-001" };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  await verifyPlayPurchase({
+    uid: "pilot-006",
+    packageName: EXPECTED_PACKAGE_NAME,
+    productId: "atom_vanguard_commander_bundle",
+    purchaseToken: "tok_keep_bundle",
+    store,
+    playApi,
+  });
+
+  const invalidPayloads = [
+    {
+      packageName: "com.other.unrelated.app",
+      voidedPurchaseNotification: { purchaseToken: "tok_keep_bundle", orderId: "GPA.KEEP-001" },
+    },
+    {
+      voidedPurchaseNotification: { purchaseToken: "tok_keep_bundle", orderId: "GPA.KEEP-001" },
+    },
+    {
+      packageName: ` ${EXPECTED_PACKAGE_NAME} `,
+      voidedPurchaseNotification: { purchaseToken: "tok_keep_bundle", orderId: "GPA.KEEP-001" },
+    },
+  ];
+
+  for (const payload of invalidPayloads) {
+    const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+    const rtdnRes = await handlePlayRtdnNotification({ messageDataBase64: encoded, store });
+    assert.equal(rtdnRes.handled, true);
+    assert.equal(rtdnRes.action, "IGNORED_FOREIGN_PACKAGE");
+  }
+
+  // Existing verified entitlements must remain intact
+  assert.equal(store.getWallet("pilot-006").atomCores, 4000);
+  assert.equal(store.getEntitlements("pilot-006").removeAdsOwned, true);
+  assert.deepEqual(store.getEntitlements("pilot-006").ownedSkins, ["ARCTIC_AEGIS"]);
 });
