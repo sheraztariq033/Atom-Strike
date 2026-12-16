@@ -272,6 +272,7 @@ class GameViewModel internal constructor(
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
+        simulation.setFastForward(profile.fastForwardEnabled)
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
         if (simulation.phase == GamePhase.TITLE && simulation.activeDailyOperation == null) {
@@ -790,6 +791,19 @@ class GameViewModel internal constructor(
         syncMotionPolicy(updated)
         launchPersistence("setReducedMotionEnabled") {
             repository.setReducedMotionEnabled(updated.reducedMotionEnabled)
+        }
+    }
+
+    fun toggleFastForward() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.fastForwardEnabled
+            current.copy(fastForwardEnabled = next)
+        }
+        simulation.setFastForward(next)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setFastForwardEnabled") {
+            repository.setFastForwardEnabled(next)
         }
     }
 

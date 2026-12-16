@@ -114,6 +114,10 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
+        }
+
         override suspend fun updateSelectedShip(shipName: String) {
             profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
         }

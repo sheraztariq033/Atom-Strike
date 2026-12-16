@@ -162,6 +162,10 @@ class GameSimulation(
             val clearedFlash: Boolean,
         ) : SimulationCommand
 
+        data class SetFastForward(
+            val enabled: Boolean,
+        ) : SimulationCommand
+
         data class SelectUpgrade(
             val upgrade: UpgradeDefinition,
         ) : SimulationCommand
@@ -308,6 +312,10 @@ class GameSimulation(
     var reducedFlashAndShake: Boolean = false
 
     @Volatile
+    var fastForwardEnabled: Boolean = false
+        private set
+
+    @Volatile
     var reducedMotionEnabled: Boolean = false
         private set
     var worldTime: Float = 0f
@@ -366,6 +374,10 @@ class GameSimulation(
             listener?.onNukeFlashAlpha(0f)
         }
         commandQueue.offer(SimulationCommand.SetReducedMotion(enabled, clearedFlash))
+    }
+
+    fun setFastForward(enabled: Boolean) {
+        commandQueue.offer(SimulationCommand.SetFastForward(enabled))
     }
 
     internal fun triggerCameraShake(amount: Float) {
@@ -1187,6 +1199,10 @@ class GameSimulation(
 
             is SimulationCommand.SetReducedMotion -> {
                 applySetReducedMotion(command.enabled, command.clearedFlash)
+            }
+
+            is SimulationCommand.SetFastForward -> {
+                applySetFastForward(command.enabled)
             }
 
             is SimulationCommand.SelectUpgrade -> {
@@ -2625,6 +2641,12 @@ class GameSimulation(
         pointerLockedAerial = false
     }
 
+    private fun applySetFastForward(enabled: Boolean) {
+        if (fastForwardEnabled == enabled) return
+        fastForwardEnabled = enabled
+        emitHudNow()
+    }
+
     fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
 
@@ -2643,19 +2665,18 @@ class GameSimulation(
             return
         }
 
+        val slowMoActive = slowMoTimer > 0f
         val timeScale =
-            if (slowMoTimer > 0f) {
+            if (slowMoActive) {
                 slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
                 0.30f
             } else {
                 1.0f
             }
-        val dt = clamped * timeScale
+        val baseDt = clamped * timeScale
 
-        worldTime += dt
         flashClockSec += clamped
         updateAtmosphere(clamped)
-        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
 
         if (reducedMotionEnabled) {
             cameraShake = 0f
@@ -2667,14 +2688,18 @@ class GameSimulation(
         siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
 
         if (phase == GamePhase.TITLE) {
-            stepTitleAttract(dt)
-            updateVfx(dt)
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+            stepTitleAttract(baseDt)
+            updateVfx(baseDt)
             return
         }
 
         if (phase == GamePhase.RAID_INTRO) {
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
             stepRaidIntro(clamped)
-            updateVfx(dt)
+            updateVfx(baseDt)
             hudEmitAccumulator += clamped
             if (hudEmitAccumulator >= 0.05f) {
                 hudEmitAccumulator = 0f
@@ -2684,11 +2709,45 @@ class GameSimulation(
         }
 
         if (phase == GamePhase.GAME_OVER) {
-            updateVfx(dt)
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+            updateVfx(baseDt)
             return
         }
 
         // === ACTIVE GAMEPLAY ===
+        // Wall-clock HUD banner & notice timers remain on clamped frame time for readability
+        if (waveBannerTimer > 0f) {
+            waveBannerTimer -= clamped
+            if (waveBannerTimer <= 0f) waveBannerText = null
+        }
+        if (calloutTimer > 0f) {
+            calloutTimer -= clamped
+            if (calloutTimer <= 0f) calloutBanner = null
+        }
+        if (chargingNoticeTimer > 0f) {
+            chargingNoticeTimer -= clamped
+            if (chargingNoticeTimer <= 0f) chargingNotice = null
+        }
+
+        val substeps = if (!slowMoActive && fastForwardEnabled) 2 else 1
+        for (substepIndex in 0 until substeps) {
+            if (phase != GamePhase.PLAYING) break
+            if (substepIndex > 0 && slowMoTimer > 0f) break
+            stepActiveGameplaySubstep(baseDt)
+        }
+
+        hudEmitAccumulator += clamped
+        if (hudEmitAccumulator >= 0.05f) {
+            hudEmitAccumulator = 0f
+            emitHudNow()
+        }
+    }
+
+    private fun stepActiveGameplaySubstep(dt: Float) {
+        worldTime += dt
+        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+
         weaponController.step(dt)
         if (baseTransformProgress < 1f || baseUpgradePulse > 0f) {
             baseTransformProgress = (baseTransformProgress + dt * 1.45f).coerceAtMost(1f)
@@ -2711,27 +2770,15 @@ class GameSimulation(
                 showCallout("${nextPhase.shortBadge} • ${nextPhase.displayName}")
             }
         }
-        if (waveBannerTimer > 0f) {
-            waveBannerTimer -= clamped
-            if (waveBannerTimer <= 0f) waveBannerText = null
-        }
-        if (calloutTimer > 0f) {
-            calloutTimer -= clamped
-            if (calloutTimer <= 0f) calloutBanner = null
-        }
-        if (chargingNoticeTimer > 0f) {
-            chargingNoticeTimer -= clamped
-            if (chargingNoticeTimer <= 0f) chargingNotice = null
-        }
         if (comboTimer > 0f) {
-            comboTimer -= clamped
+            comboTimer -= dt
             if (comboTimer <= 0f) {
                 combo = 0
                 nextOverdriveCombo = OVERDRIVE_COMBO_STEP
             }
         }
         if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            overdriveTimer = (overdriveTimer - dt).coerceAtLeast(0f)
             if (overdriveTimer == 0f) {
                 nextOverdriveCombo = combo + OVERDRIVE_COMBO_STEP
             }
@@ -2837,12 +2884,6 @@ class GameSimulation(
                 }
                 openUpgradeDraft()
             }
-        }
-
-        hudEmitAccumulator += clamped
-        if (hudEmitAccumulator >= 0.05f) {
-            hudEmitAccumulator = 0f
-            emitHudNow()
         }
     }
 
@@ -5192,6 +5233,7 @@ class GameSimulation(
                         raidIntroElapsed < 4.2f -> "MODULAR DEFENSE SYSTEM ONLINE"
                         else -> "ENGAGE HOSTILES"
                     },
+                combatSpeedMultiplier = if (fastForwardEnabled) 2.0f else 1.0f,
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)

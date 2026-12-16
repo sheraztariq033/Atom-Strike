@@ -57,6 +57,7 @@ data class CareerProfile(
     val unlockedBadges: String = "",
     val highestStoryChapterUnlocked: Int = 1,
     val completedStoryChaptersCsv: String = "",
+    val fastForwardEnabled: Boolean = false,
 ) {
     fun completedStoryChapters(): Set<Int> =
         completedStoryChaptersCsv

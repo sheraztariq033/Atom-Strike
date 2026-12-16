@@ -192,7 +192,15 @@ class GameRepositoryTest {
         assertTrue(contentV11.contains("\"columnName\": \"highestStoryChapterUnlocked\""))
         assertTrue(contentV11.contains("\"columnName\": \"completedStoryChaptersCsv\""))
 
-        assertEquals(10, AtomStrikeDatabase.MIGRATIONS.size)
+        val schemaV12 = File("schemas/com.example.data.AtomStrikeDatabase/12.json")
+        assertTrue(
+            "Expected exported Room schema v12 at ${schemaV12.absolutePath}",
+            schemaV12.exists(),
+        )
+        val contentV12 = schemaV12.readText()
+        assertTrue(contentV12.contains("\"columnName\": \"fastForwardEnabled\""))
+
+        assertEquals(11, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_2_3))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_3_4))
@@ -203,6 +211,7 @@ class GameRepositoryTest {
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_8_9))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_9_10))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_10_11))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_11_12))
     }
 
     @Test

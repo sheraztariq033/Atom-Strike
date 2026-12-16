@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Flare
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -145,6 +147,7 @@ fun CombatHud(
     onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
+    onToggleFastForward: () -> Unit = {},
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null,
 ) {
@@ -678,10 +681,17 @@ fun CombatHud(
             }
 
             val topRightControls: @Composable () -> Unit = {
-                // === TOP-RIGHT: Audio Toggle & Pause ===
+                // === TOP-RIGHT: Weather, Speed Toggle, Audio Toggle & Pause ===
+                val fastForwardActive = hud.combatSpeedMultiplier >= 1.5f
+                val speedText =
+                    stringResource(
+                        if (fastForwardActive) R.string.fast_forward_speed_2x else R.string.fast_forward_speed_1x,
+                    )
+                val speedToggleLabel = stringResource(R.string.a11y_combat_speed_toggle)
+                val speedToggleShape = RoundedCornerShape(10.dp)
                 Row(
                     modifier = Modifier.testTag("hud_top_right_controls"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (ultraNarrowTopBar) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Compact visual Weather & Time-of-Day pill
@@ -692,9 +702,9 @@ fun CombatHud(
                         border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.8f)),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = if (ultraNarrowTopBar) 6.dp else 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             WeatherVisualIcon(phase = hud.weatherPhase, modifier = Modifier.size(16.dp))
                             Text(
@@ -702,6 +712,54 @@ fun CombatHud(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HudTextPrimary,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Surface(
+                        color = CarbonGlass,
+                        shape = speedToggleShape,
+                        border =
+                            BorderStroke(
+                                width = if (fastForwardActive) 1.5.dp else 1.dp,
+                                color = if (fastForwardActive) OrdnanceAmber else CarbonBorder,
+                            ),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(speedToggleShape)
+                                    .then(
+                                        if (fastForwardActive) {
+                                            Modifier.background(OrdnanceAmber.copy(alpha = 0.24f))
+                                        } else {
+                                            Modifier
+                                        },
+                                    ).semantics(mergeDescendants = true) {
+                                        contentDescription = speedToggleLabel
+                                        stateDescription = speedText
+                                    }.toggleable(
+                                        value = fastForwardActive,
+                                        role = Role.Switch,
+                                        onValueChange = { onToggleFastForward() },
+                                    ).testTag("hud_speed_toggle")
+                                    .padding(horizontal = if (ultraNarrowTopBar) 6.dp else 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.FastForward,
+                                contentDescription = null,
+                                tint = if (fastForwardActive) OrdnanceAmber else HudTextSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = speedText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (fastForwardActive) OrdnanceAmber else HudTextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
                             )
                         }
                     }

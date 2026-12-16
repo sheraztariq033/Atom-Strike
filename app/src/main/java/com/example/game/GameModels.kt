@@ -243,6 +243,7 @@ data class GameHudState(
     val storyChapterCodeName: String? = null,
     val raidIntroProgress: Float = 0f,
     val raidIntroStageLabel: String? = null,
+    val combatSpeedMultiplier: Float = 1.0f,
 )
 
 class EnemyUnit(

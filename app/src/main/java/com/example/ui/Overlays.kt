@@ -2492,6 +2492,7 @@ fun PauseOverlay(
     reducedFlashAndShake: Boolean = false,
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     systemReducedMotion: Boolean = false,
+    fastForwardEnabled: Boolean = false,
     wave: Int = 1,
     score: Int = 0,
     kills: Int = 0,
@@ -2503,6 +2504,7 @@ fun PauseOverlay(
     onToggleHaptics: () -> Unit,
     onToggleReducedFlashAndShake: () -> Unit = {},
     onToggleReducedMotion: () -> Unit = {},
+    onToggleFastForward: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
@@ -2545,6 +2547,7 @@ fun PauseOverlay(
     val hapticsLabel = stringResource(R.string.haptics_label)
     val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
+    val fastForwardLabel = stringResource(R.string.fast_forward_label)
 
     val headerScrollState = rememberScrollState()
     val pauseHeaderAndSettings: @Composable (Modifier) -> Unit = { sectionModifier ->
@@ -2673,6 +2676,21 @@ fun PauseOverlay(
                             .fillMaxWidth()
                             .heightIn(min = MinTouchTargetDp)
                             .padding(top = 6.dp, bottom = 2.dp),
+                )
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                TacticalSwitchRow(
+                    label = fastForwardLabel,
+                    checked = fastForwardEnabled,
+                    onCheckedChange = onToggleFastForward,
+                    colors = switchColors,
+                    testTag = "pause_fast_forward_switch",
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp)
+                            .padding(vertical = 4.dp),
                 )
             }
         }
