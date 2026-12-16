@@ -64,6 +64,65 @@ const SKIN_CORE_PRICES = Object.freeze({
   OBSIDIAN_STEALTH: 2400,
 });
 
+/**
+ * Authoritative server-side rewarded ad placement catalog.
+ * Client SSV custom_data never dictates granted Atom Cores.
+ */
+const AD_REWARD_CATALOG = Object.freeze({
+  double_debrief_cores: Object.freeze({
+    requiresRunId: true,
+    defaultCores: 50,
+    maxCoresPerClaim: 250,
+    maxDailyClaims: 10,
+    maxDailyCores: 1500,
+  }),
+  bonus_draft_reroll: Object.freeze({
+    requiresRunId: false,
+    defaultCores: 0,
+    maxCoresPerClaim: 0,
+    maxDailyClaims: 20,
+    maxDailyCores: 0,
+  }),
+  second_wind_revive: Object.freeze({
+    requiresRunId: false,
+    defaultCores: 0,
+    maxCoresPerClaim: 0,
+    maxDailyClaims: 20,
+    maxDailyCores: 0,
+  }),
+});
+
+const RUN_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
+function isValidRunId(runId) {
+  return typeof runId === "string" && RUN_ID_PATTERN.test(runId);
+}
+
+function getUtcDateKey(nowMs) {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Derives Atom Cores to grant strictly from a verified server run record and
+ * the frozen AD_REWARD_CATALOG. Never trusts client-supplied custom_data amounts.
+ */
+function computeServerDebriefCores(runRecord, placementConfig) {
+  if (!placementConfig || placementConfig.maxCoresPerClaim <= 0) {
+    return 0;
+  }
+  if (!runRecord || typeof runRecord !== "object") {
+    return 0;
+  }
+  if (runRecord.debriefCores === undefined || runRecord.debriefCores === null) {
+    return Math.min(Math.max(0, Math.floor(placementConfig.defaultCores)), placementConfig.maxCoresPerClaim);
+  }
+  const parsed = Number(runRecord.debriefCores);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 0;
+  }
+  return Math.min(Math.floor(parsed), placementConfig.maxCoresPerClaim);
+}
+
 function hashPurchaseToken(purchaseToken) {
   return crypto.createHash("sha256").update(String(purchaseToken)).digest("hex");
 }
@@ -237,39 +296,93 @@ async function handleAdmobSsvCallback({
     return { verified: false, code: "INVALID_SIGNATURE", reason: "AdMob SSV ECDSA signature check failed." };
   }
 
-  const alreadyProcessed = await store.hasAdRewardTransaction(uid, txId);
-  if (alreadyProcessed) {
-    return { verified: true, code: "DUPLICATE_TRANSACTION", message: "SSV transaction already processed." };
+  if (typeof txId !== "string" || txId.trim().length === 0 || txId.includes("/")) {
+    return { verified: false, code: "INVALID_TRANSACTION_ID", coresAwarded: 0, reason: "Invalid transaction_id." };
   }
 
   let customData = {};
   if (customDataRaw) {
     try {
-      customData = JSON.parse(customDataRaw);
+      const parsed = JSON.parse(customDataRaw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        customData = parsed;
+      }
     } catch (_) {
       customData = {};
     }
   }
 
-  const placement = customData.placement || "unknown";
-  const baseDebriefCores = Number(customData.baseDebriefCores) || 0;
-  const coresToGrant = placement === "double_debrief_cores" ? Math.max(0, Math.min(baseDebriefCores, 2500)) : 0;
+  const placement = typeof customData.placement === "string" ? customData.placement : "";
+  const placementConfig = AD_REWARD_CATALOG[placement];
+  if (!placementConfig) {
+    return {
+      verified: false,
+      code: "INVALID_PLACEMENT",
+      coresAwarded: 0,
+      reason: `Unknown or unsupported rewarded placement: ${placement || "missing"}`,
+    };
+  }
 
-  const updated = await store.recordVerifiedAdReward({
+  const runId = typeof customData.runId === "string" ? customData.runId.trim() : "";
+  if (placementConfig.requiresRunId && !isValidRunId(runId)) {
+    return {
+      verified: false,
+      code: "INVALID_RUN_ID",
+      coresAwarded: 0,
+      reason: "A valid non-empty runId is required for double_debrief_cores.",
+    };
+  }
+
+  const utcDateKey = getUtcDateKey(nowMs);
+  const outcome = await store.recordVerifiedAdReward({
     uid,
     txId,
     placement,
-    runId: customData.runId || "",
-    coresToGrant,
+    runId,
+    placementConfig,
+    utcDateKey,
     nowMs,
   });
+
+  if (outcome.status === "DUPLICATE_TRANSACTION") {
+    return {
+      verified: true,
+      code: "DUPLICATE_TRANSACTION",
+      coresAwarded: 0,
+      message: "SSV transaction already processed.",
+    };
+  }
+  if (outcome.status === "DUPLICATE_RUN_CLAIM") {
+    return {
+      verified: false,
+      code: "DUPLICATE_RUN_CLAIM",
+      coresAwarded: 0,
+      reason: outcome.reason || "Reward has already been claimed for this run.",
+    };
+  }
+  if (outcome.status === "RUN_NOT_FOUND") {
+    return {
+      verified: false,
+      code: "RUN_NOT_FOUND",
+      coresAwarded: 0,
+      reason: outcome.reason || "No verified server run record exists for this runId.",
+    };
+  }
+  if (outcome.status === "DAILY_CAP_EXCEEDED") {
+    return {
+      verified: false,
+      code: "DAILY_CAP_EXCEEDED",
+      coresAwarded: 0,
+      reason: outcome.reason || "Daily rewarded ad limit exceeded.",
+    };
+  }
 
   return {
     verified: true,
     code: "REWARD_GRANTED",
     placement,
-    coresAwarded: coresToGrant,
-    wallet: updated.wallet,
+    coresAwarded: outcome.coresAwarded,
+    wallet: outcome.wallet,
   };
 }
 
@@ -290,6 +403,9 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
 module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
+  AD_REWARD_CATALOG,
+  isValidRunId,
+  computeServerDebriefCores,
   hashPurchaseToken,
   verifyPlayPurchase,
   handlePlayRtdnNotification,

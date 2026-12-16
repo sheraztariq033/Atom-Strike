@@ -929,13 +929,23 @@ class CloudMonetizationRepository(
         baseDebriefCores: Int,
     ): RewardOutcome =
         withContext(ioDispatcher) {
-            // Players who purchased Remove Ads Pass get instant ad-free claims on all rewarded placements
+            // Players who purchased Remove Ads Pass get instant ad-free claims on all rewarded placements.
+            // Atom Core balances remain strictly server-authoritative via Firestore wallet sync.
             if (_uiState.value.removeAdsOwned) {
-                val awardedCores = if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) baseDebriefCores else 0
+                val coresBeforeSync = _uiState.value.atomCores
+                if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES && connectivityChecker.isOnline()) {
+                    syncCloudEntitlements()
+                }
+                val serverAwardedCores =
+                    if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
+                        (_uiState.value.atomCores - coresBeforeSync).coerceAtLeast(0)
+                    } else {
+                        0
+                    }
                 val outcome =
                     RewardOutcome.Granted(
                         placement = placement,
-                        atomCoresAwarded = awardedCores,
+                        atomCoresAwarded = serverAwardedCores,
                         instantClaim = true,
                         message = "Remove Ads Pass active — ${placement.displayTitle} claimed instantly.",
                     )
@@ -964,11 +974,28 @@ class CloudMonetizationRepository(
                     placement = placement,
                     userId = uid,
                     runId = runId,
-                    baseDebriefCores = baseDebriefCores,
                 )
             when (outcome) {
                 is RewardOutcome.Granted -> {
-                    _uiState.update { it.copy(statusMessage = outcome.message, isErrorMessage = false) }
+                    val syncedOutcome =
+                        if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
+                            val coresBeforeSync = _uiState.value.atomCores
+                            syncCloudEntitlements()
+                            val serverAwardedCores = (_uiState.value.atomCores - coresBeforeSync).coerceAtLeast(0)
+                            outcome.copy(
+                                atomCoresAwarded = serverAwardedCores,
+                                message =
+                                    if (serverAwardedCores > 0) {
+                                        "${placement.displayTitle} synced from server (+$serverAwardedCores Atom Cores)."
+                                    } else {
+                                        "${placement.displayTitle} verified — wallet syncs from server."
+                                    },
+                            )
+                        } else {
+                            outcome.copy(atomCoresAwarded = 0)
+                        }
+                    _uiState.update { it.copy(statusMessage = syncedOutcome.message, isErrorMessage = false) }
+                    return@withContext syncedOutcome
                 }
 
                 is RewardOutcome.FailedClosed -> {

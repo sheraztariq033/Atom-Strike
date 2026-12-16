@@ -18,9 +18,11 @@ import com.example.monetization.RewardOutcome
 import com.example.monetization.RewardedAdGateway
 import com.example.monetization.RewardedPlacement
 import com.example.monetization.ShopCatalogConfig
+import com.example.monetization.buildSsvCustomDataJson
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,13 +149,12 @@ class MonetizationRepositoryTest {
             placement: RewardedPlacement,
             userId: String,
             runId: String,
-            baseDebriefCores: Int,
         ): RewardOutcome {
             showCount += 1
             return if (shouldGrant) {
                 RewardOutcome.Granted(
                     placement = placement,
-                    atomCoresAwarded = if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) baseDebriefCores else 0,
+                    atomCoresAwarded = 0,
                     instantClaim = false,
                     message = "Verified via SSV",
                 )
@@ -281,6 +282,79 @@ class MonetizationRepositoryTest {
             assertEquals(true, cachedAfterRestore?.removeAdsOwned)
 
             freshRepo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun ssvCustomDataPayload_containsOnlyPlacementAndRunId() {
+        val json =
+            JSONObject(
+                buildSsvCustomDataJson(
+                    placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                    runId = "run_77",
+                ),
+            )
+        assertEquals("double_debrief_cores", json.getString("placement"))
+        assertEquals("run_77", json.getString("runId"))
+        assertFalse(json.has("baseDebriefCores"))
+        assertEquals(2, json.length())
+    }
+
+    @Test
+    fun doubleDebriefCores_ignoresLocalBaseDebriefCoresAndReflectsServerSyncedWallet() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val ads = FakeRewardedAdGateway()
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(
+                    uid = "pilot-ssv-1",
+                    pilotDisplayName = "Hawk",
+                    isSignedIn = true,
+                    atomCores = 500,
+                ),
+            )
+            // Server-side SSV callback credited +120 authoritative cores (ignoring client's local 2500 figure)
+            backend.cloudWallets["pilot-ssv-1"] =
+                CloudWalletSnapshot(
+                    uid = "pilot-ssv-1",
+                    pilotDisplayName = "Hawk",
+                    atomCores = 620,
+                    removeAdsOwned = false,
+                    ownedSkins = emptySet(),
+                    bonusDraftRerolls = 0,
+                    lastSyncedEpochMs = 4000L,
+                )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            // Reset server wallet to simulate initial 500 -> server SSV update to 620 during ad playback
+            backend.cloudWallets["pilot-ssv-1"] = backend.cloudWallets["pilot-ssv-1"]!!.copy(atomCores = 740)
+
+            val outcome =
+                repo.requestRewardedPlacement(
+                    activity = null,
+                    placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                    runId = "run_ssv_1",
+                    baseDebriefCores = 2500,
+                )
+            assertTrue(outcome is RewardOutcome.Granted)
+            val granted = outcome as RewardOutcome.Granted
+            assertEquals(120, granted.atomCoresAwarded)
+            assertEquals(740, repo.uiState.value.atomCores)
+
+            repo.release()
             testScheduler.advanceUntilIdle()
         }
 }

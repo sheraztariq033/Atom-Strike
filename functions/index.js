@@ -6,6 +6,8 @@ const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const { google } = require("googleapis");
 const {
+  AD_REWARD_CATALOG,
+  computeServerDebriefCores,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -106,20 +108,83 @@ function createFirestoreStore() {
       return snap.exists;
     },
 
-    async recordVerifiedAdReward({ uid, txId, placement, runId, coresToGrant, nowMs }) {
+    async recordVerifiedAdReward({ uid, txId, placement, runId, placementConfig, utcDateKey, nowMs }) {
+      const config = placementConfig || AD_REWARD_CATALOG[placement];
+      const dateKey = utcDateKey || new Date(nowMs).toISOString().slice(0, 10);
       return db.runTransaction(async (tx) => {
-        const rewardRef = db.collection("users").document(uid).collection("ad_rewards").doc(txId);
-        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
-        const walletSnap = await tx.get(walletRef);
+        const userRef = db.collection("users").document(uid);
+        const rewardRef = userRef.collection("ad_rewards").doc(txId);
+        const walletRef = userRef.collection("monetization").doc("wallet");
+        const dailyCapRef = userRef.collection("ad_daily_caps").doc(`${dateKey}_${placement}`);
+        const runClaimRef = config.requiresRunId ? userRef.collection("ad_run_claims").doc(runId) : null;
+        const runRef = config.requiresRunId ? userRef.collection("runs").doc(runId) : null;
+
+        const reads = [tx.get(rewardRef), tx.get(walletRef), tx.get(dailyCapRef)];
+        if (config.requiresRunId) {
+          reads.push(tx.get(runClaimRef), tx.get(runRef));
+        }
+        const [rewardSnap, walletSnap, dailyCapSnap, runClaimSnap, runSnap] = await Promise.all(reads);
+
+        if (rewardSnap.exists) {
+          return { status: "DUPLICATE_TRANSACTION", coresAwarded: 0 };
+        }
+
+        if (config.requiresRunId) {
+          if (runClaimSnap && runClaimSnap.exists) {
+            return {
+              status: "DUPLICATE_RUN_CLAIM",
+              coresAwarded: 0,
+              reason: "Reward has already been claimed for this run.",
+            };
+          }
+          if (!runSnap || !runSnap.exists) {
+            return {
+              status: "RUN_NOT_FOUND",
+              coresAwarded: 0,
+              reason: "No verified server run record exists for this runId.",
+            };
+          }
+        }
+
+        const coresToGrant = config.requiresRunId
+          ? computeServerDebriefCores(runSnap.data(), config)
+          : 0;
+
+        const dailyCap = dailyCapSnap.exists ? dailyCapSnap.data() : { claims: 0, coresAwarded: 0 };
+        const claimsToday = Number(dailyCap.claims) || 0;
+        const coresToday = Number(dailyCap.coresAwarded) || 0;
+        if (claimsToday >= config.maxDailyClaims || coresToday + coresToGrant > config.maxDailyCores) {
+          return {
+            status: "DAILY_CAP_EXCEEDED",
+            coresAwarded: 0,
+            reason: "Daily rewarded ad cap exceeded.",
+          };
+        }
+
         const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
         const nextWallet = {
           atomCores: (wallet.atomCores || 0) + coresToGrant,
           bonusDraftRerolls: wallet.bonusDraftRerolls || 0,
           updatedAtMs: nowMs,
         };
+
         tx.set(rewardRef, { txId, placement, runId, coresAwarded: coresToGrant, verifiedAtMs: nowMs });
+        if (config.requiresRunId && runClaimRef) {
+          tx.set(runClaimRef, { runId, txId, placement, coresAwarded: coresToGrant, claimedAtMs: nowMs });
+        }
+        tx.set(
+          dailyCapRef,
+          {
+            dateKey,
+            placement,
+            claims: claimsToday + 1,
+            coresAwarded: coresToday + coresToGrant,
+            updatedAtMs: nowMs,
+          },
+          { merge: true }
+        );
         tx.set(walletRef, nextWallet, { merge: true });
-        return { wallet: nextWallet };
+        return { status: "REWARD_GRANTED", coresAwarded: coresToGrant, wallet: nextWallet };
       });
     },
 
