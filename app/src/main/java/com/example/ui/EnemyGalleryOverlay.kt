@@ -1,14 +1,11 @@
 package com.example.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,29 +45,129 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.EnemyArchetype
+import com.example.data.VillainCategory
+import com.example.data.VillainCodexCatalog
+
+private data class GalleryItemUi(
+    val id: String,
+    val testTagKey: String,
+    val label: String,
+    val roleTag: String,
+    val abilityBadge: String,
+    val movementStyle: String,
+    val lore: String,
+    val tacticalTip: String,
+    val baseHp: Float,
+    val speed: Float,
+    val armorRating: Int,
+    val damagePerHit: Float,
+    val threatTier: Int,
+    val scoreValue: Int,
+    val isBoss: Boolean,
+    val isAerial: Boolean,
+    val isCyborg: Boolean,
+    val accentHex: Long,
+    @DrawableRes val portraitRes: Int,
+    val category: VillainCategory,
+)
 
 /**
- * Landscape split-view Detailed Enemy Gallery showcasing all 9 enemy archetypes (including
- * the 4 animated Cyborg & Hover-Tank units) with live animated visual previews, role/ability
- * badges, and 5 visual stat bars (HP, Speed, Armor, Damage, Threat).
+ * Landscape split-view Detailed Villain & Enemy Gallery showcasing all playable
+ * combat archetypes plus the expanded 34-entry Post-Nuclear Villain & War-Machine Codex
+ * with crisp bundled artwork portraits, category filters, lore, and 5 visual stat bars.
  */
 @Composable
 fun EnemyGalleryContent(modifier: Modifier = Modifier) {
-    var selected by remember { mutableStateOf(EnemyArchetype.CYBORG_TROOPER) }
-    val reducedMotion = LocalReducedMotion.current
-    val animPhase =
-        if (reducedMotion) {
-            0.5f
-        } else {
-            val infinite = rememberInfiniteTransition(label = "enemy_gallery_anim")
-            val phase by infinite.animateFloat(
-                initialValue = 0f,
-                targetValue = 6.28318f,
-                animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-                label = "enemy_anim_phase",
-            )
-            phase
+    val allItems =
+        remember {
+            val archetypeItems =
+                EnemyArchetype.entries.map { enemy ->
+                    val cat =
+                        when {
+                            enemy.isBoss -> {
+                                VillainCategory.APEX_OVERLORD
+                            }
+
+                            enemy.isAerial -> {
+                                VillainCategory.AERIAL_ARMADA
+                            }
+
+                            enemy == EnemyArchetype.MUTANT_STALKER_HOUND || enemy == EnemyArchetype.RADIATION_LEVIATHAN -> {
+                                VillainCategory.MUTANT_CREATURE
+                            }
+
+                            enemy.isCyborg -> {
+                                VillainCategory.CYBORG_MECH
+                            }
+
+                            else -> {
+                                VillainCategory.SIEGE_RIG
+                            }
+                        }
+                    GalleryItemUi(
+                        id = "arch_${enemy.name}",
+                        testTagKey = enemy.name,
+                        label = enemy.label,
+                        roleTag = enemy.roleTag,
+                        abilityBadge = enemy.abilityBadge,
+                        movementStyle = enemy.movementStyle,
+                        lore = enemy.tacticalTip,
+                        tacticalTip = enemy.tacticalTip,
+                        baseHp = enemy.baseHp,
+                        speed = enemy.speed,
+                        armorRating = enemy.armorRating,
+                        damagePerHit = enemy.damagePerHit,
+                        threatTier = enemy.threatTier,
+                        scoreValue = enemy.scoreValue,
+                        isBoss = enemy.isBoss,
+                        isAerial = enemy.isAerial,
+                        isCyborg = enemy.isCyborg,
+                        accentHex = enemy.accentHex,
+                        portraitRes = enemy.portraitRes,
+                        category = cat,
+                    )
+                }
+            val linkedNames = EnemyArchetype.entries.map { it.label.lowercase() }.toSet()
+            val extraCodexItems =
+                VillainCodexCatalog.all
+                    .filter { it.name.lowercase() !in linkedNames }
+                    .map { entry ->
+                        GalleryItemUi(
+                            id = "codex_${entry.id}",
+                            testTagKey = entry.id.uppercase(),
+                            label = entry.name,
+                            roleTag = entry.category.label.uppercase(),
+                            abilityBadge = entry.abilityTag,
+                            movementStyle = entry.title,
+                            lore = entry.lore,
+                            tacticalTip = entry.lore,
+                            baseHp = (120f + entry.hpRating * 3.6f),
+                            speed = (entry.speedRating / 10f).coerceIn(2f, 12f),
+                            armorRating = (entry.armorRating / 20).coerceIn(1, 5),
+                            damagePerHit = (entry.damageRating / 3.5f).coerceIn(6f, 30f),
+                            threatTier = entry.threatStars,
+                            scoreValue = entry.threatStars * 140,
+                            isBoss = entry.category == VillainCategory.APEX_OVERLORD,
+                            isAerial = entry.category == VillainCategory.AERIAL_ARMADA,
+                            isCyborg = entry.category == VillainCategory.CYBORG_MECH,
+                            accentHex = entry.accentHex,
+                            portraitRes = entry.portraitRes,
+                            category = entry.category,
+                        )
+                    }
+            archetypeItems + extraCodexItems
         }
+
+    var selectedCategory by remember { mutableStateOf(VillainCategory.ALL) }
+    val filteredItems =
+        remember(allItems, selectedCategory) {
+            if (selectedCategory == VillainCategory.ALL) allItems else allItems.filter { it.category == selectedCategory }
+        }
+    var selected by remember {
+        mutableStateOf(
+            allItems.firstOrNull { it.testTagKey == EnemyArchetype.CYBORG_TROOPER.name } ?: allItems.first(),
+        )
+    }
 
     Row(
         modifier =
@@ -76,60 +176,92 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 .testTag("enemy_gallery_root"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Left: Visual Enemy Roster Grid
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+        // Left: Category Filter Strip + Visual Villain Roster Grid
+        Column(
             modifier =
                 Modifier
                     .weight(0.54f)
                     .fillMaxHeight(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(EnemyArchetype.entries) { enemy ->
-                val isSelected = enemy == selected
-                val accent = Color(enemy.accentHex)
-                Column(
-                    modifier =
-                        Modifier
-                            .testTag("enemy_gallery_tile_${enemy.name}")
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
-                            .border(
-                                width = if (isSelected) 1.8.dp else 1.dp,
-                                color = if (isSelected) accent else Color(0x33FFFFFF),
-                                shape = RoundedCornerShape(10.dp),
-                            ).clickable { selected = enemy }
-                            .padding(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    EnemyPortraitCanvas(
-                        archetype = enemy,
-                        animatedPhase = if (isSelected) animPhase else 0.4f,
-                        modifier = Modifier.size(54.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                for (cat in VillainCategory.entries) {
+                    val labelText = if (cat == VillainCategory.ALL) "ALL (${allItems.size})" else cat.label
+                    GalleryFilterChip(
+                        label = labelText,
+                        selected = selectedCategory == cat,
+                        accent = Color(cat.accentHex),
+                        modifier = Modifier.testTag("enemy_gallery_cat_${cat.name}"),
+                        onClick = {
+                            selectedCategory = cat
+                            val firstInCat =
+                                if (cat == VillainCategory.ALL) allItems.firstOrNull() else allItems.firstOrNull { it.category == cat }
+                            if (firstInCat != null) selected = firstInCat
+                        },
                     )
-                    Text(
-                        text = enemy.label,
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = enemy.roleTag,
-                        color = accent,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp,
-                        maxLines = 1,
-                    )
+                }
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                items(filteredItems, key = { it.id }) { item ->
+                    val isSelected = item.id == selected.id
+                    val accent = Color(item.accentHex)
+                    Column(
+                        modifier =
+                            Modifier
+                                .testTag("enemy_gallery_tile_${item.testTagKey}")
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) accent.copy(alpha = 0.22f) else Color(0x88101A28))
+                                .border(
+                                    width = if (isSelected) 1.8.dp else 1.dp,
+                                    color = if (isSelected) accent else Color(0x33FFFFFF),
+                                    shape = RoundedCornerShape(10.dp),
+                                ).clickable { selected = item }
+                                .padding(5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = item.portraitRes),
+                            contentDescription = item.label,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(7.dp)),
+                        )
+                        Text(
+                            text = item.label,
+                            color = Color.White,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = item.roleTag,
+                            color = accent,
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.6.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
 
-        // Right: Live Animated Tactical Dossier
+        // Right: Illustrated Tactical Dossier
         val accent = Color(selected.accentHex)
         val roleClassLabel =
             when {
@@ -160,9 +292,9 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     Text(
                         text = selected.label.uppercase(),
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 1.0.sp,
+                        letterSpacing = 0.9.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -190,7 +322,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Body: Side-by-side Live Animated Hologram Preview + 5 Color-Coded Visual Stat Bars
+            // Body: Side-by-side Crisp Villain Artwork Portrait + 5 Color-Coded Visual Stat Bars
             Row(
                 modifier =
                     Modifier
@@ -202,32 +334,39 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                 Box(
                     modifier =
                         Modifier
-                            .width(92.dp)
+                            .width(106.dp)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0x77050B14))
-                            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                             .semantics { contentDescription = portraitDesc },
                     contentAlignment = Alignment.Center,
                 ) {
-                    EnemyPortraitCanvas(
-                        archetype = selected,
-                        animatedPhase = animPhase,
-                        modifier = Modifier.size(68.dp),
+                    Image(
+                        painter = painterResource(id = selected.portraitRes),
+                        contentDescription = portraitDesc,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Text(
-                        text = selected.movementStyle,
-                        color = Color(0xFFB8CCE0),
-                        fontSize = 7.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Box(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(horizontal = 4.dp, vertical = 3.dp),
-                    )
+                                .fillMaxWidth()
+                                .background(Color(0xCC040911))
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = selected.movementStyle,
+                            color = Color(0xFFD6E4F0),
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 // 5 Color-Coded Visual Stat Bars
@@ -238,7 +377,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     EnemyStatBar(
                         label = stringResource(R.string.stat_hp),
                         valueText = "${selected.baseHp.toInt()}",
-                        fraction = (selected.baseHp / 360f).coerceIn(0.08f, 1f),
+                        fraction = (selected.baseHp / 480f).coerceIn(0.08f, 1f),
                         color = Color(0xFF39E68B),
                     )
                     EnemyStatBar(
@@ -256,7 +395,7 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     EnemyStatBar(
                         label = stringResource(R.string.stat_dmg),
                         valueText = "${selected.damagePerHit.toInt()}",
-                        fraction = (selected.damagePerHit / 26f).coerceIn(0.10f, 1f),
+                        fraction = (selected.damagePerHit / 30f).coerceIn(0.10f, 1f),
                         color = Color(0xFFFF6B35),
                     )
                     EnemyStatBar(
@@ -267,7 +406,50 @@ fun EnemyGalleryContent(modifier: Modifier = Modifier) {
                     )
                 }
             }
+
+            // Tactical Counter / Lore strip at bottom of dossier
+            Text(
+                text = selected.tacticalTip,
+                color = Color(0xFFB8CCE0),
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0x66050B14))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun GalleryFilterChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (selected) accent.copy(alpha = 0.24f) else Color(0x660B1522))
+                .border(1.dp, if (selected) accent else Color(0x33FFFFFF), RoundedCornerShape(6.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color(0xFFAEC2D6),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
     }
 }
 

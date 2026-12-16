@@ -49,6 +49,7 @@ open class GameRepository(
     private val careerProfileDao: CareerProfileDao,
     private val runCheckpointDao: RunCheckpointDao? = null,
     private val dailyOpsDao: DailyOpsDao = InMemoryDailyOpsDao(),
+    private val settlementProgressDao: SettlementProgressDao = InMemorySettlementProgressDao(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val epochDayProvider: (() -> Long)? = null,
 ) {
@@ -64,6 +65,7 @@ open class GameRepository(
         careerProfileDao = database.careerProfileDao(),
         runCheckpointDao = database.runCheckpointDao(),
         dailyOpsDao = database.dailyOpsDao(),
+        settlementProgressDao = database.settlementProgressDao(),
         clockMillis =
             if (epochDayProvider != null) {
                 { epochDayProvider() * DailyOpsGenerator.MILLIS_PER_DAY }
@@ -144,6 +146,120 @@ open class GameRepository(
     open val dailyOperation: Flow<DailyOperationRecord?> =
         _activeEpochDay.flatMapLatest { day ->
             dailyOpsDao.observeOperationForDay(day)
+        }
+
+    open val settlements: Flow<List<SettlementProgressEntity>> =
+        settlementProgressDao.observeAll().map { stored ->
+            val byMap = stored.associateBy { it.mapName }
+            SettlementCatalog.defaultEntities().map { def -> byMap[def.mapName] ?: def }
+        }
+
+    open suspend fun ensureSettlementsInitialized(): List<SettlementProgressEntity> {
+        val defaults = SettlementCatalog.defaultEntities()
+        settlementProgressDao.insertAllIfMissing(defaults)
+        val stored = settlementProgressDao.getAllOnce()
+        val byMap = stored.associateBy { it.mapName }
+        return defaults.map { def -> byMap[def.mapName] ?: def }
+    }
+
+    open suspend fun purchaseSettlementUpgrade(
+        map: BattleMap,
+        branch: SettlementBranch,
+        mode: BulkBuyMode,
+    ): PurchaseResult =
+        writeMutex.withLock {
+            val block: suspend () -> PurchaseResult = {
+                val profile = ensureProfileInitialized()
+                val all = ensureSettlementsInitialized()
+                val currentSettlement =
+                    all.firstOrNull { it.mapName == map.name }
+                        ?: SettlementProgressEntity(mapName = map.name, isReclaimed = true)
+                val currentLevel = currentSettlement.levelFor(branch)
+                val quote =
+                    SettlementUpgradeMath.quoteBulkPurchase(
+                        branch = branch,
+                        currentLevel = currentLevel,
+                        alloyBalance = profile.alloyBalance,
+                        mode = mode,
+                    )
+                when {
+                    quote.isMaxed -> {
+                        PurchaseResult.MaxRankReached
+                    }
+
+                    !quote.canAfford -> {
+                        PurchaseResult.InsufficientAlloy
+                    }
+
+                    else -> {
+                        val nextAlloy = (profile.alloyBalance - quote.totalCost).coerceAtLeast(0)
+                        val updatedSettlement =
+                            currentSettlement
+                                .copy(isReclaimed = true)
+                                .withBranchLevel(branch, quote.targetLevel)
+                        settlementProgressDao.upsert(updatedSettlement)
+                        careerProfileDao.updateHangarUpgrades(
+                            alloyBalance = nextAlloy,
+                            hullUpgradeRank = profile.hullUpgradeRank,
+                            shieldUpgradeRank = profile.shieldUpgradeRank,
+                            fireRateUpgradeRank = profile.fireRateUpgradeRank,
+                            turretUpgradeRank = profile.turretUpgradeRank,
+                            warheadUpgradeRank = profile.warheadUpgradeRank,
+                            reactorUpgradeRank = profile.reactorUpgradeRank,
+                        )
+                        PurchaseResult.Success(profile.copy(alloyBalance = nextAlloy))
+                    }
+                }
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
+        }
+
+    open suspend fun recordSettlementMissionProgress(
+        map: BattleMap,
+        waveReached: Int,
+        bossesDefeated: Int,
+    ): SettlementProgressEntity =
+        writeMutex.withLock {
+            val block: suspend () -> SettlementProgressEntity = {
+                val all = ensureSettlementsInitialized()
+                val existing =
+                    all.firstOrNull { it.mapName == map.name }
+                        ?: SettlementProgressEntity(mapName = map.name)
+                val reclaimed = existing.isReclaimed || waveReached >= 2 || bossesDefeated > 0
+                val seedsGain = if (reclaimed) (waveReached.coerceAtLeast(1) + bossesDefeated * 2) else 0
+                val nextSeeds = existing.bioSeedsInvested + seedsGain
+                val nextGreen =
+                    SettlementUpgradeMath.computeTerraformingPercent(
+                        terraformingLevel = existing.terraformingLevel,
+                        bioSeedsInvested = nextSeeds,
+                        isReclaimed = reclaimed,
+                    )
+                val nextTier =
+                    StrongholdTier.forProgress(
+                        totalUpgrades = existing.totalUpgradeLevels,
+                        terraformingPercent = nextGreen,
+                    )
+                val updated =
+                    existing.copy(
+                        isReclaimed = reclaimed,
+                        missionsCompleted = existing.missionsCompleted + 1,
+                        bossDefeated = existing.bossDefeated || bossesDefeated > 0,
+                        bioSeedsInvested = nextSeeds,
+                        terraformingPercent = nextGreen,
+                        strongholdTier = nextTier.tierNumber,
+                    )
+                settlementProgressDao.upsert(updated)
+                updated
+            }
+            if (database != null) {
+                database.withTransaction { block() }
+            } else {
+                block()
+            }
         }
 
     open suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
@@ -796,5 +912,34 @@ private class InMemoryDailyOpsDao : DailyOpsDao {
         val next = this.operations.value.toMutableMap()
         next[operation.epochDay] = operation
         this.operations.value = next
+    }
+}
+
+private class InMemorySettlementProgressDao : SettlementProgressDao {
+    private val rows =
+        MutableStateFlow(
+            SettlementCatalog.defaultEntities().associateBy { it.mapName },
+        )
+
+    override fun observeAll(): Flow<List<SettlementProgressEntity>> = rows.map { it.values.toList() }
+
+    override suspend fun getAllOnce(): List<SettlementProgressEntity> = rows.value.values.toList()
+
+    override suspend fun getByMap(mapName: String): SettlementProgressEntity? = rows.value[mapName]
+
+    override suspend fun insertAllIfMissing(entities: List<SettlementProgressEntity>) {
+        val next = rows.value.toMutableMap()
+        for (entity in entities) {
+            if (entity.mapName !in next) {
+                next[entity.mapName] = entity
+            }
+        }
+        rows.value = next
+    }
+
+    override suspend fun upsert(entity: SettlementProgressEntity) {
+        val next = rows.value.toMutableMap()
+        next[entity.mapName] = entity
+        rows.value = next
     }
 }

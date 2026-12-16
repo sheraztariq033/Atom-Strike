@@ -14,6 +14,8 @@ import com.example.data.HangarUpgradeRanks
 import com.example.data.MilestoneBadge
 import com.example.data.OverclockCatalog
 import com.example.data.RunCheckpoint
+import com.example.data.SettlementCatalog
+import com.example.data.SettlementCombatBonuses
 import com.example.data.SiloSkin
 import com.example.data.StoryCampaignCatalog
 import com.example.data.StoryChapter
@@ -73,6 +75,10 @@ class GameSimulation(
 
         data class SetHangarUpgrades(
             val upgrades: HangarUpgradeRanks,
+        ) : SimulationCommand
+
+        data class SetSettlementBonuses(
+            val bonuses: SettlementCombatBonuses,
         ) : SimulationCommand
 
         data class SetMap(
@@ -286,6 +292,8 @@ class GameSimulation(
     var selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO
         private set
     var hangarUpgrades: HangarUpgradeRanks = HangarUpgradeRanks()
+        private set
+    var settlementBonuses: SettlementCombatBonuses = SettlementCombatBonuses()
         private set
     var selectedMap: BattleMap = BattleMap.NEW_YORK
         private set
@@ -773,6 +781,10 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SetHangarUpgrades(upgrades))
     }
 
+    fun setSettlementBonuses(bonuses: SettlementCombatBonuses) {
+        commandQueue.offer(SimulationCommand.SetSettlementBonuses(bonuses))
+    }
+
     fun setMap(map: BattleMap) {
         commandQueue.offer(SimulationCommand.SetMap(map))
     }
@@ -1073,6 +1085,10 @@ class GameSimulation(
                 applySetHangarUpgrades(command.upgrades)
             }
 
+            is SimulationCommand.SetSettlementBonuses -> {
+                applySetSettlementBonuses(command.bonuses)
+            }
+
             is SimulationCommand.SetMap -> {
                 applySetMap(command.map)
             }
@@ -1355,6 +1371,11 @@ class GameSimulation(
         refreshWeaponAndModularBase(pulseUpgrade = false)
     }
 
+    private fun applySetSettlementBonuses(bonuses: SettlementCombatBonuses) {
+        settlementBonuses = bonuses
+        emitHudNow()
+    }
+
     private fun applySetMap(map: BattleMap) {
         if (selectedMap == map) return
         applyMapSelection(map)
@@ -1568,9 +1589,13 @@ class GameSimulation(
         runMutatorSeed = runRandom.nextInt(WaveMutator.entries.size)
         activeWaveMutators = emptyList()
         warheadMode = WarheadMode.THERMOBARIC
-        maxHull = 100f * selectedMap.hullMultiplier * selectedShip.hullMultiplier * (1f + hangarUpgrades.hullBonus())
+        maxHull =
+            100f * selectedMap.hullMultiplier * selectedShip.hullMultiplier *
+            (1f + hangarUpgrades.hullBonus()) * settlementBonuses.hullMultiplier
         hull = maxHull
-        maxShield = 100f * selectedMap.shieldMultiplier * selectedShip.shieldMultiplier * (1f + hangarUpgrades.shieldBonus())
+        maxShield =
+            100f * selectedMap.shieldMultiplier * selectedShip.shieldMultiplier *
+            (1f + hangarUpgrades.shieldBonus()) * settlementBonuses.shieldMultiplier
         shield = maxShield
         shieldRegenDelay = 0f
         upgradeStacks.clear()
@@ -2854,7 +2879,16 @@ class GameSimulation(
             e.z += dt * 2.4f
             val gY = TerrainHeightfield.getHeight(e.x, e.z)
             e.groundY = gY
-            e.y = if (e.archetype == EnemyArchetype.HOVER_DRONE) gY + 2.6f + sin(worldTime * 3.5f + e.id) * 0.4f else gY
+            e.y =
+                if (e.archetype == EnemyArchetype.HOVER_DRONE ||
+                    e.archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
+                    e.archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
+                    e.archetype == EnemyArchetype.CHRONO_WEAVER
+                ) {
+                    gY + 2.6f + sin(worldTime * 3.5f + e.id) * 0.4f
+                } else {
+                    gY
+                }
             e.yaw = 0f
         }
         // Stage 2 (2.4..4.6s): camera pans to our modular base transforming & powering up
@@ -2962,27 +2996,34 @@ class GameSimulation(
                 when {
                     onboardingStep != null && waveNum == 1 && i < 3 -> EnemyArchetype.ARACHNID
                     onboardingStep != null && waveNum == 1 && i == 3 -> EnemyArchetype.IRONCLAD
+                    waveNum >= 4 && r < mortarThreshold * 0.35f -> EnemyArchetype.TESLA_STORM_RIG
                     waveNum >= 3 && r < mortarThreshold * 0.65f -> EnemyArchetype.MORTAR
                     waveNum >= 3 && r < mortarThreshold -> EnemyArchetype.HOVER_DRONE
+                    waveNum >= 4 && r < (viperThreshold + aerialBias) * 0.35f -> EnemyArchetype.VALKYRIE_DREADNOUGHT
                     waveNum >= 2 && r < (viperThreshold + aerialBias) * 0.6f -> EnemyArchetype.VIPER
+                    waveNum >= 3 && r < (viperThreshold + aerialBias) * 0.8f -> EnemyArchetype.CYBER_SERPENT
                     waveNum >= 2 && r < (viperThreshold + aerialBias) -> EnemyArchetype.CYBORG_BERSERKER
+                    waveNum >= 4 && r < ironcladThreshold * 0.30f -> EnemyArchetype.MECHA_CENTAUR
                     r < ironcladThreshold * 0.55f -> EnemyArchetype.IRONCLAD
+                    waveNum >= 3 && r < ironcladThreshold * 0.78f -> EnemyArchetype.GRAVITY_ARCHITECT
                     r < ironcladThreshold -> EnemyArchetype.CYBORG_SHIELD_GUARD
-                    r < 0.80f -> EnemyArchetype.CYBORG_TROOPER
+                    waveNum >= 2 && r < 0.74f -> EnemyArchetype.MUTANT_STALKER_HOUND
+                    r < 0.85f -> EnemyArchetype.CYBORG_TROOPER
                     else -> EnemyArchetype.ARACHNID
                 }
             val trait = if (i in eliteIndices) traits[runRandom.nextInt(traits.size)] else null
             pendingSpawns.addLast(SpawnEntry(archetype, trait))
         }
         if (isBossWave) {
-            pendingSpawns.addLast(SpawnEntry(EnemyArchetype.COLOSSUS, null))
+            val sectorBoss = SettlementCatalog.specFor(selectedMap).overlordArchetype
+            pendingSpawns.addLast(SpawnEntry(sectorBoss, null))
             if (waveNum >= 10 || excessBudget > 0) {
-                val escortArchetypes = listOf(EnemyArchetype.IRONCLAD, EnemyArchetype.VIPER)
+                val escortArchetypes = listOf(EnemyArchetype.IRONCLAD, EnemyArchetype.VALKYRIE_DREADNOUGHT)
                 for (escort in escortArchetypes) {
                     pendingSpawns.addLast(SpawnEntry(escort, traits[runRandom.nextInt(traits.size)]))
                 }
             }
-            waveBannerText = "WAVE $waveNum • COLOSSUS DREADNOUGHT"
+            waveBannerText = "WAVE $waveNum • ${sectorBoss.label.uppercase()}"
             soundEngine.play(SoundEffect.BOSS_ALARM, 0.95f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
         } else if (activeWaveMutators.isNotEmpty()) {
@@ -3777,6 +3818,7 @@ class GameSimulation(
                 ) {
                     finalDmg *= 0.65f
                 }
+                finalDmg *= settlementBonuses.antiCyborgMultiplier
                 e.hp -= finalDmg
                 e.hitFlash = 1f
 
@@ -3930,31 +3972,36 @@ class GameSimulation(
             warheadMode.damageMult *
             selectedMap.damageMultiplier *
             selectedShip.warheadDamageMultiplier *
-            (1f + hangarUpgrades.warheadBonus())
+            (1f + hangarUpgrades.warheadBonus()) *
+            settlementBonuses.damageMultiplier
 
     private fun computeAutoTurretDamage(): Float =
         14f *
             (1f + stacks(UpgradeId.CIWS_RAILGUNS) * 0.45f + stacks(UpgradeId.OVERCLOCK_TURRET_OVERDRIVE) * 0.25f) *
             selectedMap.turretDpsMultiplier *
             selectedShip.turretDpsMultiplier *
-            (1f + hangarUpgrades.turretBonus())
+            (1f + hangarUpgrades.turretBonus()) *
+            settlementBonuses.turretDpsMultiplier
 
     private fun computeSuperweaponChargeMultiplier(): Float =
         (1f + stacks(UpgradeId.SUPERWEAPON_REACTOR) * 0.35f + stacks(UpgradeId.OVERCLOCK_FUSION_CATALYST) * 0.20f) *
             selectedMap.chargeMultiplier *
             selectedShip.chargeMultiplier *
-            (1f + hangarUpgrades.reactorBonus())
+            (1f + hangarUpgrades.reactorBonus()) *
+            settlementBonuses.chargeMultiplier
 
     private fun computeShieldRegenRate(): Float {
         val mapRegen = if (selectedMap == BattleMap.EMERALD_WASTELAND) 1.35f else 1.0f
         val ocRegenMult = 1f + stacks(UpgradeId.OVERCLOCK_AEGIS_SURGE) * 0.15f
         val ionSquallMult = if (hasMutator(WaveMutator.ION_SQUALL)) 0.60f else 1.0f
+        val terraformRegenMult = 1f + settlementBonuses.terraformingPercent * 0.005f
         return (6.0f + stacks(UpgradeId.AEGIS_CAPACITOR) * 4.0f) *
             ocRegenMult *
             mapRegen *
             ionSquallMult *
             selectedShip.shieldRegenMultiplier *
-            (1f + hangarUpgrades.shieldBonus())
+            (1f + hangarUpgrades.shieldBonus()) *
+            terraformRegenMult
     }
 
     private fun stepAutoTurrets(dt: Float) {
@@ -4102,9 +4149,30 @@ class GameSimulation(
             } else if (dist > e.archetype.attackRange) {
                 val zigZag =
                     when (e.archetype) {
-                        EnemyArchetype.CYBORG_BERSERKER -> sin(worldTime * 4.2f + e.id) * 3.2f * e.strafeSign
-                        EnemyArchetype.HOVER_DRONE -> sin(worldTime * 2.6f + e.id) * 4.0f * e.strafeSign
-                        else -> 0f
+                        EnemyArchetype.CYBORG_BERSERKER -> {
+                            sin(worldTime * 4.2f + e.id) * 3.2f * e.strafeSign
+                        }
+
+                        EnemyArchetype.HOVER_DRONE -> {
+                            sin(worldTime * 2.6f + e.id) * 4.0f * e.strafeSign
+                        }
+
+                        EnemyArchetype.CYBER_SERPENT, EnemyArchetype.RADIATION_LEVIATHAN -> {
+                            sin(worldTime * 3.6f + e.id) * 4.6f *
+                                e.strafeSign
+                        }
+
+                        EnemyArchetype.MUTANT_STALKER_HOUND -> {
+                            sin(worldTime * 5.0f + e.id) * 3.4f * e.strafeSign
+                        }
+
+                        EnemyArchetype.CHRONO_WEAVER -> {
+                            sin(worldTime * 3.0f + e.id) * 3.6f * e.strafeSign
+                        }
+
+                        else -> {
+                            0f
+                        }
                     }
                 e.x =
                     (e.x + ((dx / dist) * speed + zigZag) * dt).coerceIn(
@@ -4114,8 +4182,13 @@ class GameSimulation(
                 e.z += (dz / dist) * speed * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.groundY = gY
+                val isHoverUnit =
+                    e.archetype == EnemyArchetype.HOVER_DRONE ||
+                        e.archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
+                        e.archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
+                        e.archetype == EnemyArchetype.CHRONO_WEAVER
                 e.y =
-                    if (e.archetype == EnemyArchetype.HOVER_DRONE) {
+                    if (isHoverUnit) {
                         gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
                     } else {
                         gY
@@ -4123,8 +4196,13 @@ class GameSimulation(
             } else {
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.groundY = gY
+                val isHoverUnit =
+                    e.archetype == EnemyArchetype.HOVER_DRONE ||
+                        e.archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
+                        e.archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
+                        e.archetype == EnemyArchetype.CHRONO_WEAVER
                 e.y =
-                    if (e.archetype == EnemyArchetype.HOVER_DRONE) {
+                    if (isHoverUnit) {
                         gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
                     } else {
                         gY
@@ -4150,6 +4228,18 @@ class GameSimulation(
                             EnemyArchetype.CYBORG_BERSERKER -> 0.95f
                             EnemyArchetype.CYBORG_SHIELD_GUARD -> 1.75f
                             EnemyArchetype.HOVER_DRONE -> 1.45f
+                            EnemyArchetype.JUGGERNAUT_EXCAVATOR -> 1.85f
+                            EnemyArchetype.GESTALT_SWARM_HIVE -> 1.55f
+                            EnemyArchetype.CYBER_SERPENT -> 1.30f
+                            EnemyArchetype.GRAVITY_ARCHITECT -> 2.10f
+                            EnemyArchetype.PLASMA_FORGE_TITAN -> 2.05f
+                            EnemyArchetype.MECHA_CENTAUR -> 1.45f
+                            EnemyArchetype.VALKYRIE_DREADNOUGHT -> 1.65f
+                            EnemyArchetype.TESLA_STORM_RIG -> 1.80f
+                            EnemyArchetype.CHRONO_WEAVER -> 1.60f
+                            EnemyArchetype.SKY_FORTRESS_CARRIER -> 1.90f
+                            EnemyArchetype.MUTANT_STALKER_HOUND -> 0.90f
+                            EnemyArchetype.RADIATION_LEVIATHAN -> 1.75f
                         }
                     val cadenceMult = waveAttackCadenceMultiplier(wave) * (e.eliteTrait?.cadenceMult ?: 1.0f)
                     e.attackCooldown = (baseCd / cadenceMult).coerceAtLeast(0.55f)
@@ -4168,7 +4258,15 @@ class GameSimulation(
         val tz = TerrainHeightfield.SILO_Z + (runRandom.nextFloat() - 0.5f) * 2.4f
 
         val scaledDamage = e.archetype.damagePerHit * waveDamageMultiplier(wave)
-        if (e.archetype == EnemyArchetype.COLOSSUS || e.archetype == EnemyArchetype.VIPER) {
+        val isBeamAttacker =
+            e.archetype == EnemyArchetype.COLOSSUS ||
+                e.archetype == EnemyArchetype.VIPER ||
+                e.archetype == EnemyArchetype.TESLA_STORM_RIG ||
+                e.archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
+                e.archetype == EnemyArchetype.SKY_FORTRESS_CARRIER ||
+                e.archetype == EnemyArchetype.PLASMA_FORGE_TITAN
+        if (isBeamAttacker) {
+            val isElectric = e.archetype == EnemyArchetype.TESLA_STORM_RIG || e.archetype == EnemyArchetype.GRAVITY_ARCHITECT
             tracers.add(
                 BeamTracer(
                     x1 = sx,
@@ -4177,15 +4275,19 @@ class GameSimulation(
                     x2 = tx,
                     y2 = ty,
                     z2 = tz,
-                    r = 1.0f,
-                    g = 0.22f,
-                    b = 0.30f,
-                    width = if (e.archetype.isBoss) 0.42f else 0.16f,
+                    r = if (isElectric) 0.25f else 1.0f,
+                    g = if (isElectric) 0.85f else 0.28f,
+                    b = if (isElectric) 1.0f else 0.22f,
+                    width = if (e.archetype.isBoss) 0.42f else 0.20f,
                     duration = 0.28f,
                 ),
             )
             damageSilo(scaledDamage, sx, sy, sz, DefeatSource.fromArchetype(e.archetype))
         } else {
+            val isArcShell =
+                e.archetype == EnemyArchetype.MORTAR ||
+                    e.archetype == EnemyArchetype.JUGGERNAUT_EXCAVATOR ||
+                    e.archetype == EnemyArchetype.RADIATION_LEVIATHAN
             enemyShots.add(
                 EnemyShot(
                     x = sx,
@@ -4197,9 +4299,9 @@ class GameSimulation(
                     targetX = tx,
                     targetY = ty,
                     targetZ = tz,
-                    duration = if (e.archetype == EnemyArchetype.MORTAR) 1.35f else 0.55f,
+                    duration = if (isArcShell) 1.35f else 0.55f,
                     damage = scaledDamage,
-                    isLaserBolt = e.archetype != EnemyArchetype.MORTAR,
+                    isLaserBolt = !isArcShell,
                     source = DefeatSource.fromArchetype(e.archetype),
                 ),
             )
@@ -5192,6 +5294,9 @@ class GameSimulation(
                         raidIntroElapsed < 4.2f -> "MODULAR DEFENSE SYSTEM ONLINE"
                         else -> "ENGAGE HOSTILES"
                     },
+                strongholdTier = settlementBonuses.strongholdTier.tierNumber,
+                terraformingPercent = settlementBonuses.terraformingPercent,
+                settlementTotalUpgrades = settlementBonuses.totalUpgrades,
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)

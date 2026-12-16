@@ -1291,6 +1291,18 @@ class AtomStrikeRenderer(
                             EnemyArchetype.CYBORG_BERSERKER -> 1.45f
                             EnemyArchetype.CYBORG_SHIELD_GUARD -> 1.95f
                             EnemyArchetype.HOVER_DRONE -> 2.0f
+                            EnemyArchetype.JUGGERNAUT_EXCAVATOR -> 3.8f
+                            EnemyArchetype.GESTALT_SWARM_HIVE -> 2.6f
+                            EnemyArchetype.CYBER_SERPENT -> 2.1f
+                            EnemyArchetype.GRAVITY_ARCHITECT -> 2.5f
+                            EnemyArchetype.PLASMA_FORGE_TITAN -> 4.2f
+                            EnemyArchetype.MECHA_CENTAUR -> 2.4f
+                            EnemyArchetype.VALKYRIE_DREADNOUGHT -> 3.6f
+                            EnemyArchetype.TESLA_STORM_RIG -> 2.8f
+                            EnemyArchetype.CHRONO_WEAVER -> 2.2f
+                            EnemyArchetype.SKY_FORTRESS_CARRIER -> 5.2f
+                            EnemyArchetype.MUTANT_STALKER_HOUND -> 1.65f
+                            EnemyArchetype.RADIATION_LEVIATHAN -> 4.5f
                         }
                     val op = if (e.archetype.isAerial) 0.34f else 0.58f
                     val groundY = if (e.archetype.isAerial) e.groundY else e.y
@@ -1755,6 +1767,92 @@ class AtomStrikeRenderer(
             DefenseShip.TITAN_DREADNOUGHT -> drawTitanDreadnought(sx, sz, skin, recoil)
         }
         drawModularBaseAttachments(sx, sz, skin)
+        drawStrongholdEvolutionAndTerraforming(sx, sz, skin)
+    }
+
+    private fun drawStrongholdEvolutionAndTerraforming(
+        sx: Float,
+        sz: Float,
+        skin: SiloSkin,
+    ) {
+        val bonuses = simulation.settlementBonuses
+        val tier = bonuses.strongholdTier.tierNumber
+        val terraform = bonuses.terraformingPercent.coerceIn(0, 100)
+        val t = simulation.worldTime
+
+        // Stronghold Evolution Tiers (Tier 2..6 architectural progression)
+        if (tier >= 2) {
+            // War Citadel twin fortress bastions & lightning spire
+            for (side in floatArrayOf(-3.8f, 3.8f)) {
+                setTransform(sx + side, 1.85f, sz + 1.8f, 0f, 1.35f, 3.6f, 1.35f)
+                drawMeshPbr(armoredHullMesh, skin.armorR * 0.85f, skin.armorG * 0.85f, skin.armorB * 0.92f, 0f, 0f, 0f, 0.88f, 0.28f, 0.92f)
+                setTransform(sx + side, 4.0f, sz + 1.8f, t * 45f, 0.48f, 0.48f, 0.48f)
+                drawMeshPbr(sphereMesh, 0.28f, 0.88f, 1.0f, 0.4f, 1.8f, 2.4f, 0.3f, 0.15f, 0.2f)
+            }
+        }
+        if (tier >= 3) {
+            // World-Tree / Biosphere Sanctuary emerald canopy & glowing bio-domes
+            for (side in floatArrayOf(-5.2f, 5.2f)) {
+                setTransform(sx + side, 1.15f, sz - 0.8f, 0f, 1.65f, 1.25f, 1.65f)
+                drawMeshPbr(sphereMesh, 0.18f, 0.86f, 0.56f, 0.18f, 1.15f, 0.65f, 0.35f, 0.18f, 0.4f)
+            }
+            setTransform(sx, 5.2f, sz + 2.4f, t * 18f, 2.2f, 1.35f, 2.2f)
+            drawMeshPbr(coneMesh, 0.14f, 0.78f, 0.42f, 0.12f, 0.85f, 0.45f, 0.2f, 0.55f, 0.4f)
+        }
+        if (tier >= 4) {
+            // Mobile Walker articulated hex-walker mechanical leg struts
+            for (i in 0 until 6) {
+                val ang = i * 1.0472f + 0.52f
+                val lx = sx + cos(ang) * 4.9f
+                val lz = sz + sin(ang) * 4.9f
+                val yaw = Math.toDegrees((-ang).toDouble()).toFloat()
+                setTransform(lx, 1.1f, lz, yaw, 0.62f, 2.3f, 0.68f)
+                drawMeshPbr(armoredHullMesh, 0.30f, 0.34f, 0.40f, 0.25f, 0.45f, 0.6f, 0.90f, 0.26f, 0.94f)
+            }
+        }
+        if (tier >= 5) {
+            // Sky Citadel anti-gravity hovering ring & thruster nacelles
+            val hoverPulse = 0.75f + 0.25f * sin(t * 5.0f)
+            for (i in 0 until 4) {
+                val ang = i * 1.5708f + t * 0.45f
+                val px = sx + cos(ang) * 5.8f
+                val pz = sz + sin(ang) * 5.8f
+                setTransform(px, 3.4f + sin(t * 2.5f + i) * 0.25f, pz, t * 40f, 0.78f, 1.35f, 0.78f)
+                drawMeshPbr(
+                    cylMesh,
+                    0.26f,
+                    0.86f,
+                    1.0f,
+                    0.35f * hoverPulse,
+                    1.85f * hoverPulse,
+                    2.6f * hoverPulse,
+                    0.75f,
+                    0.18f,
+                    0.5f,
+                )
+            }
+        }
+
+        // Terraforming Greenery: lush trees & biosphere vegetation grow around the stronghold as terraforming % increases
+        if (terraform > 0) {
+            val treeCount = (2 + (terraform / 12)).coerceAtMost(10)
+            for (i in 0 until treeCount) {
+                val ang = (i.toFloat() / treeCount) * 6.28318f + 0.35f
+                val radius = 6.2f + (i % 3) * 1.45f
+                val tx = sx + cos(ang) * radius
+                val tz = sz + sin(ang) * radius
+                val gy = TerrainHeightfield.getHeight(tx, tz)
+                val growth = (0.55f + (terraform / 100f) * 0.85f)
+                // Tree trunk
+                setTransform(tx, gy + 0.75f * growth, tz, 0f, 0.28f * growth, 1.5f * growth, 0.28f * growth)
+                drawMeshPbr(cylMesh, 0.36f, 0.24f, 0.14f, 0f, 0f, 0f, 0.08f, 0.82f, 0.6f)
+                // Lush emerald foliage canopy
+                setTransform(tx, gy + 1.85f * growth, tz, i * 32f, 1.15f * growth, 1.45f * growth, 1.15f * growth)
+                drawMeshPbr(coneMesh, 0.14f, 0.72f, 0.32f, 0.06f, 0.38f, 0.16f, 0.05f, 0.68f, 0.35f)
+                setTransform(tx, gy + 2.55f * growth, tz, i * 48f, 0.82f * growth, 1.1f * growth, 0.82f * growth)
+                drawMeshPbr(coneMesh, 0.20f, 0.86f, 0.40f, 0.08f, 0.48f, 0.22f, 0.05f, 0.62f, 0.35f)
+            }
+        }
     }
 
     private fun drawModularBaseAttachments(
@@ -2751,6 +2849,357 @@ class AtomStrikeRenderer(
                 // Dorsal rotating rail turret
                 setTransform(e.x, e.y + 0.56f * eliteScale, e.z, yawDeg, 0.75f * eliteScale, 0.42f * eliteScale, 1.45f * eliteScale)
                 drawMeshPbr(boxMesh, 0.75f, 0.78f, 0.85f, 1.4f * pulse, 0.45f * pulse, 2.2f * pulse, 0.92f, 0.18f, 0.7f)
+            }
+
+            EnemyArchetype.JUGGERNAUT_EXCAVATOR -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val spin = simulation.worldTime * 360f
+                // Heavy tracked chassis
+                setTransform(e.x, e.y + 1.1f * eliteScale, e.z, yawDeg, 2.8f * eliteScale, 1.7f * eliteScale, 3.6f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.32f, 0.26f, 0.22f, emR, emG, emB, 0.88f, 0.32f, 0.95f)
+                // Massive twin armored treads
+                for (side in floatArrayOf(-1.55f, 1.55f)) {
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y + 0.55f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.68f * eliteScale,
+                        1.05f * eliteScale,
+                        3.9f * eliteScale,
+                    )
+                    drawMeshPbr(boxMesh, 0.16f, 0.18f, 0.22f, 0f, 0f, 0f, 0.78f, 0.45f, 0.9f)
+                }
+                // Spinning industrial mining drill nose
+                setTransform(
+                    e.x + s * 2.35f * eliteScale,
+                    e.y + 1.05f * eliteScale,
+                    e.z + c * 2.35f * eliteScale,
+                    yawDeg + spin,
+                    1.35f * eliteScale,
+                    1.35f * eliteScale,
+                    2.1f * eliteScale,
+                )
+                drawMeshPbr(coneMesh, 0.88f, 0.64f, 0.20f, 1.8f, 0.75f, 0.18f, 0.92f, 0.20f, 0.8f)
+                // Dorsal twin plasma cannon turret
+                setTransform(e.x, e.y + 2.3f * eliteScale, e.z, yawDeg, 1.25f * eliteScale, 0.85f * eliteScale, 1.55f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.24f, 0.28f, 0.34f, 1.6f, 0.55f, 0.15f, 0.90f, 0.24f, 0.9f)
+            }
+
+            EnemyArchetype.GESTALT_SWARM_HIVE -> {
+                val pulse = 0.75f + 0.25f * sin(simulation.worldTime * 5.2f + e.id)
+                // Central hexagonal hive matrix
+                setTransform(
+                    e.x,
+                    e.y + 0.8f * eliteScale,
+                    e.z,
+                    simulation.worldTime * 35f,
+                    1.95f * eliteScale,
+                    2.2f * eliteScale,
+                    1.95f * eliteScale,
+                )
+                drawMeshPbr(armoredHullMesh, 0.18f, 0.24f, 0.30f, 0.25f * pulse, 1.8f * pulse, 1.25f * pulse, 0.85f, 0.22f, 0.9f)
+                // 6 orbiting nanite drones
+                for (i in 0 until 6) {
+                    val ang = simulation.worldTime * 2.6f + i * 1.0472f
+                    val ox = e.x + cos(ang) * 2.3f * eliteScale
+                    val oy = e.y + 0.8f * eliteScale + sin(simulation.worldTime * 4f + i) * 0.55f
+                    val oz = e.z + sin(ang) * 2.3f * eliteScale
+                    setTransform(ox, oy, oz, yawDeg, 0.42f * eliteScale, 0.32f * eliteScale, 0.58f * eliteScale)
+                    drawMeshPbr(sphereMesh, 0.25f, 0.95f, 0.72f, 0.3f, 2.0f, 1.4f, 0.5f, 0.2f, 0.4f)
+                }
+            }
+
+            EnemyArchetype.CYBER_SERPENT -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                // 5 articulated undulating metallic coils
+                for (seg in 0 until 5) {
+                    val wave = sin(e.animPhase * 1.4f - seg * 0.85f) * 0.85f * eliteScale
+                    val back = -seg * 1.05f * eliteScale
+                    val sx = e.x + s * back + c * wave
+                    val sz = e.z + c * back - s * wave
+                    val scale = (1.15f - seg * 0.14f) * eliteScale
+                    setTransform(sx, e.y + 0.75f * scale, sz, yawDeg, scale, scale * 0.85f, scale * 1.2f)
+                    val isHead = seg == 0
+                    drawMeshPbr(
+                        if (isHead) coneMesh else sphereMesh,
+                        if (isHead) 0.20f else 0.26f,
+                        if (isHead) 0.85f else 0.32f,
+                        if (isHead) 0.72f else 0.38f,
+                        if (isHead) 0.3f else emR,
+                        if (isHead) 2.2f else emG,
+                        if (isHead) 1.6f else emB,
+                        0.90f,
+                        0.22f,
+                        0.85f,
+                    )
+                }
+            }
+
+            EnemyArchetype.GRAVITY_ARCHITECT -> {
+                val pulse = 0.75f + 0.25f * sin(simulation.worldTime * 4.5f + e.id)
+                // Central chrome monolith
+                setTransform(
+                    e.x,
+                    e.y + 1.2f * eliteScale,
+                    e.z,
+                    simulation.worldTime * 28f,
+                    1.15f * eliteScale,
+                    2.6f * eliteScale,
+                    1.15f * eliteScale,
+                )
+                drawMeshPbr(armoredHullMesh, 0.28f, 0.24f, 0.42f, 0.9f * pulse, 0.35f * pulse, 2.4f * pulse, 0.94f, 0.16f, 0.9f)
+                // Orbiting gravity well singularity nodes
+                for (i in 0 until 4) {
+                    val ang = simulation.worldTime * 3.1f + i * 1.5708f
+                    setTransform(
+                        e.x + cos(ang) * 2.1f * eliteScale,
+                        e.y + 1.4f * eliteScale + sin(ang * 2f) * 0.45f,
+                        e.z + sin(ang) * 2.1f * eliteScale,
+                        yawDeg,
+                        0.45f * eliteScale,
+                        0.45f * eliteScale,
+                        0.45f * eliteScale,
+                    )
+                    drawMeshPbr(sphereMesh, 0.65f, 0.35f, 1.0f, 1.4f, 0.6f, 2.8f, 0.3f, 0.12f, 0.3f)
+                }
+            }
+
+            EnemyArchetype.PLASMA_FORGE_TITAN -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val stride = sin(e.animPhase * 0.75f) * 0.45f * eliteScale
+                // Massive articulated walker legs
+                for (side in floatArrayOf(-1.15f, 1.15f)) {
+                    val legOff = if (side < 0f) stride else -stride
+                    setTransform(
+                        e.x + c * side * eliteScale + s * legOff,
+                        e.y + 1.35f * eliteScale,
+                        e.z - s * side * eliteScale + c * legOff,
+                        yawDeg,
+                        0.85f * eliteScale,
+                        2.6f * eliteScale,
+                        0.95f * eliteScale,
+                    )
+                    drawMeshPbr(armoredHullMesh, 0.28f, 0.22f, 0.20f, 0.4f, 0.15f, 0.05f, 0.90f, 0.30f, 0.95f)
+                }
+                // Molten foundry chassis & glowing magma crucible core
+                setTransform(e.x, e.y + 3.1f * eliteScale, e.z, yawDeg, 2.85f * eliteScale, 2.25f * eliteScale, 2.4f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.32f, 0.22f, 0.18f, emR, emG, emB, 0.88f, 0.28f, 0.95f)
+                setTransform(
+                    e.x,
+                    e.y + 3.4f * eliteScale,
+                    e.z,
+                    simulation.worldTime * 40f,
+                    1.35f * eliteScale,
+                    1.35f * eliteScale,
+                    1.35f * eliteScale,
+                )
+                drawMeshPbr(sphereMesh, 1.0f, 0.45f, 0.10f, 3.0f, 1.15f, 0.18f, 0.2f, 0.15f, 0.1f)
+            }
+
+            EnemyArchetype.MECHA_CENTAUR -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val gallop = sin(e.animPhase * 1.6f) * 0.45f * eliteScale
+                // Quadruped robotic legs
+                for (side in floatArrayOf(-0.68f, 0.68f)) {
+                    for (fb in floatArrayOf(-0.85f, 0.85f)) {
+                        val legOff = if (side * fb > 0f) gallop else -gallop
+                        setTransform(
+                            e.x + c * side * eliteScale + s * (fb * eliteScale + legOff),
+                            e.y + 0.72f * eliteScale,
+                            e.z - s * side * eliteScale + c * (fb * eliteScale + legOff),
+                            yawDeg,
+                            0.36f * eliteScale,
+                            1.42f * eliteScale,
+                            0.38f * eliteScale,
+                        )
+                        drawMeshPbr(armoredHullMesh, 0.26f, 0.30f, 0.36f, 0f, 0f, 0f, 0.90f, 0.26f, 0.9f)
+                    }
+                }
+                // Equine lower body + humanoid upper torso + glowing plasma lance
+                setTransform(e.x, e.y + 1.55f * eliteScale, e.z, yawDeg, 1.45f * eliteScale, 0.85f * eliteScale, 2.35f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.30f, 0.34f, 0.40f, emR, emG, emB, 0.90f, 0.24f, 0.92f)
+                setTransform(
+                    e.x + s * 0.55f * eliteScale,
+                    e.y + 2.45f * eliteScale,
+                    e.z + c * 0.55f * eliteScale,
+                    yawDeg,
+                    1.15f * eliteScale,
+                    1.15f * eliteScale,
+                    0.92f * eliteScale,
+                )
+                drawMeshPbr(armoredHullMesh, 0.34f, 0.38f, 0.45f, 0.4f, 0.8f, 1.2f, 0.92f, 0.22f, 0.9f)
+                setTransform(
+                    e.x + c * 0.85f * eliteScale + s * 1.4f * eliteScale,
+                    e.y + 2.35f * eliteScale,
+                    e.z - s * 0.85f * eliteScale + c * 1.4f * eliteScale,
+                    yawDeg,
+                    0.22f * eliteScale,
+                    0.22f * eliteScale,
+                    2.65f * eliteScale,
+                )
+                drawMeshPbr(coneMesh, 0.30f, 0.92f, 1.0f, 0.6f, 2.2f, 2.8f, 0.5f, 0.15f, 0.3f)
+            }
+
+            EnemyArchetype.VALKYRIE_DREADNOUGHT -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val pulse = 0.75f + 0.25f * sin(simulation.worldTime * 7f + e.id)
+                // Heavy swept-wing bomber hull
+                setTransform(e.x, e.y, e.z, yawDeg, 1.85f * eliteScale, 0.78f * eliteScale, 3.35f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.24f, 0.28f, 0.34f, emR, emG, emB, 0.92f, 0.22f, 0.94f)
+                // Wide wings + 4 engine nacelles
+                setTransform(e.x, e.y + 0.1f * eliteScale, e.z, yawDeg, 5.2f * eliteScale, 0.24f * eliteScale, 1.55f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.20f, 0.24f, 0.30f, 0.2f, 0.4f, 0.6f, 0.90f, 0.25f, 0.92f)
+                for (side in floatArrayOf(-2.0f, -1.1f, 1.1f, 2.0f)) {
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y - 0.15f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.45f * eliteScale,
+                        0.45f * eliteScale,
+                        1.45f * eliteScale,
+                    )
+                    drawMeshPbr(cylMesh, 0.95f, 0.52f, 0.18f, 2.2f * pulse, 1.0f * pulse, 0.25f * pulse, 0.7f, 0.2f, 0.5f)
+                }
+            }
+
+            EnemyArchetype.TESLA_STORM_RIG -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val arc = 0.65f + 0.35f * sin(simulation.worldTime * 11f + e.id)
+                // Armored crawler base
+                setTransform(e.x, e.y + 0.85f * eliteScale, e.z, yawDeg, 2.25f * eliteScale, 1.25f * eliteScale, 2.65f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.22f, 0.28f, 0.36f, emR, emG, emB, 0.88f, 0.28f, 0.94f)
+                // Twin high-voltage Tesla coil towers
+                for (side in floatArrayOf(-0.75f, 0.75f)) {
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y + 2.25f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.42f * eliteScale,
+                        1.95f * eliteScale,
+                        0.42f * eliteScale,
+                    )
+                    drawMeshPbr(cylMesh, 0.65f, 0.82f, 0.95f, 0.25f * arc, 1.4f * arc, 2.6f * arc, 0.92f, 0.18f, 0.7f)
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y + 3.35f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.58f * eliteScale,
+                        0.58f * eliteScale,
+                        0.58f * eliteScale,
+                    )
+                    drawMeshPbr(sphereMesh, 0.32f, 0.92f, 1.0f, 0.5f * arc, 2.2f * arc, 3.0f * arc, 0.2f, 0.15f, 0.2f)
+                }
+            }
+
+            EnemyArchetype.CHRONO_WEAVER -> {
+                val tSpin = simulation.worldTime * 55f
+                setTransform(e.x, e.y + 1.0f * eliteScale, e.z, tSpin, 1.25f * eliteScale, 2.1f * eliteScale, 1.25f * eliteScale)
+                drawMeshPbr(coneMesh, 0.92f, 0.74f, 0.24f, 1.8f, 1.35f, 0.30f, 0.92f, 0.18f, 0.8f)
+                setTransform(e.x, e.y + 1.0f * eliteScale, e.z, -tSpin, 2.25f * eliteScale, 0.22f * eliteScale, 2.25f * eliteScale)
+                drawMeshPbr(cylMesh, 0.30f, 0.88f, 1.0f, 0.45f, 1.8f, 2.6f, 0.8f, 0.15f, 0.4f)
+            }
+
+            EnemyArchetype.SKY_FORTRESS_CARRIER -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val pulse = 0.75f + 0.25f * sin(simulation.worldTime * 5.5f + e.id)
+                // Colossal airborne helicarrier deck
+                setTransform(e.x, e.y, e.z, yawDeg, 4.4f * eliteScale, 1.25f * eliteScale, 5.8f * eliteScale)
+                drawMeshPbr(armoredHullMesh, 0.24f, 0.28f, 0.34f, emR, emG, emB, 0.90f, 0.25f, 0.95f)
+                // Command bridge island
+                setTransform(
+                    e.x + c * 1.1f * eliteScale,
+                    e.y + 1.15f * eliteScale,
+                    e.z - s * 1.1f * eliteScale,
+                    yawDeg,
+                    1.25f * eliteScale,
+                    1.45f * eliteScale,
+                    2.25f * eliteScale,
+                )
+                drawMeshPbr(armoredHullMesh, 0.30f, 0.34f, 0.40f, 0.5f, 0.9f, 1.4f, 0.92f, 0.22f, 0.9f)
+                // 4 massive hovering turbine rotors
+                for (side in floatArrayOf(-2.55f, 2.55f)) {
+                    for (fb in floatArrayOf(-1.85f, 1.85f)) {
+                        setTransform(
+                            e.x + c * side * eliteScale + s * fb * eliteScale,
+                            e.y - 0.15f * eliteScale,
+                            e.z - s * side * eliteScale + c * fb * eliteScale,
+                            simulation.worldTime * 220f,
+                            1.35f * eliteScale,
+                            0.35f * eliteScale,
+                            1.35f * eliteScale,
+                        )
+                        drawMeshPbr(cylMesh, 0.28f, 0.88f, 1.0f, 0.4f * pulse, 2.0f * pulse, 2.8f * pulse, 0.7f, 0.2f, 0.4f)
+                    }
+                }
+            }
+
+            EnemyArchetype.MUTANT_STALKER_HOUND -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val bound = sin(e.animPhase * 2.1f) * 0.42f * eliteScale
+                // Hunched irradiated mutant torso
+                setTransform(e.x, e.y + 0.85f * eliteScale, e.z, yawDeg, 0.88f * eliteScale, 0.72f * eliteScale, 1.75f * eliteScale)
+                drawMeshPbr(sphereMesh, 0.24f, 0.42f, 0.22f, 0.25f, 1.15f, 0.28f, 0.18f, 0.65f, 0.45f)
+                // Bounding quadruped limbs
+                for (side in floatArrayOf(-0.42f, 0.42f)) {
+                    for (fb in floatArrayOf(-0.65f, 0.65f)) {
+                        val legOff = if (fb > 0f) bound else -bound
+                        setTransform(
+                            e.x + c * side * eliteScale + s * (fb * eliteScale + legOff),
+                            e.y + 0.42f * eliteScale,
+                            e.z - s * side * eliteScale + c * (fb * eliteScale + legOff),
+                            yawDeg,
+                            0.22f * eliteScale,
+                            0.82f * eliteScale,
+                            0.24f * eliteScale,
+                        )
+                        drawMeshPbr(boxMesh, 0.18f, 0.30f, 0.18f, 0.1f, 0.45f, 0.12f, 0.15f, 0.7f, 0.4f)
+                    }
+                }
+                // Glowing toxic head/jaws
+                setTransform(
+                    e.x + s * 0.95f * eliteScale,
+                    e.y + 1.05f * eliteScale,
+                    e.z + c * 0.95f * eliteScale,
+                    yawDeg,
+                    0.52f * eliteScale,
+                    0.45f * eliteScale,
+                    0.62f * eliteScale,
+                )
+                drawMeshPbr(coneMesh, 0.40f, 1.0f, 0.32f, 0.6f, 2.4f, 0.35f, 0.2f, 0.4f, 0.3f)
+            }
+
+            EnemyArchetype.RADIATION_LEVIATHAN -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val pulse = 0.70f + 0.30f * sin(simulation.worldTime * 4.2f + e.id)
+                // Massive armored wasteland behemoth body
+                setTransform(e.x, e.y + 1.65f * eliteScale, e.z, yawDeg, 3.1f * eliteScale, 2.4f * eliteScale, 4.2f * eliteScale)
+                drawMeshPbr(sphereMesh, 0.22f, 0.34f, 0.20f, 0.22f * pulse, 1.25f * pulse, 0.24f * pulse, 0.25f, 0.60f, 0.55f)
+                // Glowing radioactive dorsal crystal spines
+                for (k in -1..1) {
+                    setTransform(
+                        e.x + s * (k * 1.15f) * eliteScale,
+                        e.y + 3.15f * eliteScale,
+                        e.z + c * (k * 1.15f) * eliteScale,
+                        yawDeg,
+                        0.68f * eliteScale,
+                        1.45f * eliteScale,
+                        0.68f * eliteScale,
+                    )
+                    drawMeshPbr(coneMesh, 0.48f, 1.0f, 0.24f, 0.9f * pulse, 2.8f * pulse, 0.35f * pulse, 0.35f, 0.20f, 0.3f)
+                }
             }
         }
     }

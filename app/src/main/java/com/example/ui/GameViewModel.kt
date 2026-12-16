@@ -10,6 +10,7 @@ import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
+import com.example.data.BulkBuyMode
 import com.example.data.CareerProfile
 import com.example.data.DailyBountyCatalog
 import com.example.data.DailyContractRecord
@@ -22,6 +23,9 @@ import com.example.data.HangarUpgrade
 import com.example.data.HighScoreRecord
 import com.example.data.PurchaseResult
 import com.example.data.RunCheckpoint
+import com.example.data.SettlementBranch
+import com.example.data.SettlementCombatBonuses
+import com.example.data.SettlementProgressEntity
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -55,6 +59,8 @@ import kotlinx.coroutines.sync.withLock
 
 enum class ActiveModal {
     NONE,
+    EARTH_GLOBE,
+    SETTLEMENT_UPGRADES,
     MAPS,
     ARMORY,
     SHOP,
@@ -150,6 +156,22 @@ class GameViewModel internal constructor(
     private val _graphicsErrorVisible = MutableStateFlow(false)
     val graphicsErrorVisible: StateFlow<Boolean> = _graphicsErrorVisible.asStateFlow()
 
+    private val _settlements =
+        MutableStateFlow(
+            BattleMap.entries.associateWith { map ->
+                SettlementProgressEntity(
+                    mapName = map.name,
+                    isReclaimed = map == BattleMap.NEW_YORK,
+                    terraformingPercent = if (map == BattleMap.NEW_YORK) 12 else 0,
+                    bioSeedsInvested = if (map == BattleMap.NEW_YORK) 1 else 0,
+                )
+            },
+        )
+    val settlements: StateFlow<Map<BattleMap, SettlementProgressEntity>> = _settlements.asStateFlow()
+
+    private val _upgradeTargetMap = MutableStateFlow(BattleMap.NEW_YORK)
+    val upgradeTargetMap: StateFlow<BattleMap> = _upgradeTargetMap.asStateFlow()
+
     init {
         simulation.listener = this
         simulation.setReducedMotion(_reducedMotionEnabled.value)
@@ -172,6 +194,18 @@ class GameViewModel internal constructor(
             _dailyContracts.value = sync.contracts
             _dailyOperation.value = sync.operation
             syncProfileToEngine(sync.profile)
+            runCatching { repository.ensureSettlementsInitialized() }
+            launch {
+                repository.settlements
+                    .catch { e -> Log.e(TAG, "Failed to observe settlements", e) }
+                    .collect { list ->
+                        if (list.isNotEmpty()) {
+                            val mapped = list.associateBy { BattleMap.fromSavedName(it.mapName) }
+                            _settlements.value = mapped
+                            syncActiveSettlementBonuses(_screenRouteState.value.selectedMap, mapped)
+                        }
+                    }
+            }
             launch {
                 repository.careerProfile
                     .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
@@ -280,7 +314,15 @@ class GameViewModel internal constructor(
             simulation.setDifficulty(diff)
             simulation.setMap(map)
         }
+        syncActiveSettlementBonuses(map)
         syncMotionPolicy(profile)
+    }
+
+    private fun syncActiveSettlementBonuses(
+        map: BattleMap,
+        mapState: Map<BattleMap, SettlementProgressEntity> = _settlements.value,
+    ) {
+        simulation.setSettlementBonuses(SettlementCombatBonuses.fromEntity(mapState[map]))
     }
 
     private fun syncMotionPolicy(profile: CareerProfile = _careerProfile.value) {
@@ -349,6 +391,11 @@ class GameViewModel internal constructor(
                     map = map,
                     dailyOperationEpochDay = dailyOpEpochDay,
                 )
+            repository.recordSettlementMissionProgress(
+                map = map,
+                waveReached = wave,
+                bossesDefeated = bossesDefeated,
+            )
             simulation.markRunSaveResult(
                 runId = runId,
                 isNewBest = result.isNewHighScore,
@@ -508,6 +555,39 @@ class GameViewModel internal constructor(
         simulation.startDailyOperation(config)
     }
 
+    fun openEarthGlobe() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
+        _activeModal.value = ActiveModal.EARTH_GLOBE
+    }
+
+    fun openSettlementUpgrades(map: BattleMap = _screenRouteState.value.selectedMap) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _upgradeTargetMap.value = map
+        selectMap(map)
+        _activeModal.value = ActiveModal.SETTLEMENT_UPGRADES
+    }
+
+    fun purchaseSettlementUpgrade(
+        map: BattleMap,
+        branch: SettlementBranch,
+        mode: BulkBuyMode,
+    ) {
+        launchPersistence("purchaseSettlementUpgrade") {
+            val result = repository.purchaseSettlementUpgrade(map, branch, mode)
+            if (result != null) {
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.03f)
+            }
+        }
+    }
+
+    fun deployFromGlobe(map: BattleMap) {
+        selectMap(map)
+        startGame(playRaidIntro = true)
+    }
+
     fun openMaps() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         _activeModal.value = ActiveModal.MAPS
@@ -620,6 +700,7 @@ class GameViewModel internal constructor(
 
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
+        syncActiveSettlementBonuses(map)
         _careerProfile.update { it.copy(selectedMapName = map.name) }
         launchPersistence("selectMap") {
             repository.selectMap(map)

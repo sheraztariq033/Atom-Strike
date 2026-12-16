@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,18 +12,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.SettlementCatalog
 import com.example.game.GameHudState
 
 /**
@@ -38,6 +45,8 @@ fun RaidIntroOverlay(
     modifier: Modifier = Modifier,
 ) {
     val accent = Color(hud.selectedMap.accentHex)
+    val sectorSpec = remember(hud.selectedMap) { SettlementCatalog.specFor(hud.selectedMap) }
+    val overlord = sectorSpec.overlordArchetype
 
     Box(
         modifier =
@@ -45,6 +54,59 @@ fun RaidIntroOverlay(
                 .fillMaxSize()
                 .testTag("raid_intro_overlay"),
     ) {
+        // Bottom-left Overlord Threat Intel Card (unobtrusive over live 3D raid)
+        Row(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, bottom = 66.dp)
+                    .testTag("raid_intro_overlord_card")
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xDD08101C))
+                    .border(1.2.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                    .padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Image(
+                painter = painterResource(id = overlord.portraitRes),
+                contentDescription = overlord.label,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .border(1.dp, accent, RoundedCornerShape(7.dp)),
+            )
+            Column(
+                modifier = Modifier.width(178.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "SECTOR OVERLORD DETECTED",
+                    color = accent,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.9.sp,
+                )
+                Text(
+                    text = overlord.label.uppercase(),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${sectorSpec.settlementName} · Tier ${hud.strongholdTier} · ${hud.terraformingPercent}% Green",
+                    color = Color(0xFFB8CCE0),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         // Top cinematic letterbox bar
         Box(
             modifier =

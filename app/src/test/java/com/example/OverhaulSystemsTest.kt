@@ -234,7 +234,7 @@ class OverhaulSystemsTest {
         assertTrue("CYBORG_BERSERKER missing", "CYBORG_BERSERKER" in names)
         assertTrue("CYBORG_SHIELD_GUARD missing", "CYBORG_SHIELD_GUARD" in names)
         assertTrue("HOVER_DRONE missing", "HOVER_DRONE" in names)
-        assertEquals(9, EnemyArchetype.entries.size)
+        assertEquals(21, EnemyArchetype.entries.size)
         assertTrue(EnemyArchetype.CYBORG_TROOPER.isCyborg)
         assertTrue(EnemyArchetype.CYBORG_BERSERKER.isCyborg)
         assertTrue(EnemyArchetype.CYBORG_SHIELD_GUARD.isCyborg)

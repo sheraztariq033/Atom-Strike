@@ -266,3 +266,21 @@ interface MonetizationCacheDao {
     @Query("DELETE FROM monetization_cache")
     suspend fun clearCache()
 }
+
+@Dao
+interface SettlementProgressDao {
+    @Query("SELECT * FROM settlement_progress")
+    fun observeAll(): Flow<List<SettlementProgressEntity>>
+
+    @Query("SELECT * FROM settlement_progress")
+    suspend fun getAllOnce(): List<SettlementProgressEntity>
+
+    @Query("SELECT * FROM settlement_progress WHERE mapName = :mapName LIMIT 1")
+    suspend fun getByMap(mapName: String): SettlementProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIfMissing(entities: List<SettlementProgressEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SettlementProgressEntity)
+}

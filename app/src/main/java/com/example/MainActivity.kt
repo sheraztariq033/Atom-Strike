@@ -54,7 +54,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.SettlementProgressEntity
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -68,6 +70,7 @@ import com.example.ui.BattlefieldAssistiveLayer
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.DailyOpsOverlay
+import com.example.ui.EarthGlobeOverlay
 import com.example.ui.GameOverOverlay
 import com.example.ui.GameViewModel
 import com.example.ui.HangarOverlay
@@ -78,6 +81,7 @@ import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.RaidIntroOverlay
+import com.example.ui.SettlementUpgradesOverlay
 import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
@@ -144,6 +148,8 @@ internal fun AtomStrikeScreen(
     val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
     val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
     val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
+    val settlements by viewModel.settlements.collectAsStateWithLifecycle()
+    val upgradeTargetMap by viewModel.upgradeTargetMap.collectAsStateWithLifecycle()
     var showOverwriteDialog by remember { mutableStateOf(false) }
 
     val requestNewRun: () -> Unit = {
@@ -327,6 +333,7 @@ internal fun AtomStrikeScreen(
                                 onPlayNow = requestNewRun,
                                 onResumeRun = viewModel::resumeSavedRun,
                                 onOpenDailyOps = viewModel::openDailyOps,
+                                onOpenEarthGlobe = viewModel::openEarthGlobe,
                                 onOpenMaps = viewModel::openMaps,
                                 onOpenArmory = viewModel::openArmory,
                                 onOpenShop = viewModel::openShop,
@@ -338,6 +345,35 @@ internal fun AtomStrikeScreen(
                                 onClaimDailyBounty = viewModel::claimDailyBounty,
                                 restoreFocusModal = restoreTitleFocusModal,
                                 onFocusRestored = { restoreTitleFocusModal = null },
+                            )
+                        }
+
+                        ActiveModal.EARTH_GLOBE -> {
+                            EarthGlobeOverlay(
+                                selectedMap = route.selectedMap,
+                                settlements = settlements,
+                                alloyBalance = profile.alloyBalance,
+                                onSelectMap = viewModel::selectMap,
+                                onOpenUpgrades = viewModel::openSettlementUpgrades,
+                                onDeployMission = viewModel::deployFromGlobe,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
+
+                        ActiveModal.SETTLEMENT_UPGRADES -> {
+                            val activeSettlement =
+                                settlements[upgradeTargetMap]
+                                    ?: SettlementProgressEntity(
+                                        mapName = upgradeTargetMap.name,
+                                        isReclaimed = upgradeTargetMap == BattleMap.NEW_YORK,
+                                    )
+                            SettlementUpgradesOverlay(
+                                map = upgradeTargetMap,
+                                settlement = activeSettlement,
+                                alloyBalance = profile.alloyBalance,
+                                onPurchaseUpgrade = viewModel::purchaseSettlementUpgrade,
+                                onBackToGlobe = viewModel::openEarthGlobe,
+                                onClose = viewModel::closeModal,
                             )
                         }
 

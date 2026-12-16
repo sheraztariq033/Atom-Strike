@@ -127,6 +127,7 @@ fun TitleOverlay(
     onPlayNow: () -> Unit,
     onResumeRun: () -> Unit = {},
     onOpenDailyOps: () -> Unit = {},
+    onOpenEarthGlobe: () -> Unit = {},
     onOpenMaps: () -> Unit,
     onOpenArmory: () -> Unit,
     onOpenShop: () -> Unit = {},
@@ -172,6 +173,8 @@ fun TitleOverlay(
         val target =
             when (restoreFocusModal) {
                 ActiveModal.MAPS -> mapsButtonFocus
+                ActiveModal.EARTH_GLOBE -> playNowButtonFocus
+                ActiveModal.SETTLEMENT_UPGRADES -> playNowButtonFocus
                 ActiveModal.ARMORY -> armoryButtonFocus
                 ActiveModal.CODEX -> codexButtonFocus
                 ActiveModal.LEADERBOARD -> leaderboardButtonFocus
@@ -989,13 +992,23 @@ fun TitleOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                     ) {
                                         DockActionButton(
+                                            label = "GLOBE",
+                                            icon = Icons.Filled.Public,
+                                            accent = SupplyEmerald,
+                                            highlighted = true,
+                                            compact = compactDock,
+                                            tag = "earth_globe_button",
+                                            modifier = Modifier.weight(0.98f),
+                                            onClick = onOpenEarthGlobe,
+                                        )
+                                        DockActionButton(
                                             label = "OPS",
                                             icon = Icons.Filled.CalendarMonth,
                                             accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                             highlighted = hasClaimableDailyReward,
                                             compact = compactDock,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.95f),
+                                            modifier = Modifier.weight(0.92f),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(

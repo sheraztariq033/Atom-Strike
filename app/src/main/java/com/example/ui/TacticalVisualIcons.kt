@@ -542,6 +542,87 @@ fun EnemyPortraitCanvas(
                     cap = StrokeCap.Round,
                 )
             }
+
+            EnemyArchetype.JUGGERNAUT_EXCAVATOR,
+            EnemyArchetype.PLASMA_FORGE_TITAN,
+            EnemyArchetype.TESLA_STORM_RIG,
+            -> {
+                drawRoundRect(bodyMetal, Offset(cx - w * 0.28f, cy - h * 0.14f + bob), Size(w * 0.56f, h * 0.34f), CornerRadius(12f, 12f))
+                drawRect(darkMetal, Offset(cx - w * 0.32f, cy + h * 0.18f), Size(w * 0.64f, h * 0.14f))
+                drawCircle(accent, radius = w * 0.10f * pulse, center = Offset(cx + w * 0.14f, cy - h * 0.02f + bob))
+                drawLine(
+                    accent,
+                    Offset(cx - w * 0.16f, cy - h * 0.14f + bob),
+                    Offset(cx - w * 0.16f, cy - h * 0.34f + bob),
+                    strokeWidth = w * 0.06f,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            EnemyArchetype.VALKYRIE_DREADNOUGHT,
+            EnemyArchetype.SKY_FORTRESS_CARRIER,
+            -> {
+                val hoverY = cy - h * 0.08f + bob * 1.6f
+                val wings =
+                    Path().apply {
+                        moveTo(cx, hoverY - h * 0.18f)
+                        lineTo(cx + w * 0.42f, hoverY + h * 0.06f)
+                        lineTo(cx + w * 0.24f, hoverY + h * 0.16f)
+                        lineTo(cx - w * 0.24f, hoverY + h * 0.16f)
+                        lineTo(cx - w * 0.42f, hoverY + h * 0.06f)
+                        close()
+                    }
+                drawPath(wings, bodyMetal)
+                drawPath(wings, accent, style = Stroke(width = 3.2f))
+                drawCircle(accent, radius = w * 0.06f * pulse, center = Offset(cx, hoverY + h * 0.02f))
+            }
+
+            EnemyArchetype.CYBER_SERPENT,
+            EnemyArchetype.RADIATION_LEVIATHAN,
+            -> {
+                for (seg in -2..2) {
+                    val sx = cx + seg * w * 0.13f
+                    val sy = cy + sin(animatedPhase * 2.2f + seg * 0.9f) * h * 0.12f
+                    drawCircle(
+                        if (seg ==
+                            2
+                        ) {
+                            accent
+                        } else {
+                            bodyMetal
+                        },
+                        radius = w * (0.11f - kotlin.math.abs(seg) * 0.01f),
+                        center = Offset(sx, sy),
+                    )
+                }
+            }
+
+            EnemyArchetype.GESTALT_SWARM_HIVE,
+            EnemyArchetype.GRAVITY_ARCHITECT,
+            EnemyArchetype.CHRONO_WEAVER,
+            -> {
+                drawCircle(accent.copy(alpha = 0.25f), radius = w * 0.28f * pulse, center = Offset(cx, cy - h * 0.04f + bob))
+                drawCircle(bodyMetal, radius = w * 0.16f, center = Offset(cx, cy - h * 0.04f + bob))
+                drawCircle(accent, radius = w * 0.28f, center = Offset(cx, cy - h * 0.04f + bob), style = Stroke(width = 3f))
+                drawCircle(accent, radius = w * 0.07f * pulse, center = Offset(cx, cy - h * 0.04f + bob))
+            }
+
+            EnemyArchetype.MECHA_CENTAUR,
+            EnemyArchetype.MUTANT_STALKER_HOUND,
+            -> {
+                drawRoundRect(bodyMetal, Offset(cx - w * 0.24f, cy - h * 0.08f + bob), Size(w * 0.48f, h * 0.20f), CornerRadius(10f, 10f))
+                for (lx in floatArrayOf(-0.18f, -0.06f, 0.06f, 0.18f)) {
+                    val swing = if (lx < 0f) stride else -stride
+                    drawLine(
+                        darkMetal,
+                        Offset(cx + w * lx, cy + h * 0.10f),
+                        Offset(cx + w * lx + swing, h * 0.80f),
+                        strokeWidth = w * 0.055f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                drawCircle(accent, radius = w * 0.08f * pulse, center = Offset(cx + w * 0.18f, cy - h * 0.18f + bob))
+            }
         }
     }
 }
