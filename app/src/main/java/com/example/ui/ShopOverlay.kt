@@ -10,17 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -119,15 +116,15 @@ fun ShopOverlay(
             state.catalog.items.filter { it.tab == activeTab }
         }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop.copy(alpha = 0.84f))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("shop_overlay_root"),
-        contentAlignment = Alignment.Center,
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_shop),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.84f),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        testTag = "shop_overlay_root",
     ) {
         Surface(
             modifier =

@@ -26,14 +26,18 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.HighScoreRecord
+import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
+import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.monetization.MonetizationUiState
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -588,5 +592,237 @@ class TacticalModalDialogTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pause_button").assertIsFocused()
         assertTrue(phase == GamePhase.PLAYING)
+    }
+
+    // =========================================================================
+    // 5. SHOP, DAILY OPS, OVERWRITE DIALOG & RAID INTRO BACK/ESCAPE CONTRACTS
+    // =========================================================================
+
+    @Test
+    fun shopOverlay_exposesDialogSemanticsPaneTitleAndDismissesOnBackAndEscape() {
+        var dismissedCount = 0
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                ShopOverlay(
+                    state = MonetizationUiState(initialized = true),
+                    profile = CareerProfile(),
+                    onSignInOrSync = {},
+                    onPurchaseProduct = {},
+                    onEquipSkin = {},
+                    onDismissStatus = {},
+                    onClose = { dismissedCount++ },
+                )
+            }
+        }
+
+        assertDialogSemanticsAndPaneTitle("shop_overlay_root")
+
+        composeRule.onNodeWithTag("shop_overlay_root").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissedCount)
+
+        composeRule.runOnUiThread {
+            ShadowDialog.getLatestDialog()?.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, dismissedCount)
+    }
+
+    @Test
+    fun dailyOpsOverlay_exposesDialogSemanticsPaneTitleAndDismissesOnBackAndEscape() {
+        var dismissedCount = 0
+        val epochDay = 20_555L
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                DailyOpsOverlay(
+                    profile = CareerProfile(),
+                    todayEpochDay = epochDay,
+                    contracts = DailyOpsGenerator.generateContracts(epochDay),
+                    operation = DailyOpsGenerator.generateOperation(epochDay),
+                    countdownOverride = "08:00:00",
+                    onClaimStreak = {},
+                    onClaimContract = {},
+                    onLaunchDailyOp = {},
+                    onClose = { dismissedCount++ },
+                )
+            }
+        }
+
+        assertDialogSemanticsAndPaneTitle("daily_ops_overlay")
+
+        composeRule.onNodeWithTag("daily_ops_overlay").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissedCount)
+
+        composeRule.runOnUiThread {
+            ShadowDialog.getLatestDialog()?.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, dismissedCount)
+    }
+
+    @Test
+    fun overwriteCheckpointDialog_exposesDialogSemanticsPaneTitleAndDismissesOnBackAndEscape() {
+        var dismissedCount = 0
+        val checkpoint =
+            RunCheckpoint(
+                map = BattleMap.TOKYO,
+                skin = SiloSkin.DESERT_VANGUARD,
+                difficulty = DifficultyMode.HARDCORE,
+                warheadMode = WarheadMode.THERMOBARIC,
+                wave = 7,
+                score = 14_250,
+                kills = 120,
+                bossesDefeated = 1,
+                hull = 90f,
+                maxHull = 100f,
+                shield = 80f,
+                maxShield = 100f,
+                empCharge = 50f,
+                laserCharge = 70f,
+                nukeCharge = 100f,
+                upgradeStacks = emptyMap(),
+                activePhase = GamePhase.PLAYING,
+                pendingUpgradeChoices = emptyList(),
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                OverwriteCheckpointDialog(
+                    checkpoint = checkpoint,
+                    pendingLaunch = PendingRunLaunch.Standard(map = BattleMap.TOKYO),
+                    onConfirm = {},
+                    onDismiss = { dismissedCount++ },
+                )
+            }
+        }
+
+        assertDialogSemanticsAndPaneTitle("overwrite_checkpoint_dialog")
+
+        composeRule.onNodeWithTag("overwrite_checkpoint_dialog").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissedCount)
+
+        composeRule.runOnUiThread {
+            ShadowDialog.getLatestDialog()?.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, dismissedCount)
+    }
+
+    @Test
+    fun raidIntroOverlay_invokesOnSkipOnEscapeAndAndroidBack() {
+        var skipCount = 0
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                RaidIntroOverlay(
+                    hud = GameHudState(phase = GamePhase.RAID_INTRO, selectedMap = BattleMap.TOKYO),
+                    onSkip = { skipCount++ },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("raid_intro_overlay").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, skipCount)
+
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, skipCount)
+    }
+
+    @Test
+    fun closingDailyOpsAndShopModals_restoresFocusToTriggerButtons() {
+        var activeModal by mutableStateOf(ActiveModal.NONE)
+        val epochDay = 20_555L
+
+        composeRule.setContent {
+            var previousModal by remember { mutableStateOf(activeModal) }
+            var restoreModal by remember { mutableStateOf<ActiveModal?>(null) }
+
+            LaunchedEffect(activeModal) {
+                if (activeModal == ActiveModal.NONE && previousModal != ActiveModal.NONE) {
+                    restoreModal = previousModal
+                }
+                previousModal = activeModal
+            }
+
+            AtomStrikeTheme {
+                when (activeModal) {
+                    ActiveModal.NONE -> {
+                        TitleOverlay(
+                            profile = CareerProfile(),
+                            selectedMap = BattleMap.TOKYO,
+                            selectedDifficulty = DifficultyMode.STANDARD,
+                            todayEpochDay = epochDay,
+                            onSelectDifficulty = {},
+                            onPlayNow = {},
+                            onOpenDailyOps = { activeModal = ActiveModal.DAILY_OPS },
+                            onOpenMaps = { activeModal = ActiveModal.MAPS },
+                            onOpenArmory = { activeModal = ActiveModal.ARMORY },
+                            onOpenShop = { activeModal = ActiveModal.SHOP },
+                            onOpenCodex = { activeModal = ActiveModal.CODEX },
+                            onOpenLeaderboard = { activeModal = ActiveModal.LEADERBOARD },
+                            onToggleSfx = {},
+                            onToggleHaptics = {},
+                            restoreFocusModal = restoreModal,
+                            onFocusRestored = { restoreModal = null },
+                        )
+                    }
+
+                    ActiveModal.DAILY_OPS -> {
+                        DailyOpsOverlay(
+                            profile = CareerProfile(),
+                            todayEpochDay = epochDay,
+                            contracts = DailyOpsGenerator.generateContracts(epochDay),
+                            operation = DailyOpsGenerator.generateOperation(epochDay),
+                            countdownOverride = "08:00:00",
+                            onClaimStreak = {},
+                            onClaimContract = {},
+                            onLaunchDailyOp = {},
+                            onClose = { activeModal = ActiveModal.NONE },
+                        )
+                    }
+
+                    ActiveModal.SHOP -> {
+                        ShopOverlay(
+                            state = MonetizationUiState(initialized = true),
+                            profile = CareerProfile(),
+                            onSignInOrSync = {},
+                            onPurchaseProduct = {},
+                            onEquipSkin = {},
+                            onDismissStatus = {},
+                            onClose = { activeModal = ActiveModal.NONE },
+                        )
+                    }
+
+                    else -> {
+                        Unit
+                    }
+                }
+            }
+        }
+
+        // Open DailyOpsOverlay and dismiss via Escape -> focus returns to daily_ops_button
+        composeRule.onNodeWithTag("daily_ops_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_ops_overlay").assertIsFocused()
+        composeRule.onNodeWithTag("daily_ops_overlay").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_ops_button").assertIsFocused()
+
+        // Open ShopOverlay and dismiss via Escape -> focus returns to shop_button
+        composeRule.onNodeWithTag("shop_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shop_overlay_root").assertIsFocused()
+        composeRule.onNodeWithTag("shop_overlay_root").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shop_button").assertIsFocused()
     }
 }

@@ -6,12 +6,16 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.CareerProfileDao
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.GameRepository
 import com.example.data.HighScoreDao
 import com.example.data.HighScoreRecord
+import com.example.data.RunCheckpoint
 import com.example.data.RunSaveResult
 import com.example.data.SiloSkin
+import com.example.data.WarheadMode
+import com.example.game.GamePhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +25,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,10 +47,28 @@ class GameViewModelTest {
         ) {
         val sfxWriteHistory = mutableListOf<Boolean>()
         val hapticsWriteHistory = mutableListOf<Boolean>()
+        val selectedShipHistory = mutableListOf<DefenseShip>()
+        var clearCheckpointCount = 0
         val profileFlow = MutableStateFlow(CareerProfile())
+        val savedCheckpointFlow = MutableStateFlow<RunCheckpoint?>(null)
 
         override val topScores: Flow<List<HighScoreRecord>> = emptyFlow()
         override val careerProfile: Flow<CareerProfile> = profileFlow
+        override val savedCheckpoint: Flow<RunCheckpoint?> = savedCheckpointFlow
+
+        override suspend fun loadValidCheckpointOnce(): RunCheckpoint? = savedCheckpointFlow.value
+
+        override suspend fun clearCheckpoint() {
+            clearCheckpointCount++
+            savedCheckpointFlow.value = null
+        }
+
+        override suspend fun selectShip(ship: DefenseShip): CareerProfile {
+            selectedShipHistory.add(ship)
+            val updated = profileFlow.value.copy(selectedShipName = ship.name)
+            profileFlow.value = updated
+            return updated
+        }
 
         override suspend fun ensureProfileInitialized(): CareerProfile {
             if (failOnBootstrap) throw SQLiteException("Simulated bootstrap failure")
@@ -297,6 +321,157 @@ class GameViewModelTest {
 
             assertEquals(listOf(false, true), repo.sfxWriteHistory)
             assertEquals(listOf(false), repo.hapticsWriteHistory)
+
+            viewModel.soundEngine.release()
+        }
+
+    private fun sampleCheckpoint(): RunCheckpoint =
+        RunCheckpoint(
+            map = BattleMap.TOKYO,
+            skin = SiloSkin.DESERT_VANGUARD,
+            difficulty = DifficultyMode.HARDCORE,
+            warheadMode = WarheadMode.THERMOBARIC,
+            wave = 7,
+            score = 14_250,
+            kills = 120,
+            bossesDefeated = 1,
+            hull = 90f,
+            maxHull = 100f,
+            shield = 80f,
+            maxShield = 100f,
+            empCharge = 50f,
+            laserCharge = 70f,
+            nukeCharge = 100f,
+            upgradeStacks = emptyMap(),
+            activePhase = GamePhase.PLAYING,
+            pendingUpgradeChoices = emptyList(),
+        )
+
+    @Test
+    fun `deploy guard queues all four run modes without clearing checkpoint or persisting ship until confirmed`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            repo.profileFlow.value =
+                CareerProfile(
+                    selectedMapName = BattleMap.TOKYO.name,
+                    selectedShipName = DefenseShip.VANGUARD_SILO.name,
+                    unlockedShipNames = "${DefenseShip.VANGUARD_SILO.name},${DefenseShip.VALKYRIE_GUNSHIP.name}",
+                )
+            repo.savedCheckpointFlow.value = sampleCheckpoint()
+
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            assertNotNull(viewModel.savedCheckpoint.value)
+
+            // 1. Standard deploy from Maps queues PendingRunLaunch.Standard and preserves modal + checkpoint
+            viewModel.openMaps()
+            viewModel.requestStartGame(playRaidIntro = true)
+            assertEquals(PendingRunLaunch.Standard(map = BattleMap.TOKYO, playRaidIntro = true), viewModel.pendingRunLaunch.value)
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertNotNull(viewModel.savedCheckpoint.value)
+            assertEquals(GamePhase.TITLE, viewModel.simulation.phase)
+
+            // Dismissing keeps Maps modal and checkpoint intact
+            viewModel.dismissPendingRunLaunch()
+            assertNull(viewModel.pendingRunLaunch.value)
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertNotNull(viewModel.savedCheckpoint.value)
+
+            // 2. Story chapter deploy queues PendingRunLaunch.StoryChapter
+            viewModel.requestStartStoryChapter(chapterNumber = 2, playRaidIntro = true)
+            val storyPending = viewModel.pendingRunLaunch.value as PendingRunLaunch.StoryChapter
+            assertEquals(2, storyPending.chapterNumber)
+            assertTrue(storyPending.playRaidIntro)
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertNotNull(viewModel.savedCheckpoint.value)
+            viewModel.dismissPendingRunLaunch()
+
+            // 3. Daily Op deploy queues PendingRunLaunch.DailyOperation
+            viewModel.openDailyOps()
+            viewModel.requestLaunchDailyOperation()
+            assertTrue(viewModel.pendingRunLaunch.value is PendingRunLaunch.DailyOperation)
+            assertEquals(ActiveModal.DAILY_OPS, viewModel.activeModal.value)
+            assertNotNull(viewModel.savedCheckpoint.value)
+            viewModel.dismissPendingRunLaunch()
+
+            // 4. Hangar ship deploy queues PendingRunLaunch.HangarShip WITHOUT persisting ship selection
+            viewModel.openArmory()
+            viewModel.requestDeployShip(DefenseShip.VALKYRIE_GUNSHIP)
+            assertEquals(
+                PendingRunLaunch.HangarShip(ship = DefenseShip.VALKYRIE_GUNSHIP, map = BattleMap.TOKYO),
+                viewModel.pendingRunLaunch.value,
+            )
+            assertEquals(ActiveModal.ARMORY, viewModel.activeModal.value)
+            assertEquals(DefenseShip.VANGUARD_SILO.name, viewModel.careerProfile.value.selectedShipName)
+            assertTrue(repo.selectedShipHistory.isEmpty())
+            assertEquals(0, repo.clearCheckpointCount)
+
+            // Confirming Hangar deploy clears checkpoint, persists ship selection, and starts run
+            viewModel.confirmPendingRunLaunch()
+            advanceUntilIdle()
+            viewModel.simulation.drainPendingCommands()
+            assertNull(viewModel.pendingRunLaunch.value)
+            assertNull(viewModel.savedCheckpoint.value)
+            assertEquals(ActiveModal.NONE, viewModel.activeModal.value)
+            assertEquals(DefenseShip.VALKYRIE_GUNSHIP.name, viewModel.careerProfile.value.selectedShipName)
+            assertEquals(listOf(DefenseShip.VALKYRIE_GUNSHIP), repo.selectedShipHistory)
+            assertEquals(1, repo.clearCheckpointCount)
+            assertEquals(GamePhase.PLAYING, viewModel.simulation.phase)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `confirmPendingRunLaunch preserves Raid Intro for standard and story launches`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            repo.savedCheckpointFlow.value = sampleCheckpoint()
+
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            // Confirm Standard launch with playRaidIntro = true -> enters RAID_INTRO
+            viewModel.requestStartGame(playRaidIntro = true)
+            viewModel.confirmPendingRunLaunch()
+            advanceUntilIdle()
+            viewModel.simulation.drainPendingCommands()
+            assertNull(viewModel.savedCheckpoint.value)
+            assertEquals(GamePhase.RAID_INTRO, viewModel.simulation.phase)
+
+            // Skipping raid intro transitions immediately to PLAYING
+            viewModel.skipRaidIntro()
+            viewModel.simulation.drainPendingCommands()
+            assertEquals(GamePhase.PLAYING, viewModel.simulation.phase)
+
+            // Restore checkpoint and confirm Story Chapter launch -> enters RAID_INTRO with chapter set
+            viewModel.returnToMenu()
+            viewModel.simulation.drainPendingCommands()
+            repo.savedCheckpointFlow.value = sampleCheckpoint()
+            advanceUntilIdle()
+            viewModel.requestStartStoryChapter(chapterNumber = 2, playRaidIntro = true)
+            viewModel.confirmPendingRunLaunch()
+            advanceUntilIdle()
+            viewModel.simulation.drainPendingCommands()
+            assertNull(viewModel.savedCheckpoint.value)
+            assertEquals(GamePhase.RAID_INTRO, viewModel.simulation.phase)
+            assertEquals(2, viewModel.hudState.value.storyChapterNumber)
 
             viewModel.soundEngine.release()
         }

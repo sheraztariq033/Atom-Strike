@@ -3132,30 +3132,71 @@ fun OverwriteCheckpointDialog(
     checkpoint: com.example.data.RunCheckpoint,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    pendingLaunch: PendingRunLaunch? = null,
 ) {
     val fmt = NumberFormat.getIntegerInstance(Locale.US)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop.copy(alpha = 0.78f))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(20.dp)
-                .testTag("overwrite_checkpoint_dialog"),
-        contentAlignment = Alignment.Center,
+    val queuedTargetLabel =
+        pendingLaunch?.let { launch ->
+            val targetDetail =
+                when (launch) {
+                    is PendingRunLaunch.Standard -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_standard_format,
+                            launch.map.displayName.uppercase(Locale.US),
+                        )
+                    }
+
+                    is PendingRunLaunch.StoryChapter -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_story_format,
+                            launch.chapterNumber,
+                            launch.codeName.uppercase(Locale.US),
+                        )
+                    }
+
+                    is PendingRunLaunch.DailyOperation -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_daily_op_format,
+                            launch.codeName.uppercase(Locale.US),
+                        )
+                    }
+
+                    is PendingRunLaunch.HangarShip -> {
+                        stringResource(
+                            R.string.overwrite_checkpoint_queued_ship_format,
+                            launch.ship.displayName.uppercase(Locale.US),
+                            launch.map.displayName.uppercase(Locale.US),
+                        )
+                    }
+                }
+            stringResource(R.string.overwrite_checkpoint_queued_format, targetDetail)
+        }
+
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_overwrite_checkpoint),
+        onDismissRequest = onDismiss,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.78f),
+        contentPadding = PaddingValues(20.dp),
+        testTag = "overwrite_checkpoint_dialog",
     ) {
         Surface(
             modifier =
                 Modifier
-                    .widthIn(max = 420.dp)
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth(),
             color = CarbonSurface.copy(alpha = 0.98f),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.5.dp, OrdnanceAmber.copy(alpha = 0.8f)),
+            border = BorderStroke(1.5.dp, OrdnanceAmber.copy(alpha = 0.85f)),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -3163,6 +3204,7 @@ fun OverwriteCheckpointDialog(
                     style = MaterialTheme.typography.titleLarge,
                     color = OrdnanceAmber,
                     fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
                 )
                 Text(
                     text =
@@ -3173,12 +3215,36 @@ fun OverwriteCheckpointDialog(
                             fmt.format(checkpoint.score),
                         ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = HudTextSecondary,
+                    color = HudTextPrimary,
                     textAlign = TextAlign.Center,
                 )
+                if (queuedTargetLabel != null) {
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("overwrite_checkpoint_queued_target"),
+                        color = AegisCyan.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.28f)),
+                    ) {
+                        Text(
+                            text = queuedTargetLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AegisCyan,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ScalableOutlinedActionButton(
                         text = stringResource(R.string.cancel),
@@ -3197,7 +3263,7 @@ fun OverwriteCheckpointDialog(
                         onClick = onConfirm,
                         modifier =
                             Modifier
-                                .weight(1.25f)
+                                .weight(1.15f)
                                 .testTag("confirm_new_run_button"),
                         shape = RoundedCornerShape(10.dp),
                         colors =

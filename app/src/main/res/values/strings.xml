@@ -87,6 +87,11 @@
     <string name="resume_wave_format">RESUME WAVE %1$d</string>
     <string name="overwrite_checkpoint_title">OVERWRITE SAVED RUN?</string>
     <string name="overwrite_checkpoint_body">Wave %1$d on %2$s (%3$s pts) will be erased and replaced with a fresh Wave 1 deployment.</string>
+    <string name="overwrite_checkpoint_queued_format">QUEUED: %1$s</string>
+    <string name="overwrite_checkpoint_queued_standard_format">%1$s · STANDARD DEPLOYMENT</string>
+    <string name="overwrite_checkpoint_queued_story_format">CHAPTER %1$d · %2$s</string>
+    <string name="overwrite_checkpoint_queued_daily_op_format">DAILY OP · %1$s</string>
+    <string name="overwrite_checkpoint_queued_ship_format">%1$s · %2$s</string>
     <string name="overwrite_checkpoint_confirm">START NEW RUN</string>
     <string name="cancel">CANCEL</string>
     <string name="haptics_short">HAPTICS</string>
@@ -120,6 +125,9 @@
     <string name="modal_pane_pause">Command paused</string>
     <string name="modal_pane_upgrade_draft">Silo upgrade protocol</string>
     <string name="modal_pane_game_over">Mission debrief</string>
+    <string name="modal_pane_shop">Live supply shop</string>
+    <string name="modal_pane_daily_ops">Daily operations</string>
+    <string name="modal_pane_overwrite_checkpoint">Overwrite saved run confirmation</string>
     <string name="pause_confirm_redeploy_title">REDEPLOY MISSION?</string>
     <string name="pause_confirm_redeploy_subtitle">Current wave progress will reset to Wave 1.</string>
     <string name="pause_confirm_redeploy_action">CONFIRM REDEPLOY</string>

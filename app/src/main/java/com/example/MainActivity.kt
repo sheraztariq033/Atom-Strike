@@ -144,15 +144,7 @@ internal fun AtomStrikeScreen(
     val monetization by viewModel.monetizationState.collectAsStateWithLifecycle()
     val debriefDoubledRunId by viewModel.debriefDoubledRunId.collectAsStateWithLifecycle()
     val savedCheckpoint by viewModel.savedCheckpoint.collectAsStateWithLifecycle()
-    var showOverwriteDialog by remember { mutableStateOf(false) }
-
-    val requestNewRun: () -> Unit = {
-        if (savedCheckpoint != null) {
-            showOverwriteDialog = true
-        } else {
-            viewModel.startGame(playRaidIntro = true)
-        }
-    }
+    val pendingRunLaunch by viewModel.pendingRunLaunch.collectAsStateWithLifecycle()
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
     val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
@@ -324,7 +316,7 @@ internal fun AtomStrikeScreen(
                                 dailyContracts = dailyContracts,
                                 todayEpochDay = todayEpochDay,
                                 onSelectDifficulty = viewModel::selectDifficulty,
-                                onPlayNow = requestNewRun,
+                                onPlayNow = { viewModel.requestStartGame(playRaidIntro = true) },
                                 onResumeRun = viewModel::resumeSavedRun,
                                 onOpenDailyOps = viewModel::openDailyOps,
                                 onOpenMaps = viewModel::openMaps,
@@ -350,7 +342,7 @@ internal fun AtomStrikeScreen(
                                 reducedMotionEnabled = isReducedMotion,
                                 onClaimStreak = viewModel::claimStreakReward,
                                 onClaimContract = viewModel::claimContractReward,
-                                onLaunchDailyOp = viewModel::launchDailyOperation,
+                                onLaunchDailyOp = viewModel::requestLaunchDailyOperation,
                                 onClose = viewModel::closeModal,
                             )
                         }
@@ -379,9 +371,9 @@ internal fun AtomStrikeScreen(
                                 onRerollDistrict = viewModel::rerollDistrict,
                                 onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
                                 onLaunchStoryChapter = { chapter ->
-                                    viewModel.startStoryChapter(chapterNumber = chapter, playRaidIntro = true)
+                                    viewModel.requestStartStoryChapter(chapterNumber = chapter, playRaidIntro = true)
                                 },
-                                onDeployNow = requestNewRun,
+                                onDeployNow = { viewModel.requestStartGame(playRaidIntro = true) },
                                 onClose = viewModel::closeModal,
                             )
                         }
@@ -395,7 +387,7 @@ internal fun AtomStrikeScreen(
                                 onPreviewShip = viewModel::previewShipLive,
                                 onUnlockShip = viewModel::unlockShip,
                                 onEquipShip = viewModel::equipShip,
-                                onDeployShip = viewModel::deployShip,
+                                onDeployShip = viewModel::requestDeployShip,
                                 onPurchaseUpgrade = viewModel::purchaseHangarUpgrade,
                                 onPreviewSkin = viewModel::previewSkinLive,
                                 onEquipSkin = viewModel::equipSkin,
@@ -523,14 +515,13 @@ internal fun AtomStrikeScreen(
             }
 
             val checkpointToOverwrite = savedCheckpoint
-            if (showOverwriteDialog && checkpointToOverwrite != null) {
+            val queuedLaunch = pendingRunLaunch
+            if (queuedLaunch != null && checkpointToOverwrite != null) {
                 OverwriteCheckpointDialog(
                     checkpoint = checkpointToOverwrite,
-                    onConfirm = {
-                        showOverwriteDialog = false
-                        viewModel.startGame()
-                    },
-                    onDismiss = { showOverwriteDialog = false },
+                    pendingLaunch = queuedLaunch,
+                    onConfirm = viewModel::confirmPendingRunLaunch,
+                    onDismiss = viewModel::dismissPendingRunLaunch,
                 )
             }
         }

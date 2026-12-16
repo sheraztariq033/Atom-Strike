@@ -160,7 +160,9 @@ fun TitleOverlay(
             CareerMilestoneLadder.evaluate(profile)
         }
     val mapsButtonFocus = remember { FocusRequester() }
+    val dailyOpsButtonFocus = remember { FocusRequester() }
     val armoryButtonFocus = remember { FocusRequester() }
+    val shopButtonFocus = remember { FocusRequester() }
     val codexButtonFocus = remember { FocusRequester() }
     val leaderboardButtonFocus = remember { FocusRequester() }
     val playNowButtonFocus = remember { FocusRequester() }
@@ -175,8 +177,8 @@ fun TitleOverlay(
                 ActiveModal.ARMORY -> armoryButtonFocus
                 ActiveModal.CODEX -> codexButtonFocus
                 ActiveModal.LEADERBOARD -> leaderboardButtonFocus
-                ActiveModal.DAILY_OPS -> playNowButtonFocus
-                ActiveModal.SHOP -> playNowButtonFocus
+                ActiveModal.DAILY_OPS -> dailyOpsButtonFocus
+                ActiveModal.SHOP -> shopButtonFocus
                 ActiveModal.NONE -> playNowButtonFocus
                 null -> null
             }
@@ -440,6 +442,7 @@ fun TitleOverlay(
                                         accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                         highlighted = hasClaimableDailyReward,
                                         tag = "daily_ops_button",
+                                        modifier = Modifier.focusRequester(dailyOpsButtonFocus),
                                         onClick = onOpenDailyOps,
                                     )
                                     DockActionButton(
@@ -457,6 +460,7 @@ fun TitleOverlay(
                                         accent = OrdnanceAmber,
                                         highlighted = true,
                                         tag = "shop_button",
+                                        modifier = Modifier.focusRequester(shopButtonFocus),
                                         onClick = onOpenShop,
                                     )
                                     DockActionButton(
@@ -495,7 +499,10 @@ fun TitleOverlay(
                                             accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                             highlighted = hasClaimableDailyReward,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .focusRequester(dailyOpsButtonFocus),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(
@@ -516,7 +523,10 @@ fun TitleOverlay(
                                             accent = OrdnanceAmber,
                                             highlighted = true,
                                             tag = "shop_button",
-                                            modifier = Modifier.weight(1f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .focusRequester(shopButtonFocus),
                                             onClick = onOpenShop,
                                         )
                                     }
@@ -877,6 +887,7 @@ fun TitleOverlay(
                                         accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
                                         highlighted = hasClaimableDailyReward,
                                         tag = "daily_ops_button",
+                                        modifier = Modifier.focusRequester(dailyOpsButtonFocus),
                                         onClick = onOpenDailyOps,
                                     )
                                     DockActionButton(
@@ -894,6 +905,7 @@ fun TitleOverlay(
                                         accent = OrdnanceAmber,
                                         highlighted = true,
                                         tag = "shop_button",
+                                        modifier = Modifier.focusRequester(shopButtonFocus),
                                         onClick = onOpenShop,
                                     )
                                     DockActionButton(
@@ -995,7 +1007,10 @@ fun TitleOverlay(
                                             highlighted = hasClaimableDailyReward,
                                             compact = compactDock,
                                             tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.95f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(0.95f)
+                                                    .focusRequester(dailyOpsButtonFocus),
                                             onClick = onOpenDailyOps,
                                         )
                                         DockActionButton(
@@ -1018,7 +1033,10 @@ fun TitleOverlay(
                                             highlighted = true,
                                             compact = compactDock,
                                             tag = "shop_button",
-                                            modifier = Modifier.weight(0.92f),
+                                            modifier =
+                                                Modifier
+                                                    .weight(0.92f)
+                                                    .focusRequester(shopButtonFocus),
                                             onClick = onOpenShop,
                                         )
                                         DockActionButton(
