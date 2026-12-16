@@ -117,6 +117,8 @@ import com.example.data.UpgradeId
 import com.example.data.UpgradeRarity
 import com.example.game.DefeatSource
 import com.example.game.GameHudState
+import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.MonetizationFeedback
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -181,6 +183,8 @@ fun UpgradeDraftOverlay(
     isRewardError: Boolean = false,
     onConsumeBonusDraftReroll: (() -> Unit)? = null,
     onUseBonusDraftReroll: (() -> Unit)? = null,
+    rewardFeedback: MonetizationFeedback? = null,
+    onDismissRewardFeedback: (() -> Unit)? = null,
     onRewardedReroll: (() -> Unit)? = null,
 ) {
     val isPortrait = isPortraitLayout()
@@ -632,20 +636,65 @@ fun UpgradeDraftOverlay(
                         skipButton(Modifier)
                     }
                 }
-                if (!rewardStatusMessage.isNullOrBlank()) {
+                rewardFeedback?.let { feedback ->
+                    val accent = if (feedback.isError) SignalCrimson else SupplyEmerald
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         modifier = Modifier.testTag("draft_reward_status_banner"),
-                        color = (if (isRewardError) SignalCrimson else SupplyEmerald).copy(alpha = 0.16f),
+                        color = accent.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (isRewardError) SignalCrimson else SupplyEmerald),
+                        border = BorderStroke(1.dp, accent),
                     ) {
-                        Text(
-                            text = rewardStatusMessage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = HudTextPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = feedback.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = HudTextPrimary,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (feedback.recoveryAction == FeedbackRecoveryAction.RETRY && onRewardedReroll != null) {
+                                Button(
+                                    onClick = onRewardedReroll,
+                                    modifier =
+                                        Modifier
+                                            .height(28.dp)
+                                            .testTag("draft_reward_retry_button"),
+                                    shape = RoundedCornerShape(4.dp),
+                                    colors =
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = OrdnanceAmber,
+                                            contentColor = ObsidianBackdrop,
+                                        ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_retry),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            if (onDismissRewardFeedback != null) {
+                                IconButton(
+                                    onClick = onDismissRewardFeedback,
+                                    modifier =
+                                        Modifier
+                                            .size(28.dp)
+                                            .testTag("draft_reward_dismiss_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.dismiss_alert),
+                                        tint = HudTextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -3429,8 +3478,9 @@ fun GameOverOverlay(
     cloudOwnedSkins: Set<String> = emptySet(),
     removeAdsOwned: Boolean = false,
     debriefCoresDoubled: Boolean = false,
-    rewardStatusMessage: String? = null,
-    isRewardError: Boolean = false,
+    rewardFeedback: MonetizationFeedback? = null,
+    onDismissRewardFeedback: (() -> Unit)? = null,
+    onRetryReward: (() -> Unit)? = null,
     onSecondWindRevive: (() -> Unit)? = null,
     onDoubleDebriefCores: (() -> Unit)? = null,
 ) {
@@ -4069,25 +4119,65 @@ fun GameOverOverlay(
                         }
                     }
 
-                    // Optional Rewarded Ad / SSV Status Feedback Strip
-                    if (!rewardStatusMessage.isNullOrBlank()) {
-                        val accent = if (isRewardError) SignalCrimson else SupplyEmerald
+                    // Optional Scoped Rewarded Ad Feedback Strip
+                    rewardFeedback?.let { feedback ->
+                        val accent = if (feedback.isError) SignalCrimson else SupplyEmerald
                         Row(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(accent.copy(alpha = 0.14f))
+                                    .background(accent.copy(alpha = 0.16f))
                                     .padding(horizontal = 16.dp, vertical = 5.dp)
                                     .testTag("gameover_reward_status_banner"),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = rewardStatusMessage,
+                                text = feedback.message,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = HudTextPrimary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
+                            if (feedback.recoveryAction == FeedbackRecoveryAction.RETRY && onRetryReward != null) {
+                                Button(
+                                    onClick = onRetryReward,
+                                    modifier =
+                                        Modifier
+                                            .height(28.dp)
+                                            .testTag("gameover_reward_retry_button"),
+                                    shape = RoundedCornerShape(4.dp),
+                                    colors =
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = OrdnanceAmber,
+                                            contentColor = ObsidianBackdrop,
+                                        ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_retry),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            if (onDismissRewardFeedback != null) {
+                                IconButton(
+                                    onClick = onDismissRewardFeedback,
+                                    modifier =
+                                        Modifier
+                                            .size(28.dp)
+                                            .testTag("gameover_reward_dismiss_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.dismiss_alert),
+                                        tint = HudTextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 

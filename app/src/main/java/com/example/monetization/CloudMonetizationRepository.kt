@@ -2,6 +2,7 @@ package com.example.monetization
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.android.billingclient.api.BillingClient
@@ -229,21 +230,30 @@ class FirebaseCloudMonetizationBackend(
                 data["consumable"] as? Boolean
                     ?: (productId in DefaultShopCatalog.consumablePlayBillingProductIds)
             if (!verified) {
-                val reason = data["reason"] as? String ?: "Receipt verification rejected."
-                PurchaseOutcome.Failed(reason, retryable = false)
+                val rawReason = data["reason"] as? String
+                Log.w(TAG, "verifyPlayPurchase rejected by server: $rawReason")
+                val feedback = MonetizationErrorMapper.mapServerRejection(isSkinPurchase = false, retryable = false)
+                PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = false,
+                    recoveryAction = feedback.recoveryAction,
+                )
             } else {
                 val refreshed = fetchWalletAndEntitlements(uid)
                 PurchaseOutcome.Verified(
                     productId = productId,
-                    message = data["message"] as? String ?: "Purchase verified and synced to cloud.",
+                    message = "Purchase verified and synced to cloud.",
                     updatedWallet = refreshed,
                     consumable = consumable,
                 )
             }
         }.getOrElse { error ->
+            Log.w(TAG, "verifyPlayPurchase failed", error)
+            val feedback = MonetizationErrorMapper.mapCloudVerificationError(error, productId)
             PurchaseOutcome.Failed(
-                reason = error.localizedMessage ?: "Failed to verify purchase with server. Please retry.",
-                retryable = true,
+                reason = feedback.message,
+                retryable = feedback.recoveryAction == FeedbackRecoveryAction.RETRY,
+                recoveryAction = feedback.recoveryAction,
             )
         }
     }
@@ -260,7 +270,12 @@ class FirebaseCloudMonetizationBackend(
         coreCost: Int,
     ): PurchaseOutcome {
         if (!isFirebaseReady()) {
-            return PurchaseOutcome.Failed("Cloud verification service not initialized.")
+            val feedback = MonetizationErrorMapper.mapBillingCatalogUnavailable(skinId)
+            return PurchaseOutcome.Failed(
+                reason = feedback.message,
+                retryable = true,
+                recoveryAction = feedback.recoveryAction,
+            )
         }
         return runCatching {
             val payload =
@@ -280,9 +295,13 @@ class FirebaseCloudMonetizationBackend(
             val data = result.getData() as? Map<String, Any?> ?: emptyMap()
             val verified = data["verified"] as? Boolean ?: false
             if (!verified) {
+                val rawReason = data["reason"] as? String
+                Log.w(TAG, "spendAtomCores rejected by server: $rawReason")
+                val feedback = MonetizationErrorMapper.mapServerRejection(isSkinPurchase = true, retryable = false)
                 PurchaseOutcome.Failed(
-                    reason = data["reason"] as? String ?: "Insufficient Atom Cores or item unavailable.",
+                    reason = rawReason ?: feedback.message,
                     retryable = false,
+                    recoveryAction = feedback.recoveryAction,
                 )
             } else {
                 val refreshed = fetchWalletAndEntitlements(uid)
@@ -302,9 +321,12 @@ class FirebaseCloudMonetizationBackend(
                 )
             }
         }.getOrElse { error ->
+            Log.w(TAG, "spendAtomCores failed", error)
+            val feedback = MonetizationErrorMapper.mapCloudVerificationError(error, itemId)
             PurchaseOutcome.Failed(
-                reason = error.localizedMessage ?: "Unable to verify Atom Core purchase. Please retry.",
-                retryable = true,
+                reason = feedback.message,
+                retryable = feedback.recoveryAction == FeedbackRecoveryAction.RETRY,
+                recoveryAction = feedback.recoveryAction,
             )
         }
     }
@@ -553,11 +575,17 @@ class FirebaseCloudMonetizationBackend(
             currentCatalog.copy(heroOffer = updatedHero, remoteConfigVersion = version)
         }.getOrDefault(currentCatalog)
     }
+
+    companion object {
+        private const val TAG = "FirebaseMonetization"
+    }
 }
+
+typealias PlayBillingPurchaseRecord = PlayPurchaseRecord
 
 /**
  * Server-verified cloud monetization repository backed by Firebase Auth + Credential Manager,
- * App Check, Firestore, Remote Config, Cloud Functions, Play Billing v7, AdMob SSV mediation,
+ * App Check, Firestore, Remote Config, Cloud Functions, Play Billing v7, AdMob mediation,
  * and local Room cache ([MonetizationCacheDao]) for offline resilience.
  */
 class CloudMonetizationRepository(
@@ -570,6 +598,11 @@ class CloudMonetizationRepository(
     private val onAlloyGranted: (suspend (Int) -> Unit)? = null,
     private val queryPlayPurchasesOverride: (suspend () -> List<PlayPurchaseRecord>)? = null,
     private val consumePlayPurchaseOverride: (suspend (String) -> Boolean)? = null,
+    private val billingReconnectBaseDelayMs: Long = 1_000L,
+    private val billingReconnectMaxDelayMs: Long = 32_000L,
+    private val billingReconnectMaxAttempts: Int = 5,
+    private val playPurchaseQuerier: (suspend () -> List<PlayBillingPurchaseRecord>)? = null,
+    private val onBillingReconnectRequested: (() -> Unit)? = null,
 ) : MonetizationGateway,
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -578,8 +611,9 @@ class CloudMonetizationRepository(
     override val uiState: StateFlow<MonetizationUiState> = _uiState.asStateFlow()
 
     private var billingClient: BillingClient? = null
-    private var billingReconnectAttempts = 0
     private var billingReconnectJob: Job? = null
+    private var billingReconnectAttempt: Int = 0
+    private var lastAttemptedProductId: String? = null
     private val liveProductDetails = ConcurrentHashMap<String, ProductDetails>()
     private var walletListener: ListenerRegistration? = null
     private var entitlementsListener: ListenerRegistration? = null
@@ -734,56 +768,75 @@ class CloudMonetizationRepository(
     }
 
     private fun startBillingConnection(
-        client: BillingClient,
+        client: BillingClient? = billingClient,
         onConnected: ((Boolean) -> Unit)? = null,
     ) {
+        val activeClient = client ?: return
         runCatching {
-            client.startConnection(
+            activeClient.startConnection(
                 object : BillingClientStateListener {
                     override fun onBillingSetupFinished(result: BillingResult) {
                         if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                            billingReconnectAttempts = 0
-                            billingReconnectJob?.cancel()
-                            billingReconnectJob = null
+                            onBillingSetupSucceededInternal()
                             onConnected?.invoke(true)
                             scope.launch {
                                 queryLivePlayProducts()
                                 reconcileUnverifiedPlayPurchases(includeAcknowledged = false)
                             }
                         } else {
+                            Log.w(
+                                TAG,
+                                "Play Billing setup failed (code=${result.responseCode}): ${result.debugMessage}",
+                            )
                             onConnected?.invoke(false)
-                            scheduleBillingReconnect()
+                            onBillingServiceDisconnectedInternal()
                         }
                     }
 
                     override fun onBillingServiceDisconnected() {
-                        scheduleBillingReconnect()
+                        onBillingServiceDisconnectedInternal()
                     }
                 },
             )
         }.onFailure {
             onConnected?.invoke(false)
-            scheduleBillingReconnect()
+            onBillingServiceDisconnectedInternal()
         }
     }
 
-    private fun scheduleBillingReconnect() {
-        val client = billingClient ?: return
-        if (billingReconnectAttempts >= MAX_BILLING_RECONNECT_ATTEMPTS) return
-        if (billingReconnectJob?.isActive == true) return
-        val delayMs = (INITIAL_BILLING_RECONNECT_DELAY_MS shl billingReconnectAttempts).coerceAtMost(MAX_BILLING_RECONNECT_DELAY_MS)
-        billingReconnectAttempts += 1
+    internal fun onBillingSetupSucceededInternal() {
+        billingReconnectAttempt = 0
+        billingReconnectJob?.cancel()
+        billingReconnectJob = null
+    }
+
+    internal fun onBillingServiceDisconnectedInternal() {
+        billingReconnectJob?.cancel()
+        if (billingReconnectAttempt >= billingReconnectMaxAttempts) {
+            Log.w(TAG, "Play Billing reconnection reached max attempts ($billingReconnectMaxAttempts).")
+            return
+        }
+        val attempt = billingReconnectAttempt
+        billingReconnectAttempt += 1
+        val delayMs = (billingReconnectBaseDelayMs * (1L shl attempt)).coerceAtMost(billingReconnectMaxDelayMs)
+        Log.w(TAG, "Play Billing disconnected; scheduling reconnect attempt ${attempt + 1} in ${delayMs}ms.")
         billingReconnectJob =
             scope.launch {
                 delay(delayMs)
-                if (billingClient === client && !client.isReady) {
-                    startBillingConnection(client)
+                val hook = onBillingReconnectRequested
+                if (hook != null) {
+                    hook.invoke()
+                } else {
+                    val client = billingClient
+                    if (client != null && !client.isReady) {
+                        startBillingConnection(client)
+                    }
                 }
             }
     }
 
     private suspend fun ensureBillingReady(): Boolean {
-        if (queryPlayPurchasesOverride != null) return true
+        if (queryPlayPurchasesOverride != null || playPurchaseQuerier != null) return true
         if (!enablePlatformSdks) return false
         var client = billingClient
         if (client == null) {
@@ -791,7 +844,7 @@ class CloudMonetizationRepository(
             client = billingClient ?: return false
         }
         if (client.isReady) return true
-        billingReconnectAttempts = 0
+        billingReconnectAttempt = 0
         billingReconnectJob?.cancel()
         billingReconnectJob = null
         return withTimeoutOrNull(BILLING_RECONNECT_TIMEOUT_MS) {
@@ -802,7 +855,6 @@ class CloudMonetizationRepository(
             }
         } ?: false
     }
-
     private suspend fun queryLivePlayProducts() {
         val client = billingClient ?: return
         if (!client.isReady) return
@@ -861,6 +913,7 @@ class CloudMonetizationRepository(
 
     private suspend fun queryActivePlayPurchases(): List<PlayPurchaseRecord> {
         queryPlayPurchasesOverride?.let { return it() }
+        playPurchaseQuerier?.let { return it.invoke() }
         val client = billingClient ?: return emptyList()
         if (!client.isReady) return emptyList()
         val params =
@@ -875,6 +928,7 @@ class CloudMonetizationRepository(
                         if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                             cont.resume(list)
                         } else {
+                            Log.w(TAG, "queryPurchasesAsync failed (code=${result.responseCode}): ${result.debugMessage}")
                             cont.resume(emptyList())
                         }
                     }
@@ -912,7 +966,7 @@ class CloudMonetizationRepository(
 
     private suspend fun reconcileUnverifiedPlayPurchases(includeAcknowledged: Boolean = false): Int {
         if (!connectivityChecker.isOnline()) return 0
-        if (queryPlayPurchasesOverride == null) {
+        if (queryPlayPurchasesOverride == null && playPurchaseQuerier == null) {
             val client = billingClient ?: return 0
             if (!client.isReady) return 0
         }
@@ -952,8 +1006,11 @@ class CloudMonetizationRepository(
                         _uiState.update {
                             it.copy(
                                 isBusy = false,
-                                statusMessage = "Purchase pending payment confirmation.",
-                                isErrorMessage = false,
+                                shopFeedback =
+                                    MonetizationFeedback(
+                                        message = "Purchase pending payment confirmation.",
+                                        isError = false,
+                                    ),
                             )
                         }
                     }
@@ -964,18 +1021,24 @@ class CloudMonetizationRepository(
                 _uiState.update {
                     it.copy(
                         isBusy = false,
-                        statusMessage = "Purchase cancelled.",
-                        isErrorMessage = false,
+                        shopFeedback = MonetizationErrorMapper.mapBillingResponse(billingResult.responseCode),
                     )
                 }
             }
 
             else -> {
+                Log.w(
+                    TAG,
+                    "onPurchasesUpdated failed (code=${billingResult.responseCode}): ${billingResult.debugMessage}",
+                )
                 _uiState.update {
                     it.copy(
                         isBusy = false,
-                        statusMessage = "Play Billing error (${billingResult.debugMessage}). Tap to retry.",
-                        isErrorMessage = true,
+                        shopFeedback =
+                            MonetizationErrorMapper.mapBillingResponse(
+                                responseCode = billingResult.responseCode,
+                                productId = lastAttemptedProductId,
+                            ),
                     )
                 }
             }
@@ -989,8 +1052,7 @@ class CloudMonetizationRepository(
                     it.copy(
                         isOnline = false,
                         syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = "Offline mode — cloud sign-in requires network connectivity.",
-                        isErrorMessage = true,
+                        shopFeedback = MonetizationErrorMapper.mapOfflineSignInError(),
                     )
                 }
                 return@withContext false
@@ -1004,8 +1066,12 @@ class CloudMonetizationRepository(
             if (activity == null) {
                 _uiState.update {
                     it.copy(
-                        statusMessage = "Sign-in requires an active window. Please retry.",
-                        isErrorMessage = true,
+                        shopFeedback =
+                            MonetizationFeedback(
+                                message = "Could not open sign-in right now. Please try again.",
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.SIGN_IN,
+                            ),
                     )
                 }
                 return@withContext false
@@ -1013,7 +1079,9 @@ class CloudMonetizationRepository(
 
             _uiState.update { it.copy(isBusy = true, syncStatus = CloudSyncStatus.SYNCING) }
             return@withContext runCatching {
-                val webClientId = resolveWebClientId()
+                val webClientId =
+                    resolveWebClientId()
+                        ?: throw IllegalStateException("Missing default_web_client_id string resource.")
                 val googleIdOption =
                     GetGoogleIdOption
                         .Builder()
@@ -1043,18 +1111,29 @@ class CloudMonetizationRepository(
                 _uiState.update {
                     it.copy(
                         isBusy = false,
-                        statusMessage = if (synced) "Cloud account synced." else "Signed in. Cloud sync pending.",
-                        isErrorMessage = !synced,
+                        shopFeedback =
+                            if (synced) {
+                                MonetizationFeedback(
+                                    message = "Cloud account synced.",
+                                    isError = false,
+                                )
+                            } else {
+                                MonetizationFeedback(
+                                    message = "Signed in, but cloud sync could not complete. Try again.",
+                                    isError = true,
+                                    recoveryAction = FeedbackRecoveryAction.RETRY,
+                                )
+                            },
                     )
                 }
                 synced
             }.getOrElse { err ->
+                Log.w(TAG, "Google Sign-In failed", err)
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         syncStatus = CloudSyncStatus.GUEST_LOCAL,
-                        statusMessage = err.localizedMessage ?: "Google Sign-In failed. Please retry.",
-                        isErrorMessage = true,
+                        shopFeedback = MonetizationErrorMapper.mapSignInError(err),
                     )
                 }
                 false
@@ -1068,7 +1147,7 @@ class CloudMonetizationRepository(
                 "string",
                 context.packageName,
             )
-        val configured = if (resId != 0) context.getString(resId) else ""
+        val configured = if (resId != 0) context.getString(resId).trim() else ""
         if (configured.isNotBlank()) {
             if (!isDebug && configured.contains("atomstrikewebclientplaceholder", ignoreCase = true)) {
                 throw IllegalStateException(
@@ -1092,8 +1171,11 @@ class CloudMonetizationRepository(
                     it.copy(
                         isOnline = false,
                         syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = "Offline — using cached entitlements from device.",
-                        isErrorMessage = false,
+                        shopFeedback =
+                            MonetizationFeedback(
+                                message = "Offline — using cached entitlements from this device.",
+                                isError = false,
+                            ),
                     )
                 }
                 return@withContext false
@@ -1122,8 +1204,7 @@ class CloudMonetizationRepository(
                         isBusy = false,
                         isOnline = false,
                         syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = "Offline — reconnect to the internet to restore purchases.",
-                        isErrorMessage = true,
+                        shopFeedback = MonetizationErrorMapper.mapOfflineRestoreError(),
                     )
                 }
                 return@withContext false
@@ -1136,8 +1217,10 @@ class CloudMonetizationRepository(
                         isBusy = false,
                         isOnline = true,
                         syncStatus = CloudSyncStatus.GUEST_LOCAL,
-                        statusMessage = "Sign in with Google (tap SIGN IN / SYNC) first to restore purchases.",
-                        isErrorMessage = true,
+                        shopFeedback =
+                            MonetizationErrorMapper.mapSignInRequired(
+                                "Sign in with Google (tap SIGN IN / SYNC) first to restore purchases.",
+                            ),
                     )
                 }
                 return@withContext false
@@ -1147,8 +1230,11 @@ class CloudMonetizationRepository(
                 it.copy(
                     isBusy = true,
                     syncStatus = CloudSyncStatus.SYNCING,
-                    statusMessage = "Restoring purchases...",
-                    isErrorMessage = false,
+                    shopFeedback =
+                        MonetizationFeedback(
+                            message = "Restoring purchases...",
+                            isError = false,
+                        ),
                 )
             }
             return@withContext try {
@@ -1161,34 +1247,43 @@ class CloudMonetizationRepository(
                     }
                 val pilotName = _uiState.value.pilotDisplayName.ifBlank { "PILOT ACCOUNT" }
                 val synced = syncCloudEntitlementsForUid(uid, pilotName)
-                val statusMsg =
-                    when {
-                        synced && reconciledCount > 0 -> {
-                            "Purchases restored ($reconciledCount verified) and synced to your Pilot Account."
-                        }
-
-                        synced -> {
-                            "Cloud entitlements synced. All verified purchases are up to date."
-                        }
-
-                        else -> {
-                            "Unable to restore purchases right now. Please retry."
-                        }
-                    }
+                val success = synced || reconciledCount > 0
                 _uiState.update {
                     it.copy(
                         isBusy = false,
-                        statusMessage = statusMsg,
-                        isErrorMessage = !synced,
+                        shopFeedback =
+                            if (success) {
+                                MonetizationFeedback(
+                                    message =
+                                        if (reconciledCount > 0) {
+                                            "Purchases restored ($reconciledCount verified) and synced to your Pilot Account."
+                                        } else {
+                                            "Cloud entitlements synced. All verified purchases are up to date."
+                                        },
+                                    isError = false,
+                                    recoveryAction = FeedbackRecoveryAction.NONE,
+                                )
+                            } else {
+                                MonetizationFeedback(
+                                    message = "Could not restore purchases right now. Check your connection and try again.",
+                                    isError = true,
+                                    recoveryAction = FeedbackRecoveryAction.RESTORE,
+                                )
+                            },
                     )
                 }
-                synced
+                success
             } catch (err: Throwable) {
+                Log.w(TAG, "restorePurchases failed", err)
                 _uiState.update {
                     it.copy(
                         isBusy = false,
-                        statusMessage = err.localizedMessage ?: "Failed to restore purchases. Please retry.",
-                        isErrorMessage = true,
+                        shopFeedback =
+                            MonetizationFeedback(
+                                message = "Failed to restore purchases. Check your connection and try again.",
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.RESTORE,
+                            ),
                     )
                 }
                 false
@@ -1305,12 +1400,21 @@ class CloudMonetizationRepository(
         productId: String,
     ): PurchaseOutcome =
         withContext(ioDispatcher) {
+            lastAttemptedProductId = productId
             if (!connectivityChecker.isOnline()) {
-                val msg = "Network required to verify purchases. Reconnect and retry."
+                val feedback = MonetizationErrorMapper.mapOfflinePurchaseError(productId)
                 _uiState.update {
-                    it.copy(isOnline = false, syncStatus = CloudSyncStatus.OFFLINE_CACHE, statusMessage = msg, isErrorMessage = true)
+                    it.copy(
+                        isOnline = false,
+                        syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                        shopFeedback = feedback,
+                    )
                 }
-                return@withContext PurchaseOutcome.Failed(msg, retryable = true)
+                return@withContext PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = true,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
 
             val coreOffer =
@@ -1323,20 +1427,48 @@ class CloudMonetizationRepository(
 
             val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
             if (uid.isBlank()) {
-                val msg = "Sign in with Google (tap SIGN IN / SYNC) first so your purchase attaches to your Pilot Account."
-                _uiState.update { it.copy(isBusy = false, statusMessage = msg, isErrorMessage = true) }
-                return@withContext PurchaseOutcome.Failed(msg, retryable = true)
+                val feedback =
+                    MonetizationErrorMapper.mapSignInRequired(
+                        "Sign in with Google (tap SIGN IN / SYNC) first so your purchase attaches to your Pilot Account.",
+                    )
+                _uiState.update { it.copy(isBusy = false, shopFeedback = feedback) }
+                return@withContext PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = true,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
 
             val details = liveProductDetails[productId]
             val client = billingClient
             if (activity == null || client == null || !client.isReady || details == null) {
-                val msg = "Google Play Billing catalog unavailable for $productId. Sign in to Play Store and retry."
-                _uiState.update { it.copy(isBusy = false, statusMessage = msg, isErrorMessage = true) }
-                return@withContext PurchaseOutcome.Failed(msg, retryable = true)
+                Log.w(
+                    TAG,
+                    "Play Billing catalog unavailable for sku=$productId (ready=${client?.isReady}, hasDetails=${details != null})",
+                )
+                if (client != null && !client.isReady) {
+                    billingReconnectAttempt = 0
+                    startBillingConnection(client)
+                }
+                val feedback = MonetizationErrorMapper.mapBillingCatalogUnavailable(productId)
+                _uiState.update { it.copy(isBusy = false, shopFeedback = feedback) }
+                return@withContext PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = true,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
 
-            _uiState.update { it.copy(isBusy = true, statusMessage = "Opening Google Play checkout...", isErrorMessage = false) }
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    shopFeedback =
+                        MonetizationFeedback(
+                            message = "Opening Google Play checkout...",
+                            isError = false,
+                        ),
+                )
+            }
             val flowParams =
                 BillingFlowParams
                     .newBuilder()
@@ -1356,28 +1488,61 @@ class CloudMonetizationRepository(
             if (launchResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 PurchaseOutcome.Pending(productId, "Awaiting Google Play purchase confirmation...")
             } else {
-                val msg = "Could not start purchase (${launchResult.debugMessage}). Please retry."
-                _uiState.update { it.copy(isBusy = false, statusMessage = msg, isErrorMessage = true) }
-                PurchaseOutcome.Failed(msg, retryable = true)
+                Log.w(
+                    TAG,
+                    "launchBillingFlow failed for sku=$productId (code=${launchResult.responseCode}): ${launchResult.debugMessage}",
+                )
+                val feedback = MonetizationErrorMapper.mapBillingResponse(launchResult.responseCode, productId)
+                _uiState.update { it.copy(isBusy = false, shopFeedback = feedback) }
+                PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = feedback.recoveryAction == FeedbackRecoveryAction.RETRY,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
         }
 
     private suspend fun purchaseItemWithAtomCores(item: ShopOfferItem): PurchaseOutcome {
         val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
         if (uid.isBlank()) {
-            val msg = "Sign in to your Pilot Account to spend Atom Cores."
-            _uiState.update { it.copy(statusMessage = msg, isErrorMessage = true) }
-            return PurchaseOutcome.Failed(msg, retryable = true)
+            val feedback =
+                MonetizationErrorMapper.mapSignInRequired(
+                    "Sign in to your Pilot Account to spend Atom Cores.",
+                )
+            _uiState.update { it.copy(shopFeedback = feedback) }
+            return PurchaseOutcome.Failed(
+                reason = feedback.message,
+                retryable = false,
+                recoveryAction = feedback.recoveryAction,
+            )
         }
         if (_uiState.value.atomCores < item.coreCost) {
-            val msg = "Insufficient Atom Cores (need ${item.coreCost}, have ${_uiState.value.atomCores})."
-            _uiState.update { it.copy(statusMessage = msg, isErrorMessage = true) }
-            return PurchaseOutcome.Failed(msg, retryable = false)
+            val feedback =
+                MonetizationFeedback(
+                    message = "Insufficient Atom Cores (need ${item.coreCost}, have ${_uiState.value.atomCores}).",
+                    isError = true,
+                    recoveryAction = FeedbackRecoveryAction.NONE,
+                )
+            _uiState.update { it.copy(shopFeedback = feedback) }
+            return PurchaseOutcome.Failed(
+                reason = feedback.message,
+                retryable = false,
+                recoveryAction = FeedbackRecoveryAction.NONE,
+            )
         }
 
-        _uiState.update { it.copy(isBusy = true, statusMessage = "Verifying Atom Core purchase with server...", isErrorMessage = false) }
+        _uiState.update {
+            it.copy(
+                isBusy = true,
+                shopFeedback =
+                    MonetizationFeedback(
+                        message = "Verifying Atom Core purchase with server...",
+                        isError = false,
+                    ),
+            )
+        }
         val outcome = backend.spendAtomCores(uid, item.skinIdGranted ?: item.productId, item.coreCost)
-        handlePurchaseOutcome(outcome)
+        handlePurchaseOutcome(outcome, item.productId)
         return outcome
     }
 
@@ -1388,29 +1553,49 @@ class CloudMonetizationRepository(
         isRestore: Boolean,
     ): PurchaseOutcome =
         withContext(ioDispatcher) {
+            lastAttemptedProductId = productId
             if (!connectivityChecker.isOnline()) {
-                val msg = "Offline — purchase token queued until network connectivity returns."
+                val feedback = MonetizationErrorMapper.mapOfflinePurchaseError(productId)
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         isOnline = false,
                         syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = msg,
-                        isErrorMessage = true,
+                        shopFeedback = feedback,
                     )
                 }
-                return@withContext PurchaseOutcome.Failed(msg, retryable = true)
+                return@withContext PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = true,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
 
             val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
             if (uid.isBlank()) {
-                val msg = "Sign in with Google to verify and attach purchases to your Pilot Account."
-                _uiState.update { it.copy(isBusy = false, statusMessage = msg, isErrorMessage = true) }
-                return@withContext PurchaseOutcome.Failed(msg, retryable = true)
+                val feedback =
+                    MonetizationErrorMapper.mapSignInRequired(
+                        "Sign in with Google to verify and attach purchases to your Pilot Account.",
+                    )
+                _uiState.update { it.copy(isBusy = false, shopFeedback = feedback) }
+                return@withContext PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = false,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
 
-            _uiState.update { it.copy(isBusy = true, statusMessage = "Verifying Play receipt on server...", isErrorMessage = false) }
-            try {
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    shopFeedback =
+                        MonetizationFeedback(
+                            message = "Verifying your purchase...",
+                            isError = false,
+                        ),
+                )
+            }
+            return@withContext try {
                 val outcome = backend.verifyPlayPurchase(uid, productId, purchaseToken, orderId, isRestore)
                 if (outcome is PurchaseOutcome.Verified) {
                     val shouldConsume =
@@ -1420,57 +1605,24 @@ class CloudMonetizationRepository(
                         consumePlayPurchase(purchaseToken)
                     }
                 }
-                handlePurchaseOutcome(outcome)
+                handlePurchaseOutcome(outcome, productId)
                 outcome
             } catch (err: Throwable) {
-                val msg = err.localizedMessage ?: "Failed to verify purchase with server. Please retry."
-                _uiState.update { it.copy(isBusy = false, statusMessage = msg, isErrorMessage = true) }
-                PurchaseOutcome.Failed(msg, retryable = true)
+                Log.w(TAG, "verifyPlayPurchaseToken failed", err)
+                val feedback = MonetizationErrorMapper.mapCloudVerificationError(err, productId)
+                _uiState.update { it.copy(isBusy = false, shopFeedback = feedback) }
+                PurchaseOutcome.Failed(
+                    reason = feedback.message,
+                    retryable = feedback.recoveryAction == FeedbackRecoveryAction.RETRY,
+                    recoveryAction = feedback.recoveryAction,
+                )
             }
         }
 
-    override suspend fun consumeBonusDraftReroll(): Boolean =
-        withContext(ioDispatcher) {
-            if (_uiState.value.bonusDraftRerolls <= 0) return@withContext false
-            if (!connectivityChecker.isOnline()) {
-                val msg = "Offline — connect to the internet to use Starter Kit rerolls."
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        isOnline = false,
-                        syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = msg,
-                        isErrorMessage = true,
-                    )
-                }
-                return@withContext false
-            }
-
-            val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
-            if (uid.isBlank()) {
-                val msg = "Sign in with Google to use cloud-synced Starter Kit rerolls."
-                _uiState.update { it.copy(isBusy = false, statusMessage = msg, isErrorMessage = true) }
-                return@withContext false
-            }
-
-            _uiState.update { it.copy(isBusy = true, statusMessage = null, isErrorMessage = false) }
-            try {
-                val outcome = backend.consumeBonusDraftReroll(uid)
-                handlePurchaseOutcome(outcome)
-                outcome is PurchaseOutcome.Verified
-            } catch (err: Throwable) {
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        statusMessage = err.localizedMessage ?: "Unable to consume Starter Kit reroll. Please retry.",
-                        isErrorMessage = true,
-                    )
-                }
-                false
-            }
-        }
-
-    private suspend fun handlePurchaseOutcome(outcome: PurchaseOutcome) {
+    private suspend fun handlePurchaseOutcome(
+        outcome: PurchaseOutcome,
+        productId: String? = null,
+    ) {
         when (outcome) {
             is PurchaseOutcome.Verified -> {
                 outcome.updatedWallet?.let { persistSnapshotToRoom(it) }
@@ -1487,22 +1639,63 @@ class CloudMonetizationRepository(
                         bonusDraftRerolls = w?.bonusDraftRerolls ?: current.bonusDraftRerolls,
                         lastSyncedEpochMs = w?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
                         syncStatus = CloudSyncStatus.CLOUD_SYNCED,
-                        statusMessage = outcome.message,
-                        isErrorMessage = false,
+                        shopFeedback =
+                            MonetizationFeedback(
+                                message = outcome.message,
+                                isError = false,
+                            ),
                     )
                 }
             }
 
             is PurchaseOutcome.Pending -> {
                 _uiState.update {
-                    it.copy(isBusy = false, statusMessage = outcome.message, isErrorMessage = false)
+                    it.copy(
+                        isBusy = false,
+                        shopFeedback =
+                            MonetizationFeedback(
+                                message = outcome.message,
+                                isError = false,
+                            ),
+                    )
                 }
             }
 
             is PurchaseOutcome.Failed -> {
                 _uiState.update {
-                    it.copy(isBusy = false, statusMessage = outcome.reason, isErrorMessage = true)
+                    it.copy(
+                        isBusy = false,
+                        shopFeedback =
+                            MonetizationFeedback(
+                                message = outcome.reason,
+                                isError = true,
+                                recoveryAction = outcome.recoveryAction,
+                                retryProductId = if (outcome.recoveryAction == FeedbackRecoveryAction.RETRY) productId else null,
+                            ),
+                    )
                 }
+            }
+        }
+    }
+
+    private fun updateRewardFeedback(
+        placement: RewardedPlacement,
+        feedback: MonetizationFeedback,
+        isOnline: Boolean? = null,
+        syncStatus: CloudSyncStatus? = null,
+    ) {
+        _uiState.update { current ->
+            val base =
+                current.copy(
+                    isOnline = isOnline ?: current.isOnline,
+                    syncStatus = syncStatus ?: current.syncStatus,
+                )
+            when (placement) {
+                RewardedPlacement.BONUS_DRAFT_REROLL -> base.copy(draftRewardFeedback = feedback)
+
+                RewardedPlacement.SECOND_WIND_REVIVE,
+                RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                -> base.copy(debriefRewardFeedback = feedback)
             }
         }
     }
@@ -1518,30 +1711,35 @@ class CloudMonetizationRepository(
             if (_uiState.value.removeAdsOwned) {
                 if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
                     if (!connectivityChecker.isOnline()) {
-                        val reason = "Offline — reconnect to verify 2x Debrief Atom Cores and retry."
-                        _uiState.update {
-                            it.copy(
-                                isBusy = false,
-                                isOnline = false,
-                                syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                                statusMessage = reason,
-                                isErrorMessage = true,
-                            )
-                        }
-                        return@withContext RewardOutcome.FailedClosed(placement, reason)
+                        val feedback = MonetizationErrorMapper.mapOfflineRewardError(placement)
+                        updateRewardFeedback(
+                            placement = placement,
+                            feedback = feedback,
+                            isOnline = false,
+                            syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                        )
+                        _uiState.update { it.copy(isBusy = false) }
+                        return@withContext RewardOutcome.FailedClosed(placement, feedback.message)
                     }
                     val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
                     if (uid.isBlank()) {
-                        val reason = "Sign in to your Pilot Account to claim server-verified 2x Atom Cores."
-                        _uiState.update { it.copy(isBusy = false, statusMessage = reason, isErrorMessage = true) }
-                        return@withContext RewardOutcome.FailedClosed(placement, reason)
+                        val feedback =
+                            MonetizationErrorMapper.mapSignInRequired(
+                                "Sign in to your Pilot Account to claim server-verified 2x Atom Cores.",
+                            )
+                        updateRewardFeedback(placement = placement, feedback = feedback)
+                        _uiState.update { it.copy(isBusy = false) }
+                        return@withContext RewardOutcome.FailedClosed(placement, feedback.message)
                     }
 
                     _uiState.update {
                         it.copy(
                             isBusy = true,
-                            statusMessage = "Verifying 2x Atom Cores with server...",
-                            isErrorMessage = false,
+                            debriefRewardFeedback =
+                                MonetizationFeedback(
+                                    message = "Verifying 2x Atom Cores with server...",
+                                    isError = false,
+                                ),
                         )
                     }
                     val outcome = backend.claimRemoveAdsDebriefBonus(uid, runId, baseDebriefCores)
@@ -1558,44 +1756,58 @@ class CloudMonetizationRepository(
                                     bonusDraftRerolls = w?.bonusDraftRerolls ?: current.bonusDraftRerolls,
                                     lastSyncedEpochMs = w?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
                                     syncStatus = CloudSyncStatus.CLOUD_SYNCED,
-                                    statusMessage = outcome.message,
-                                    isErrorMessage = false,
+                                    debriefRewardFeedback =
+                                        MonetizationFeedback(
+                                            message = outcome.message,
+                                            isError = false,
+                                        ),
                                 )
                             }
                         }
 
                         is RewardOutcome.FailedClosed -> {
                             _uiState.update {
-                                it.copy(isBusy = false, statusMessage = outcome.reason, isErrorMessage = true)
+                                it.copy(
+                                    isBusy = false,
+                                    debriefRewardFeedback =
+                                        MonetizationFeedback(
+                                            message = outcome.reason,
+                                            isError = true,
+                                            recoveryAction = FeedbackRecoveryAction.RETRY,
+                                            retryPlacement = placement,
+                                        ),
+                                )
                             }
                         }
                     }
                     return@withContext outcome
                 }
                 // Non-currency placements (Second Wind Revive / ad-free draft reroll) remain instant
+                val message = MonetizationErrorMapper.rewardGrantedMessage(placement, instantClaim = true)
                 val outcome =
                     RewardOutcome.Granted(
                         placement = placement,
                         atomCoresAwarded = 0,
                         instantClaim = true,
-                        message = "Remove Ads Pass active — ${placement.displayTitle} claimed instantly.",
+                        message = message,
                     )
-                _uiState.update { it.copy(statusMessage = outcome.message, isErrorMessage = false) }
+                updateRewardFeedback(
+                    placement = placement,
+                    feedback = MonetizationFeedback(message = message, isError = false),
+                )
                 return@withContext outcome
             }
 
-            // Fail closed when offline so SSV rewards cannot be spoofed locally
+            // Fail closed when offline so rewards cannot be spoofed locally
             if (!connectivityChecker.isOnline()) {
-                val reason = "Offline — connect to the internet to verify ${placement.displayTitle} and retry."
-                _uiState.update {
-                    it.copy(
-                        isOnline = false,
-                        syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = reason,
-                        isErrorMessage = true,
-                    )
-                }
-                return@withContext RewardOutcome.FailedClosed(placement, reason)
+                val feedback = MonetizationErrorMapper.mapOfflineRewardError(placement)
+                updateRewardFeedback(
+                    placement = placement,
+                    feedback = feedback,
+                    isOnline = false,
+                    syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                )
+                return@withContext RewardOutcome.FailedClosed(placement, feedback.message)
             }
 
             val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid.ifBlank { "guest" }
@@ -1609,11 +1821,27 @@ class CloudMonetizationRepository(
                 )
             when (outcome) {
                 is RewardOutcome.Granted -> {
-                    _uiState.update { it.copy(statusMessage = outcome.message, isErrorMessage = false) }
+                    updateRewardFeedback(
+                        placement = placement,
+                        feedback =
+                            MonetizationFeedback(
+                                message = MonetizationErrorMapper.rewardGrantedMessage(placement, outcome.instantClaim),
+                                isError = false,
+                            ),
+                    )
                 }
 
                 is RewardOutcome.FailedClosed -> {
-                    _uiState.update { it.copy(statusMessage = outcome.reason, isErrorMessage = true) }
+                    updateRewardFeedback(
+                        placement = placement,
+                        feedback =
+                            MonetizationFeedback(
+                                message = outcome.reason,
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.RETRY,
+                                retryPlacement = placement,
+                            ),
+                    )
                 }
             }
             outcome
@@ -1654,7 +1882,7 @@ class CloudMonetizationRepository(
                     bossesDefeated = bossesDefeated,
                 )
             if (result is ServerWalletMutationResult.Success) {
-                applyServerWalletSnapshot(result.updatedWallet, statusMessage = null, isError = false)
+                applyServerWalletSnapshot(result.updatedWallet, debriefFeedback = null)
             }
             result
         }
@@ -1666,27 +1894,31 @@ class CloudMonetizationRepository(
         withContext(ioDispatcher) {
             val placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES
             if (!connectivityChecker.isOnline()) {
-                val reason = "Offline — connect to the internet to claim 2x Debrief Atom Cores and retry."
-                _uiState.update {
-                    it.copy(
-                        isOnline = false,
-                        syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = reason,
-                        isErrorMessage = true,
-                    )
-                }
-                return@withContext RewardOutcome.FailedClosed(placement, reason)
+                val feedback = MonetizationErrorMapper.mapOfflineRewardError(placement)
+                updateRewardFeedback(
+                    placement = placement,
+                    feedback = feedback,
+                    isOnline = false,
+                    syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                )
+                return@withContext RewardOutcome.FailedClosed(placement, feedback.message)
             }
             val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
             if (uid.isBlank()) {
-                val reason = "Sign in to your Pilot Account to claim Remove Ads Pass 2x Atom Cores."
-                _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
-                return@withContext RewardOutcome.FailedClosed(placement, reason)
+                val feedback =
+                    MonetizationErrorMapper.mapSignInRequired(
+                        "Sign in to your Pilot Account to claim Remove Ads Pass 2x Atom Cores.",
+                    )
+                updateRewardFeedback(placement = placement, feedback = feedback)
+                return@withContext RewardOutcome.FailedClosed(placement, feedback.message)
             }
 
             when (val result = backend.claimRemoveAdsDoubleCores(uid, runId, baseDebriefCores)) {
                 is ServerWalletMutationResult.Success -> {
-                    applyServerWalletSnapshot(result.updatedWallet, statusMessage = result.message, isError = false)
+                    applyServerWalletSnapshot(
+                        result.updatedWallet,
+                        debriefFeedback = MonetizationFeedback(message = result.message, isError = false),
+                    )
                     RewardOutcome.Granted(
                         placement = placement,
                         atomCoresAwarded = result.coresAwarded,
@@ -1696,7 +1928,17 @@ class CloudMonetizationRepository(
                 }
 
                 is ServerWalletMutationResult.Failure -> {
-                    _uiState.update { it.copy(statusMessage = result.reason, isErrorMessage = true) }
+                    updateRewardFeedback(
+                        placement = placement,
+                        feedback =
+                            MonetizationFeedback(
+                                message = result.reason,
+                                isError = true,
+                                recoveryAction =
+                                    if (result.retryable) FeedbackRecoveryAction.RETRY else FeedbackRecoveryAction.NONE,
+                                retryPlacement = if (result.retryable) placement else null,
+                            ),
+                    )
                     RewardOutcome.FailedClosed(placement, result.reason)
                 }
             }
@@ -1704,8 +1946,7 @@ class CloudMonetizationRepository(
 
     private suspend fun applyServerWalletSnapshot(
         snapshot: CloudWalletSnapshot?,
-        statusMessage: String?,
-        isError: Boolean,
+        debriefFeedback: MonetizationFeedback?,
     ) {
         snapshot?.let { persistSnapshotToRoom(it) }
         _uiState.update { current ->
@@ -1717,8 +1958,7 @@ class CloudMonetizationRepository(
                 bonusDraftRerolls = snapshot?.bonusDraftRerolls ?: current.bonusDraftRerolls,
                 lastSyncedEpochMs = snapshot?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
                 syncStatus = CloudSyncStatus.CLOUD_SYNCED,
-                statusMessage = statusMessage ?: current.statusMessage,
-                isErrorMessage = if (statusMessage != null) isError else current.isErrorMessage,
+                debriefRewardFeedback = debriefFeedback ?: current.debriefRewardFeedback,
             )
         }
     }
@@ -1734,8 +1974,12 @@ class CloudMonetizationRepository(
                     it.copy(
                         isOnline = false,
                         syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = reason,
-                        isErrorMessage = true,
+                        draftRewardFeedback =
+                            MonetizationFeedback(
+                                message = reason,
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.RETRY,
+                            ),
                     )
                 }
                 return@withContext BonusRerollOutcome.FailedClosed(reason)
@@ -1743,22 +1987,37 @@ class CloudMonetizationRepository(
 
             val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
             if (uid.isBlank()) {
-                val reason = "Sign in to your Pilot Account to use Starter Kit rerolls."
-                _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
-                return@withContext BonusRerollOutcome.FailedClosed(reason)
+                val feedback =
+                    MonetizationErrorMapper.mapSignInRequired(
+                        "Sign in to your Pilot Account to use Starter Kit rerolls.",
+                    )
+                _uiState.update { it.copy(draftRewardFeedback = feedback) }
+                return@withContext BonusRerollOutcome.FailedClosed(feedback.message)
             }
 
             if (_uiState.value.bonusDraftRerolls <= 0) {
                 val reason = "No Starter Kit draft rerolls remaining."
-                _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
+                _uiState.update {
+                    it.copy(
+                        draftRewardFeedback =
+                            MonetizationFeedback(
+                                message = reason,
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.NONE,
+                            ),
+                    )
+                }
                 return@withContext BonusRerollOutcome.FailedClosed(reason)
             }
 
             _uiState.update {
                 it.copy(
                     isBusy = true,
-                    statusMessage = "Verifying Starter Kit reroll with server...",
-                    isErrorMessage = false,
+                    draftRewardFeedback =
+                        MonetizationFeedback(
+                            message = "Verifying Starter Kit reroll with server...",
+                            isError = false,
+                        ),
                 )
             }
             val outcome = backend.consumeBonusDraftReroll(uid, runId, wave)
@@ -1775,22 +2034,56 @@ class CloudMonetizationRepository(
                             bonusDraftRerolls = w?.bonusDraftRerolls ?: outcome.remainingRerolls,
                             lastSyncedEpochMs = w?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
                             syncStatus = CloudSyncStatus.CLOUD_SYNCED,
-                            statusMessage = outcome.message,
-                            isErrorMessage = false,
+                            draftRewardFeedback =
+                                MonetizationFeedback(
+                                    message = outcome.message,
+                                    isError = false,
+                                ),
                         )
                     }
                 }
 
                 is BonusRerollOutcome.FailedClosed -> {
                     _uiState.update {
-                        it.copy(isBusy = false, statusMessage = outcome.reason, isErrorMessage = true)
+                        it.copy(
+                            isBusy = false,
+                            draftRewardFeedback =
+                                MonetizationFeedback(
+                                    message = outcome.reason,
+                                    isError = true,
+                                    recoveryAction = FeedbackRecoveryAction.RETRY,
+                                ),
+                        )
                     }
                 }
             }
             outcome
         }
-    override fun clearStatusMessage() {
-        _uiState.update { it.copy(statusMessage = null, isErrorMessage = false) }
+
+    override fun clearFeedback(channel: MonetizationFeedbackChannel?) {
+        _uiState.update { current ->
+            when (channel) {
+                null -> {
+                    current.copy(
+                        shopFeedback = null,
+                        draftRewardFeedback = null,
+                        debriefRewardFeedback = null,
+                    )
+                }
+
+                MonetizationFeedbackChannel.SHOP -> {
+                    current.copy(shopFeedback = null)
+                }
+
+                MonetizationFeedbackChannel.DRAFT_REWARD -> {
+                    current.copy(draftRewardFeedback = null)
+                }
+
+                MonetizationFeedbackChannel.DEBRIEF_REWARD -> {
+                    current.copy(debriefRewardFeedback = null)
+                }
+            }
+        }
     }
 
     override fun release() {
@@ -1803,10 +2096,8 @@ class CloudMonetizationRepository(
         scope.cancel()
     }
 
-    private companion object {
-        const val MAX_BILLING_RECONNECT_ATTEMPTS = 5
-        const val INITIAL_BILLING_RECONNECT_DELAY_MS = 1_000L
-        const val MAX_BILLING_RECONNECT_DELAY_MS = 32_000L
-        const val BILLING_RECONNECT_TIMEOUT_MS = 5_000L
+    companion object {
+        private const val TAG = "CloudMonetizationRepo"
+        private const val BILLING_RECONNECT_TIMEOUT_MS = 5_000L
     }
 }

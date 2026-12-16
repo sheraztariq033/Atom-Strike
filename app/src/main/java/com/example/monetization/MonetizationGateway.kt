@@ -118,7 +118,9 @@ interface MonetizationGateway {
         wave: Int,
     ): BonusRerollOutcome
 
-    fun clearStatusMessage()
+    fun clearFeedback(channel: MonetizationFeedbackChannel? = null)
+
+    fun clearStatusMessage() = clearFeedback(null)
 
     fun release()
 }

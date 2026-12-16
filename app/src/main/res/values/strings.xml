@@ -160,6 +160,9 @@
     <string name="shop_entitlement_skins_value">%1$d UNLOCKED</string>
     <string name="draft_bonus_reroll_format">STARTER REROLL (%1$d LEFT)</string>
     <string name="draft_starter_reroll_format">STARTER REROLL (%1$d LEFT)</string>
+    <string name="action_retry">RETRY</string>
+    <string name="action_sign_in">SIGN IN</string>
+    <string name="dismiss_alert">Dismiss alert</string>
     <string name="draft_rewarded_reroll">WATCH AD · +1 REROLL</string>
     <string name="draft_instant_reroll">INSTANT REROLL (AD-FREE)</string>
     <string name="gameover_second_wind">SECOND WIND REVIVE</string>

@@ -33,10 +33,13 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -63,6 +66,7 @@ import com.example.R
 import com.example.data.CareerProfile
 import com.example.data.SiloSkin
 import com.example.monetization.CloudSyncStatus
+import com.example.monetization.FeedbackRecoveryAction
 import com.example.monetization.HeroOfferConfig
 import com.example.monetization.MonetizationUiState
 import com.example.monetization.ShopOfferItem
@@ -110,6 +114,7 @@ fun ShopOverlay(
     onDismissStatus: () -> Unit,
     onClose: () -> Unit,
     nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
+    onRetryAction: () -> Unit = {},
 ) {
     var activeTab by remember { mutableStateOf(ShopTab.BUNDLES) }
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
@@ -151,6 +156,7 @@ fun ShopOverlay(
                 ShopHeaderBar(
                     state = state,
                     formattedCores = fmt.format(state.atomCores),
+                    onRestorePurchases = onRestorePurchases,
                     onSignInOrSync = onSignInOrSync,
                     onRestorePurchases = onRestorePurchases,
                     onClose = onClose,
@@ -164,6 +170,104 @@ fun ShopOverlay(
                             .background(ShopOutlineWarm),
                 )
 
+                if (state.isBusy) {
+                    LinearProgressIndicator(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .testTag("shop_busy_progress_bar"),
+                        color = AegisCyan,
+                        trackColor = ShopOutlineWarm.copy(alpha = 0.35f),
+                    )
+                }
+
+                // Inline Scoped Recovery / Status Banner directly below header
+                state.shopFeedback?.let { feedback ->
+                    val bannerAccent = if (feedback.isError) SignalCrimson else SupplyEmerald
+                    val actionLabel =
+                        when (feedback.recoveryAction) {
+                            FeedbackRecoveryAction.RETRY -> stringResource(R.string.action_retry)
+                            FeedbackRecoveryAction.SIGN_IN -> stringResource(R.string.action_sign_in)
+                            FeedbackRecoveryAction.RESTORE -> stringResource(R.string.shop_restore)
+                            FeedbackRecoveryAction.NONE -> null
+                        }
+                    val onBannerAction: () -> Unit =
+                        when (feedback.recoveryAction) {
+                            FeedbackRecoveryAction.RETRY -> onRetryAction
+                            FeedbackRecoveryAction.SIGN_IN -> onSignInOrSync
+                            FeedbackRecoveryAction.RESTORE -> onRestorePurchases
+                            FeedbackRecoveryAction.NONE -> ({})
+                        }
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("shop_status_banner"),
+                        color = bannerAccent.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.65f)),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (feedback.isError) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = bannerAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = feedback.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = HudTextPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (actionLabel != null) {
+                                Button(
+                                    onClick = onBannerAction,
+                                    enabled = !state.isBusy,
+                                    modifier =
+                                        Modifier
+                                            .height(30.dp)
+                                            .testTag("shop_status_action_button"),
+                                    shape = RoundedCornerShape(4.dp),
+                                    colors =
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = ShopAmberCta,
+                                            contentColor = ShopOnAmber,
+                                        ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                ) {
+                                    Text(
+                                        text = actionLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onDismissStatus,
+                                modifier =
+                                    Modifier
+                                        .size(28.dp)
+                                        .testTag("shop_status_dismiss_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.dismiss_alert),
+                                    tint = HudTextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Scrollable Modal Body (ensures zero clipping on compact landscape viewports)
                 Column(
                     modifier =
@@ -174,47 +278,6 @@ fun ShopOverlay(
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // Optional Inline Status / Error / Offline Retry Banner
-                    state.statusMessage?.let { message ->
-                        val bannerAccent = if (state.isErrorMessage) SignalCrimson else SupplyEmerald
-                        Surface(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("shop_status_banner"),
-                            color = bannerAccent.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.65f)),
-                        ) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = HudTextPrimary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(
-                                    onClick = onDismissStatus,
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.close),
-                                        tint = HudTextSecondary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     // Horizontal Timed-Offer Hero Strip
                     TimedHeroOfferStrip(
                         hero = state.catalog.heroOffer,
@@ -346,6 +409,7 @@ fun ShopOverlay(
 private fun ShopHeaderBar(
     state: MonetizationUiState,
     formattedCores: String,
+    onRestorePurchases: () -> Unit,
     onSignInOrSync: () -> Unit,
     onRestorePurchases: () -> Unit,
     onClose: () -> Unit,
@@ -494,16 +558,23 @@ private fun ShopHeaderBar(
                 modifier =
                     Modifier
                         .height(34.dp)
-                        .testTag("shop_restore_purchases_button"),
+                        .testTag("shop_restore_button"),
                 shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, ShopOutlineWarm),
-                colors =
-                    ButtonDefaults.outlinedButtonColors(
-                        containerColor = ShopHeroSurface,
-                        contentColor = HudTextSecondary,
-                    ),
+                border = BorderStroke(1.dp, AegisCyan),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
             ) {
+                if (state.isBusy) {
+                    CircularProgressIndicator(
+                        modifier =
+                            Modifier
+                                .size(13.dp)
+                                .testTag("shop_restore_spinner"),
+                        strokeWidth = 2.dp,
+                        color = AegisCyan,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 Text(
                     text = stringResource(R.string.shop_restore),
                     style = MaterialTheme.typography.labelMedium,
@@ -524,6 +595,14 @@ private fun ShopHeaderBar(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
             ) {
+                if (state.isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 2.dp,
+                        color = AegisCyan,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 Text(
                     text = stringResource(R.string.shop_sign_in_sync),
                     style = MaterialTheme.typography.labelMedium,
@@ -876,11 +955,22 @@ private fun TimedHeroOfferStrip(
                         ),
                     contentPadding = PaddingValues(horizontal = 20.dp),
                 ) {
-                    Text(
-                        text = if (isOwned) "OWNED" else hero.displayPrice,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                    if (isBusy && !isOwned) {
+                        CircularProgressIndicator(
+                            modifier =
+                                Modifier
+                                    .size(16.dp)
+                                    .testTag("shop_hero_busy_spinner"),
+                            strokeWidth = 2.dp,
+                            color = ShopAmberPrimary,
+                        )
+                    } else {
+                        Text(
+                            text = if (isOwned) "OWNED" else hero.displayPrice,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
                 }
             }
         }
@@ -1043,11 +1133,19 @@ private fun ShopCatalogCard(
                             contentColor = if (isOwned) SupplyEmerald else AegisCyan,
                         ),
                 ) {
-                    Text(
-                        text = ctaLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (isBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = if (isOwned) SupplyEmerald else AegisCyan,
+                        )
+                    } else {
+                        Text(
+                            text = ctaLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             } else {
                 val container =
@@ -1079,11 +1177,19 @@ private fun ShopCatalogCard(
                             disabledContentColor = SupplyEmerald,
                         ),
                 ) {
-                    Text(
-                        text = ctaLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                    if (isBusy && !isOwned && !isEquipped) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = ShopAmberPrimary,
+                        )
+                    } else {
+                        Text(
+                            text = ctaLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
                 }
             }
         }

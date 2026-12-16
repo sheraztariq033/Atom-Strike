@@ -13,7 +13,10 @@ import com.example.monetization.CloudMonetizationRepository
 import com.example.monetization.CloudSyncStatus
 import com.example.monetization.CloudWalletSnapshot
 import com.example.monetization.DefaultShopCatalog
+import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.NetworkConnectivityChecker
+import com.example.monetization.PlayBillingPurchaseRecord
 import com.example.monetization.PlayPurchaseRecord
 import com.example.monetization.PurchaseOutcome
 import com.example.monetization.RewardOutcome
@@ -28,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -596,6 +600,70 @@ class MonetizationRepositoryTest {
         }
 
     @Test
+    fun billingDisconnect_reconnectsWithExponentialBackoff_andResetsAfterSetupSucceeds() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val reconnectTimes = mutableListOf<Long>()
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = FakeBackend(),
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                    billingReconnectBaseDelayMs = 1_000L,
+                    billingReconnectMaxDelayMs = 32_000L,
+                    billingReconnectMaxAttempts = 4,
+                    onBillingReconnectRequested = {
+                        reconnectTimes.add(testScheduler.currentTime)
+                    },
+                )
+
+            // Trigger 4 consecutive disconnects: 1s, 2s, 4s, 8s
+            repo.onBillingServiceDisconnectedInternal()
+            testScheduler.advanceTimeBy(999L)
+            testScheduler.runCurrent()
+            assertEquals(0, reconnectTimes.size)
+            testScheduler.advanceTimeBy(1L)
+            testScheduler.runCurrent()
+            assertEquals(listOf(1_000L), reconnectTimes)
+
+            repo.onBillingServiceDisconnectedInternal()
+            testScheduler.advanceTimeBy(2_000L)
+            testScheduler.runCurrent()
+            assertEquals(listOf(1_000L, 3_000L), reconnectTimes)
+
+            repo.onBillingServiceDisconnectedInternal()
+            testScheduler.advanceTimeBy(4_000L)
+            testScheduler.runCurrent()
+            assertEquals(listOf(1_000L, 3_000L, 7_000L), reconnectTimes)
+
+            repo.onBillingServiceDisconnectedInternal()
+            testScheduler.advanceTimeBy(8_000L)
+            testScheduler.runCurrent()
+            assertEquals(listOf(1_000L, 3_000L, 7_000L, 15_000L), reconnectTimes)
+
+            // 5th disconnect exceeds maxAttempts=4 and does not schedule another attempt
+            repo.onBillingServiceDisconnectedInternal()
+            testScheduler.advanceTimeBy(60_000L)
+            testScheduler.runCurrent()
+            assertEquals(4, reconnectTimes.size)
+
+            // Successful setup resets the backoff counter back to 1s
+            repo.onBillingSetupSucceededInternal()
+            val timeBeforeResetDisconnect = testScheduler.currentTime
+            repo.onBillingServiceDisconnectedInternal()
+            testScheduler.advanceTimeBy(1_000L)
+            testScheduler.runCurrent()
+            assertEquals(5, reconnectTimes.size)
+            assertEquals(timeBeforeResetDisconnect + 1_000L, reconnectTimes.last())
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
     fun consumablePurchase_consumesTokenOnlyAfterServerVerification_andAllowsRepurchase() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
@@ -770,6 +838,51 @@ class MonetizationRepositoryTest {
         }
 
     @Test
+    fun restorePurchases_reconcilesPlayPurchasesAndSyncsCloudEntitlements() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(uid = "pilot-restore-2", pilotDisplayName = "Valkyrie", isSignedIn = true),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                    playPurchaseQuerier = {
+                        listOf(
+                            PlayBillingPurchaseRecord(
+                                productId = DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE,
+                                purchaseToken = "restore_tok_1",
+                                orderId = "GPA.RESTORE.1",
+                            ),
+                        )
+                    },
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            val restored = repo.restorePurchases()
+            assertTrue(restored)
+            assertEquals(4000, repo.uiState.value.atomCores)
+            assertTrue(repo.uiState.value.removeAdsOwned)
+            assertTrue(SiloSkin.ARCTIC_AEGIS.name in repo.uiState.value.ownedSkins)
+            assertFalse(repo.uiState.value.isBusy)
+            val feedback = repo.uiState.value.shopFeedback
+            assertNotNull(feedback)
+            assertFalse(feedback!!.isError)
+            assertEquals(FeedbackRecoveryAction.NONE, feedback.recoveryAction)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
     fun serverBackedPerks_creditDebriefCores_doubleWithRemoveAds_andConsumeStarterKitRerolls() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
@@ -859,6 +972,65 @@ class MonetizationRepositoryTest {
             assertTrue(offlineDouble is RewardOutcome.FailedClosed)
             val offlineReroll = repo.consumeBonusDraftReroll(runId = "run_perks_2", wave = 1)
             assertTrue(offlineReroll is BonusRerollOutcome.FailedClosed)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun feedbackChannels_remainIsolatedAcrossShopDraftAndDebrief_andClearIndependently() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val ads = FakeRewardedAdGateway(shouldGrant = false)
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { false },
+                    backend = FakeBackend(),
+                    rewardedAdGateway = ads,
+                    ioDispatcher = dispatcher,
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            // Trigger offline shop failure -> populates shopFeedback only
+            repo.purchaseProduct(null, DefaultShopCatalog.PRODUCT_STARTER_KIT)
+            assertNotNull(repo.uiState.value.shopFeedback)
+            assertEquals(
+                FeedbackRecoveryAction.RETRY,
+                repo.uiState.value.shopFeedback
+                    ?.recoveryAction,
+            )
+            assertNull(repo.uiState.value.draftRewardFeedback)
+            assertNull(repo.uiState.value.debriefRewardFeedback)
+
+            // Trigger offline draft reward failure -> populates draftRewardFeedback only
+            repo.requestRewardedPlacement(null, RewardedPlacement.BONUS_DRAFT_REROLL, "run-draft")
+            assertNotNull(repo.uiState.value.shopFeedback)
+            assertNotNull(repo.uiState.value.draftRewardFeedback)
+            assertNull(repo.uiState.value.debriefRewardFeedback)
+
+            // Trigger offline debrief reward failure -> populates debriefRewardFeedback only
+            repo.requestRewardedPlacement(null, RewardedPlacement.DOUBLE_DEBRIEF_CORES, "run-debrief")
+            assertNotNull(repo.uiState.value.shopFeedback)
+            assertNotNull(repo.uiState.value.draftRewardFeedback)
+            assertNotNull(repo.uiState.value.debriefRewardFeedback)
+
+            // Clearing SHOP leaves draft & debrief intact
+            repo.clearFeedback(MonetizationFeedbackChannel.SHOP)
+            assertNull(repo.uiState.value.shopFeedback)
+            assertNotNull(repo.uiState.value.draftRewardFeedback)
+            assertNotNull(repo.uiState.value.debriefRewardFeedback)
+
+            // Clearing DRAFT_REWARD leaves debrief intact
+            repo.clearFeedback(MonetizationFeedbackChannel.DRAFT_REWARD)
+            assertNull(repo.uiState.value.draftRewardFeedback)
+            assertNotNull(repo.uiState.value.debriefRewardFeedback)
+
+            // Clearing DEBRIEF_REWARD clears the remaining channel
+            repo.clearFeedback(MonetizationFeedbackChannel.DEBRIEF_REWARD)
+            assertNull(repo.uiState.value.debriefRewardFeedback)
 
             repo.release()
             testScheduler.advanceUntilIdle()

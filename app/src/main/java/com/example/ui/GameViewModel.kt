@@ -39,6 +39,8 @@ import com.example.game.ScreenRouteState
 import com.example.game.SimulationListener
 import com.example.monetization.BonusRerollOutcome
 import com.example.monetization.CloudMonetizationRepository
+import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
 import com.example.monetization.RewardOutcome
@@ -346,6 +348,7 @@ class GameViewModel internal constructor(
     }
 
     override fun onHudSnapshot(state: GameHudState) {
+        val previousPhase = _screenRouteState.value.phase
         val nextRoute =
             ScreenRouteState(
                 phase = state.phase,
@@ -355,6 +358,14 @@ class GameViewModel internal constructor(
             )
         if (_screenRouteState.value != nextRoute) {
             _screenRouteState.value = nextRoute
+        }
+        if (previousPhase != state.phase) {
+            if (previousPhase == GamePhase.UPGRADE_DRAFT) {
+                monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DRAFT_REWARD)
+            }
+            if (previousPhase == GamePhase.GAME_OVER) {
+                monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DEBRIEF_REWARD)
+            }
         }
         _hudState.value = state
     }
@@ -652,7 +663,7 @@ class GameViewModel internal constructor(
         if (simulation.phase == GamePhase.GAME_OVER) {
             simulation.returnToTitle()
         }
-        monetizationGateway.clearStatusMessage()
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
         _activeModal.value = ActiveModal.SHOP
     }
 
@@ -664,6 +675,10 @@ class GameViewModel internal constructor(
     }
 
     fun restorePurchases() {
+        restoreShopPurchases()
+    }
+
+    fun restoreShopPurchases() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
         viewModelScope.launch {
             monetizationGateway.restorePurchases()
@@ -680,8 +695,51 @@ class GameViewModel internal constructor(
         }
     }
 
-    fun dismissMonetizationStatus() {
-        monetizationGateway.clearStatusMessage()
+    fun retryShopAction(activity: Activity?) {
+        val feedback = _monetizationState.value.shopFeedback ?: return
+        when (feedback.recoveryAction) {
+            FeedbackRecoveryAction.SIGN_IN -> {
+                signInOrSyncCloud(activity)
+            }
+
+            FeedbackRecoveryAction.RESTORE -> {
+                restoreShopPurchases()
+            }
+
+            FeedbackRecoveryAction.RETRY -> {
+                val retryProductId = feedback.retryProductId
+                if (!retryProductId.isNullOrBlank()) {
+                    purchaseShopProduct(activity, retryProductId)
+                } else {
+                    signInOrSyncCloud(activity)
+                }
+            }
+
+            FeedbackRecoveryAction.NONE -> {
+                Unit
+            }
+        }
+    }
+
+    fun retryDebriefReward(activity: Activity?) {
+        val placement = _monetizationState.value.debriefRewardFeedback?.retryPlacement
+        when (placement) {
+            RewardedPlacement.SECOND_WIND_REVIVE -> requestSecondWindRevive(activity)
+            RewardedPlacement.DOUBLE_DEBRIEF_CORES -> requestDoubleDebriefCores(activity)
+            else -> Unit
+        }
+    }
+
+    fun dismissShopFeedback() {
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
+    }
+
+    fun dismissDraftRewardFeedback() {
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DRAFT_REWARD)
+    }
+
+    fun dismissDebriefRewardFeedback() {
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DEBRIEF_REWARD)
     }
 
     private var bonusDraftRerollRunId: String = ""
@@ -827,6 +885,9 @@ class GameViewModel internal constructor(
 
     fun closeModal() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        if (_activeModal.value == ActiveModal.SHOP) {
+            monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
+        }
         _activeModal.value = ActiveModal.NONE
         // Restore persisted skin and ship in case user previewed a locked item
         val profile = careerProfile.value
