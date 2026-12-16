@@ -108,6 +108,7 @@ import com.example.data.HighScoreRecord
 import com.example.data.MilestoneBadge
 import com.example.data.OverclockCatalog
 import com.example.data.SiloSkin
+import com.example.data.StoryCampaignCatalog
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
 import com.example.data.UpgradeId
@@ -4387,5 +4388,579 @@ private fun formatScoreMultiplier(multiplier: Float): String {
         String.format(Locale.getDefault(), "%.1f", rounded)
     } else {
         String.format(Locale.getDefault(), "%.2f", rounded)
+    }
+}
+
+// =========================================================================
+// STORY MODE: CHAPTER VICTORY OVERLAY
+// =========================================================================
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChapterVictoryOverlay(
+    hud: GameHudState,
+    onNextChapter: (Int) -> Unit,
+    onContinueEndless: () -> Unit,
+    onReplayChapter: () -> Unit,
+    onReturnMenu: () -> Unit,
+) {
+    val fmt = rememberIntegerFormatter()
+    val isPortrait = isPortraitLayout()
+    val expandedFontScale = isExpandedFontScale()
+    val stackActions = isPortrait || expandedFontScale
+
+    val chapterNumber = hud.storyChapterNumber ?: 1
+    val chapter = remember(chapterNumber) { StoryCampaignCatalog.chapterForNumber(chapterNumber) }
+    val chapterCodeName = hud.storyChapterCodeName ?: chapter?.codeName ?: hud.selectedMap.shortName.uppercase(Locale.getDefault())
+    val targetWaves = hud.storyChapterTargetWaves ?: chapter?.targetWaves ?: hud.wave
+    val rewardAlloy = if (hud.storyChapterRewardAlloy > 0) hud.storyChapterRewardAlloy else chapter?.rewardAlloy ?: 0
+    val nextChapter =
+        remember(chapterNumber) {
+            if (chapterNumber < StoryCampaignCatalog.chapters.size) {
+                StoryCampaignCatalog.chapterForNumber(chapterNumber + 1)
+            } else {
+                null
+            }
+        }
+    val subtitle =
+        stringResource(
+            R.string.chapter_victory_subtitle_format,
+            chapterCodeName,
+            hud.selectedMap.shortName.uppercase(Locale.getDefault()),
+            hud.difficulty.displayName.uppercase(Locale.getDefault()),
+        )
+
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_chapter_victory),
+        onDismissRequest = onReturnMenu,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = false,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.80f),
+        testTag = "chapter_victory_modal",
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .consumeModalBackdropPointers()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier =
+                    Modifier
+                        .widthIn(max = 680.dp)
+                        .fillMaxWidth()
+                        .testTag("chapter_victory_card"),
+                color = CarbonSurface.copy(alpha = 0.97f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.5.dp, SupplyEmerald.copy(alpha = 0.78f)),
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                ) {
+                    // Top Cinematic City Banner Header
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .heightIn(min = 76.dp),
+                    ) {
+                        AsyncHeroArtImage(
+                            resId = hud.selectedMap.bannerRes,
+                            contentDescription = stringResource(R.string.debrief_artwork_cd, hud.selectedMap.displayName),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Box(
+                            modifier =
+                                Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to ObsidianBackdrop.copy(alpha = 0.30f),
+                                            0.62f to CarbonSurface.copy(alpha = 0.80f),
+                                            1.0f to CarbonSurface,
+                                        ),
+                                    ),
+                        )
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomStart)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                OverlayHeading(
+                                    text = stringResource(R.string.chapter_cleared_title_format, chapterNumber),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = SupplyEmerald,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = HudTextSecondary,
+                                    maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (rewardAlloy > 0) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(PrototypeGold.copy(alpha = 0.16f))
+                                            .border(1.dp, PrototypeGold.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            .testTag("chapter_victory_alloy_badge"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.story_chapter_alloy_format, fmt.format(rewardAlloy)),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = PrototypeGold,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(CarbonBorder.copy(alpha = 0.75f)),
+                    )
+
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // 3-Stat Run Strip (Wave, Final Score, Kills)
+                        val waveValue = stringResource(R.string.chapter_victory_wave_progress_format, hud.wave, targetWaves)
+                        val scoreValue = fmt.format(hud.score)
+                        val killsValue = fmt.format(hud.kills)
+                        if (expandedFontScale) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ChapterVictoryStatTile(
+                                    label = stringResource(R.string.telemetry_wave),
+                                    value = waveValue,
+                                    valueColor = SupplyEmerald,
+                                )
+                                ChapterVictoryStatTile(
+                                    label = stringResource(R.string.metric_final_score),
+                                    value = scoreValue,
+                                    valueColor = HudTextPrimary,
+                                )
+                                ChapterVictoryStatTile(
+                                    label = stringResource(R.string.telemetry_kills),
+                                    value = killsValue,
+                                    valueColor = HudTextPrimary,
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ChapterVictoryStatTile(
+                                    label = stringResource(R.string.telemetry_wave),
+                                    value = waveValue,
+                                    valueColor = SupplyEmerald,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ChapterVictoryStatTile(
+                                    label = stringResource(R.string.metric_final_score),
+                                    value = scoreValue,
+                                    valueColor = HudTextPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ChapterVictoryStatTile(
+                                    label = stringResource(R.string.telemetry_kills),
+                                    value = killsValue,
+                                    valueColor = HudTextPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+
+                        // Next Chapter Unlocked Preview OR Campaign Complete Banner
+                        if (nextChapter != null) {
+                            Surface(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chapter_victory_next_preview"),
+                                color = CarbonElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, PrototypeGold.copy(alpha = 0.50f)),
+                            ) {
+                                val nextTitle =
+                                    stringResource(
+                                        R.string.next_chapter_preview_title_format,
+                                        nextChapter.chapterNumber,
+                                        nextChapter.codeName,
+                                        nextChapter.map.shortName.uppercase(Locale.getDefault()),
+                                    )
+                                val nextMeta =
+                                    stringResource(
+                                        R.string.next_chapter_preview_meta_format,
+                                        nextChapter.targetWaves,
+                                        nextChapter.featuredEnemy.label.uppercase(Locale.getDefault()),
+                                    )
+                                val nextAlloy = stringResource(R.string.story_chapter_alloy_format, fmt.format(nextChapter.rewardAlloy))
+                                if (stackActions) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.next_chapter_unlocked_label),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PrototypeGold,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = nextTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = HudTextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = nextMeta,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextSecondary,
+                                            )
+                                            Text(
+                                                text = nextAlloy,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PrototypeGold,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.next_chapter_unlocked_label),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PrototypeGold,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = nextTitle,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = HudTextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "$nextMeta ·",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HudTextSecondary,
+                                            )
+                                            Text(
+                                                text = nextAlloy,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PrototypeGold,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chapter_victory_campaign_complete"),
+                                color = SupplyEmerald.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SupplyEmerald.copy(alpha = 0.65f)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = PrototypeGold,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.campaign_complete_badge),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = SupplyEmerald,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.campaign_complete_summary),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = HudTextSecondary,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Primary Actions: Next Chapter (when < 6) & Continue Endless
+                        if (stackActions) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (nextChapter != null) {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.victory_next_chapter),
+                                        onClick = { onNextChapter(nextChapter.chapterNumber) },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("victory_next_chapter_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors =
+                                            ButtonDefaults.buttonColors(
+                                                containerColor = SupplyEmerald,
+                                                contentColor = ObsidianBackdrop,
+                                            ),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.victory_continue_endless),
+                                        onClick = onContinueEndless,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("victory_continue_endless_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.2.dp, AegisCyan),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                } else {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.victory_continue_endless),
+                                        onClick = onContinueEndless,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("victory_continue_endless_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors =
+                                            ButtonDefaults.buttonColors(
+                                                containerColor = SupplyEmerald,
+                                                contentColor = ObsidianBackdrop,
+                                            ),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                }
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.victory_replay_chapter),
+                                    onClick = onReplayChapter,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("victory_replay_chapter_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                                )
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.victory_return_command),
+                                    onClick = onReturnMenu,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("victory_return_command_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (nextChapter != null) {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.victory_next_chapter),
+                                        onClick = { onNextChapter(nextChapter.chapterNumber) },
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .testTag("victory_next_chapter_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors =
+                                            ButtonDefaults.buttonColors(
+                                                containerColor = SupplyEmerald,
+                                                contentColor = ObsidianBackdrop,
+                                            ),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.victory_continue_endless),
+                                        onClick = onContinueEndless,
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .testTag("victory_continue_endless_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.2.dp, AegisCyan),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AegisCyan),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                } else {
+                                    ScalablePrimaryButton(
+                                        text = stringResource(R.string.victory_continue_endless),
+                                        onClick = onContinueEndless,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("victory_continue_endless_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors =
+                                            ButtonDefaults.buttonColors(
+                                                containerColor = SupplyEmerald,
+                                                contentColor = ObsidianBackdrop,
+                                            ),
+                                        textStyle = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.victory_replay_chapter),
+                                    onClick = onReplayChapter,
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .testTag("victory_replay_chapter_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                                )
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.victory_return_command),
+                                    onClick = onReturnMenu,
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .testTag("victory_return_command_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, CarbonBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HudTextSecondary),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterVictoryStatTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        color = CarbonElevated,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextMuted,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                color = valueColor,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }

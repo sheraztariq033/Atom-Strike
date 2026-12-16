@@ -105,6 +105,9 @@ class GameViewModel internal constructor(
     private val _activeModal = MutableStateFlow(ActiveModal.NONE)
     val activeModal: StateFlow<ActiveModal> = _activeModal.asStateFlow()
 
+    private val _mapsInitialTab = MutableStateFlow(0)
+    val mapsInitialTab: StateFlow<Int> = _mapsInitialTab.asStateFlow()
+
     private val _careerProfile = MutableStateFlow(CareerProfile())
     val careerProfile: StateFlow<CareerProfile> = _careerProfile.asStateFlow()
 
@@ -424,6 +427,11 @@ class GameViewModel internal constructor(
         simulation.skipRaidIntro()
     }
 
+    fun continueEndlessFromVictory() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+        simulation.continueEndlessFromVictory()
+    }
+
     fun setJoystickAim(
         normX: Float,
         normY: Float,
@@ -461,12 +469,21 @@ class GameViewModel internal constructor(
 
     fun restartCurrentRun() {
         val activeOp = simulation.activeDailyOperation
-        if (activeOp != null) {
-            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
-            _activeModal.value = ActiveModal.NONE
-            simulation.startDailyOperation(activeOp)
-        } else {
-            startGame()
+        val activeStory = simulation.activeStoryChapter
+        when {
+            activeOp != null -> {
+                soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+                _activeModal.value = ActiveModal.NONE
+                simulation.startDailyOperation(activeOp)
+            }
+
+            activeStory != null -> {
+                startStoryChapter(chapterNumber = activeStory.chapterNumber, playRaidIntro = false)
+            }
+
+            else -> {
+                startGame()
+            }
         }
     }
 
@@ -508,8 +525,9 @@ class GameViewModel internal constructor(
         simulation.startDailyOperation(config)
     }
 
-    fun openMaps() {
+    fun openMaps(initialTab: Int = 0) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _mapsInitialTab.value = initialTab.coerceIn(0, 3)
         _activeModal.value = ActiveModal.MAPS
     }
 
@@ -626,6 +644,11 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun previewMapLive(map: BattleMap) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.04f)
+        simulation.setMap(map)
+    }
+
     fun rerollDistrict() {
         simulation.rerollDistrict()
     }
@@ -638,11 +661,13 @@ class GameViewModel internal constructor(
     fun closeModal() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
         _activeModal.value = ActiveModal.NONE
-        // Restore persisted skin and ship in case user previewed a locked item
+        // Restore persisted skin, ship, and map in case user previewed another item or chapter
         val profile = careerProfile.value
         val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
+        val savedMap = BattleMap.fromSavedName(profile.selectedMapName)
         simulation.setSkin(savedSkin)
         simulation.setShip(profile.selectedShip())
+        simulation.setMap(savedMap)
     }
 
     fun previewSkinLive(skin: SiloSkin) {

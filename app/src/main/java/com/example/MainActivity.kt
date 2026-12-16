@@ -65,6 +65,7 @@ import com.example.game.ProjectedOverlayState
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.BattlefieldAssistiveLayer
+import com.example.ui.ChapterVictoryOverlay
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
 import com.example.ui.DailyOpsOverlay
@@ -243,7 +244,7 @@ internal fun AtomStrikeScreen(
 
             route.phase == GamePhase.TITLE &&
                 activeModal == ActiveModal.NONE &&
-                previousPhase == GamePhase.GAME_OVER -> {
+                (previousPhase == GamePhase.GAME_OVER || previousPhase == GamePhase.CHAPTER_VICTORY) -> {
                 restoreTitleFocusModal = ActiveModal.NONE
             }
 
@@ -327,7 +328,7 @@ internal fun AtomStrikeScreen(
                                 onPlayNow = requestNewRun,
                                 onResumeRun = viewModel::resumeSavedRun,
                                 onOpenDailyOps = viewModel::openDailyOps,
-                                onOpenMaps = viewModel::openMaps,
+                                onOpenMaps = { viewModel.openMaps(initialTab = 1) },
                                 onOpenArmory = viewModel::openArmory,
                                 onOpenShop = viewModel::openShop,
                                 onOpenCodex = viewModel::openCodex,
@@ -369,13 +370,16 @@ internal fun AtomStrikeScreen(
 
                         ActiveModal.MAPS -> {
                             val mapsHud by viewModel.hudState.collectAsStateWithLifecycle()
+                            val mapsInitialTab by viewModel.mapsInitialTab.collectAsStateWithLifecycle()
                             MapsOverlay(
                                 selectedMap = route.selectedMap,
                                 activeSeed = mapsHud.activeSeed,
                                 autoRandomize = mapsHud.autoRandomizeDistrict,
                                 highestStoryChapterUnlocked = profile.highestStoryChapterUnlocked,
                                 completedStoryChapters = profile.completedStoryChapters(),
+                                initialTab = mapsInitialTab,
                                 onSelectMap = viewModel::selectMap,
+                                onPreviewMap = viewModel::previewMapLive,
                                 onRerollDistrict = viewModel::rerollDistrict,
                                 onToggleAutoRandomize = viewModel::setAutoRandomizeDistrict,
                                 onLaunchStoryChapter = { chapter ->
@@ -486,6 +490,18 @@ internal fun AtomStrikeScreen(
                         rewardStatusMessage = monetization.statusMessage,
                         isRewardError = monetization.isErrorMessage,
                         onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) },
+                    )
+                }
+
+                GamePhase.CHAPTER_VICTORY -> {
+                    ChapterVictoryHost(
+                        hudStateFlow = viewModel.hudState,
+                        onNextChapter = { nextChapter ->
+                            viewModel.startStoryChapter(chapterNumber = nextChapter, playRaidIntro = true)
+                        },
+                        onContinueEndless = viewModel::continueEndlessFromVictory,
+                        onReplayChapter = viewModel::restartCurrentRun,
+                        onReturnMenu = viewModel::returnToMenu,
                     )
                 }
 
@@ -740,6 +756,24 @@ private fun GameOverHost(
     )
 }
 
+@Composable
+private fun ChapterVictoryHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    onNextChapter: (Int) -> Unit,
+    onContinueEndless: () -> Unit,
+    onReplayChapter: () -> Unit,
+    onReturnMenu: () -> Unit,
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    ChapterVictoryOverlay(
+        hud = hud,
+        onNextChapter = onNextChapter,
+        onContinueEndless = onContinueEndless,
+        onReplayChapter = onReplayChapter,
+        onReturnMenu = onReturnMenu,
+    )
+}
+
 internal fun orientationForPhase(phase: GamePhase): Int =
     when (phase) {
         GamePhase.TITLE,
@@ -747,6 +781,7 @@ internal fun orientationForPhase(phase: GamePhase): Int =
         GamePhase.PLAYING,
         GamePhase.PAUSED,
         GamePhase.UPGRADE_DRAFT,
+        GamePhase.CHAPTER_VICTORY,
         GamePhase.GAME_OVER,
         -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }

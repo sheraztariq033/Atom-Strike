@@ -309,8 +309,10 @@ class OverhaulSystemsTest {
         }
         composeRule.onNodeWithTag("maps_filter_story").assertIsDisplayed()
         composeRule.onNodeWithTag("story_chapter_card_1").assertIsDisplayed().performClick()
-        assertEquals(1, launchedChapter)
+        assertEquals(-1, launchedChapter)
         maybeSaveScreenshot("overhaul_story_maps.png", isDialogModal = true)
+        composeRule.onNodeWithTag("maps_deploy_button").assertIsDisplayed().performClick()
+        assertEquals(1, launchedChapter)
     }
 
     @Test

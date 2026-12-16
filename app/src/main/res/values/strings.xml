@@ -196,6 +196,27 @@
     <string name="map_preview_cd">%1$s battlefield preview</string>
     <string name="selected_badge">SELECTED</string>
     <string name="deploy_to_format">DEPLOY TO %1$s</string>
+    <string name="story_hud_wave_format">CH %1$d · WAVE %2$d/%3$d</string>
+    <string name="story_launch_chapter_format">LAUNCH CH %1$d · %2$s</string>
+    <string name="story_chapter_locked_cta_format">COMPLETE CH %1$d TO UNLOCK</string>
+    <string name="story_chapter_unlock_requirement_format">Complete Chapter %1$d to unlock</string>
+    <string name="story_chapter_waves_format">%1$d WAVES</string>
+    <string name="story_chapter_alloy_format">+%1$s ALLOY</string>
+    <string name="story_chapter_cleared_badge">CLEARED</string>
+    <string name="story_chapter_preview_badge">PREVIEW</string>
+    <string name="modal_pane_chapter_victory">Chapter victory</string>
+    <string name="chapter_cleared_title_format">CHAPTER %1$d CLEARED</string>
+    <string name="campaign_complete_badge">CAMPAIGN COMPLETE</string>
+    <string name="campaign_complete_summary">All 6 Story chapters defended. Continue into Endless Survival or replay any chapter.</string>
+    <string name="chapter_victory_subtitle_format">%1$s · %2$s · %3$s</string>
+    <string name="chapter_victory_wave_progress_format">%1$d / %2$d</string>
+    <string name="next_chapter_unlocked_label">NEXT CHAPTER UNLOCKED</string>
+    <string name="next_chapter_preview_title_format">CH %1$d · %2$s · %3$s</string>
+    <string name="next_chapter_preview_meta_format">%1$d WAVES · %2$s</string>
+    <string name="victory_next_chapter">NEXT CHAPTER</string>
+    <string name="victory_continue_endless">CONTINUE ENDLESS</string>
+    <string name="victory_replay_chapter">REPLAY CHAPTER</string>
+    <string name="victory_return_command">RETURN TO COMMAND</string>
 
     <string name="codex_title">TACTICAL FIELD INTEL</string>
     <string name="codex_tab_hostiles_format">HOSTILES (%1$d)</string>

@@ -171,6 +171,8 @@ data class SavedRunCheckpoint(
     val activePhaseName: String,
     val pendingUpgradeChoicesEncoded: String,
     val savedAtMs: Long = System.currentTimeMillis(),
+    val storyChapterNumber: Int? = null,
+    val storyChapterAwarded: Boolean = false,
 )
 
 @Entity(tableName = "daily_contracts")
@@ -233,6 +235,8 @@ data class RunCheckpoint(
     val activePhase: GamePhase,
     val pendingUpgradeChoices: List<UpgradeId>,
     val savedAtMs: Long = System.currentTimeMillis(),
+    val storyChapterNumber: Int? = null,
+    val storyChapterAwarded: Boolean = false,
 )
 
 object RunCheckpointCodec {
@@ -271,6 +275,8 @@ object RunCheckpointCodec {
             activePhaseName = checkpoint.activePhase.name,
             pendingUpgradeChoicesEncoded = choicesEncoded,
             savedAtMs = checkpoint.savedAtMs,
+            storyChapterNumber = checkpoint.storyChapterNumber,
+            storyChapterAwarded = checkpoint.storyChapterAwarded,
         )
     }
 
@@ -310,6 +316,10 @@ object RunCheckpointCodec {
         if (phase == GamePhase.UPGRADE_DRAFT && choices.isEmpty()) {
             return null
         }
+        val storyChapterNumber = entity.storyChapterNumber
+        if (storyChapterNumber != null && StoryCampaignCatalog.chapterForNumber(storyChapterNumber) == null) {
+            return null
+        }
 
         return RunCheckpoint(
             map = map,
@@ -331,6 +341,8 @@ object RunCheckpointCodec {
             activePhase = phase,
             pendingUpgradeChoices = choices,
             savedAtMs = entity.savedAtMs,
+            storyChapterNumber = storyChapterNumber,
+            storyChapterAwarded = if (storyChapterNumber != null) entity.storyChapterAwarded else false,
         )
     }
 

@@ -192,7 +192,13 @@ fun CombatHud(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             val expandedFontScale = isExpandedFontScale()
-            val vitalsWidth = (maxWidth * 0.32f).coerceIn(164.dp, 214.dp)
+            val storyChapterNumber = hud.storyChapterNumber
+            val storyChapterTargetWaves = hud.storyChapterTargetWaves
+            val showStoryProgress =
+                storyChapterNumber != null &&
+                    !hud.storyChapterCleared &&
+                    storyChapterTargetWaves != null
+            val vitalsWidth = (maxWidth * 0.32f).coerceIn(164.dp, if (showStoryProgress) 236.dp else 214.dp)
             val ultraNarrowTopBar = maxWidth < 420.dp
 
             val vitalsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
@@ -220,7 +226,7 @@ fun CombatHud(
                                     } else {
                                         Modifier
                                             .width(vitalsWidth)
-                                            .widthIn(min = 164.dp, max = 214.dp)
+                                            .widthIn(min = 164.dp, max = if (showStoryProgress) 236.dp else 214.dp)
                                     },
                                 ).padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -230,13 +236,31 @@ fun CombatHud(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(R.string.wave_format, hud.wave),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = OrdnanceAmber,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
-                            )
+                            if (storyChapterNumber != null && !hud.storyChapterCleared && storyChapterTargetWaves != null) {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.story_hud_wave_format,
+                                            storyChapterNumber,
+                                            hud.wave,
+                                            storyChapterTargetWaves,
+                                        ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = SupplyEmerald,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("hud_story_progress"),
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.wave_format, hud.wave),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = OrdnanceAmber,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                )
+                            }
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
                                 text = "${hud.selectedMap.sectorCode} • ${hud.waveEnemiesRemaining} LEFT",
