@@ -198,7 +198,7 @@ jobs:
   build-release-apk:
     name: Build Signed Release APK
     runs-on: ubuntu-latest
-    needs: [build-debug-apk]
+    needs: [build-debug-apk, test-and-lint, spotless-check]
     permissions:
       contents: read
       id-token: write
