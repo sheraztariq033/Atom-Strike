@@ -646,6 +646,8 @@ $GLSL_TONEMAP_GAMMA
         layout(location = 3) in vec3 aAlbedo;
         layout(location = 4) in vec3 aEmissive;
         layout(location = 5) in vec3 aMaterial;
+        layout(location = 6) in vec4 aFacadeParams;
+        layout(location = 7) in vec3 aFacadeGlowColor;
 
         uniform mat4 uViewProj;
         uniform mat4 uLightViewProj;
@@ -656,6 +658,8 @@ $GLSL_TONEMAP_GAMMA
         out vec3 vAlbedo;
         out vec3 vEmissive;
         out vec3 vMaterial;
+        out vec4 vFacadeParams;
+        out vec3 vFacadeGlowColor;
         out vec4 vLightSpacePos;
 
         void main() {
@@ -666,6 +670,8 @@ $GLSL_TONEMAP_GAMMA
             vAlbedo = aAlbedo;
             vEmissive = aEmissive;
             vMaterial = aMaterial;
+            vFacadeParams = aFacadeParams;
+            vFacadeGlowColor = aFacadeGlowColor;
             vLightSpacePos = uLightViewProj * wp;
             gl_Position = uViewProj * wp;
         }
@@ -680,6 +686,8 @@ $GLSL_TONEMAP_GAMMA
         in vec3 vAlbedo;
         in vec3 vEmissive;
         in vec3 vMaterial;
+        in vec4 vFacadeParams;
+        in vec3 vFacadeGlowColor;
         in vec4 vLightSpacePos;
 
         uniform sampler2D uArmorTex;
@@ -729,6 +737,10 @@ $GLSL_TONEMAP_GAMMA
             return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
         }
 
+        float hash21(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
         float sampleShadowPCF(vec4 lightSpacePos, vec3 N, vec3 L) {
             if (uShadowEnabled < 0.5) return 1.0;
             vec3 proj = lightSpacePos.xyz / lightSpacePos.w * 0.5 + 0.5;
@@ -774,7 +786,44 @@ $GLSL_TONEMAP_GAMMA
             float metallic = clamp(vMaterial.x, 0.0, 1.0);
             float roughness = clamp(vMaterial.y, 0.12, 0.95);
             float texMix = vMaterial.z;
-            if (texMix > 0.001) {
+            vec3 facadeEmissive = vec3(0.0);
+            float envReflectBoost = 1.0;
+
+            if (vFacadeParams.w > 0.5) {
+                if (abs(Ngeom.y) < 0.55) {
+                    vec2 gridUv = vUv * vFacadeParams.xy;
+                    vec2 cell = floor(gridUv);
+                    vec2 f = fract(gridUv);
+
+                    float mullionX = smoothstep(0.08, 0.15, f.x) * (1.0 - smoothstep(0.85, 0.92, f.x));
+                    float mullionY = smoothstep(0.14, 0.22, f.y) * (1.0 - smoothstep(0.79, 0.87, f.y));
+                    float isGlass = mullionX * mullionY;
+
+                    vec2 seedOffset = vec2(vFacadeParams.z * 13.7, vFacadeParams.z * 29.3);
+                    float roomRnd = hash21(cell + seedOffset);
+                    float floorBand = hash21(vec2(cell.y, vFacadeParams.z * 7.1));
+                    float litMask = step(0.46, roomRnd) * step(0.16, floorBand);
+
+                    // Subtle interior ceiling-to-floor brightness gradient
+                    float interiorGrad = 0.65 + 0.35 * (1.0 - f.y);
+                    vec3 warmOffice = vec3(1.0, 0.80, 0.48);
+                    vec3 roomTint = mix(warmOffice, vFacadeGlowColor, step(0.68, fract(roomRnd * 11.3)));
+                    float brightness = (0.75 + 0.55 * fract(roomRnd * 19.7)) * interiorGrad;
+
+                    vec3 mullionCol = vAlbedo * 0.26;
+                    vec3 glassCol = vAlbedo * 0.20 + vec3(0.03, 0.05, 0.08);
+                    baseColor = mix(mullionCol, glassCol, isGlass);
+                    roughness = mix(0.64, 0.08, isGlass);
+                    metallic = mix(0.68, 0.14, isGlass);
+                    envReflectBoost = mix(0.85, 2.15, isGlass);
+                    facadeEmissive = roomTint * (litMask * isGlass * brightness * 1.45);
+                } else {
+                    // Dark architectural rooftop slab
+                    baseColor = vAlbedo * 0.42;
+                    roughness = 0.72;
+                    metallic = 0.35;
+                }
+            } else if (texMix > 0.001) {
                 vec3 texSample = srgbToLinear(textureGrad(uArmorTex, uvScaled, uvDdx, uvDdy).rgb);
                 vec3 surfSample = textureGrad(uArmorSurfaceTex, uvScaled, uvDdx, uvDdy).rgb;
                 baseColor = mix(vAlbedo, vAlbedo * (texSample * 2.15 + 0.18), texMix);
@@ -784,6 +833,10 @@ $GLSL_TONEMAP_GAMMA
             }
 
             vec3 F0 = mix(vec3(0.04), baseColor, metallic);
+            if (vFacadeParams.w > 0.5 && abs(Ngeom.y) < 0.55) {
+                // Boost glass dielectric reflectance for crisp skyline Fresnel
+                F0 = max(F0, vec3(0.10));
+            }
 
             // Directional Sun PBR + 4-tap PCF shadow map
             vec3 L = normalize(uSunDir);
@@ -799,12 +852,12 @@ $GLSL_TONEMAP_GAMMA
             float shadow = sampleShadowPCF(vLightSpacePos, Ngeom, L);
             vec3 color = (kD * baseColor / PI + spec) * uSunColor * uSunIntensity * NdotL * shadow;
 
-            // Hemisphere environment reflection + metallic sky bounce
+            // Hemisphere environment reflection + metallic/glass sky bounce
             vec3 R = reflect(-V, N);
             vec3 envRefl = mix(uAmbientGround, uAmbientSky * 1.45, R.y * 0.5 + 0.5);
             vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
             vec3 fresnelEnv = fresnelSchlick(NdotV, F0);
-            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65);
+            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65) * envReflectBoost;
 
             // Dynamic point lights
             for (int i = 0; i < 8; i++) {
@@ -830,6 +883,7 @@ $GLSL_TONEMAP_GAMMA
             }
 
             color += vEmissive;
+            color += facadeEmissive;
 
             float camDist = length(uCameraPos - vWorldPos);
             float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);

@@ -1556,6 +1556,7 @@ class AtomStrikeRenderer(
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, 0)
+        val buildingSeed = prop.accentVariant.toFloat() + x * 0.37f + z * 0.19f
 
         // Wide Art Deco base podium
         val baseH = h * 0.18f
@@ -1565,13 +1566,24 @@ class AtomStrikeRenderer(
         // Lower main shaft
         val tier1H = h * 0.38f
         setTransform(x, y + baseH + tier1H * 0.5f, z, prop.yawDeg, w * 0.88f, tier1H, d * 0.86f)
-        drawMeshPbr(boxMesh, 0.54f, 0.58f, 0.66f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.72f, 0.30f, 0.92f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform1f(uEntityFacadeMode, 1f)
+            GLES30.glUniform3f(uEntityFacadeParams, maxOf(4f, w * 1.25f), maxOf(6f, tier1H * 0.90f), buildingSeed)
+            GLES30.glUniform3f(uEntityFacadeGlowColor, nr, ng, nb)
+        }
+        drawMeshPbr(boxMesh, 0.54f, 0.58f, 0.66f, nr * 0.05f, ng * 0.05f, nb * 0.06f, 0.72f, 0.12f, 0f)
 
         // Mid Art Deco setback
         val tier2H = h * 0.20f
         val tier2Base = y + baseH + tier1H
         setTransform(x, tier2Base + tier2H * 0.5f, z, prop.yawDeg, w * 0.62f, tier2H, d * 0.62f)
-        drawMeshPbr(boxMesh, 0.62f, 0.66f, 0.74f, nr * 0.20f, ng * 0.20f, nb * 0.24f, 0.78f, 0.26f, 0.88f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform3f(uEntityFacadeParams, maxOf(3f, w * 0.90f), maxOf(4f, tier2H * 0.90f), buildingSeed + 9.7f)
+        }
+        drawMeshPbr(boxMesh, 0.62f, 0.66f, 0.74f, nr * 0.06f, ng * 0.06f, nb * 0.08f, 0.78f, 0.12f, 0f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform1f(uEntityFacadeMode, 0f)
+        }
 
         // Illuminated crown lantern & observation deck band
         val crownH = h * 0.10f
@@ -1664,6 +1676,8 @@ class AtomStrikeRenderer(
         val h = prop.scaleY
         val d = prop.scaleZ
         val pulse = 0.88f + 0.12f * sin(simulation.worldTime * 2.2f)
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = prop.accentVariant.toFloat() + x * 0.37f + z * 0.19f
 
         // Reinforced Westminster stone plinth
         val plinthH = h * 0.12f
@@ -1674,7 +1688,15 @@ class AtomStrikeRenderer(
         val shaftH = h * 0.52f
         val shaftBase = y + plinthH
         setTransform(x, shaftBase + shaftH * 0.5f, z, prop.yawDeg, w * 0.86f, shaftH, d * 0.86f)
-        drawMeshPbr(boxMesh, 0.68f, 0.60f, 0.46f, 0.12f, 0.09f, 0.05f, 0.30f, 0.62f, 0.92f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform1f(uEntityFacadeMode, 1f)
+            GLES30.glUniform3f(uEntityFacadeParams, maxOf(3f, w * 1.05f), maxOf(5f, shaftH * 0.85f), buildingSeed)
+            GLES30.glUniform3f(uEntityFacadeGlowColor, nr, ng, nb)
+        }
+        drawMeshPbr(boxMesh, 0.68f, 0.60f, 0.46f, 0.05f, 0.04f, 0.02f, 0.30f, 0.16f, 0f)
+        if (!shadowDepthPass) {
+            GLES30.glUniform1f(uEntityFacadeMode, 0f)
+        }
 
         // Glowing 4-sided clock chamber (warm gilded ivory light)
         val clockH = h * 0.14f
