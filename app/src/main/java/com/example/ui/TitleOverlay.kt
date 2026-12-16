@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,6 +81,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
@@ -173,6 +173,8 @@ fun TitleOverlay(
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
     val difficultyLabel = stringResource(R.string.difficulty_label)
+    val leaderboardLabel = stringResource(R.string.leaderboard)
+    val milestoneBadgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}"
 
     LaunchedEffect(restoreFocusModal) {
         val target =
@@ -291,76 +293,22 @@ fun TitleOverlay(
                             )
 
                             // Full-width dark glass telemetry bar
-                            Surface(
+                            CareerTelemetryBar(
+                                profile = profile,
+                                fmt = fmt,
+                                useFlowLayout = expandedFontScale,
+                                contentPadding =
+                                    if (expandedFontScale) {
+                                        PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    } else {
+                                        PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                    },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = CarbonGlass.copy(alpha = 0.84f),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.75f)),
-                            ) {
-                                if (expandedFontScale) {
-                                    FlowRow(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 8.dp, horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        TelemetryChip(
-                                            stringResource(R.string.telemetry_best),
-                                            fmt.format(profile.highestScore),
-                                            OrdnanceAmber,
-                                        )
-                                        TelemetryChip(stringResource(R.string.telemetry_wave), "${profile.highestWave}", AegisCyan)
-                                        TelemetryChip(
-                                            stringResource(R.string.telemetry_kills),
-                                            fmt.format(profile.totalKills),
-                                            HudTextPrimary,
-                                        )
-                                    }
-                                } else {
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 8.dp, horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        TelemetryChip(
-                                            label = stringResource(R.string.telemetry_best),
-                                            value = fmt.format(profile.highestScore),
-                                            color = OrdnanceAmber,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .width(1.dp)
-                                                    .height(22.dp)
-                                                    .background(CarbonBorder.copy(alpha = 0.6f)),
-                                        )
-                                        TelemetryChip(
-                                            label = stringResource(R.string.telemetry_wave),
-                                            value = "${profile.highestWave}",
-                                            color = AegisCyan,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .width(1.dp)
-                                                    .height(22.dp)
-                                                    .background(CarbonBorder.copy(alpha = 0.6f)),
-                                        )
-                                        TelemetryChip(
-                                            label = stringResource(R.string.telemetry_kills),
-                                            value = fmt.format(profile.totalKills),
-                                            color = HudTextPrimary,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
+                                fillContentWidth = true,
+                                horizontalSpacing = 14.dp,
+                                verticalSpacing = 6.dp,
+                                dividerHeight = if (expandedFontScale) null else 22.dp,
+                            )
 
                             DailyBountyStrip(
                                 bountyState = dailyBounty,
@@ -398,312 +346,54 @@ fun TitleOverlay(
                                         .focusRequester(mapsButtonFocus),
                             )
 
-                            if (expandedFontScale) {
-                                FlowRow(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .selectableGroup()
-                                            .semantics { contentDescription = difficultyLabel },
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DifficultyMode.entries.forEach { mode ->
-                                        DifficultyTile(
-                                            mode = mode,
-                                            active = mode == selectedDifficulty,
-                                            onClick = { onSelectDifficulty(mode) },
-                                            modifier = Modifier.widthIn(min = 140.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .selectableGroup()
-                                            .semantics { contentDescription = difficultyLabel },
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    DifficultyMode.entries.forEach { mode ->
-                                        DifficultyTile(
-                                            mode = mode,
-                                            active = mode == selectedDifficulty,
-                                            onClick = { onSelectDifficulty(mode) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
+                            DifficultySelector(
+                                selectedDifficulty = selectedDifficulty,
+                                expandedFontScale = expandedFontScale,
+                                difficultyLabel = difficultyLabel,
+                                onSelectDifficulty = onSelectDifficulty,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
 
                             // Navigation Dock Row (wraps cleanly at expanded font scale)
-                            if (expandedFontScale) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DockActionButton(
-                                        label = "STORY",
-                                        icon = Icons.Filled.Public,
-                                        accent = PrototypeGold,
-                                        highlighted = completedStoryCount < totalStoryChapters,
-                                        tag = "story_button",
-                                        badgeText = "$completedStoryCount/$totalStoryChapters",
-                                        badgeTag = "story_progress_badge",
-                                        onClick = onOpenStory,
-                                    )
-                                    DockActionButton(
-                                        label = "OPS",
-                                        icon = Icons.Filled.CalendarMonth,
-                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                                        highlighted = hasClaimableDailyReward,
-                                        tag = "daily_ops_button",
-                                        onClick = onOpenDailyOps,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.armory),
-                                        icon = Icons.Filled.Shield,
-                                        accent = AegisCyan,
-                                        highlighted = false,
-                                        tag = "armory_button",
-                                        modifier = Modifier.focusRequester(armoryButtonFocus),
-                                        onClick = onOpenArmory,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.shop),
-                                        icon = Icons.Filled.Storefront,
-                                        accent = OrdnanceAmber,
-                                        highlighted = true,
-                                        tag = "shop_button",
-                                        onClick = onOpenShop,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.intel),
-                                        icon = Icons.Filled.MenuBook,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "codex_button",
-                                        modifier = Modifier.focusRequester(codexButtonFocus),
-                                        onClick = onOpenCodex,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.leaderboard),
-                                        icon = Icons.Filled.EmojiEvents,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "leaderboard_button",
-                                        badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                        badgeTag = "scores_milestone_badge",
-                                        modifier = Modifier.focusRequester(leaderboardButtonFocus),
-                                        onClick = onOpenLeaderboard,
-                                    )
-                                }
-                            } else {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DockActionButton(
-                                            label = "STORY",
-                                            icon = Icons.Filled.Public,
-                                            accent = PrototypeGold,
-                                            highlighted = completedStoryCount < totalStoryChapters,
-                                            compact = true,
-                                            tag = "story_button",
-                                            badgeText = "$completedStoryCount/$totalStoryChapters",
-                                            badgeTag = "story_progress_badge",
-                                            modifier = Modifier.weight(1.08f),
-                                            onClick = onOpenStory,
-                                        )
-                                        DockActionButton(
-                                            label = "OPS",
-                                            icon = Icons.Filled.CalendarMonth,
-                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                                            highlighted = hasClaimableDailyReward,
-                                            compact = true,
-                                            tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.95f),
-                                            onClick = onOpenDailyOps,
-                                        )
-                                        DockActionButton(
-                                            label = stringResource(R.string.armory),
-                                            icon = Icons.Filled.Shield,
-                                            accent = AegisCyan,
-                                            highlighted = false,
-                                            compact = true,
-                                            tag = "armory_button",
-                                            modifier =
-                                                Modifier
-                                                    .weight(1f)
-                                                    .focusRequester(armoryButtonFocus),
-                                            onClick = onOpenArmory,
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        DockActionButton(
-                                            label = stringResource(R.string.shop),
-                                            icon = Icons.Filled.Storefront,
-                                            accent = OrdnanceAmber,
-                                            highlighted = true,
-                                            compact = true,
-                                            tag = "shop_button",
-                                            modifier = Modifier.weight(0.95f),
-                                            onClick = onOpenShop,
-                                        )
-                                        DockActionButton(
-                                            label = stringResource(R.string.intel),
-                                            icon = Icons.Filled.MenuBook,
-                                            accent = HudTextPrimary,
-                                            highlighted = false,
-                                            compact = true,
-                                            tag = "codex_button",
-                                            modifier =
-                                                Modifier
-                                                    .weight(0.95f)
-                                                    .focusRequester(codexButtonFocus),
-                                            onClick = onOpenCodex,
-                                        )
-                                        DockActionButton(
-                                            label = stringResource(R.string.leaderboard),
-                                            icon = Icons.Filled.EmojiEvents,
-                                            accent = HudTextPrimary,
-                                            highlighted = false,
-                                            compact = true,
-                                            tag = "leaderboard_button",
-                                            badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                            badgeTag = "scores_milestone_badge",
-                                            modifier =
-                                                Modifier
-                                                    .weight(1.12f)
-                                                    .focusRequester(leaderboardButtonFocus),
-                                            onClick = onOpenLeaderboard,
-                                        )
-                                    }
-                                }
-                            }
+                            TitleNavigationDock(
+                                layout = if (expandedFontScale) TitleDockLayout.FLOW else TitleDockLayout.TWO_ROW_GRID,
+                                compact = false,
+                                hasClaimableDailyReward = hasClaimableDailyReward,
+                                completedStoryCount = completedStoryCount,
+                                totalStoryChapters = totalStoryChapters,
+                                milestoneBadgeText = milestoneBadgeText,
+                                leaderboardLabel = leaderboardLabel,
+                                armoryButtonFocus = armoryButtonFocus,
+                                codexButtonFocus = codexButtonFocus,
+                                leaderboardButtonFocus = leaderboardButtonFocus,
+                                onOpenEarthGlobe = onOpenEarthGlobe,
+                                onOpenStory = onOpenStory,
+                                onOpenDailyOps = onOpenDailyOps,
+                                onOpenArmory = onOpenArmory,
+                                onOpenShop = onOpenShop,
+                                onOpenCodex = onOpenCodex,
+                                onOpenLeaderboard = onOpenLeaderboard,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
 
                             // Full-width primary CTA / Split Resume Group
-                            if (savedCheckpoint != null) {
-                                if (expandedFontScale) {
-                                    ScalablePrimaryButton(
-                                        text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
-                                        onClick = onResumeRun,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 52.dp)
-                                                .focusRequester(playNowButtonFocus)
-                                                .testTag("resume_run_button"),
-                                        icon = Icons.Filled.PlayArrow,
-                                        iconSize = 20.dp,
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors =
-                                            ButtonDefaults.buttonColors(
-                                                containerColor = OrdnanceAmber,
-                                                contentColor = ObsidianBackdrop,
-                                            ),
-                                        textStyle = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    )
-                                    ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.new_run),
-                                        onClick = onPlayNow,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 52.dp)
-                                                .testTag("new_run_button"),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        colors =
-                                            ButtonDefaults.outlinedButtonColors(
-                                                containerColor = CarbonGlass.copy(alpha = 0.88f),
-                                                contentColor = HudTextPrimary,
-                                            ),
-                                        textStyle = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        ScalablePrimaryButton(
-                                            text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
-                                            onClick = onResumeRun,
-                                            modifier =
-                                                Modifier
-                                                    .weight(1f)
-                                                    .heightIn(min = 52.dp)
-                                                    .focusRequester(playNowButtonFocus)
-                                                    .testTag("resume_run_button"),
-                                            icon = Icons.Filled.PlayArrow,
-                                            iconSize = 20.dp,
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = OrdnanceAmber,
-                                                    contentColor = ObsidianBackdrop,
-                                                ),
-                                            textStyle = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                        )
-                                        ScalableOutlinedActionButton(
-                                            text = stringResource(R.string.new_run),
-                                            onClick = onPlayNow,
-                                            modifier =
-                                                Modifier
-                                                    .heightIn(min = 52.dp)
-                                                    .testTag("new_run_button"),
-                                            shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, CarbonBorder),
-                                            colors =
-                                                ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = CarbonGlass.copy(alpha = 0.88f),
-                                                    contentColor = HudTextPrimary,
-                                                ),
-                                            textStyle = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                ScalablePrimaryButton(
-                                    text = stringResource(R.string.play_now),
-                                    onClick = onPlayNow,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 52.dp)
-                                            .focusRequester(playNowButtonFocus)
-                                            .testTag("play_now_button"),
-                                    icon = Icons.Filled.PlayArrow,
-                                    iconSize = 22.dp,
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors =
-                                        ButtonDefaults.buttonColors(
-                                            containerColor = OrdnanceAmber,
-                                            contentColor = ObsidianBackdrop,
-                                        ),
-                                    textStyle = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                                )
-                            }
+                            PrimaryLaunchActions(
+                                savedCheckpoint = savedCheckpoint,
+                                stacked = expandedFontScale,
+                                playNowButtonFocus = playNowButtonFocus,
+                                onResumeRun = onResumeRun,
+                                onPlayNow = onPlayNow,
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 52.dp,
+                                spacing = if (expandedFontScale) 10.dp else 8.dp,
+                                resumeContentPadding =
+                                    PaddingValues(
+                                        horizontal = if (expandedFontScale) 16.dp else 12.dp,
+                                        vertical = 12.dp,
+                                    ),
+                                newRunContentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                playNowContentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                            )
                         }
                     } else {
                         // ==================== TOP BAR (LANDSCAPE) ====================
@@ -722,43 +412,15 @@ fun TitleOverlay(
                                 )
 
                                 // Compact inline career telemetry pill
-                                Surface(
-                                    color = CarbonGlass.copy(alpha = 0.84f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.75f)),
-                                ) {
-                                    FlowRow(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        TelemetryChip(
-                                            stringResource(R.string.telemetry_best),
-                                            fmt.format(profile.highestScore),
-                                            OrdnanceAmber,
-                                        )
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .width(1.dp)
-                                                    .height(20.dp)
-                                                    .background(CarbonBorder.copy(alpha = 0.6f)),
-                                        )
-                                        TelemetryChip(stringResource(R.string.telemetry_wave), "${profile.highestWave}", AegisCyan)
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .width(1.dp)
-                                                    .height(20.dp)
-                                                    .background(CarbonBorder.copy(alpha = 0.6f)),
-                                        )
-                                        TelemetryChip(
-                                            stringResource(R.string.telemetry_kills),
-                                            fmt.format(profile.totalKills),
-                                            HudTextPrimary,
-                                        )
-                                    }
-                                }
+                                CareerTelemetryBar(
+                                    profile = profile,
+                                    fmt = fmt,
+                                    useFlowLayout = true,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalSpacing = 12.dp,
+                                    verticalSpacing = 4.dp,
+                                    dividerHeight = 20.dp,
+                                )
 
                                 QuickSettingsToggles(
                                     profile = profile,
@@ -770,49 +432,18 @@ fun TitleOverlay(
                             }
 
                             // Compact inline Daily Bounty & Daily Ops status pills (upper row, keeping center 3D skyline clear)
-                            if (compactDock) {
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    DailyBountyStrip(
-                                        bountyState = dailyBounty,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onClaim = onClaimDailyBounty,
-                                    )
-                                    DailyOpsStatusPill(
-                                        displayStreakDay = displayStreakDay,
-                                        completedContracts = completedContracts,
-                                        contractTotal = contractTotal,
-                                        claimableContracts = claimableContracts,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                    )
-                                }
-                            } else {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    DailyBountyStrip(
-                                        bountyState = dailyBounty,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onClaim = onClaimDailyBounty,
-                                    )
-                                    DailyOpsStatusPill(
-                                        displayStreakDay = displayStreakDay,
-                                        completedContracts = completedContracts,
-                                        contractTotal = contractTotal,
-                                        claimableContracts = claimableContracts,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                    )
-                                }
-                            }
+                            LandscapeDailyStatusStrips(
+                                compactDock = compactDock,
+                                dailyBounty = dailyBounty,
+                                reducedMotionEnabled = reducedMotionEnabled,
+                                onClaimDailyBounty = onClaimDailyBounty,
+                                displayStreakDay = displayStreakDay,
+                                completedContracts = completedContracts,
+                                contractTotal = contractTotal,
+                                claimableContracts = claimableContracts,
+                                hasClaimableDailyReward = hasClaimableDailyReward,
+                                onOpenDailyOps = onOpenDailyOps,
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(if (compactDock) 0.dp else 12.dp))
@@ -847,24 +478,13 @@ fun TitleOverlay(
                                             .fillMaxWidth()
                                             .focusRequester(mapsButtonFocus),
                                 )
-                                FlowRow(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .selectableGroup()
-                                            .semantics { contentDescription = difficultyLabel },
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DifficultyMode.entries.forEach { mode ->
-                                        DifficultyTile(
-                                            mode = mode,
-                                            active = mode == selectedDifficulty,
-                                            onClick = { onSelectDifficulty(mode) },
-                                            modifier = Modifier.widthIn(min = 140.dp),
-                                        )
-                                    }
-                                }
+                                DifficultySelector(
+                                    selectedDifficulty = selectedDifficulty,
+                                    expandedFontScale = true,
+                                    difficultyLabel = difficultyLabel,
+                                    onSelectDifficulty = onSelectDifficulty,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -881,336 +501,568 @@ fun TitleOverlay(
                                                 .weight(1.22f)
                                                 .focusRequester(mapsButtonFocus),
                                     )
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .weight(1f)
-                                                .selectableGroup()
-                                                .semantics { contentDescription = difficultyLabel },
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        DifficultyMode.entries.forEach { mode ->
-                                            DifficultyTile(
-                                                mode = mode,
-                                                active = mode == selectedDifficulty,
-                                                onClick = { onSelectDifficulty(mode) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
+                                    DifficultySelector(
+                                        selectedDifficulty = selectedDifficulty,
+                                        expandedFontScale = false,
+                                        difficultyLabel = difficultyLabel,
+                                        onSelectDifficulty = onSelectDifficulty,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
 
                             // Row 2: Dock Navigation Buttons + Prominent PLAY NOW CTA
                             if (expandedFontScale || narrowDock) {
-                                FlowRow(
+                                TitleNavigationDock(
+                                    layout = TitleDockLayout.FLOW,
+                                    compact = false,
+                                    hasClaimableDailyReward = hasClaimableDailyReward,
+                                    completedStoryCount = completedStoryCount,
+                                    totalStoryChapters = totalStoryChapters,
+                                    milestoneBadgeText = milestoneBadgeText,
+                                    leaderboardLabel = leaderboardLabel,
+                                    armoryButtonFocus = armoryButtonFocus,
+                                    codexButtonFocus = codexButtonFocus,
+                                    leaderboardButtonFocus = leaderboardButtonFocus,
+                                    onOpenEarthGlobe = onOpenEarthGlobe,
+                                    onOpenStory = onOpenStory,
+                                    onOpenDailyOps = onOpenDailyOps,
+                                    onOpenArmory = onOpenArmory,
+                                    onOpenShop = onOpenShop,
+                                    onOpenCodex = onOpenCodex,
+                                    onOpenLeaderboard = onOpenLeaderboard,
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DockActionButton(
-                                        label = "STORY",
-                                        icon = Icons.Filled.Public,
-                                        accent = PrototypeGold,
-                                        highlighted = completedStoryCount < totalStoryChapters,
-                                        tag = "story_button",
-                                        badgeText = "$completedStoryCount/$totalStoryChapters",
-                                        badgeTag = "story_progress_badge",
-                                        onClick = onOpenStory,
-                                    )
-                                    DockActionButton(
-                                        label = "OPS",
-                                        icon = Icons.Filled.CalendarMonth,
-                                        accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                                        highlighted = hasClaimableDailyReward,
-                                        tag = "daily_ops_button",
-                                        onClick = onOpenDailyOps,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.armory),
-                                        icon = Icons.Filled.Shield,
-                                        accent = AegisCyan,
-                                        highlighted = false,
-                                        tag = "armory_button",
-                                        modifier = Modifier.focusRequester(armoryButtonFocus),
-                                        onClick = onOpenArmory,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.shop),
-                                        icon = Icons.Filled.Storefront,
-                                        accent = OrdnanceAmber,
-                                        highlighted = true,
-                                        tag = "shop_button",
-                                        onClick = onOpenShop,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.intel),
-                                        icon = Icons.Filled.MenuBook,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "codex_button",
-                                        modifier = Modifier.focusRequester(codexButtonFocus),
-                                        onClick = onOpenCodex,
-                                    )
-                                    DockActionButton(
-                                        label = stringResource(R.string.leaderboard),
-                                        icon = Icons.Filled.EmojiEvents,
-                                        accent = HudTextPrimary,
-                                        highlighted = false,
-                                        tag = "leaderboard_button",
-                                        badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                        badgeTag = "scores_milestone_badge",
-                                        modifier = Modifier.focusRequester(leaderboardButtonFocus),
-                                        onClick = onOpenLeaderboard,
-                                    )
-                                }
-                                if (savedCheckpoint != null) {
-                                    ScalablePrimaryButton(
-                                        text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
-                                        onClick = onResumeRun,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .focusRequester(playNowButtonFocus)
-                                                .testTag("resume_run_button"),
-                                        icon = Icons.Filled.PlayArrow,
-                                        iconSize = 20.dp,
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors =
-                                            ButtonDefaults.buttonColors(
-                                                containerColor = OrdnanceAmber,
-                                                contentColor = ObsidianBackdrop,
-                                            ),
-                                        textStyle = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    )
-                                    ScalableOutlinedActionButton(
-                                        text = stringResource(R.string.new_run),
-                                        onClick = onPlayNow,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .testTag("new_run_button"),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, CarbonBorder),
-                                        colors =
-                                            ButtonDefaults.outlinedButtonColors(
-                                                containerColor = CarbonGlass.copy(alpha = 0.88f),
-                                                contentColor = HudTextPrimary,
-                                            ),
-                                        textStyle = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                    )
-                                } else {
-                                    ScalablePrimaryButton(
-                                        text = stringResource(R.string.play_now),
-                                        onClick = onPlayNow,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .focusRequester(playNowButtonFocus)
-                                                .testTag("play_now_button"),
-                                        icon = Icons.Filled.PlayArrow,
-                                        iconSize = 22.dp,
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors =
-                                            ButtonDefaults.buttonColors(
-                                                containerColor = OrdnanceAmber,
-                                                contentColor = ObsidianBackdrop,
-                                            ),
-                                        textStyle = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                                    )
-                                }
+                                )
+                                PrimaryLaunchActions(
+                                    savedCheckpoint = savedCheckpoint,
+                                    stacked = true,
+                                    playNowButtonFocus = playNowButtonFocus,
+                                    onResumeRun = onResumeRun,
+                                    onPlayNow = onPlayNow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    spacing = 8.dp,
+                                    resumeContentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    newRunContentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                    playNowContentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                )
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
+                                    TitleNavigationDock(
+                                        layout = TitleDockLayout.SINGLE_ROW,
+                                        compact = compactLandscapeNav,
+                                        hasClaimableDailyReward = hasClaimableDailyReward,
+                                        completedStoryCount = completedStoryCount,
+                                        totalStoryChapters = totalStoryChapters,
+                                        milestoneBadgeText = milestoneBadgeText,
+                                        leaderboardLabel = "SCORES",
+                                        armoryButtonFocus = armoryButtonFocus,
+                                        codexButtonFocus = codexButtonFocus,
+                                        leaderboardButtonFocus = leaderboardButtonFocus,
+                                        onOpenEarthGlobe = onOpenEarthGlobe,
+                                        onOpenStory = onOpenStory,
+                                        onOpenDailyOps = onOpenDailyOps,
+                                        onOpenArmory = onOpenArmory,
+                                        onOpenShop = onOpenShop,
+                                        onOpenCodex = onOpenCodex,
+                                        onOpenLeaderboard = onOpenLeaderboard,
                                         modifier = Modifier.weight(if (savedCheckpoint != null) 1.32f else 1f),
-                                        horizontalArrangement =
-                                            Arrangement.spacedBy(
-                                                when {
-                                                    compactDock -> 4.dp
-                                                    compactLandscapeNav -> 6.dp
-                                                    else -> 8.dp
-                                                },
+                                    )
+                                    PrimaryLaunchActions(
+                                        savedCheckpoint = savedCheckpoint,
+                                        stacked = false,
+                                        playNowButtonFocus = playNowButtonFocus,
+                                        onResumeRun = onResumeRun,
+                                        onPlayNow = onPlayNow,
+                                        modifier = if (savedCheckpoint != null) Modifier.weight(1f) else Modifier,
+                                        playNowMinWidth = if (compactLandscapeNav) 130.dp else 148.dp,
+                                        playNowMaxWidth = 220.dp,
+                                        spacing = if (compactDock) 6.dp else 8.dp,
+                                        resumeContentPadding =
+                                            PaddingValues(
+                                                horizontal = if (compactDock) 10.dp else 12.dp,
+                                                vertical = 10.dp,
                                             ),
-                                    ) {
-                                        DockActionButton(
-                                            label = "GLOBE",
-                                            icon = Icons.Filled.Public,
-                                            accent = SupplyEmerald,
-                                            highlighted = true,
-                                            compact = compactLandscapeNav,
-                                            tag = "earth_globe_button",
-                                            modifier = Modifier.weight(0.92f),
-                                            onClick = onOpenEarthGlobe,
-                                        )
-                                        DockActionButton(
-                                            label = "STORY",
-                                            icon = Icons.Filled.Public,
-                                            accent = PrototypeGold,
-                                            highlighted = completedStoryCount < totalStoryChapters,
-                                            compact = compactLandscapeNav,
-                                            tag = "story_button",
-                                            badgeText = "$completedStoryCount/$totalStoryChapters",
-                                            badgeTag = "story_progress_badge",
-                                            modifier = Modifier.weight(1.04f),
-                                            onClick = onOpenStory,
-                                        )
-                                        DockActionButton(
-                                            label = "OPS",
-                                            icon = Icons.Filled.CalendarMonth,
-                                            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
-                                            highlighted = hasClaimableDailyReward,
-                                            compact = compactLandscapeNav,
-                                            tag = "daily_ops_button",
-                                            modifier = Modifier.weight(0.78f),
-                                            onClick = onOpenDailyOps,
-                                        )
-                                        DockActionButton(
-                                            label = stringResource(R.string.armory),
-                                            icon = Icons.Filled.Shield,
-                                            accent = AegisCyan,
-                                            highlighted = false,
-                                            compact = compactLandscapeNav,
-                                            tag = "armory_button",
-                                            modifier =
-                                                Modifier
-                                                    .weight(1.10f)
-                                                    .focusRequester(armoryButtonFocus),
-                                            onClick = onOpenArmory,
-                                        )
-                                        DockActionButton(
-                                            label = stringResource(R.string.shop),
-                                            icon = Icons.Filled.Storefront,
-                                            accent = OrdnanceAmber,
-                                            highlighted = true,
-                                            compact = compactLandscapeNav,
-                                            tag = "shop_button",
-                                            modifier = Modifier.weight(0.86f),
-                                            onClick = onOpenShop,
-                                        )
-                                        DockActionButton(
-                                            label = "INTEL",
-                                            icon = Icons.Filled.MenuBook,
-                                            accent = HudTextPrimary,
-                                            highlighted = false,
-                                            compact = compactLandscapeNav,
-                                            tag = "codex_button",
-                                            modifier =
-                                                Modifier
-                                                    .weight(0.90f)
-                                                    .focusRequester(codexButtonFocus),
-                                            onClick = onOpenCodex,
-                                        )
-                                        DockActionButton(
-                                            label = "SCORES",
-                                            icon = Icons.Filled.EmojiEvents,
-                                            accent = HudTextPrimary,
-                                            highlighted = false,
-                                            compact = compactLandscapeNav,
-                                            tag = "leaderboard_button",
-                                            badgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}",
-                                            badgeTag = "scores_milestone_badge",
-                                            modifier =
-                                                Modifier
-                                                    .weight(1.16f)
-                                                    .focusRequester(leaderboardButtonFocus),
-                                            onClick = onOpenLeaderboard,
-                                        )
-                                    }
-
-                                    if (savedCheckpoint != null) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            ScalablePrimaryButton(
-                                                text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
-                                                onClick = onResumeRun,
-                                                modifier =
-                                                    Modifier
-                                                        .weight(1f)
-                                                        .focusRequester(playNowButtonFocus)
-                                                        .testTag("resume_run_button"),
-                                                icon = Icons.Filled.PlayArrow,
-                                                iconSize = 20.dp,
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors =
-                                                    ButtonDefaults.buttonColors(
-                                                        containerColor = OrdnanceAmber,
-                                                        contentColor = ObsidianBackdrop,
-                                                    ),
-                                                textStyle = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                contentPadding =
-                                                    PaddingValues(
-                                                        horizontal = if (compactDock) 10.dp else 12.dp,
-                                                        vertical = 10.dp,
-                                                    ),
-                                            )
-                                            ScalableOutlinedActionButton(
-                                                text = stringResource(R.string.new_run),
-                                                onClick = onPlayNow,
-                                                modifier =
-                                                    Modifier
-                                                        .testTag("new_run_button"),
-                                                shape = RoundedCornerShape(10.dp),
-                                                border = BorderStroke(1.dp, CarbonBorder),
-                                                colors =
-                                                    ButtonDefaults.outlinedButtonColors(
-                                                        containerColor = CarbonGlass.copy(alpha = 0.88f),
-                                                        contentColor = HudTextPrimary,
-                                                    ),
-                                                textStyle = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                contentPadding =
-                                                    PaddingValues(
-                                                        horizontal = if (compactDock) 10.dp else 14.dp,
-                                                        vertical = 10.dp,
-                                                    ),
-                                            )
-                                        }
-                                    } else {
-                                        ScalablePrimaryButton(
-                                            text = stringResource(R.string.play_now),
-                                            onClick = onPlayNow,
-                                            modifier =
-                                                Modifier
-                                                    .widthIn(min = 148.dp, max = 220.dp)
-                                                    .focusRequester(playNowButtonFocus)
-                                                    .testTag("play_now_button"),
-                                            icon = Icons.Filled.PlayArrow,
-                                            iconSize = 22.dp,
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = OrdnanceAmber,
-                                                    contentColor = ObsidianBackdrop,
-                                                ),
-                                            textStyle = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            contentPadding =
-                                                PaddingValues(
-                                                    horizontal = if (compactDock) 12.dp else 20.dp,
-                                                    vertical = 10.dp,
-                                                ),
-                                        )
-                                    }
+                                        newRunContentPadding =
+                                            PaddingValues(
+                                                horizontal = if (compactDock) 10.dp else 14.dp,
+                                                vertical = 10.dp,
+                                            ),
+                                        playNowContentPadding =
+                                            PaddingValues(
+                                                horizontal = if (compactDock) 12.dp else 20.dp,
+                                                vertical = 10.dp,
+                                            ),
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CareerTelemetryBar(
+    profile: CareerProfile,
+    fmt: NumberFormat,
+    useFlowLayout: Boolean,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    fillContentWidth: Boolean = false,
+    horizontalSpacing: Dp = 12.dp,
+    verticalSpacing: Dp = 4.dp,
+    dividerHeight: Dp? = null,
+) {
+    val bestLabel = stringResource(R.string.telemetry_best)
+    val bestValue = fmt.format(profile.highestScore)
+    val waveLabel = stringResource(R.string.telemetry_wave)
+    val waveValue = "${profile.highestWave}"
+    val killsLabel = stringResource(R.string.telemetry_kills)
+    val killsValue = fmt.format(profile.totalKills)
+
+    val chips: @Composable (Modifier) -> Unit = { chipModifier ->
+        TelemetryChip(
+            label = bestLabel,
+            value = bestValue,
+            color = OrdnanceAmber,
+            modifier = chipModifier,
+        )
+        if (dividerHeight != null) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(1.dp)
+                        .height(dividerHeight)
+                        .background(CarbonBorder.copy(alpha = 0.6f)),
+            )
+        }
+        TelemetryChip(
+            label = waveLabel,
+            value = waveValue,
+            color = AegisCyan,
+            modifier = chipModifier,
+        )
+        if (dividerHeight != null) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(1.dp)
+                        .height(dividerHeight)
+                        .background(CarbonBorder.copy(alpha = 0.6f)),
+            )
+        }
+        TelemetryChip(
+            label = killsLabel,
+            value = killsValue,
+            color = HudTextPrimary,
+            modifier = chipModifier,
+        )
+    }
+
+    Surface(
+        modifier = modifier,
+        color = CarbonGlass.copy(alpha = 0.84f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.75f)),
+    ) {
+        val innerModifier = (if (fillContentWidth) Modifier.fillMaxWidth() else Modifier).padding(contentPadding)
+        if (useFlowLayout) {
+            FlowRow(
+                modifier = innerModifier,
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            ) {
+                chips(Modifier)
+            }
+        } else {
+            Row(
+                modifier = innerModifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                chips(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DifficultySelector(
+    selectedDifficulty: DifficultyMode,
+    expandedFontScale: Boolean,
+    difficultyLabel: String,
+    onSelectDifficulty: (DifficultyMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val groupModifier =
+        modifier
+            .selectableGroup()
+            .semantics { contentDescription = difficultyLabel }
+    if (expandedFontScale) {
+        FlowRow(
+            modifier = groupModifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DifficultyMode.entries.forEach { mode ->
+                DifficultyTile(
+                    mode = mode,
+                    active = mode == selectedDifficulty,
+                    onClick = { onSelectDifficulty(mode) },
+                    modifier = Modifier.widthIn(min = 140.dp),
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = groupModifier,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DifficultyMode.entries.forEach { mode ->
+                DifficultyTile(
+                    mode = mode,
+                    active = mode == selectedDifficulty,
+                    onClick = { onSelectDifficulty(mode) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+private enum class TitleDockLayout {
+    FLOW,
+    TWO_ROW_GRID,
+    SINGLE_ROW,
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TitleNavigationDock(
+    layout: TitleDockLayout,
+    compact: Boolean,
+    hasClaimableDailyReward: Boolean,
+    completedStoryCount: Int,
+    totalStoryChapters: Int,
+    milestoneBadgeText: String,
+    leaderboardLabel: String,
+    armoryButtonFocus: FocusRequester,
+    codexButtonFocus: FocusRequester,
+    leaderboardButtonFocus: FocusRequester,
+    onOpenEarthGlobe: () -> Unit,
+    onOpenStory: () -> Unit,
+    onOpenDailyOps: () -> Unit,
+    onOpenArmory: () -> Unit,
+    onOpenShop: () -> Unit,
+    onOpenCodex: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val globeButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = "GLOBE",
+            icon = Icons.Filled.Public,
+            accent = SupplyEmerald,
+            highlighted = true,
+            compact = compact,
+            tag = "earth_globe_button",
+            modifier = buttonModifier,
+            onClick = onOpenEarthGlobe,
+        )
+    }
+    val storyButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = "STORY",
+            icon = Icons.Filled.Public,
+            accent = PrototypeGold,
+            highlighted = completedStoryCount < totalStoryChapters,
+            compact = compact,
+            tag = "story_button",
+            badgeText = "$completedStoryCount/$totalStoryChapters",
+            badgeTag = "story_progress_badge",
+            modifier = buttonModifier,
+            onClick = onOpenStory,
+        )
+    }
+    val opsButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = "OPS",
+            icon = Icons.Filled.CalendarMonth,
+            accent = if (hasClaimableDailyReward) OrdnanceAmber else SupplyEmerald,
+            highlighted = hasClaimableDailyReward,
+            compact = compact,
+            tag = "daily_ops_button",
+            modifier = buttonModifier,
+            onClick = onOpenDailyOps,
+        )
+    }
+    val armoryButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = stringResource(R.string.armory),
+            icon = Icons.Filled.Shield,
+            accent = AegisCyan,
+            highlighted = false,
+            compact = compact,
+            tag = "armory_button",
+            modifier = buttonModifier.focusRequester(armoryButtonFocus),
+            onClick = onOpenArmory,
+        )
+    }
+    val shopButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = stringResource(R.string.shop),
+            icon = Icons.Filled.Storefront,
+            accent = OrdnanceAmber,
+            highlighted = true,
+            compact = compact,
+            tag = "shop_button",
+            modifier = buttonModifier,
+            onClick = onOpenShop,
+        )
+    }
+    val codexButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = stringResource(R.string.intel),
+            icon = Icons.Filled.MenuBook,
+            accent = HudTextPrimary,
+            highlighted = false,
+            compact = compact,
+            tag = "codex_button",
+            modifier = buttonModifier.focusRequester(codexButtonFocus),
+            onClick = onOpenCodex,
+        )
+    }
+    val leaderboardButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        DockActionButton(
+            label = leaderboardLabel,
+            icon = Icons.Filled.EmojiEvents,
+            accent = HudTextPrimary,
+            highlighted = false,
+            compact = compact,
+            tag = "leaderboard_button",
+            badgeText = milestoneBadgeText,
+            badgeTag = "scores_milestone_badge",
+            modifier = buttonModifier.focusRequester(leaderboardButtonFocus),
+            onClick = onOpenLeaderboard,
+        )
+    }
+
+    when (layout) {
+        TitleDockLayout.FLOW -> {
+            FlowRow(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                globeButton(Modifier)
+                storyButton(Modifier)
+                opsButton(Modifier)
+                armoryButton(Modifier)
+                shopButton(Modifier)
+                codexButton(Modifier)
+                leaderboardButton(Modifier)
+            }
+        }
+
+        TitleDockLayout.TWO_ROW_GRID -> {
+            Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    globeButton(Modifier.weight(1f))
+                    storyButton(Modifier.weight(1.1f))
+                    opsButton(Modifier.weight(0.9f))
+                    armoryButton(Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    shopButton(Modifier.weight(1f))
+                    codexButton(Modifier.weight(1f))
+                    leaderboardButton(Modifier.weight(1.22f))
+                }
+            }
+        }
+
+        TitleDockLayout.SINGLE_ROW -> {
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+            ) {
+                globeButton(Modifier.weight(0.92f))
+                storyButton(Modifier.weight(1.04f))
+                opsButton(Modifier.weight(0.78f))
+                armoryButton(Modifier.weight(1.05f))
+                shopButton(Modifier.weight(0.85f))
+                codexButton(Modifier.weight(0.85f))
+                leaderboardButton(Modifier.weight(1.15f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrimaryLaunchActions(
+    savedCheckpoint: RunCheckpoint?,
+    stacked: Boolean,
+    playNowButtonFocus: FocusRequester,
+    onResumeRun: () -> Unit,
+    onPlayNow: () -> Unit,
+    modifier: Modifier = Modifier,
+    minHeight: Dp = Dp.Unspecified,
+    playNowMinWidth: Dp = Dp.Unspecified,
+    playNowMaxWidth: Dp = Dp.Unspecified,
+    spacing: Dp = 8.dp,
+    resumeContentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+    newRunContentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    playNowContentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+) {
+    if (savedCheckpoint != null) {
+        val resumeButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+            ScalablePrimaryButton(
+                text = stringResource(R.string.resume_wave_format, savedCheckpoint.wave),
+                onClick = onResumeRun,
+                modifier =
+                    buttonModifier
+                        .heightIn(min = minHeight)
+                        .focusRequester(playNowButtonFocus)
+                        .testTag("resume_run_button"),
+                icon = Icons.Filled.PlayArrow,
+                iconSize = 20.dp,
+                shape = RoundedCornerShape(10.dp),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = OrdnanceAmber,
+                        contentColor = ObsidianBackdrop,
+                    ),
+                textStyle = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                contentPadding = resumeContentPadding,
+            )
+        }
+        val newRunButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+            ScalableOutlinedActionButton(
+                text = stringResource(R.string.new_run),
+                onClick = onPlayNow,
+                modifier =
+                    buttonModifier
+                        .heightIn(min = minHeight)
+                        .testTag("new_run_button"),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CarbonBorder),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = CarbonGlass.copy(alpha = 0.88f),
+                        contentColor = HudTextPrimary,
+                    ),
+                textStyle = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                contentPadding = newRunContentPadding,
+            )
+        }
+        if (stacked) {
+            Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                resumeButton(Modifier.fillMaxWidth())
+                newRunButton(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                resumeButton(Modifier.weight(1f))
+                newRunButton(Modifier)
+            }
+        }
+    } else {
+        ScalablePrimaryButton(
+            text = stringResource(R.string.play_now),
+            onClick = onPlayNow,
+            modifier =
+                modifier
+                    .widthIn(min = playNowMinWidth, max = playNowMaxWidth)
+                    .heightIn(min = minHeight)
+                    .focusRequester(playNowButtonFocus)
+                    .testTag("play_now_button"),
+            icon = Icons.Filled.PlayArrow,
+            iconSize = 22.dp,
+            shape = RoundedCornerShape(10.dp),
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = OrdnanceAmber,
+                    contentColor = ObsidianBackdrop,
+                ),
+            textStyle = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            contentPadding = playNowContentPadding,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LandscapeDailyStatusStrips(
+    compactDock: Boolean,
+    dailyBounty: DailyBountyState,
+    reducedMotionEnabled: Boolean,
+    onClaimDailyBounty: () -> Unit,
+    displayStreakDay: Int,
+    completedContracts: Int,
+    contractTotal: Int,
+    claimableContracts: Int,
+    hasClaimableDailyReward: Boolean,
+    onOpenDailyOps: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strips: @Composable () -> Unit = {
+        DailyBountyStrip(
+            bountyState = dailyBounty,
+            reducedMotionEnabled = reducedMotionEnabled,
+            onClaim = onClaimDailyBounty,
+        )
+        DailyOpsStatusPill(
+            displayStreakDay = displayStreakDay,
+            completedContracts = completedContracts,
+            contractTotal = contractTotal,
+            claimableContracts = claimableContracts,
+            hasClaimableDailyReward = hasClaimableDailyReward,
+            onOpenDailyOps = onOpenDailyOps,
+        )
+    }
+    if (compactDock) {
+        Row(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            strips()
+        }
+    } else {
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            strips()
         }
     }
 }
