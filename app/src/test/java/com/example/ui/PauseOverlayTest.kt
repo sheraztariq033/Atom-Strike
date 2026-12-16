@@ -28,6 +28,7 @@ class PauseOverlayTest {
         var sfxToggled = 0
         var hapticsToggled = 0
         var reducedFlashToggled = 0
+        var settingsOpened = 0
         val liveVolumes = mutableListOf<Float>()
         val finishedVolumes = mutableListOf<Float>()
 
@@ -46,11 +47,14 @@ class PauseOverlayTest {
                     onResume = {},
                     onRestart = {},
                     onReturnMenu = {},
+                    onOpenSettings = { settingsOpened++ },
                 )
             }
         }
 
         composeRule.onNodeWithText("COMMAND PAUSED").assertIsDisplayed()
+        composeRule.onNodeWithTag("pause_settings_button").assertIsDisplayed().performClick()
+        assertEquals(1, settingsOpened)
         composeRule.onNodeWithText("SFX Audio").assertIsDisplayed()
         composeRule.onNodeWithText("SFX Volume").assertIsDisplayed()
         composeRule.onNodeWithTag("pause_sfx_volume_percent").assertTextEquals("75%")
