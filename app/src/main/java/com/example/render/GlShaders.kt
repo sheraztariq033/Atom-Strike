@@ -83,6 +83,97 @@ object GlShaders {
         }
     """
 
+    private const val GLSL_ENTITY_PBR_HELPERS = """
+        float geometrySchlickGGX(float NdotV, float roughness) {
+            float r = roughness + 1.0;
+            float k = (r * r) / 8.0;
+            return NdotV / (NdotV * (1.0 - k) + k + 0.0001);
+        }
+
+        vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+            float x = clamp(1.0 - cosTheta, 0.0, 1.0);
+            float x2 = x * x;
+            return F0 + (1.0 - F0) * (x2 * x2 * x);
+        }
+
+        vec3 perturbNormalGrad(vec3 N, vec3 dp1, vec3 dp2, vec2 duv1, vec2 duv2, vec2 normalXY, float strength) {
+            vec3 dp2perp = cross(dp2, N);
+            vec3 dp1perp = cross(N, dp1);
+            vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+            vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+            float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
+            vec2 nXY = normalXY * strength;
+            float nZ = sqrt(max(1.0 - dot(nXY, nXY), 0.04));
+            return normalize(T * (invmax * nXY.x) + B * (invmax * nXY.y) + N * nZ);
+        }
+    """
+
+    private const val GLSL_ENTITY_SUN_PBR = """
+            // Directional Sun PBR + 4-tap PCF shadow map
+            vec3 L = normalize(uSunDir);
+            vec3 H = normalize(V + L);
+            float NdotL = max(dot(N, L), 0.0);
+            float NdotV = max(dot(N, V), 0.001);
+            float D = distributionGGX(N, H, roughness);
+            float G = geometrySchlickGGX(NdotV, roughness) * geometrySchlickGGX(NdotL, roughness);
+            vec3 F = fresnelSchlick(max(dot(H, V), 0.0), F0);
+
+            vec3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 0.001);
+            vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+            float shadow = sampleShadowPCF(vLightSpacePos, Ngeom, L);
+            vec3 color = (kD * baseColor / PI + spec) * uSunColor * uSunIntensity * NdotL * shadow;
+    """
+
+    private const val GLSL_ENTITY_HEMI_REFLECTION = """
+            // Hemisphere environment reflection + metallic/glass sky bounce
+            vec3 R = reflect(-V, N);
+            vec3 envRefl = mix(uAmbientGround, uAmbientSky * 1.45, R.y * 0.5 + 0.5);
+            vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
+            vec3 fresnelEnv = fresnelSchlick(NdotV, F0);
+            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65) * envReflectBoost;
+    """
+
+    private const val GLSL_ENTITY_FOG = """
+            float camDist = length(uCameraPos - vWorldPos);
+            float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
+            color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
+    """
+
+    private const val GLSL_TERRAIN_POINT_LIGHT_BRDF = """
+                    float atten = pointLightAttenuation(dist, lRad);
+                    float ndl = max(dot(N, lDir), 0.08);
+                    vec3 pH = normalize(V + lDir);
+                    float pSpec = distributionGGX(N, pH, roughness) * 0.12;
+                    color += (albedo / PI + vec3(pSpec)) * uLightCol[i] * ndl * atten * 2.4;
+    """
+
+    private const val GLSL_ENTITY_POINT_LIGHT_BRDF = """
+                    float ndl = dot(N, lDir);
+                    if (ndl > 0.0) {
+                        float atten = pointLightAttenuation(dist, lRad);
+                        vec3 pH = normalize(V + lDir);
+                        float pD = distributionGGX(N, pH, roughness);
+                        vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
+                        color += ((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8;
+                    }
+    """
+
+    private fun buildPointLightLoop(brdfBody: String): String =
+        """
+            for (int i = 0; i < 8; i++) {
+                if (i >= uNumLights) break;
+                vec3 lPos = uLightPosRad[i].xyz;
+                float lRad = uLightPosRad[i].w;
+                vec3 toL = lPos - vWorldPos;
+                float dSq = dot(toL, toL);
+                float rSq = lRad * lRad;
+                if (dSq < rSq) {
+                    float dist = sqrt(dSq);
+                    vec3 lDir = toL / max(dist, 0.001);$brdfBody
+                }
+            }
+        """
+
     private fun buildModelVertexShader(
         includeLocalDir: Boolean,
         includeUv: Boolean,
@@ -187,7 +278,7 @@ $localDirOut
         }
     """
 
-    const val TERRAIN_FRAGMENT = """#version 300 es
+    val TERRAIN_FRAGMENT = """#version 300 es
         precision highp float;
 
         in vec3 vWorldPos;
@@ -284,23 +375,7 @@ $GLSL_SHADOW_PCF
             vec3 color = direct + albedo * hemi * ao;
 
             // Real-time dynamic point lights (missiles, explosions, orbital laser, shield glow)
-            for (int i = 0; i < 8; i++) {
-                if (i >= uNumLights) break;
-                vec3 lPos = uLightPosRad[i].xyz;
-                float lRad = uLightPosRad[i].w;
-                vec3 toL = lPos - vWorldPos;
-                float dSq = dot(toL, toL);
-                float rSq = lRad * lRad;
-                if (dSq < rSq) {
-                    float dist = sqrt(dSq);
-                    vec3 lDir = toL / max(dist, 0.001);
-                    float atten = pointLightAttenuation(dist, lRad);
-                    float ndl = max(dot(N, lDir), 0.08);
-                    vec3 pH = normalize(V + lDir);
-                    float pSpec = distributionGGX(N, pH, roughness) * 0.12;
-                    color += (albedo / PI + vec3(pSpec)) * uLightCol[i] * ndl * atten * 2.4;
-                }
-            }
+${buildPointLightLoop(GLSL_TERRAIN_POINT_LIGHT_BRDF)}
 
             color += craterEmissive;
 
@@ -325,7 +400,7 @@ $GLSL_SHADOW_PCF
             includeLightSpacePos = true,
         )
 
-    const val ENTITY_FRAGMENT = """#version 300 es
+    val ENTITY_FRAGMENT = """#version 300 es
         precision highp float;
 
         in vec3 vWorldPos;
@@ -349,35 +424,9 @@ $GLSL_PBR_LIGHTING_UNIFORMS
         out vec4 fragColor;
 $GLSL_PBR_MATH
 $GLSL_SHADOW_PCF
-        float geometrySchlickGGX(float NdotV, float roughness) {
-            float r = roughness + 1.0;
-            float k = (r * r) / 8.0;
-            return NdotV / (NdotV * (1.0 - k) + k + 0.0001);
-        }
-
-        vec3 fresnelSchlick(float cosTheta, vec3 F0) {
-            float x = clamp(1.0 - cosTheta, 0.0, 1.0);
-            float x2 = x * x;
-            return F0 + (1.0 - F0) * (x2 * x2 * x);
-        }
-
+$GLSL_ENTITY_PBR_HELPERS
         float hash21(vec2 p) {
             return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-        }
-
-        vec3 perturbNormal(vec3 N, vec3 worldPos, vec2 uv, vec2 normalXY, float strength) {
-            vec3 dp1 = dFdx(worldPos);
-            vec3 dp2 = dFdy(worldPos);
-            vec2 duv1 = dFdx(uv);
-            vec2 duv2 = dFdy(uv);
-            vec3 dp2perp = cross(dp2, N);
-            vec3 dp1perp = cross(N, dp1);
-            vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-            vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-            float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
-            vec2 nXY = normalXY * strength;
-            float nZ = sqrt(max(1.0 - dot(nXY, nXY), 0.04));
-            return normalize(T * (invmax * nXY.x) + B * (invmax * nXY.y) + N * nZ);
         }
         void main() {
             vec3 Ngeom = normalize(vNormal);
@@ -430,7 +479,7 @@ $GLSL_SHADOW_PCF
                 // Combine brushed gunmetal detail with unit/skin albedo
                 baseColor = mix(uAlbedo, uAlbedo * (texSample * 2.15 + 0.18), uTexMix);
                 vec2 normalXY = surfSample.rg * 2.0 - 1.0;
-                N = perturbNormal(Ngeom, vWorldPos, vUv * 1.4, normalXY, 0.55 * uTexMix);
+                N = perturbNormalGrad(Ngeom, dFdx(vWorldPos), dFdy(vWorldPos), dFdx(vUv * 1.4), dFdy(vUv * 1.4), normalXY, 0.55 * uTexMix);
                 roughness = clamp(mix(roughness, roughness * (0.62 + surfSample.b * 0.76), uTexMix), 0.12, 0.95);
             }
 
@@ -439,57 +488,14 @@ $GLSL_SHADOW_PCF
                 // Boost glass dielectric reflectance for crisp skyline Fresnel
                 F0 = max(F0, vec3(0.10));
             }
-
-            // Directional Sun PBR + 4-tap PCF shadow map
-            vec3 L = normalize(uSunDir);
-            vec3 H = normalize(V + L);
-            float NdotL = max(dot(N, L), 0.0);
-            float NdotV = max(dot(N, V), 0.001);
-            float D = distributionGGX(N, H, roughness);
-            float G = geometrySchlickGGX(NdotV, roughness) * geometrySchlickGGX(NdotL, roughness);
-            vec3 F = fresnelSchlick(max(dot(H, V), 0.0), F0);
-
-            vec3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 0.001);
-            vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
-            float shadow = sampleShadowPCF(vLightSpacePos, Ngeom, L);
-            vec3 color = (kD * baseColor / PI + spec) * uSunColor * uSunIntensity * NdotL * shadow;
-
-            // Hemisphere environment reflection + metallic/glass sky bounce
-            vec3 R = reflect(-V, N);
-            vec3 envRefl = mix(uAmbientGround, uAmbientSky * 1.45, R.y * 0.5 + 0.5);
-            vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
-            vec3 fresnelEnv = fresnelSchlick(NdotV, F0);
-            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65) * envReflectBoost;
-
+$GLSL_ENTITY_SUN_PBR
+$GLSL_ENTITY_HEMI_REFLECTION
             // Dynamic point lights
-            for (int i = 0; i < 8; i++) {
-                if (i >= uNumLights) break;
-                vec3 lPos = uLightPosRad[i].xyz;
-                float lRad = uLightPosRad[i].w;
-                vec3 toL = lPos - vWorldPos;
-                float dSq = dot(toL, toL);
-                float rSq = lRad * lRad;
-                if (dSq < rSq) {
-                    float dist = sqrt(dSq);
-                    vec3 lDir = toL / max(dist, 0.001);
-                    float ndl = dot(N, lDir);
-                    if (ndl > 0.0) {
-                        float atten = pointLightAttenuation(dist, lRad);
-                        vec3 pH = normalize(V + lDir);
-                        float pD = distributionGGX(N, pH, roughness);
-                        vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
-                        color += ((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8;
-                    }
-                }
-            }
+${buildPointLightLoop(GLSL_ENTITY_POINT_LIGHT_BRDF)}
 
             color += uEmissive;
             color += facadeEmissive;
-
-            float camDist = length(uCameraPos - vWorldPos);
-            float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
-            color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
-
+$GLSL_ENTITY_FOG
             fragColor = vec4(color, 1.0);
         }
     """
@@ -671,7 +677,7 @@ $GLSL_TONEMAP_GAMMA
         }
     """
 
-    const val STATIC_ENTITY_FRAGMENT = """#version 300 es
+    val STATIC_ENTITY_FRAGMENT = """#version 300 es
         precision highp float;
 
         in vec3 vWorldPos;
@@ -684,81 +690,12 @@ $GLSL_TONEMAP_GAMMA
 
         uniform sampler2D uArmorTex;
         uniform sampler2D uArmorSurfaceTex;
-        uniform sampler2D uShadowMap;
-        uniform float uShadowEnabled;
-        uniform vec2 uShadowTexelSize;
-
-        uniform vec3 uCameraPos;
-        uniform vec3 uSunDir;
-        uniform vec3 uSunColor;
-        uniform float uSunIntensity;
-        uniform vec3 uAmbientSky;
-        uniform vec3 uAmbientGround;
-        uniform vec3 uFogColor;
-        uniform float uFogDensity;
-
-        uniform int uNumLights;
-        uniform vec4 uLightPosRad[8];
-        uniform vec3 uLightCol[8];
-
+$GLSL_SHADOW_UNIFORMS
+$GLSL_PBR_LIGHTING_UNIFORMS
         out vec4 fragColor;
-
-        const float PI = 3.14159265;
-
-        float distributionGGX(vec3 N, vec3 H, float roughness) {
-            float a = roughness * roughness;
-            float a2 = a * a;
-            float NdotH = max(dot(N, H), 0.0);
-            float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
-            return a2 / (PI * denom * denom + 0.0001);
-        }
-
-        float geometrySchlickGGX(float NdotV, float roughness) {
-            float r = roughness + 1.0;
-            float k = (r * r) / 8.0;
-            return NdotV / (NdotV * (1.0 - k) + k + 0.0001);
-        }
-
-        vec3 fresnelSchlick(float cosTheta, vec3 F0) {
-            float x = clamp(1.0 - cosTheta, 0.0, 1.0);
-            float x2 = x * x;
-            return F0 + (1.0 - F0) * (x2 * x2 * x);
-        }
-
-        vec3 srgbToLinear(vec3 c) {
-            return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522278);
-        }
-
-        float sampleShadowPCF(vec4 lightSpacePos, vec3 N, vec3 L) {
-            if (uShadowEnabled < 0.5) return 1.0;
-            vec3 proj = lightSpacePos.xyz / lightSpacePos.w * 0.5 + 0.5;
-            if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0) {
-                return 1.0;
-            }
-            float cosTheta = max(dot(N, L), 0.0);
-            float bias = max(0.0045 * (1.0 - cosTheta), 0.0012);
-            float depth = proj.z - bias;
-            float lit = 0.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-0.75, -0.25) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.75,  0.25) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-0.25,  0.75) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.25, -0.75) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            float edge = min(min(proj.x, 1.0 - proj.x), min(proj.y, 1.0 - proj.y));
-            float fade = smoothstep(0.0, 0.08, edge);
-            return mix(1.0, lit * 0.25, fade);
-        }
-
-        vec3 perturbNormalGrad(vec3 N, vec3 dp1, vec3 dp2, vec2 duv1, vec2 duv2, vec2 normalXY, float strength) {
-            vec3 dp2perp = cross(dp2, N);
-            vec3 dp1perp = cross(N, dp1);
-            vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-            vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-            float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
-            vec2 nXY = normalXY * strength;
-            float nZ = sqrt(max(1.0 - dot(nXY, nXY), 0.04));
-            return normalize(T * (invmax * nXY.x) + B * (invmax * nXY.y) + N * nZ);
-        }
-
+$GLSL_PBR_MATH
+$GLSL_SHADOW_PCF
+$GLSL_ENTITY_PBR_HELPERS
         void main() {
             vec3 N = normalize(vNormal);
             vec3 Ngeom = N;
@@ -774,6 +711,7 @@ $GLSL_TONEMAP_GAMMA
             float metallic = clamp(vMaterial.x, 0.0, 1.0);
             float roughness = clamp(vMaterial.y, 0.12, 0.95);
             float texMix = vMaterial.z;
+            float envReflectBoost = 1.0;
             if (texMix > 0.001) {
                 vec3 texSample = srgbToLinear(textureGrad(uArmorTex, uvScaled, uvDdx, uvDdy).rgb);
                 vec3 surfSample = textureGrad(uArmorSurfaceTex, uvScaled, uvDdx, uvDdy).rgb;
@@ -784,57 +722,13 @@ $GLSL_TONEMAP_GAMMA
             }
 
             vec3 F0 = mix(vec3(0.04), baseColor, metallic);
-
-            // Directional Sun PBR + 4-tap PCF shadow map
-            vec3 L = normalize(uSunDir);
-            vec3 H = normalize(V + L);
-            float NdotL = max(dot(N, L), 0.0);
-            float NdotV = max(dot(N, V), 0.001);
-            float D = distributionGGX(N, H, roughness);
-            float G = geometrySchlickGGX(NdotV, roughness) * geometrySchlickGGX(NdotL, roughness);
-            vec3 F = fresnelSchlick(max(dot(H, V), 0.0), F0);
-
-            vec3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 0.001);
-            vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
-            float shadow = sampleShadowPCF(vLightSpacePos, Ngeom, L);
-            vec3 color = (kD * baseColor / PI + spec) * uSunColor * uSunIntensity * NdotL * shadow;
-
-            // Hemisphere environment reflection + metallic sky bounce
-            vec3 R = reflect(-V, N);
-            vec3 envRefl = mix(uAmbientGround, uAmbientSky * 1.45, R.y * 0.5 + 0.5);
-            vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
-            vec3 fresnelEnv = fresnelSchlick(NdotV, F0);
-            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65);
-
+$GLSL_ENTITY_SUN_PBR
+$GLSL_ENTITY_HEMI_REFLECTION
             // Dynamic point lights
-            for (int i = 0; i < 8; i++) {
-                if (i >= uNumLights) break;
-                vec3 lPos = uLightPosRad[i].xyz;
-                float lRad = uLightPosRad[i].w;
-                vec3 toL = lPos - vWorldPos;
-                float dSq = dot(toL, toL);
-                float rSq = lRad * lRad;
-                if (dSq < rSq) {
-                    float dist = sqrt(dSq);
-                    vec3 lDir = toL / max(dist, 0.001);
-                    float ndl = dot(N, lDir);
-                    if (ndl > 0.0) {
-                        float atten = 1.0 - (dist / lRad);
-                        atten = atten * atten;
-                        vec3 pH = normalize(V + lDir);
-                        float pD = distributionGGX(N, pH, roughness);
-                        vec3 pF = fresnelSchlick(max(dot(pH, V), 0.0), F0);
-                        color += ((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8;
-                    }
-                }
-            }
+${buildPointLightLoop(GLSL_ENTITY_POINT_LIGHT_BRDF)}
 
             color += vEmissive;
-
-            float camDist = length(uCameraPos - vWorldPos);
-            float fogFactor = 1.0 - exp(-camDist * uFogDensity * 0.78);
-            color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.85));
-
+$GLSL_ENTITY_FOG
             fragColor = vec4(color, 1.0);
         }
     """
