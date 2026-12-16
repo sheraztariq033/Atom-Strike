@@ -449,29 +449,38 @@ internal fun AtomStrikeScreen(
                     )
                     if (route.phase == GamePhase.PAUSED) {
                         val pausedHud by viewModel.hudState.collectAsStateWithLifecycle()
-                        PauseOverlay(
-                            sfxEnabled = profile.sfxEnabled,
-                            sfxVolume = profile.sfxVolume,
-                            hapticsEnabled = profile.hapticsEnabled,
-                            reducedFlashAndShake = profile.reducedFlashAndShake,
-                            reducedMotionEnabled = isReducedMotion,
-                            systemReducedMotion = systemReducedMotion,
-                            wave = pausedHud.wave,
-                            score = pausedHud.score,
-                            kills = pausedHud.kills,
-                            pendingAction = pauseConfirmAction,
-                            onPendingActionChange = { pauseConfirmAction = it },
-                            onToggleSfx = viewModel::toggleSfx,
-                            onSfxVolumeChange = viewModel::previewSfxVolume,
-                            onSfxVolumeChangeFinished = viewModel::setSfxVolume,
-                            onToggleHaptics = viewModel::toggleHaptics,
-                            onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
-                            onToggleReducedMotion = viewModel::toggleReducedMotion,
-                            onResume = viewModel::togglePause,
-                            onRestart = viewModel::restartCurrentRun,
-                            onReturnMenu = viewModel::returnToMenu,
-                            onReplayTraining = viewModel::replayTraining,
-                        )
+                        if (activeModal == ActiveModal.CODEX) {
+                            CodexOverlay(
+                                onClose = viewModel::closeModal,
+                                onReplayTraining = viewModel::replayTraining,
+                            )
+                        } else {
+                            PauseOverlay(
+                                sfxEnabled = profile.sfxEnabled,
+                                sfxVolume = profile.sfxVolume,
+                                hapticsEnabled = profile.hapticsEnabled,
+                                reducedFlashAndShake = profile.reducedFlashAndShake,
+                                reducedMotionEnabled = isReducedMotion,
+                                systemReducedMotion = systemReducedMotion,
+                                wave = pausedHud.wave,
+                                score = pausedHud.score,
+                                kills = pausedHud.kills,
+                                activeUpgrades = pausedHud.activeUpgrades,
+                                pendingAction = pauseConfirmAction,
+                                onPendingActionChange = { pauseConfirmAction = it },
+                                onToggleSfx = viewModel::toggleSfx,
+                                onSfxVolumeChange = viewModel::previewSfxVolume,
+                                onSfxVolumeChangeFinished = viewModel::setSfxVolume,
+                                onToggleHaptics = viewModel::toggleHaptics,
+                                onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
+                                onToggleReducedMotion = viewModel::toggleReducedMotion,
+                                onOpenCodex = viewModel::openCodex,
+                                onResume = viewModel::togglePause,
+                                onRestart = viewModel::restartCurrentRun,
+                                onReturnMenu = viewModel::returnToMenu,
+                                onReplayTraining = viewModel::replayTraining,
+                            )
+                        }
                     }
                 }
 

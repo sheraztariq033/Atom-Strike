@@ -637,12 +637,15 @@ class GameViewModel internal constructor(
 
     fun closeModal() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        val closingModal = _activeModal.value
         _activeModal.value = ActiveModal.NONE
-        // Restore persisted skin and ship in case user previewed a locked item
-        val profile = careerProfile.value
-        val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
-        simulation.setSkin(savedSkin)
-        simulation.setShip(profile.selectedShip())
+        // Restore persisted skin and ship when leaving Title/Armory in case user previewed a locked item
+        if (closingModal == ActiveModal.ARMORY || hudState.value.phase == GamePhase.TITLE) {
+            val profile = careerProfile.value
+            val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
+            simulation.setSkin(savedSkin)
+            simulation.setShip(profile.selectedShip())
+        }
     }
 
     fun previewSkinLive(skin: SiloSkin) {
@@ -819,6 +822,8 @@ class GameViewModel internal constructor(
     fun togglePause() {
         if (simulation.phase == GamePhase.PLAYING || simulation.phase == GamePhase.UPGRADE_DRAFT) {
             soundEngine.stopCombatStreams()
+        } else if (simulation.phase == GamePhase.PAUSED) {
+            _activeModal.value = ActiveModal.NONE
         }
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
         simulation.togglePause()
