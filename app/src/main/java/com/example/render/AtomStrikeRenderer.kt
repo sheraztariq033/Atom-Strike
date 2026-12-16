@@ -218,6 +218,9 @@ class AtomStrikeRenderer(
 
     // Pre-allocated GL handle / draw-buffer scratch arrays (zero per-frame heap allocations)
     private val singleNoneDrawBuffer = intArrayOf(GLES30.GL_NONE)
+    private val invalidateDepthAttachment = intArrayOf(GLES30.GL_DEPTH_ATTACHMENT)
+    private val invalidateColorAttachment0 = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
+    private val invalidateDefaultColorDepth = intArrayOf(GLES30.GL_COLOR, GLES30.GL_DEPTH)
     private val emptyAmbientDust = emptyArray<FloatArray>()
     private val lightViewMatrix = FloatArray(16)
     private val lightProjMatrix = FloatArray(16)
@@ -788,6 +791,13 @@ class AtomStrikeRenderer(
 
         // 3. Half-resolution bright pass + 2-pass separable Gaussian blur + ACES filmic composite
         if (useHdrPipeline) {
+            // Discard hdrFbo depth renderbuffer before switching FBOs so tile-based GPUs skip DRAM depth writeback
+            GLES30.glInvalidateFramebuffer(
+                GLES30.GL_FRAMEBUFFER,
+                invalidateDepthAttachment.size,
+                invalidateDepthAttachment,
+                0,
+            )
             drawHdrBloomCompositePass()
         }
     }
@@ -3681,6 +3691,12 @@ class AtomStrikeRenderer(
 
         // Pass 1: Bright-pass extraction into half-res bloomFboA
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glInvalidateFramebuffer(
+            GLES30.GL_FRAMEBUFFER,
+            invalidateColorAttachment0.size,
+            invalidateColorAttachment0,
+            0,
+        )
         GLES30.glViewport(0, 0, bloomW, bloomH)
         GLES30.glUseProgram(bloomBrightProg)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -3692,6 +3708,12 @@ class AtomStrikeRenderer(
 
         // Pass 2: Horizontal separable Gaussian blur (bloomTexA -> bloomFboB)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboB)
+        GLES30.glInvalidateFramebuffer(
+            GLES30.GL_FRAMEBUFFER,
+            invalidateColorAttachment0.size,
+            invalidateColorAttachment0,
+            0,
+        )
         GLES30.glUseProgram(bloomBlurProg)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
         GLES30.glUniform1i(uBlurSourceTex, 0)
@@ -3700,12 +3722,24 @@ class AtomStrikeRenderer(
 
         // Pass 3: Vertical separable Gaussian blur (bloomTexB -> bloomFboA)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glInvalidateFramebuffer(
+            GLES30.GL_FRAMEBUFFER,
+            invalidateColorAttachment0.size,
+            invalidateColorAttachment0,
+            0,
+        )
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexB)
         GLES30.glUniform2f(uBlurTexelStep, 0f, 1f / bloomH.toFloat())
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
         // Pass 4: Composite HDR scene + blurred bloom with ACES filmic tone mapping & gamma into default FBO
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glInvalidateFramebuffer(
+            GLES30.GL_FRAMEBUFFER,
+            invalidateDefaultColorDepth.size,
+            invalidateDefaultColorDepth,
+            0,
+        )
         GLES30.glViewport(0, 0, viewportW, viewportH)
         GLES30.glUseProgram(compositeProg)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)

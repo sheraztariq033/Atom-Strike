@@ -314,6 +314,133 @@ class RendererLifecycleAndShaderGuardTest {
         assertTrue("Clicking Retry must invoke onRetry callback", retried)
     }
 
+    @Test
+    fun hdrAndBloomPasses_invalidateUnusedAttachmentsInExactOrder() {
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            initializeRendererToStage6(renderer)
+
+            assertTrue("Expected HDR pipeline to be ready when FBOs are complete", getBooleanField(renderer, "hdrReady"))
+            val hdrFbo = getIntField(renderer, "hdrFbo")
+            val bloomFboA = getIntField(renderer, "bloomFboA")
+            val bloomFboB = getIntField(renderer, "bloomFboB")
+            assertTrue("Expected valid offscreen HDR/bloom FBO handles", hdrFbo > 0 && bloomFboA > 0 && bloomFboB > 0)
+
+            ShadowGLES30.invalidateFramebufferCalls.clear()
+            ShadowGLES30.framebufferEvents.clear()
+
+            renderer.onDrawFrame(null)
+
+            val expectedCalls =
+                listOf(
+                    ShadowGLES30.InvalidateFramebufferCall(
+                        boundFramebuffer = hdrFbo,
+                        target = GLES30.GL_FRAMEBUFFER,
+                        attachments = listOf(GLES30.GL_DEPTH_ATTACHMENT),
+                    ),
+                    ShadowGLES30.InvalidateFramebufferCall(
+                        boundFramebuffer = bloomFboA,
+                        target = GLES30.GL_FRAMEBUFFER,
+                        attachments = listOf(GLES30.GL_COLOR_ATTACHMENT0),
+                    ),
+                    ShadowGLES30.InvalidateFramebufferCall(
+                        boundFramebuffer = bloomFboB,
+                        target = GLES30.GL_FRAMEBUFFER,
+                        attachments = listOf(GLES30.GL_COLOR_ATTACHMENT0),
+                    ),
+                    ShadowGLES30.InvalidateFramebufferCall(
+                        boundFramebuffer = bloomFboA,
+                        target = GLES30.GL_FRAMEBUFFER,
+                        attachments = listOf(GLES30.GL_COLOR_ATTACHMENT0),
+                    ),
+                    ShadowGLES30.InvalidateFramebufferCall(
+                        boundFramebuffer = 0,
+                        target = GLES30.GL_FRAMEBUFFER,
+                        attachments = listOf(GLES30.GL_COLOR, GLES30.GL_DEPTH),
+                    ),
+                )
+
+            assertEquals(
+                "Expected exact HDR depth, 3 bloom color, and default FBO color+depth invalidations",
+                expectedCalls,
+                ShadowGLES30.invalidateFramebufferCalls,
+            )
+
+            assertFalse(
+                "hdrFbo must never invalidate GL_COLOR_ATTACHMENT0 before composite pass finishes",
+                ShadowGLES30.invalidateFramebufferCalls.any {
+                    it.boundFramebuffer == hdrFbo && it.attachments.contains(GLES30.GL_COLOR_ATTACHMENT0)
+                },
+            )
+
+            // Verify each invalidation happens in the exact bind -> invalidate -> draw order for the post passes
+            val events = ShadowGLES30.framebufferEvents
+            val hdrInvalidateIdx = events.indexOf("invalidate:$hdrFbo:${GLES30.GL_DEPTH_ATTACHMENT}")
+            val pass1BindIdx = events.indexOf("bind:$bloomFboA")
+            assertTrue("hdrFbo depth invalidation must occur before bloomFboA binds", hdrInvalidateIdx in 0 until pass1BindIdx)
+
+            val postEvents = events.subList(pass1BindIdx, events.size)
+            assertEquals(
+                listOf(
+                    "bind:$bloomFboA",
+                    "invalidate:$bloomFboA:${GLES30.GL_COLOR_ATTACHMENT0}",
+                    "drawArrays:$bloomFboA",
+                    "bind:$bloomFboB",
+                    "invalidate:$bloomFboB:${GLES30.GL_COLOR_ATTACHMENT0}",
+                    "drawArrays:$bloomFboB",
+                    "bind:$bloomFboA",
+                    "invalidate:$bloomFboA:${GLES30.GL_COLOR_ATTACHMENT0}",
+                    "drawArrays:$bloomFboA",
+                    "bind:0",
+                    "invalidate:0:${GLES30.GL_COLOR},${GLES30.GL_DEPTH}",
+                    "drawArrays:0",
+                ),
+                postEvents,
+            )
+        } finally {
+            renderer.dispose()
+        }
+    }
+
+    @Test
+    fun fallbackWithoutHdrFbo_skipsHdrAndBloomFramebufferInvalidation() {
+        ShadowGLES30.framebufferStatus = GLES30.GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            initializeRendererToStage6(renderer)
+
+            assertFalse("Expected HDR pipeline to be disabled when FBO status is incomplete", getBooleanField(renderer, "hdrReady"))
+
+            ShadowGLES30.invalidateFramebufferCalls.clear()
+            renderer.onDrawFrame(null)
+
+            assertTrue(
+                "Expected zero glInvalidateFramebuffer calls when falling back to default framebuffer",
+                ShadowGLES30.invalidateFramebufferCalls.isEmpty(),
+            )
+        } finally {
+            renderer.dispose()
+        }
+    }
+
+    private fun getIntField(
+        renderer: AtomStrikeRenderer,
+        name: String,
+    ): Int {
+        val field = AtomStrikeRenderer::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        return field.getInt(renderer)
+    }
+
+    private fun getBooleanField(
+        renderer: AtomStrikeRenderer,
+        name: String,
+    ): Boolean {
+        val field = AtomStrikeRenderer::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        return field.getBoolean(renderer)
+    }
+
     private fun initializeRendererToStage6(renderer: AtomStrikeRenderer) {
         renderer.onSurfaceCreated(null, null)
         renderer.onSurfaceChanged(null, 1080, 1920)
@@ -360,6 +487,12 @@ class RendererLifecycleAndShaderGuardTest {
 
 @Implements(GLES30::class)
 class ShadowGLES30 {
+    data class InvalidateFramebufferCall(
+        val boundFramebuffer: Int,
+        val target: Int,
+        val attachments: List<Int>,
+    )
+
     companion object {
         private var nextId = 1
         val liveBuffers = mutableSetOf<Int>()
@@ -370,11 +503,15 @@ class ShadowGLES30 {
         val programShaders = mutableMapOf<Int, MutableList<Int>>()
         val useProgramCalls = mutableListOf<Int>()
         val getUniformLocationProgramCalls = mutableListOf<Int>()
+        val invalidateFramebufferCalls = mutableListOf<InvalidateFramebufferCall>()
+        val framebufferEvents = mutableListOf<String>()
 
         var deletedBuffersCount = 0
         var deletedVaosCount = 0
         var deletedShadersCount = 0
         var lastBoundTextureId = 0
+        var boundFramebuffer = 0
+        var framebufferStatus = GLES30.GL_FRAMEBUFFER_COMPLETE
 
         var failVertexCompile = false
         var failFragmentCompile = false
@@ -397,6 +534,8 @@ class ShadowGLES30 {
             programShaders.clear()
             useProgramCalls.clear()
             getUniformLocationProgramCalls.clear()
+            invalidateFramebufferCalls.clear()
+            framebufferEvents.clear()
             shaderTypes.clear()
             shaderCompileOk.clear()
             programLinkOk.clear()
@@ -404,6 +543,8 @@ class ShadowGLES30 {
             deletedVaosCount = 0
             deletedShadersCount = 0
             lastBoundTextureId = 0
+            boundFramebuffer = 0
+            framebufferStatus = GLES30.GL_FRAMEBUFFER_COMPLETE
             failVertexCompile = false
             failFragmentCompile = false
             failAllLinks = false
@@ -442,6 +583,25 @@ class ShadowGLES30 {
         @JvmStatic
         @Implementation
         fun glBindVertexArray(array: Int) {}
+
+        @JvmStatic
+        @Implementation
+        fun glInvalidateFramebuffer(
+            target: Int,
+            numAttachments: Int,
+            attachments: IntArray,
+            offset: Int,
+        ) {
+            val attachmentList = List(numAttachments) { i -> attachments[offset + i] }
+            invalidateFramebufferCalls.add(
+                InvalidateFramebufferCall(
+                    boundFramebuffer = boundFramebuffer,
+                    target = target,
+                    attachments = attachmentList,
+                ),
+            )
+            framebufferEvents.add("invalidate:$boundFramebuffer:${attachmentList.joinToString(",")}")
+        }
     }
 }
 
@@ -733,6 +893,97 @@ class ShadowGLES20 {
             mode: Int,
             first: Int,
             count: Int,
+        ) {
+            ShadowGLES30.framebufferEvents.add("drawArrays:${ShadowGLES30.boundFramebuffer}")
+        }
+
+        @JvmStatic
+        @Implementation
+        fun glGenFramebuffers(
+            n: Int,
+            framebuffers: IntArray,
+            offset: Int,
+        ) {
+            for (i in 0 until n) {
+                framebuffers[offset + i] = ShadowGLES30.allocId()
+            }
+        }
+
+        @JvmStatic
+        @Implementation
+        fun glDeleteFramebuffers(
+            n: Int,
+            framebuffers: IntArray,
+            offset: Int,
+        ) {}
+
+        @JvmStatic
+        @Implementation
+        fun glBindFramebuffer(
+            target: Int,
+            framebuffer: Int,
+        ) {
+            ShadowGLES30.boundFramebuffer = framebuffer
+            ShadowGLES30.framebufferEvents.add("bind:$framebuffer")
+        }
+
+        @JvmStatic
+        @Implementation
+        fun glCheckFramebufferStatus(target: Int): Int = ShadowGLES30.framebufferStatus
+
+        @JvmStatic
+        @Implementation
+        fun glGenRenderbuffers(
+            n: Int,
+            renderbuffers: IntArray,
+            offset: Int,
+        ) {
+            for (i in 0 until n) {
+                renderbuffers[offset + i] = ShadowGLES30.allocId()
+            }
+        }
+
+        @JvmStatic
+        @Implementation
+        fun glDeleteRenderbuffers(
+            n: Int,
+            renderbuffers: IntArray,
+            offset: Int,
+        ) {}
+
+        @JvmStatic
+        @Implementation
+        fun glBindRenderbuffer(
+            target: Int,
+            renderbuffer: Int,
+        ) {}
+
+        @JvmStatic
+        @Implementation
+        fun glRenderbufferStorage(
+            target: Int,
+            internalformat: Int,
+            width: Int,
+            height: Int,
+        ) {}
+
+        @JvmStatic
+        @Implementation
+        fun glFramebufferTexture2D(
+            target: Int,
+            attachment: Int,
+            textarget: Int,
+            texture: Int,
+            level: Int,
+        ) {}
+
+        @JvmStatic
+        @Implementation
+        fun glFramebufferRenderbuffer(
+            target: Int,
+            attachment: Int,
+            renderbuffertarget: Int,
+            renderbuffer: Int,
         ) {}
 
         @JvmStatic
