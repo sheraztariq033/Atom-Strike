@@ -307,7 +307,7 @@ class RendererLifecycleAndShaderGuardTest {
         composeRule.onNodeWithTag("graphics_recovery_banner").assertIsDisplayed()
         composeRule.onNodeWithText("Display issue detected").assertIsDisplayed()
         composeRule
-            .onNodeWithText("3D graphics couldn't load properly. Tap Retry to reload the battlefield.")
+            .onNodeWithText("3D graphics couldn't load properly. Retry, switch to Safe Mode, or copy diagnostics.")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("graphics_recovery_retry_button").assertIsDisplayed().performClick()
 
