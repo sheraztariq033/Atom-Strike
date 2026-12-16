@@ -120,6 +120,41 @@ class ShopOverlayTest {
     }
 
     @Test
+    fun upgradeDraftOverlay_showsStarterKitBonusRerollCountAndInvokesCallback() {
+        var bonusRerollClicked = false
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 2,
+                upgradeChoices = UpgradeCatalog.all.take(3),
+                draftRerollsRemaining = 1,
+                canRerollDraft = true,
+                canUseRewardedReroll = false,
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                UpgradeDraftOverlay(
+                    hud = hud,
+                    onPickUpgrade = {},
+                    onReroll = {},
+                    onSkip = {},
+                    bonusDraftRerolls = 3,
+                    onUseBonusDraftReroll = { bonusRerollClicked = true },
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithTag("draft_bonus_reroll_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText("STARTER REROLL (3)").assertIsDisplayed()
+        assertTrue(bonusRerollClicked)
+    }
+
+    @Test
     fun gameOverOverlay_showsSecondWindReviveAndDoubleCoresPlacements() {
         var reviveClicked = false
         var doubleCoresClicked = false

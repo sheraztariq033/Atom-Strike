@@ -1,6 +1,7 @@
 package com.example.monetization
 
 import androidx.annotation.DrawableRes
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.SiloSkin
 
@@ -44,6 +45,18 @@ enum class RewardedPlacement(
         displayTitle = "Bonus Draft Reroll",
         adUnitIdDebug = "ca-app-pub-3940256099942544/5224354917",
     ),
+    ;
+
+    fun resolveAdUnitId(isDebug: Boolean = BuildConfig.DEBUG): String =
+        if (isDebug) {
+            adUnitIdDebug
+        } else {
+            when (this) {
+                SECOND_WIND_REVIVE -> BuildConfig.ADMOB_REWARDED_REVIVE_AD_UNIT_ID
+                DOUBLE_DEBRIEF_CORES -> BuildConfig.ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID
+                BONUS_DRAFT_REROLL -> BuildConfig.ADMOB_REWARDED_REROLL_AD_UNIT_ID
+            }
+        }
 }
 
 data class HeroOfferConfig(
@@ -122,6 +135,21 @@ sealed interface RewardOutcome {
         val placement: RewardedPlacement,
         val reason: String,
     ) : RewardOutcome
+}
+
+sealed interface ServerWalletMutationResult {
+    data class Success(
+        val code: String,
+        val message: String,
+        val coresAwarded: Int = 0,
+        val updatedWallet: CloudWalletSnapshot? = null,
+    ) : ServerWalletMutationResult
+
+    data class Failure(
+        val reason: String,
+        val code: String = "ERROR",
+        val retryable: Boolean = true,
+    ) : ServerWalletMutationResult
 }
 
 data class MonetizationUiState(

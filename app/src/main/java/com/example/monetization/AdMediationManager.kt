@@ -70,7 +70,7 @@ class AdMediationManager(
             val request = AdRequest.Builder().build()
             RewardedAd.load(
                 context,
-                placement.adUnitIdDebug,
+                placement.resolveAdUnitId(),
                 request,
                 object : RewardedAdLoadCallback() {
                     override fun onAdLoaded(ad: RewardedAd) {
@@ -184,7 +184,7 @@ class AdMediationManager(
                     val request = AdRequest.Builder().build()
                     RewardedAd.load(
                         context,
-                        placement.adUnitIdDebug,
+                        placement.resolveAdUnitId(),
                         request,
                         object : RewardedAdLoadCallback() {
                             override fun onAdLoaded(ad: RewardedAd) {
