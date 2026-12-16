@@ -97,6 +97,7 @@ fun MapsOverlay(
     autoRandomize: Boolean = true,
     highestStoryChapterUnlocked: Int = 1,
     completedStoryChapters: Set<Int> = emptySet(),
+    initialTab: Int? = null,
     onSelectMap: (BattleMap) -> Unit,
     onRerollDistrict: () -> Unit = {},
     onToggleAutoRandomize: (Boolean) -> Unit = {},
@@ -105,7 +106,8 @@ fun MapsOverlay(
     onClose: () -> Unit,
 ) {
     // 0 = STORY (6), 1 = CITIES (6), 2 = WILDS (4), 3 = ALL (10)
-    var filterTab by remember { mutableStateOf(if (onLaunchStoryChapter != null) 0 else 3) }
+    val resolvedInitialTab = initialTab ?: if (onLaunchStoryChapter != null) 0 else 3
+    var filterTab by remember(resolvedInitialTab) { mutableStateOf(resolvedInitialTab) }
     val expandedFontScale = isExpandedFontScale()
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }
@@ -318,21 +320,24 @@ fun MapsOverlay(
                                     ),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    CityLandmarkIcon(map = chapter.map, accent = accent, modifier = Modifier.size(34.dp))
+                                    CityLandmarkIcon(map = chapter.map, accent = accent, modifier = Modifier.size(36.dp))
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             Text(
-                                                text = "CH ${chapter.chapterNumber} · ${chapter.map.displayName}",
+                                                text = "CH ${chapter.chapterNumber} · ${chapter.codeName}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = HudTextPrimary,
                                                 fontWeight = FontWeight.Black,
+                                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
                                             if (completed) {
                                                 Icon(
@@ -343,18 +348,50 @@ fun MapsOverlay(
                                                 )
                                             }
                                         }
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
+                                        Text(
+                                            text = "${chapter.map.displayName} · ${chapter.subtitle}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = HudTextSecondary,
+                                            maxLines = if (expandedFontScale) Int.MAX_VALUE else 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        FlowRow(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text(
-                                                text = chapter.architectureBadge,
+                                                text = "${chapter.targetWaves} WAVES",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = accent,
+                                                color = AegisCyan,
+                                                fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Bold,
                                             )
-                                            chapter.weatherSequence.take(3).forEach { w ->
-                                                WeatherVisualIcon(phase = w, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = if (completed) "CLAIMED" else "+${chapter.rewardAlloy} ALLOY",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (completed) SupplyEmerald else PrototypeGold,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = chapter.featuredEnemy.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = WarheadOrange,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = chapter.architectureBadge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = accent,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                chapter.weatherSequence.take(3).forEach { w ->
+                                                    WeatherVisualIcon(phase = w, modifier = Modifier.size(13.dp))
+                                                }
                                             }
                                         }
                                     }
