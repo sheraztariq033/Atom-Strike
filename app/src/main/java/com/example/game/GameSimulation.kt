@@ -4121,8 +4121,7 @@ class GameSimulation(
                         gY
                     }
             } else {
-                val gY = TerrainHeightfield.getHeight(e.x, e.z)
-                e.groundY = gY
+                val gY = e.groundY
                 e.y =
                     if (e.archetype == EnemyArchetype.HOVER_DRONE) {
                         gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f

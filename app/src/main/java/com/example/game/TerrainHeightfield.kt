@@ -33,6 +33,68 @@ object TerrainHeightfield {
     @Volatile
     var activeSeed: Long = DEFAULT_SEED
 
+    private class CitySeedParams(
+        val seed: Long,
+    ) {
+        val s0: Float = seedUnit(seed, 0)
+        val s1: Float = seedUnit(seed, 1)
+        val s2: Float = seedUnit(seed, 2)
+        val s3: Float = seedUnit(seed, 3)
+
+        // NEW_YORK
+        val nyAvenueHalf: Float = 13.7f + s0 * 0.9f
+        val nyAvenueOuter: Float = nyAvenueHalf + 1.4f
+        val nyCurbAmp: Float = 0.55f + s1 * 0.25f
+        val nyCrossStreetPhase: Float = s2 * 6.2831855f
+        val nyCrossRippleFreq: Float = 0.22f + s3 * 0.08f
+        val nyBlockTier1Edge0: Float = 23.5f + s1 * 1.5f
+        val nyBlockTier1Edge1: Float = 26.8f + s1 * 1.5f
+        val nyBlockTier1Amp: Float = 2.1f + s2 * 0.8f
+        val nyBlockTier2Amp: Float = 2.8f + s3 * 1.1f
+        val nyNorthPlateauAmp: Float = 2.6f + s0 * 1.0f
+
+        // TOKYO
+        val tokyoCurveAmp: Float = 1.1f + s0 * 0.9f
+        val tokyoCurveFreq: Float = 0.075f + s1 * 0.03f
+        val tokyoCurvePhase: Float = s2 * 6.2831855f
+        val tokyoCurbAmp: Float = 0.68f + s2 * 0.28f
+        val tokyoWardTerrace1Amp: Float = 2.4f + s0 * 1.0f
+        val tokyoWardTerrace2Amp: Float = 3.4f + s3 * 1.2f
+        val tokyoBaySlopeAmp: Float = 3.1f + s1 * 1.1f
+        val tokyoExpresswayPhase: Float = s3 * 6.2831855f
+
+        // LONDON
+        val londonQuayWidth: Float = 14.2f + s0 * 0.8f
+        val londonQuayOuter: Float = londonQuayWidth + 1.5f
+        val londonLowerQuayAmp: Float = 0.78f + s1 * 0.26f
+        val londonUpperEmbankmentAmp: Float = 2.3f + s2 * 0.9f
+        val londonCityRiseAmp: Float = 2.6f + s0 * 0.9f
+        val londonBridgeApproachZ: Float = -18.0f - s3 * 14.0f
+        val londonBridgeSwellAmp: Float = 0.32f + s1 * 0.18f
+        val londonNorthBankAmp: Float = 2.9f + s2 * 0.8f
+
+        // PARIS
+        val parisBoulevardHalf: Float = 14.0f + s0 * 0.7f
+        val parisBoulevardOuter: Float = parisBoulevardHalf + 1.6f
+        val parisBalustradeAmp: Float = 0.52f + s2 * 0.22f
+        val parisPlazaZ: Float = -12.0f - s1 * 18.0f
+        val parisRadialPlazaAmp: Float = 0.45f + s3 * 0.28f
+        val parisHaussmannBlockAmp: Float = 1.85f + s0 * 0.75f
+        val parisOuterTerraceAmp: Float = 2.4f + s1 * 0.9f
+        val parisChampDeMarsAmp: Float = 3.2f + s3 * 0.9f
+    }
+
+    @Volatile
+    private var cachedCitySeedParams: CitySeedParams = CitySeedParams(DEFAULT_SEED)
+
+    private fun citySeedParamsFor(seed: Long): CitySeedParams {
+        val cached = cachedCitySeedParams
+        if (cached.seed == seed) return cached
+        val created = CitySeedParams(seed)
+        cachedCitySeedParams = created
+        return created
+    }
+
     fun formatDistrictSeed(
         map: com.example.data.BattleMap,
         seed: Long,
@@ -67,71 +129,66 @@ object TerrainHeightfield {
         // Dedicated seeded urban heightfields for each of the 4 real-world cities
         if (map.isCity) {
             val absX = abs(x)
-            val s0 = seedUnit(seed, 0)
-            val s1 = seedUnit(seed, 1)
-            val s2 = seedUnit(seed, 2)
-            val s3 = seedUnit(seed, 3)
+            val params = citySeedParamsFor(seed)
 
             val rawCityH =
                 when (map) {
                     com.example.data.BattleMap.NEW_YORK -> {
                         // Manhattan Midtown avenue grid: crisp curb step, seeded cross-street undulation, stepped Art Deco flank plinths
-                        val avenueHalf = 13.7f + s0 * 0.9f
-                        val curbStep = smoothStep(avenueHalf, avenueHalf + 1.4f, absX) * (0.55f + s1 * 0.25f)
-                        val crossStreetPhase = s2 * 6.2831855f
+                        val curbStep = smoothStep(params.nyAvenueHalf, params.nyAvenueOuter, absX) * params.nyCurbAmp
                         val crossRipple =
-                            0.14f * sin(z * (0.22f + s3 * 0.08f) + crossStreetPhase) *
+                            0.14f * sin(z * params.nyCrossRippleFreq + params.nyCrossStreetPhase) *
                                 (1f - smoothStep(13.5f, 17.0f, absX))
-                        val blockTier1 = smoothStep(23.5f + s1 * 1.5f, 26.8f + s1 * 1.5f, absX) * (2.1f + s2 * 0.8f)
-                        val blockTier2 = smoothStep(32.5f, 36.2f, absX) * (2.8f + s3 * 1.1f)
-                        val northPlateau = smoothStep(45.5f, 53.5f, -z) * (2.6f + s0 * 1.0f)
-                        val roadCrown = 0.09f * cos((x / avenueHalf).coerceIn(-1.5f, 1.5f))
+                        val blockTier1 =
+                            smoothStep(params.nyBlockTier1Edge0, params.nyBlockTier1Edge1, absX) * params.nyBlockTier1Amp
+                        val blockTier2 = smoothStep(32.5f, 36.2f, absX) * params.nyBlockTier2Amp
+                        val northPlateau = smoothStep(45.5f, 53.5f, -z) * params.nyNorthPlateauAmp
+                        val roadCrown = 0.09f * cos((x / params.nyAvenueHalf).coerceIn(-1.5f, 1.5f))
                         roadCrown + crossRipple + curbStep + blockTier1 + blockTier2 + northPlateau
                     }
 
                     com.example.data.BattleMap.TOKYO -> {
                         // Minato neon ward: subtly winding elevated expressway crown + dense multi-tiered flank wards
-                        val curveShift = (1.1f + s0 * 0.9f) * sin(z * (0.075f + s1 * 0.03f) + s2 * 6.2831855f)
+                        val curveShift = params.tokyoCurveAmp * sin(z * params.tokyoCurveFreq + params.tokyoCurvePhase)
                         val laneDist = abs(x - curveShift)
-                        val curbStep = smoothStep(13.4f, 15.0f, laneDist) * (0.68f + s2 * 0.28f)
-                        val wardTerrace1 = smoothStep(21.5f, 24.8f, laneDist) * (2.4f + s0 * 1.0f)
-                        val wardTerrace2 = smoothStep(30.5f, 34.5f, laneDist) * (3.4f + s3 * 1.2f)
-                        val baySlope = smoothStep(43.0f, 52.5f, -z) * (3.1f + s1 * 1.1f)
+                        val curbStep = smoothStep(13.4f, 15.0f, laneDist) * params.tokyoCurbAmp
+                        val wardTerrace1 = smoothStep(21.5f, 24.8f, laneDist) * params.tokyoWardTerrace1Amp
+                        val wardTerrace2 = smoothStep(30.5f, 34.5f, laneDist) * params.tokyoWardTerrace2Amp
+                        val baySlope = smoothStep(43.0f, 52.5f, -z) * params.tokyoBaySlopeAmp
                         val expresswayCrown =
                             0.12f * cos((laneDist / 13.5f).coerceIn(0f, 1.5f)) +
-                                0.11f * sin(z * 0.19f + s3 * 6.2831855f) * smoothStep(13.0f, 22.0f, laneDist)
+                                0.11f * sin(z * 0.19f + params.tokyoExpresswayPhase) * smoothStep(13.0f, 22.0f, laneDist)
                         expresswayCrown + curbStep + wardTerrace1 + wardTerrace2 + baySlope
                     }
 
                     com.example.data.BattleMap.LONDON -> {
                         // Thames Embankment: fortified riverfront basin, dual stepped stone quay walls, and bridge-approach swells
-                        val quayWidth = 14.2f + s0 * 0.8f
-                        val lowerQuay = smoothStep(quayWidth, quayWidth + 1.5f, absX) * (0.78f + s1 * 0.26f)
-                        val upperEmbankment = smoothStep(24.0f, 27.5f, absX) * (2.3f + s2 * 0.9f)
-                        val cityRise = smoothStep(33.5f, 37.5f, absX) * (2.6f + s0 * 0.9f)
-                        val bridgeApproachZ = -18.0f - s3 * 14.0f
+                        val lowerQuay = smoothStep(params.londonQuayWidth, params.londonQuayOuter, absX) * params.londonLowerQuayAmp
+                        val upperEmbankment = smoothStep(24.0f, 27.5f, absX) * params.londonUpperEmbankmentAmp
+                        val cityRise = smoothStep(33.5f, 37.5f, absX) * params.londonCityRiseAmp
+                        val dzBridge = z - params.londonBridgeApproachZ
                         val bridgeSwell =
-                            (0.32f + s1 * 0.18f) *
-                                exp(-(((z - bridgeApproachZ) * (z - bridgeApproachZ)) / 85.0f)) *
+                            params.londonBridgeSwellAmp *
+                                exp(-((dzBridge * dzBridge) / 85.0f)) *
                                 smoothStep(11.0f, 16.5f, absX)
-                        val northBank = smoothStep(46.5f, 54.5f, -z) * (2.9f + s2 * 0.8f)
-                        val riverCrown = -0.08f * cos((x / quayWidth).coerceIn(-1.5f, 1.5f))
+                        val northBank = smoothStep(46.5f, 54.5f, -z) * params.londonNorthBankAmp
+                        val riverCrown = -0.08f * cos((x / params.londonQuayWidth).coerceIn(-1.5f, 1.5f))
                         riverCrown + lowerQuay + upperEmbankment + cityRise + bridgeSwell + northBank
                     }
 
                     com.example.data.BattleMap.PARIS -> {
                         // Seine & Haussmannian grand boulevard: symmetrical promenade crown, stone balustrades, and Champs-de-Mars terrace
-                        val boulevardHalf = 14.0f + s0 * 0.7f
-                        val balustrade = smoothStep(boulevardHalf, boulevardHalf + 1.6f, absX) * (0.52f + s2 * 0.22f)
-                        val plazaZ = -12.0f - s1 * 18.0f
+                        val balustrade =
+                            smoothStep(params.parisBoulevardHalf, params.parisBoulevardOuter, absX) * params.parisBalustradeAmp
+                        val dzPlaza = z - params.parisPlazaZ
                         val radialPlaza =
-                            (0.45f + s3 * 0.28f) *
-                                exp(-(((z - plazaZ) * (z - plazaZ)) / 110.0f)) *
+                            params.parisRadialPlazaAmp *
+                                exp(-((dzPlaza * dzPlaza) / 110.0f)) *
                                 smoothStep(14.5f, 22.0f, absX)
-                        val haussmannBlock = smoothStep(25.0f, 28.5f, absX) * (1.85f + s0 * 0.75f)
-                        val outerTerrace = smoothStep(34.0f, 38.0f, absX) * (2.4f + s1 * 0.9f)
-                        val champDeMars = smoothStep(44.5f, 53.0f, -z) * (3.2f + s3 * 0.9f)
-                        val promenadeCrown = 0.11f * cos((x / boulevardHalf).coerceIn(-1.5f, 1.5f))
+                        val haussmannBlock = smoothStep(25.0f, 28.5f, absX) * params.parisHaussmannBlockAmp
+                        val outerTerrace = smoothStep(34.0f, 38.0f, absX) * params.parisOuterTerraceAmp
+                        val champDeMars = smoothStep(44.5f, 53.0f, -z) * params.parisChampDeMarsAmp
+                        val promenadeCrown = 0.11f * cos((x / params.parisBoulevardHalf).coerceIn(-1.5f, 1.5f))
                         promenadeCrown + balustrade + radialPlaza + haussmannBlock + outerTerrace + champDeMars
                     }
 
@@ -248,8 +305,10 @@ object TerrainHeightfield {
         dz: Float,
         outHit: FloatArray,
     ): Boolean {
+        val map = activeMap
+        val seed = activeSeed
         var prevT = 1f
-        var prevDiff = (oy + dy * prevT) - getHeight(ox + dx * prevT, oz + dz * prevT)
+        var prevDiff = (oy + dy * prevT) - getHeight(ox + dx * prevT, oz + dz * prevT, map, seed)
         val maxT = 115f
         val step = 1.15f
         var t = prevT + step
@@ -257,7 +316,7 @@ object TerrainHeightfield {
             val px = ox + dx * t
             val py = oy + dy * t
             val pz = oz + dz * t
-            val diff = py - getHeight(px, pz)
+            val diff = py - getHeight(px, pz, map, seed)
             if (diff <= 0f && prevDiff >= 0f) {
                 var lo = prevT
                 var hi = t
@@ -266,13 +325,13 @@ object TerrainHeightfield {
                     val mx = ox + dx * mid
                     val my = oy + dy * mid
                     val mz = oz + dz * mid
-                    if (my - getHeight(mx, mz) > 0f) lo = mid else hi = mid
+                    if (my - getHeight(mx, mz, map, seed) > 0f) lo = mid else hi = mid
                 }
                 val finalT = (lo + hi) * 0.5f
                 val hx = (ox + dx * finalT).coerceIn(PLAYABLE_MIN_X - 4f, PLAYABLE_MAX_X + 4f)
                 val hz = (oz + dz * finalT).coerceIn(PLAYABLE_MIN_Z, PLAYABLE_MAX_Z)
                 outHit[0] = hx
-                outHit[1] = getHeight(hx, hz)
+                outHit[1] = getHeight(hx, hz, map, seed)
                 outHit[2] = hz
                 return true
             }
@@ -287,7 +346,7 @@ object TerrainHeightfield {
                 val hx = (ox + dx * pt).coerceIn(PLAYABLE_MIN_X, PLAYABLE_MAX_X)
                 val hz = (oz + dz * pt).coerceIn(PLAYABLE_MIN_Z, PLAYABLE_MAX_Z)
                 outHit[0] = hx
-                outHit[1] = getHeight(hx, hz)
+                outHit[1] = getHeight(hx, hz, map, seed)
                 outHit[2] = hz
                 return true
             }
@@ -299,7 +358,7 @@ object TerrainHeightfield {
             if (planeT > 0f) {
                 val hx = (ox + dx * planeT).coerceIn(PLAYABLE_MIN_X, PLAYABLE_MAX_X)
                 outHit[0] = hx
-                outHit[1] = getHeight(hx, boundaryZ)
+                outHit[1] = getHeight(hx, boundaryZ, map, seed)
                 outHit[2] = boundaryZ
                 return true
             }
@@ -308,7 +367,7 @@ object TerrainHeightfield {
         val hx = (ox + dx * 60f).coerceIn(PLAYABLE_MIN_X, PLAYABLE_MAX_X)
         val hz = (oz + dz * 60f).coerceIn(PLAYABLE_MIN_Z, PLAYABLE_MAX_Z)
         outHit[0] = hx
-        outHit[1] = getHeight(hx, hz)
+        outHit[1] = getHeight(hx, hz, map, seed)
         outHit[2] = hz
         return true
     }
