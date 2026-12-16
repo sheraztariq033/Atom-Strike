@@ -37,6 +37,7 @@ import com.example.game.GameSimulation
 import com.example.game.ProjectedOverlayState
 import com.example.game.ScreenRouteState
 import com.example.game.SimulationListener
+import com.example.monetization.BonusRerollOutcome
 import com.example.monetization.CloudMonetizationRepository
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
@@ -720,6 +721,24 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun consumeStarterKitDraftReroll() {
+        val hud = _hudState.value
+        if (hud.phase != GamePhase.UPGRADE_DRAFT) return
+        if (!hud.canRerollDraft && !hud.canUseRewardedReroll) return
+        if (monetizationState.value.isBusy) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            val outcome =
+                monetizationGateway.consumeBonusDraftReroll(
+                    runId = hud.runId,
+                    wave = hud.wave,
+                )
+            if (outcome is BonusRerollOutcome.Consumed) {
+                simulation.grantBonusDraftReroll()
+            }
+        }
+    }
+
     fun requestSecondWindRevive(activity: Activity?) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         val runId = _hudState.value.runId
@@ -738,7 +757,8 @@ class GameViewModel internal constructor(
 
     fun requestDoubleDebriefCores(activity: Activity?) {
         val hud = _hudState.value
-        if (_debriefDoubledRunId.value == hud.runId) return
+        if (_debriefDoubledRunId.value == hud.runId || hud.debriefAtomCoresEarned <= 0) return
+        if (monetizationState.value.isBusy) return
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
             val outcome =
@@ -750,7 +770,9 @@ class GameViewModel internal constructor(
                 )
             if (outcome is RewardOutcome.Granted) {
                 _debriefDoubledRunId.value = hud.runId
-                monetizationGateway.syncCloudEntitlements()
+                if (outcome.updatedWallet == null) {
+                    monetizationGateway.syncCloudEntitlements()
+                }
             }
         }
     }

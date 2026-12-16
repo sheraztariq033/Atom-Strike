@@ -12,6 +12,7 @@ const {
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
   consumeBonusDraftReroll,
+  claimRemoveAdsDebriefBonus,
 } = require("../src/monetizationService");
 
 /**
@@ -25,6 +26,7 @@ function createInMemoryFirestoreEmulator() {
   const adRewards = new Map();
   const runRewards = new Map();
   const draftRerolls = new Map();
+  const debriefBonuses = new Map();
 
   return {
     getWallet(uid) {
@@ -192,23 +194,25 @@ function createInMemoryFirestoreEmulator() {
         entitlements: ent,
       };
     },
-    async consumeBonusDraftReroll({ uid, runId, draftStep, nowMs }) {
-      const key = `${uid}:${runId}:${draftStep}`;
+    async consumeBonusDraftReroll({ uid, idempotencyKey, runId, wave, draftStep, nowMs }) {
       const wallet = this.getWallet(uid);
       const ent = this.getEntitlements(uid);
+      const key = idempotencyKey ? `${uid}:${idempotencyKey}` : `${uid}:${runId}:${draftStep}`;
       if (draftRerolls.has(key)) {
         return {
           verified: true,
-          code: "ALREADY_CONSUMED",
+          code: wave !== undefined ? "DUPLICATE_REROLL" : "ALREADY_CONSUMED",
+          duplicate: true,
+          message: "Starter Kit reroll already redeemed for this wave.",
           wallet,
           entitlements: ent,
         };
       }
-      if ((wallet.bonusDraftRerolls || 0) < 1) {
+      if ((wallet.bonusDraftRerolls || 0) <= 0) {
         return {
           verified: false,
-          code: "INSUFFICIENT_REROLLS",
-          reason: "No Starter Kit bonus draft rerolls remaining.",
+          code: wave !== undefined ? "NO_BONUS_REROLLS" : "INSUFFICIENT_REROLLS",
+          reason: "No Starter Kit draft rerolls remaining.",
           wallet,
           entitlements: ent,
         };
@@ -218,13 +222,52 @@ function createInMemoryFirestoreEmulator() {
         bonusDraftRerolls: wallet.bonusDraftRerolls - 1,
         updatedAtMs: nowMs,
       };
-      draftRerolls.set(key, { runId, draftStep, consumedAtMs: nowMs });
+      draftRerolls.set(key, { runId, wave: wave ?? null, draftStep: draftStep ?? null, consumedAtMs: nowMs });
       wallets.set(uid, nextWallet);
       return {
         verified: true,
         code: "REROLL_CONSUMED",
+        duplicate: false,
+        message: "Starter Kit draft reroll verified and applied.",
         wallet: nextWallet,
         entitlements: ent,
+      };
+    },
+    async claimRemoveAdsDebriefBonus({ uid, runId, coresToGrant, nowMs }) {
+      const wallet = this.getWallet(uid);
+      const ent = this.getEntitlements(uid);
+      if (!ent.removeAdsOwned) {
+        return {
+          verified: false,
+          code: "REMOVE_ADS_NOT_OWNED",
+          reason: "Remove Ads Pass is required for ad-free 2x debrief bonus.",
+        };
+      }
+      const key = `${uid}:${runId}`;
+      if (debriefBonuses.has(key)) {
+        return {
+          verified: true,
+          code: "DUPLICATE_CLAIM",
+          duplicate: true,
+          coresAwarded: 0,
+          message: "2x debrief Atom Cores already claimed for this run.",
+          wallet,
+        };
+      }
+      const nextWallet = {
+        ...wallet,
+        atomCores: wallet.atomCores + coresToGrant,
+        updatedAtMs: nowMs,
+      };
+      debriefBonuses.set(key, { runId, coresAwarded: coresToGrant, claimedAtMs: nowMs });
+      wallets.set(uid, nextWallet);
+      return {
+        verified: true,
+        code: "BONUS_GRANTED",
+        duplicate: false,
+        coresAwarded: coresToGrant,
+        message: `Remove Ads Pass verified — +${coresToGrant} Atom Cores credited.`,
+        wallet: nextWallet,
       };
     },
   };
@@ -611,4 +654,117 @@ test("consumeBonusDraftReroll decrements Starter Kit rerolls with (runId, draftS
   assert.equal(r2.verified, true);
   assert.equal(r2.code, "REROLL_CONSUMED");
   assert.equal(store.getWallet("pilot-008").bonusDraftRerolls, 1);
+});
+
+test("consumeBonusDraftReroll decrements Starter Kit rerolls atomically and enforces run+wave idempotency", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1 };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  await verifyPlayPurchase({
+    uid: "pilot-006",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_starter_kit",
+    purchaseToken: "tok_starter_006",
+    store,
+    playApi,
+  });
+  assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 3);
+
+  const first = await consumeBonusDraftReroll({
+    uid: "pilot-006",
+    runId: "run_alpha",
+    wave: 2,
+    store,
+  });
+  assert.equal(first.verified, true);
+  assert.equal(first.code, "REROLL_CONSUMED");
+  assert.equal(first.duplicate, false);
+  assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 2);
+
+  // Replaying same runId + wave must be idempotent and not decrement again
+  const replay = await consumeBonusDraftReroll({
+    uid: "pilot-006",
+    runId: "run_alpha",
+    wave: 2,
+    store,
+  });
+  assert.equal(replay.verified, true);
+  assert.equal(replay.code, "DUPLICATE_REROLL");
+  assert.equal(replay.duplicate, true);
+  assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 2);
+
+  // Consuming on subsequent waves drains remaining balance and then fails closed
+  await consumeBonusDraftReroll({ uid: "pilot-006", runId: "run_alpha", wave: 3, store });
+  await consumeBonusDraftReroll({ uid: "pilot-006", runId: "run_alpha", wave: 4, store });
+  assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 0);
+
+  const exhausted = await consumeBonusDraftReroll({
+    uid: "pilot-006",
+    runId: "run_alpha",
+    wave: 5,
+    store,
+  });
+  assert.equal(exhausted.verified, false);
+  assert.equal(exhausted.code, "NO_BONUS_REROLLS");
+});
+
+test("claimRemoveAdsDebriefBonus verifies Remove Ads entitlement, caps at 2500 cores, and blocks replay", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1 };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  // Without Remove Ads Pass, claim must be rejected
+  const denied = await claimRemoveAdsDebriefBonus({
+    uid: "pilot-007",
+    runId: "run_denied",
+    baseDebriefCores: 200,
+    store,
+  });
+  assert.equal(denied.verified, false);
+  assert.equal(denied.code, "REMOVE_ADS_NOT_OWNED");
+  assert.equal(store.getWallet("pilot-007").atomCores, 0);
+
+  // Grant Remove Ads Pass
+  await verifyPlayPurchase({
+    uid: "pilot-007",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_remove_ads_pass",
+    purchaseToken: "tok_remove_ads_007",
+    store,
+    playApi,
+  });
+
+  // Claim with baseDebriefCores above cap must cap at 2500
+  const granted = await claimRemoveAdsDebriefBonus({
+    uid: "pilot-007",
+    runId: "run_cap_test",
+    baseDebriefCores: 9999,
+    store,
+  });
+  assert.equal(granted.verified, true);
+  assert.equal(granted.code, "BONUS_GRANTED");
+  assert.equal(granted.coresAwarded, 2500);
+  assert.equal(store.getWallet("pilot-007").atomCores, 2500);
+
+  // Replaying the same runId returns an idempotent duplicate response without extra cores
+  const replay = await claimRemoveAdsDebriefBonus({
+    uid: "pilot-007",
+    runId: "run_cap_test",
+    baseDebriefCores: 9999,
+    store,
+  });
+  assert.equal(replay.verified, true);
+  assert.equal(replay.code, "DUPLICATE_CLAIM");
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.coresAwarded, 0);
+  assert.equal(store.getWallet("pilot-007").atomCores, 2500);
 });

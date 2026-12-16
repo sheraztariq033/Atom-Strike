@@ -85,10 +85,41 @@ interface CloudMonetizationBackend {
     suspend fun consumeBonusDraftReroll(
         uid: String,
         runId: String,
-        draftStep: Int,
-    ): ServerWalletMutationResult
+        wave: Int,
+    ): BonusRerollOutcome
+
+    suspend fun claimRemoveAdsDebriefBonus(
+        uid: String,
+        runId: String,
+        baseDebriefCores: Int,
+    ): RewardOutcome
 
     suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig
+}
+
+internal fun parseHeroOfferConfig(
+    jsonStr: String,
+    fallback: HeroOfferConfig,
+): HeroOfferConfig {
+    if (jsonStr.isBlank()) return fallback
+    return runCatching {
+        val json = JSONObject(jsonStr)
+        val rawExpiry =
+            if (json.has("expiresAtEpochMs") && !json.isNull("expiresAtEpochMs")) {
+                json.optLong("expiresAtEpochMs", 0L).takeIf { it > 0L }
+            } else {
+                null
+            }
+        fallback.copy(
+            productId = json.optString("productId", fallback.productId).ifBlank { fallback.productId },
+            badgeText = json.optString("badgeText", fallback.badgeText).ifBlank { fallback.badgeText },
+            title = json.optString("title", fallback.title).ifBlank { fallback.title },
+            description = json.optString("description", fallback.description).ifBlank { fallback.description },
+            originalPriceLabel = json.optString("originalPriceLabel", fallback.originalPriceLabel),
+            displayPrice = json.optString("displayPrice", fallback.displayPrice).ifBlank { fallback.displayPrice },
+            expiresAtEpochMs = rawExpiry,
+        )
+    }.getOrDefault(fallback)
 }
 
 class FirebaseCloudMonetizationBackend(
@@ -274,23 +305,6 @@ class FirebaseCloudMonetizationBackend(
             defaultFailureMessage = "Unable to verify Remove Ads 2x cores claim. Please retry.",
         )
 
-    override suspend fun consumeBonusDraftReroll(
-        uid: String,
-        runId: String,
-        draftStep: Int,
-    ): ServerWalletMutationResult =
-        invokeWalletMutationCallable(
-            uid = uid,
-            functionName = "consumeBonusDraftReroll",
-            payload =
-                hashMapOf(
-                    "runId" to runId,
-                    "draftStep" to draftStep,
-                ),
-            defaultSuccessMessage = "Starter Kit draft reroll applied.",
-            defaultFailureMessage = "Unable to use Starter Kit reroll. Please retry.",
-        )
-
     private suspend fun invokeWalletMutationCallable(
         uid: String,
         functionName: String,
@@ -379,6 +393,106 @@ class FirebaseCloudMonetizationBackend(
         )
     }
 
+    override suspend fun consumeBonusDraftReroll(
+        uid: String,
+        runId: String,
+        wave: Int,
+    ): BonusRerollOutcome {
+        if (!isFirebaseReady()) {
+            return BonusRerollOutcome.FailedClosed("Cloud verification service not initialized. Please retry.")
+        }
+        return runCatching {
+            val payload =
+                hashMapOf<String, Any>(
+                    "runId" to runId,
+                    "wave" to wave,
+                )
+            val result =
+                FirebaseFunctions
+                    .getInstance()
+                    .getHttpsCallable("consumeBonusDraftReroll")
+                    .call(payload)
+                    .await()
+
+            @Suppress("UNCHECKED_CAST")
+            val data = result.getData() as? Map<String, Any?> ?: emptyMap()
+            val verified = data["verified"] as? Boolean ?: false
+            if (!verified) {
+                val reason = data["reason"] as? String ?: "Unable to redeem Starter Kit reroll. Please retry."
+                BonusRerollOutcome.FailedClosed(reason)
+            } else {
+                val refreshed = fetchWalletAndEntitlements(uid)
+
+                @Suppress("UNCHECKED_CAST")
+                val walletMap = data["wallet"] as? Map<String, Any?>
+                val remaining =
+                    refreshed?.bonusDraftRerolls
+                        ?: (walletMap?.get("bonusDraftRerolls") as? Number)?.toInt()?.coerceAtLeast(0)
+                        ?: 0
+                BonusRerollOutcome.Consumed(
+                    remainingRerolls = remaining,
+                    message = data["message"] as? String ?: "Starter Kit draft reroll verified and applied.",
+                    updatedWallet = refreshed,
+                )
+            }
+        }.getOrElse { error ->
+            BonusRerollOutcome.FailedClosed(
+                reason = error.localizedMessage ?: "Unable to verify Starter Kit reroll. Reconnect and retry.",
+            )
+        }
+    }
+
+    override suspend fun claimRemoveAdsDebriefBonus(
+        uid: String,
+        runId: String,
+        baseDebriefCores: Int,
+    ): RewardOutcome {
+        if (!isFirebaseReady()) {
+            return RewardOutcome.FailedClosed(
+                placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                reason = "Cloud verification service not initialized. Please retry.",
+            )
+        }
+        return runCatching {
+            val payload =
+                hashMapOf<String, Any>(
+                    "runId" to runId,
+                    "baseDebriefCores" to baseDebriefCores,
+                )
+            val result =
+                FirebaseFunctions
+                    .getInstance()
+                    .getHttpsCallable("claimRemoveAdsDebriefBonus")
+                    .call(payload)
+                    .await()
+
+            @Suppress("UNCHECKED_CAST")
+            val data = result.getData() as? Map<String, Any?> ?: emptyMap()
+            val verified = data["verified"] as? Boolean ?: false
+            if (!verified) {
+                RewardOutcome.FailedClosed(
+                    placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                    reason = data["reason"] as? String ?: "Unable to verify 2x debrief bonus. Please retry.",
+                )
+            } else {
+                val refreshed = fetchWalletAndEntitlements(uid)
+                val awarded = (data["coresAwarded"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+                RewardOutcome.Granted(
+                    placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                    atomCoresAwarded = awarded,
+                    instantClaim = true,
+                    message = data["message"] as? String ?: "2x Atom Cores verified and credited.",
+                    updatedWallet = refreshed,
+                )
+            }
+        }.getOrElse { error ->
+            RewardOutcome.FailedClosed(
+                placement = RewardedPlacement.DOUBLE_DEBRIEF_CORES,
+                reason = error.localizedMessage ?: "Unable to verify 2x debrief bonus. Reconnect and retry.",
+            )
+        }
+    }
+
     override suspend fun fetchRemoteCatalogConfig(currentCatalog: ShopCatalogConfig): ShopCatalogConfig {
         if (!isFirebaseReady()) return currentCatalog
         return runCatching {
@@ -393,20 +507,7 @@ class FirebaseCloudMonetizationBackend(
 
             val heroJsonStr = remoteConfig.getString("shop_hero_offer_json")
             val version = remoteConfig.getString("shop_catalog_version").ifBlank { "remote-v1" }
-            val updatedHero =
-                if (heroJsonStr.isNotBlank()) {
-                    val json = JSONObject(heroJsonStr)
-                    currentCatalog.heroOffer.copy(
-                        productId = json.optString("productId", currentCatalog.heroOffer.productId),
-                        badgeText = json.optString("badgeText", currentCatalog.heroOffer.badgeText),
-                        title = json.optString("title", currentCatalog.heroOffer.title),
-                        description = json.optString("description", currentCatalog.heroOffer.description),
-                        originalPriceLabel = json.optString("originalPriceLabel", currentCatalog.heroOffer.originalPriceLabel),
-                        displayPrice = json.optString("displayPrice", currentCatalog.heroOffer.displayPrice),
-                    )
-                } else {
-                    currentCatalog.heroOffer
-                }
+            val updatedHero = parseHeroOfferConfig(heroJsonStr, currentCatalog.heroOffer)
             currentCatalog.copy(heroOffer = updatedHero, remoteConfigVersion = version)
         }.getOrDefault(currentCatalog)
     }
@@ -1107,15 +1208,65 @@ class CloudMonetizationRepository(
         baseDebriefCores: Int,
     ): RewardOutcome =
         withContext(ioDispatcher) {
-            // Players who purchased Remove Ads Pass get instant ad-free claims on all rewarded placements.
-            // DOUBLE_DEBRIEF_CORES must be verified and persisted server-side via claimRemoveAdsDoubleCores.
+            // Remove Ads Pass owners claim 2x debrief Atom Cores via server-verified Cloud Function
             if (_uiState.value.removeAdsOwned) {
                 if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
-                    return@withContext claimRemoveAdsDoubleCores(
-                        runId = runId,
-                        baseDebriefCores = baseDebriefCores,
-                    )
+                    if (!connectivityChecker.isOnline()) {
+                        val reason = "Offline — reconnect to verify 2x Debrief Atom Cores and retry."
+                        _uiState.update {
+                            it.copy(
+                                isOnline = false,
+                                syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                                statusMessage = reason,
+                                isErrorMessage = true,
+                            )
+                        }
+                        return@withContext RewardOutcome.FailedClosed(placement, reason)
+                    }
+                    val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
+                    if (uid.isBlank()) {
+                        val reason = "Sign in to your Pilot Account to claim server-verified 2x Atom Cores."
+                        _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
+                        return@withContext RewardOutcome.FailedClosed(placement, reason)
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            isBusy = true,
+                            statusMessage = "Verifying 2x Atom Cores with server...",
+                            isErrorMessage = false,
+                        )
+                    }
+                    val outcome = backend.claimRemoveAdsDebriefBonus(uid, runId, baseDebriefCores)
+                    when (outcome) {
+                        is RewardOutcome.Granted -> {
+                            outcome.updatedWallet?.let { persistSnapshotToRoom(it) }
+                            _uiState.update { current ->
+                                val w = outcome.updatedWallet
+                                current.copy(
+                                    isBusy = false,
+                                    atomCores = w?.atomCores ?: current.atomCores,
+                                    removeAdsOwned = w?.removeAdsOwned ?: current.removeAdsOwned,
+                                    ownedSkins = w?.ownedSkins ?: current.ownedSkins,
+                                    bonusDraftRerolls = w?.bonusDraftRerolls ?: current.bonusDraftRerolls,
+                                    lastSyncedEpochMs = w?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
+                                    syncStatus = CloudSyncStatus.CLOUD_SYNCED,
+                                    statusMessage = outcome.message,
+                                    isErrorMessage = false,
+                                )
+                            }
+                        }
+
+                        is RewardOutcome.FailedClosed -> {
+                            _uiState.update {
+                                it.copy(isBusy = false, statusMessage = outcome.reason, isErrorMessage = true)
+                            }
+                        }
+                    }
+                    return@withContext outcome
                 }
+
+                // Non-currency placements (Second Wind Revive / ad-free draft reroll) remain instant
                 val outcome =
                     RewardOutcome.Granted(
                         placement = placement,
@@ -1245,49 +1396,6 @@ class CloudMonetizationRepository(
             }
         }
 
-    override suspend fun consumeBonusDraftReroll(
-        runId: String,
-        draftStep: Int,
-    ): RewardOutcome =
-        withContext(ioDispatcher) {
-            val placement = RewardedPlacement.BONUS_DRAFT_REROLL
-            if (!connectivityChecker.isOnline()) {
-                val reason = "Offline — connect to the internet to use a Starter Kit reroll and retry."
-                _uiState.update {
-                    it.copy(
-                        isOnline = false,
-                        syncStatus = CloudSyncStatus.OFFLINE_CACHE,
-                        statusMessage = reason,
-                        isErrorMessage = true,
-                    )
-                }
-                return@withContext RewardOutcome.FailedClosed(placement, reason)
-            }
-            val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
-            if (uid.isBlank()) {
-                val reason = "Sign in to your Pilot Account to use Starter Kit bonus rerolls."
-                _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
-                return@withContext RewardOutcome.FailedClosed(placement, reason)
-            }
-
-            when (val result = backend.consumeBonusDraftReroll(uid, runId, draftStep)) {
-                is ServerWalletMutationResult.Success -> {
-                    applyServerWalletSnapshot(result.updatedWallet, statusMessage = result.message, isError = false)
-                    RewardOutcome.Granted(
-                        placement = placement,
-                        atomCoresAwarded = 0,
-                        instantClaim = true,
-                        message = result.message,
-                    )
-                }
-
-                is ServerWalletMutationResult.Failure -> {
-                    _uiState.update { it.copy(statusMessage = result.reason, isErrorMessage = true) }
-                    RewardOutcome.FailedClosed(placement, result.reason)
-                }
-            }
-        }
-
     private suspend fun applyServerWalletSnapshot(
         snapshot: CloudWalletSnapshot?,
         statusMessage: String?,
@@ -1309,6 +1417,72 @@ class CloudMonetizationRepository(
         }
     }
 
+    override suspend fun consumeBonusDraftReroll(
+        runId: String,
+        wave: Int,
+    ): BonusRerollOutcome =
+        withContext(ioDispatcher) {
+            if (!connectivityChecker.isOnline()) {
+                val reason = "Offline — reconnect to redeem your Starter Kit reroll and retry."
+                _uiState.update {
+                    it.copy(
+                        isOnline = false,
+                        syncStatus = CloudSyncStatus.OFFLINE_CACHE,
+                        statusMessage = reason,
+                        isErrorMessage = true,
+                    )
+                }
+                return@withContext BonusRerollOutcome.FailedClosed(reason)
+            }
+
+            val uid = resolveCurrentFirebaseUid() ?: _uiState.value.uid
+            if (uid.isBlank()) {
+                val reason = "Sign in to your Pilot Account to use Starter Kit rerolls."
+                _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
+                return@withContext BonusRerollOutcome.FailedClosed(reason)
+            }
+
+            if (_uiState.value.bonusDraftRerolls <= 0) {
+                val reason = "No Starter Kit draft rerolls remaining."
+                _uiState.update { it.copy(statusMessage = reason, isErrorMessage = true) }
+                return@withContext BonusRerollOutcome.FailedClosed(reason)
+            }
+
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    statusMessage = "Verifying Starter Kit reroll with server...",
+                    isErrorMessage = false,
+                )
+            }
+            val outcome = backend.consumeBonusDraftReroll(uid, runId, wave)
+            when (outcome) {
+                is BonusRerollOutcome.Consumed -> {
+                    outcome.updatedWallet?.let { persistSnapshotToRoom(it) }
+                    _uiState.update { current ->
+                        val w = outcome.updatedWallet
+                        current.copy(
+                            isBusy = false,
+                            atomCores = w?.atomCores ?: current.atomCores,
+                            removeAdsOwned = w?.removeAdsOwned ?: current.removeAdsOwned,
+                            ownedSkins = w?.ownedSkins ?: current.ownedSkins,
+                            bonusDraftRerolls = w?.bonusDraftRerolls ?: outcome.remainingRerolls,
+                            lastSyncedEpochMs = w?.lastSyncedEpochMs ?: current.lastSyncedEpochMs,
+                            syncStatus = CloudSyncStatus.CLOUD_SYNCED,
+                            statusMessage = outcome.message,
+                            isErrorMessage = false,
+                        )
+                    }
+                }
+
+                is BonusRerollOutcome.FailedClosed -> {
+                    _uiState.update {
+                        it.copy(isBusy = false, statusMessage = outcome.reason, isErrorMessage = true)
+                    }
+                }
+            }
+            outcome
+        }
     override fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null, isErrorMessage = false) }
     }

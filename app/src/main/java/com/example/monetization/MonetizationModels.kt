@@ -69,6 +69,7 @@ data class HeroOfferConfig(
     val atomCoresGranted: Int,
     val skinIdGranted: String? = null,
     val grantsRemoveAds: Boolean = false,
+    val expiresAtEpochMs: Long? = null,
 )
 
 data class ShopOfferItem(
@@ -129,6 +130,7 @@ sealed interface RewardOutcome {
         val atomCoresAwarded: Int = 0,
         val instantClaim: Boolean = false,
         val message: String,
+        val updatedWallet: CloudWalletSnapshot? = null,
     ) : RewardOutcome
 
     data class FailedClosed(
@@ -150,6 +152,18 @@ sealed interface ServerWalletMutationResult {
         val code: String = "ERROR",
         val retryable: Boolean = true,
     ) : ServerWalletMutationResult
+}
+
+sealed interface BonusRerollOutcome {
+    data class Consumed(
+        val remainingRerolls: Int,
+        val message: String,
+        val updatedWallet: CloudWalletSnapshot? = null,
+    ) : BonusRerollOutcome
+
+    data class FailedClosed(
+        val reason: String,
+    ) : BonusRerollOutcome
 }
 
 data class MonetizationUiState(
@@ -196,7 +210,7 @@ object DefaultShopCatalog {
             heroOffer =
                 HeroOfferConfig(
                     productId = PRODUCT_VANGUARD_BUNDLE,
-                    badgeText = "LIMITED OFFER · 14H 22M LEFT",
+                    badgeText = "FEATURED BUNDLE",
                     title = "VANGUARD COMMANDER BUNDLE",
                     description = "4,000 Atom Cores, Arctic Titan Skin, and Permanent Remove Ads",
                     originalPriceLabel = "$9.99",
@@ -204,6 +218,7 @@ object DefaultShopCatalog {
                     atomCoresGranted = 4000,
                     skinIdGranted = SiloSkin.ARCTIC_AEGIS.name,
                     grantsRemoveAds = true,
+                    expiresAtEpochMs = null,
                 ),
             items =
                 listOf(

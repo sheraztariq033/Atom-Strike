@@ -274,6 +274,7 @@ async function handleAdmobSsvCallback({
 }
 
 const MAX_DEBRIEF_CORES = 2500;
+const MAX_DEBRIEF_BONUS_CORES = MAX_DEBRIEF_CORES;
 const MAX_REASONABLE_WAVE = 500;
 const MAX_REASONABLE_KILLS = 50000;
 const MAX_REASONABLE_BOSSES = 200;
@@ -385,36 +386,6 @@ async function claimRemoveAdsDoubleCores({
 }
 
 /**
- * Atomically decrements wallet.bonusDraftRerolls by one when at least one reroll exists,
- * using (runId, draftStep) for idempotency.
- */
-async function consumeBonusDraftReroll({
-  uid,
-  runId,
-  draftStep,
-  store,
-  nowMs = Date.now(),
-}) {
-  if (!uid) {
-    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
-  }
-  if (!runId || typeof runId !== "string" || runId.trim().length === 0 || runId.length > 128) {
-    return { verified: false, code: "INVALID_RUN_ID", reason: "A valid runId is required." };
-  }
-  const parsedStep = Number(draftStep);
-  if (!Number.isInteger(parsedStep) || parsedStep < 0) {
-    return { verified: false, code: "INVALID_DRAFT_STEP", reason: "A non-negative integer draftStep is required." };
-  }
-
-  return store.consumeBonusDraftReroll({
-    uid,
-    runId: runId.trim(),
-    draftStep: parsedStep,
-    nowMs,
-  });
-}
-
-/**
  * Atomically spends Atom Cores on the server to unlock a Silo Skin entitlement.
  */
 async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() }) {
@@ -428,10 +399,73 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
   return store.spendCoresForSkin({ uid, skinId, cost, nowMs });
 }
 
+/**
+ * Atomically consumes one Starter Kit bonus draft reroll from wallet.bonusDraftRerolls
+ * with per-(runId, wave) or per-(runId, draftStep) idempotency so retries never double-charge.
+ */
+async function consumeBonusDraftReroll({ uid, runId, wave, draftStep, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
+  if (!normalizedRunId || normalizedRunId.length > 128 || normalizedRunId.includes("/")) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "A valid runId is required." };
+  }
+  if (wave !== undefined) {
+    if (!Number.isInteger(wave) || wave < 1) {
+      return { verified: false, code: "INVALID_PARAMETERS", reason: "A valid positive wave number is required." };
+    }
+    const idempotencyKey = `${normalizedRunId}_w${wave}`;
+    return store.consumeBonusDraftReroll({
+      uid,
+      idempotencyKey,
+      runId: normalizedRunId,
+      wave,
+      nowMs,
+    });
+  }
+  const parsedStep = Number(draftStep);
+  if (!Number.isInteger(parsedStep) || parsedStep < 0) {
+    return { verified: false, code: "INVALID_DRAFT_STEP", reason: "A non-negative integer draftStep is required." };
+  }
+  return store.consumeBonusDraftReroll({
+    uid,
+    runId: normalizedRunId,
+    draftStep: parsedStep,
+    nowMs,
+  });
+}
+
+/**
+ * Verifies entitlements.removeAdsOwned on the server, enforces per-runId idempotency,
+ * caps bonus cores at 2,500, and atomically increments wallet.atomCores.
+ */
+async function claimRemoveAdsDebriefBonus({ uid, runId, baseDebriefCores, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
+  if (!normalizedRunId || normalizedRunId.includes("/")) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "A valid runId is required." };
+  }
+  const parsedCores = Math.floor(Number(baseDebriefCores) || 0);
+  const coresToGrant = Math.max(0, Math.min(parsedCores, MAX_DEBRIEF_BONUS_CORES));
+  if (coresToGrant <= 0) {
+    return { verified: false, code: "INVALID_CORES", reason: "Debrief bonus cores must be greater than zero." };
+  }
+  return store.claimRemoveAdsDebriefBonus({
+    uid,
+    runId: normalizedRunId,
+    coresToGrant,
+    nowMs,
+  });
+}
+
 module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
   MAX_DEBRIEF_CORES,
+  MAX_DEBRIEF_BONUS_CORES,
   computeDebriefAtomCores,
   hashPurchaseToken,
   verifyPlayPurchase,
@@ -441,4 +475,5 @@ module.exports = {
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
   consumeBonusDraftReroll,
+  claimRemoveAdsDebriefBonus,
 };

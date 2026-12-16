@@ -433,6 +433,7 @@ internal fun AtomStrikeScreen(
                                 hudStateFlow = viewModel.hudState,
                                 profile = profile,
                                 previewedSkin = route.selectedSkin,
+                                cloudOwnedSkins = monetization.ownedSkins,
                                 onPreviewShip = viewModel::previewShipLive,
                                 onUnlockShip = viewModel::unlockShip,
                                 onEquipShip = viewModel::equipShip,
@@ -522,9 +523,10 @@ internal fun AtomStrikeScreen(
                         onPause = viewModel::togglePause,
                         removeAdsOwned = monetization.removeAdsOwned,
                         bonusDraftRerolls = monetization.bonusDraftRerolls,
+                        isMonetizationBusy = monetization.isBusy,
                         rewardStatusMessage = monetization.statusMessage,
                         isRewardError = monetization.isErrorMessage,
-                        onUseBonusDraftReroll = viewModel::useBonusDraftReroll,
+                        onConsumeBonusDraftReroll = viewModel::consumeStarterKitDraftReroll,
                         onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) },
                     )
                 }
@@ -545,6 +547,7 @@ internal fun AtomStrikeScreen(
                     GameOverHost(
                         hudStateFlow = viewModel.hudState,
                         profile = profile,
+                        cloudOwnedSkins = monetization.ownedSkins,
                         onEquipSkin = viewModel::equipSkin,
                         onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
@@ -747,9 +750,10 @@ private fun UpgradeDraftHost(
     onPause: () -> Unit,
     removeAdsOwned: Boolean = false,
     bonusDraftRerolls: Int = 0,
+    isMonetizationBusy: Boolean = false,
     rewardStatusMessage: String? = null,
     isRewardError: Boolean = false,
-    onUseBonusDraftReroll: (() -> Unit)? = null,
+    onConsumeBonusDraftReroll: (() -> Unit)? = null,
     onRewardedReroll: (() -> Unit)? = null,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -761,9 +765,10 @@ private fun UpgradeDraftHost(
         onPause = onPause,
         removeAdsOwned = removeAdsOwned,
         bonusDraftRerolls = bonusDraftRerolls,
+        isMonetizationBusy = isMonetizationBusy,
         rewardStatusMessage = rewardStatusMessage,
         isRewardError = isRewardError,
-        onUseBonusDraftReroll = onUseBonusDraftReroll,
+        onConsumeBonusDraftReroll = onConsumeBonusDraftReroll,
         onRewardedReroll = onRewardedReroll,
     )
 }
@@ -772,6 +777,7 @@ private fun UpgradeDraftHost(
 private fun GameOverHost(
     hudStateFlow: StateFlow<GameHudState>,
     profile: CareerProfile,
+    cloudOwnedSkins: Set<String> = emptySet(),
     onEquipSkin: (SiloSkin) -> Unit,
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
@@ -787,6 +793,7 @@ private fun GameOverHost(
     GameOverOverlay(
         hud = hud,
         profile = profile,
+        cloudOwnedSkins = cloudOwnedSkins,
         onEquipSkin = onEquipSkin,
         onRestart = onRestart,
         onOpenArmory = onOpenArmory,

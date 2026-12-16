@@ -13,6 +13,7 @@ const {
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
   consumeBonusDraftReroll,
+  claimRemoveAdsDebriefBonus,
 } = require("./src/monetizationService");
 
 admin.initializeApp();
@@ -277,10 +278,11 @@ function createFirestoreStore() {
       });
     },
 
-    async consumeBonusDraftReroll({ uid, runId, draftStep, nowMs }) {
+    async consumeBonusDraftReroll({ uid, idempotencyKey, runId, wave, draftStep, nowMs }) {
       return db.runTransaction(async (tx) => {
         const userRef = db.collection("users").doc(uid);
-        const rerollKey = `${runId.replace(/[^a-zA-Z0-9_-]/g, "_")}_step_${draftStep}`;
+        const rerollKey =
+          idempotencyKey || `${runId.replace(/[^a-zA-Z0-9_-]/g, "_")}_step_${draftStep}`;
         const rerollRef = userRef.collection("draft_rerolls").doc(rerollKey);
         const walletRef = userRef.collection("monetization").doc("wallet");
         const entRef = userRef.collection("monetization").doc("entitlements");
@@ -296,8 +298,9 @@ function createFirestoreStore() {
         if (rerollSnap.exists) {
           return {
             verified: true,
-            code: "ALREADY_CONSUMED",
-            message: "Bonus draft reroll already applied for this draft step.",
+            code: wave !== undefined ? "DUPLICATE_REROLL" : "ALREADY_CONSUMED",
+            duplicate: true,
+            message: "Starter Kit reroll already redeemed.",
             wallet,
             entitlements: ent,
           };
@@ -307,26 +310,77 @@ function createFirestoreStore() {
         if (currentRerolls < 1) {
           return {
             verified: false,
-            code: "INSUFFICIENT_REROLLS",
-            reason: "No Starter Kit bonus draft rerolls remaining.",
+            code: wave !== undefined ? "NO_BONUS_REROLLS" : "INSUFFICIENT_REROLLS",
+            reason: "No Starter Kit draft rerolls remaining.",
             wallet,
             entitlements: ent,
           };
         }
 
         const nextWallet = {
-          atomCores: wallet.atomCores || 0,
+          ...wallet,
           bonusDraftRerolls: currentRerolls - 1,
           updatedAtMs: nowMs,
         };
-        tx.set(rerollRef, { runId, draftStep, consumedAtMs: nowMs });
+        tx.set(rerollRef, { runId, wave: wave ?? null, draftStep: draftStep ?? null, consumedAtMs: nowMs });
         tx.set(walletRef, nextWallet, { merge: true });
         return {
           verified: true,
           code: "REROLL_CONSUMED",
-          message: `Starter Kit reroll used (${nextWallet.bonusDraftRerolls} left).`,
+          duplicate: false,
+          message: "Starter Kit draft reroll verified and applied.",
           wallet: nextWallet,
           entitlements: ent,
+        };
+      });
+    },
+
+    async claimRemoveAdsDebriefBonus({ uid, runId, coresToGrant, nowMs }) {
+      return db.runTransaction(async (tx) => {
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+        const entRef = db.collection("users").doc(uid).collection("monetization").doc("entitlements");
+        const claimRef = db.collection("users").doc(uid).collection("debrief_bonuses").doc(runId);
+        const [walletSnap, entSnap, claimSnap] = await Promise.all([
+          tx.get(walletRef),
+          tx.get(entRef),
+          tx.get(claimRef),
+        ]);
+        const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
+        const ent = entSnap.exists ? entSnap.data() : { removeAdsOwned: false, ownedSkins: [] };
+
+        if (!ent.removeAdsOwned) {
+          return {
+            verified: false,
+            code: "REMOVE_ADS_NOT_OWNED",
+            reason: "Remove Ads Pass is required for ad-free 2x debrief bonus.",
+          };
+        }
+
+        if (claimSnap.exists) {
+          return {
+            verified: true,
+            code: "DUPLICATE_CLAIM",
+            duplicate: true,
+            coresAwarded: 0,
+            message: "2x debrief Atom Cores already claimed for this run.",
+            wallet,
+          };
+        }
+
+        const nextWallet = {
+          ...wallet,
+          atomCores: (wallet.atomCores || 0) + coresToGrant,
+          updatedAtMs: nowMs,
+        };
+        tx.set(claimRef, { runId, coresAwarded: coresToGrant, claimedAtMs: nowMs });
+        tx.set(walletRef, nextWallet, { merge: true });
+        return {
+          verified: true,
+          code: "BONUS_GRANTED",
+          duplicate: false,
+          coresAwarded: coresToGrant,
+          message: `Remove Ads Pass verified — +${coresToGrant} Atom Cores credited.`,
+          wallet: nextWallet,
         };
       });
     },
@@ -421,19 +475,32 @@ exports.claimRemoveAdsDoubleCores = onCall({ enforceAppCheck: true }, async (req
   });
 });
 
-exports.consumeBonusDraftReroll = onCall({ enforceAppCheck: true }, async (request) => {
+exports.claimRemoveAdsDebriefBonus = onCall({ enforceAppCheck: true }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Firebase Auth ID token is required.");
   }
-  const { runId, draftStep } = request.data || {};
-  return consumeBonusDraftReroll({
+  const { runId, baseDebriefCores } = request.data || {};
+  return claimRemoveAdsDebriefBonus({
     uid: request.auth.uid,
     runId,
-    draftStep,
+    baseDebriefCores,
     store: createFirestoreStore(),
   });
 });
 
+exports.consumeBonusDraftReroll = onCall({ enforceAppCheck: true }, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Firebase Auth ID token is required.");
+  }
+  const { runId, wave, draftStep } = request.data || {};
+  return consumeBonusDraftReroll({
+    uid: request.auth.uid,
+    runId,
+    wave,
+    draftStep,
+    store: createFirestoreStore(),
+  });
+});
 exports.handlePlayRtdn = onMessagePublished("play-rtdn-notifications", async (event) => {
   const messageDataBase64 = event.data && event.data.message && event.data.message.data;
   return handlePlayRtdnNotification({

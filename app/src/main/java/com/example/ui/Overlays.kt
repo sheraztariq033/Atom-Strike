@@ -175,8 +175,10 @@ fun UpgradeDraftOverlay(
     onPause: (() -> Unit)? = null,
     removeAdsOwned: Boolean = false,
     bonusDraftRerolls: Int = 0,
+    isMonetizationBusy: Boolean = false,
     rewardStatusMessage: String? = null,
     isRewardError: Boolean = false,
+    onConsumeBonusDraftReroll: (() -> Unit)? = null,
     onUseBonusDraftReroll: (() -> Unit)? = null,
     onRewardedReroll: (() -> Unit)? = null,
 ) {
@@ -550,12 +552,17 @@ fun UpgradeDraftOverlay(
                     )
                 }
 
-                val bonusRerollButton: (@Composable (Modifier) -> Unit)? =
-                    if (bonusDraftRerolls > 0 && onUseBonusDraftReroll != null) {
+                val effectiveBonusRerollClick = onConsumeBonusDraftReroll ?: onUseBonusDraftReroll
+                val bonusDraftRerollButton: (@Composable (Modifier) -> Unit)? =
+                    if (bonusDraftRerolls > 0 &&
+                        (hud.canRerollDraft || hud.canUseRewardedReroll) &&
+                        effectiveBonusRerollClick != null
+                    ) {
                         { btnModifier ->
                             ScalablePrimaryButton(
                                 text = stringResource(R.string.draft_bonus_reroll_format, bonusDraftRerolls),
-                                onClick = onUseBonusDraftReroll,
+                                onClick = effectiveBonusRerollClick,
+                                enabled = !isMonetizationBusy,
                                 modifier = btnModifier.testTag("draft_bonus_reroll_button"),
                                 icon = Icons.Filled.Refresh,
                                 iconSize = 18.dp,
@@ -564,6 +571,8 @@ fun UpgradeDraftOverlay(
                                     ButtonDefaults.buttonColors(
                                         containerColor = PrototypeGold,
                                         contentColor = ObsidianBackdrop,
+                                        disabledContainerColor = CarbonSurface.copy(alpha = 0.7f),
+                                        disabledContentColor = HudTextMuted,
                                     ),
                                 textStyle = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
@@ -609,7 +618,7 @@ fun UpgradeDraftOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rerollButton(Modifier.fillMaxWidth())
-                        bonusRerollButton?.invoke(Modifier.fillMaxWidth())
+                        bonusDraftRerollButton?.invoke(Modifier.fillMaxWidth())
                         rewardedRerollButton?.invoke(Modifier.fillMaxWidth())
                         skipButton(Modifier.fillMaxWidth())
                     }
@@ -619,7 +628,7 @@ fun UpgradeDraftOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rerollButton(Modifier)
-                        bonusRerollButton?.invoke(Modifier)
+                        bonusDraftRerollButton?.invoke(Modifier)
                         rewardedRerollButton?.invoke(Modifier)
                         skipButton(Modifier)
                     }
@@ -840,6 +849,7 @@ fun HangarOverlay(
     previewedShip: DefenseShip,
     previewedSkin: SiloSkin,
     initialTab: HangarTab = HangarTab.SHIPS,
+    cloudOwnedSkins: Set<String> = emptySet(),
     onPreviewShip: (DefenseShip) -> Unit,
     onUnlockShip: (DefenseShip) -> Unit,
     onEquipShip: (DefenseShip) -> Unit,
@@ -864,11 +874,12 @@ fun HangarOverlay(
             profile.reactorUpgradeRank,
         ) { profile.hangarUpgradesSnapshot() }
     val previewedSkinUnlocked =
-        previewedSkin.isUnlocked(
-            profile.highestWave,
-            profile.totalBossesDefeated,
-            profile.totalKills,
-        )
+        previewedSkin.name in cloudOwnedSkins ||
+            previewedSkin.isUnlocked(
+                profile.highestWave,
+                profile.totalBossesDefeated,
+                profile.totalKills,
+            )
 
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_armory),
@@ -1061,11 +1072,12 @@ fun HangarOverlay(
                         ) {
                             SiloSkin.entries.forEach { skin ->
                                 val unlocked =
-                                    skin.isUnlocked(
-                                        profile.highestWave,
-                                        profile.totalBossesDefeated,
-                                        profile.totalKills,
-                                    )
+                                    skin.name in cloudOwnedSkins ||
+                                        skin.isUnlocked(
+                                            profile.highestWave,
+                                            profile.totalBossesDefeated,
+                                            profile.totalKills,
+                                        )
                                 val isActive = previewedSkin == skin
                                 val swatchColor = Color(skin.armorR, skin.armorG, skin.armorB)
                                 val ringColor = if (isActive) AegisCyan else CarbonBorder
@@ -3232,6 +3244,7 @@ fun GameOverOverlay(
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
     onReturnMenu: () -> Unit,
+    cloudOwnedSkins: Set<String> = emptySet(),
     removeAdsOwned: Boolean = false,
     debriefCoresDoubled: Boolean = false,
     rewardStatusMessage: String? = null,
@@ -3250,15 +3263,23 @@ fun GameOverOverlay(
                 if (stacks > 0) def to stacks else null
             }
         }
+    val cloudUnlockedSkins =
+        remember(cloudOwnedSkins, hud.newlyUnlockedSkins) {
+            SiloSkin.entries.filter { skin ->
+                skin.name in cloudOwnedSkins && skin !in hud.newlyUnlockedSkins
+            }
+        }
     val lockedSkins =
         remember(
             profile.highestWave,
             profile.totalBossesDefeated,
             profile.totalKills,
             hud.newlyUnlockedSkins,
+            cloudOwnedSkins,
         ) {
             SiloSkin.entries.filter { skin ->
-                !skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills) &&
+                skin.name !in cloudOwnedSkins &&
+                    !skin.isUnlocked(profile.highestWave, profile.totalBossesDefeated, profile.totalKills) &&
                     skin !in hud.newlyUnlockedSkins
             }
         }
@@ -3673,6 +3694,75 @@ fun GameOverOverlay(
                                                             colors =
                                                                 ButtonDefaults.buttonColors(
                                                                     containerColor = SupplyEmerald,
+                                                                    contentColor = ObsidianBackdrop,
+                                                                    disabledContainerColor = CarbonSurface,
+                                                                    disabledContentColor = SupplyEmerald,
+                                                                ),
+                                                            textStyle = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (cloudUnlockedSkins.isNotEmpty()) {
+                                        Surface(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("debrief_cloud_owned_skins_card"),
+                                            color = AegisCyan.copy(alpha = 0.10f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.55f)),
+                                        ) {
+                                            Column(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.debrief_owned_skins_label),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AegisCyan,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                cloudUnlockedSkins.forEach { skin ->
+                                                    val isEquipped = profile.selectedSkinName == skin.name
+                                                    Row(
+                                                        modifier =
+                                                            Modifier
+                                                                .fillMaxWidth()
+                                                                .testTag("debrief_unlocked_skin_${skin.name.lowercase()}"),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        Text(
+                                                            text = skin.displayName,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            color = HudTextPrimary,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        val equipLabel =
+                                                            if (isEquipped) {
+                                                                stringResource(R.string.equipped)
+                                                            } else {
+                                                                stringResource(R.string.equip_now)
+                                                            }
+                                                        ScalablePrimaryButton(
+                                                            text = equipLabel,
+                                                            onClick = { onEquipSkin(skin) },
+                                                            enabled = !isEquipped,
+                                                            modifier = Modifier.testTag("debrief_equip_skin_${skin.name.lowercase()}"),
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            colors =
+                                                                ButtonDefaults.buttonColors(
+                                                                    containerColor = AegisCyan,
                                                                     contentColor = ObsidianBackdrop,
                                                                     disabledContainerColor = CarbonSurface,
                                                                     disabledContentColor = SupplyEmerald,
