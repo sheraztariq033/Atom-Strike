@@ -336,6 +336,23 @@ class GameViewModel internal constructor(
     ) {
         _savedCheckpoint.value = null
         val dailyOpEpochDay = simulation.activeDailyOperation?.epochDay
+        val cloudRunId = _hudState.value.runId.ifBlank { "run_$runId" }
+        val earnedDebriefCores =
+            if (score <= 0 && wave <= 1 && kills <= 0) {
+                0
+            } else {
+                (wave * 25 + kills * 2 + bossesDefeated * 60).coerceAtLeast(25)
+            }
+        if (earnedDebriefCores > 0) {
+            launchPersistence("claimRunDebriefCores") {
+                monetizationGateway.claimRunDebriefCores(
+                    runId = cloudRunId,
+                    wave = wave,
+                    kills = kills,
+                    bossesDefeated = bossesDefeated,
+                )
+            }
+        }
         launchPersistence("recordCompletedRun") {
             repository.clearCheckpoint()
             val result =
@@ -549,6 +566,37 @@ class GameViewModel internal constructor(
 
     fun dismissMonetizationStatus() {
         monetizationGateway.clearStatusMessage()
+    }
+
+    private var bonusDraftRerollRunId: String = ""
+    private var bonusDraftRerollStep: Int = 0
+    private var bonusDraftRerollInFlight: Boolean = false
+
+    fun useBonusDraftReroll() {
+        if (bonusDraftRerollInFlight) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        val runId = _hudState.value.runId.ifBlank { "run_0" }
+        if (runId != bonusDraftRerollRunId) {
+            bonusDraftRerollRunId = runId
+            bonusDraftRerollStep = 0
+        }
+        val nextStep = bonusDraftRerollStep + 1
+        bonusDraftRerollInFlight = true
+        viewModelScope.launch {
+            try {
+                val outcome =
+                    monetizationGateway.consumeBonusDraftReroll(
+                        runId = runId,
+                        draftStep = nextStep,
+                    )
+                if (outcome is RewardOutcome.Granted) {
+                    bonusDraftRerollStep = nextStep
+                    simulation.grantBonusDraftReroll()
+                }
+            } finally {
+                bonusDraftRerollInFlight = false
+            }
+        }
     }
 
     fun requestRewardedDraftReroll(activity: Activity?) {

@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -21,6 +22,22 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val envProps =
+            Properties().apply {
+                rootProject
+                    .file(".env.example")
+                    .takeIf { it.exists() }
+                    ?.inputStream()
+                    ?.use { load(it) }
+                rootProject
+                    .file(".env")
+                    .takeIf { it.exists() }
+                    ?.inputStream()
+                    ?.use { load(it) }
+            }
+        manifestPlaceholders["ADMOB_APP_ID"] =
+            envProps.getProperty("ADMOB_APP_ID")?.trim().orEmpty()
     }
 
     // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -95,6 +112,90 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+val verifyReleaseMonetizationConfig =
+    tasks.register("verifyReleaseMonetizationConfig") {
+        group = "verification"
+        description = "Fails release builds if test AdMob IDs or placeholder Firebase credentials remain."
+        val envFile = rootProject.file(".env")
+        val envExampleFile = rootProject.file(".env.example")
+        val releaseGoogleServicesFile = project.file("src/release/google-services.json")
+        val mergedManifestFile =
+            layout.buildDirectory.file(
+                "intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml",
+            )
+
+        doLast {
+            val testAdMobPrefix = "ca-app-pub-3940256099942544"
+            val placeholderFirebaseMarkers =
+                listOf(
+                    "atom-strike-dev",
+                    "atomstrikewebclientplaceholder",
+                    "AIzaSyAtomStrikeDevPlaceholderKey",
+                )
+            val errors = mutableListOf<String>()
+
+            val props = Properties()
+            if (envExampleFile.exists()) {
+                envExampleFile.inputStream().use { props.load(it) }
+            }
+            if (envFile.exists()) {
+                envFile.inputStream().use { props.load(it) }
+            }
+            val requiredAdMobKeys =
+                listOf(
+                    "ADMOB_APP_ID",
+                    "ADMOB_REWARDED_REVIVE_AD_UNIT_ID",
+                    "ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID",
+                    "ADMOB_REWARDED_REROLL_AD_UNIT_ID",
+                )
+            for (key in requiredAdMobKeys) {
+                val value = props.getProperty(key)?.trim().orEmpty()
+                if (value.isBlank()) {
+                    errors.add("Missing $key in .env for release build.")
+                } else if (value.contains(testAdMobPrefix)) {
+                    errors.add(
+                        "$key still contains Google test AdMob ID ($value). Configure production AdMob IDs in .env.",
+                    )
+                }
+            }
+
+            if (!releaseGoogleServicesFile.exists()) {
+                errors.add(
+                    "Missing ${releaseGoogleServicesFile.path}. Provide a production Firebase google-services.json for release builds.",
+                )
+            } else {
+                val googleServicesJson = releaseGoogleServicesFile.readText()
+                for (marker in placeholderFirebaseMarkers) {
+                    if (googleServicesJson.contains(marker, ignoreCase = true)) {
+                        errors.add(
+                            "app/src/release/google-services.json contains placeholder Firebase value '$marker'.",
+                        )
+                    }
+                }
+            }
+
+            val manifest = mergedManifestFile.get().asFile
+            if (manifest.exists() && manifest.readText().contains(testAdMobPrefix)) {
+                errors.add(
+                    "Merged release AndroidManifest.xml contains Google test AdMob ID ($testAdMobPrefix).",
+                )
+            }
+
+            if (errors.isNotEmpty()) {
+                throw GradleException(
+                    "Release monetization configuration check failed:\n - " + errors.joinToString("\n - "),
+                )
+            }
+        }
+    }
+
+tasks
+    .matching {
+        it.name == "preReleaseBuild" || it.name == "assembleRelease" || it.name == "bundleRelease"
+    }.configureEach {
+        dependsOn(verifyReleaseMonetizationConfig)
+    }
+
 spotless {
     kotlin {
         target("src/**/*.kt")
@@ -144,6 +245,7 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.googleid)
+    implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.firebase.appcheck.recaptcha)
     implementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.config)

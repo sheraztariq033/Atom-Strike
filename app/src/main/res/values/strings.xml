@@ -145,6 +145,7 @@
     <string name="shop_server_verified">SERVER VERIFIED</string>
     <string name="draft_rewarded_reroll">WATCH AD · +1 REROLL</string>
     <string name="draft_instant_reroll">INSTANT REROLL (AD-FREE)</string>
+    <string name="draft_bonus_reroll_format">STARTER REROLL (%1$d)</string>
     <string name="gameover_second_wind">SECOND WIND REVIVE</string>
     <string name="gameover_double_cores">2X ATOM CORES</string>
     <string name="gameover_cores_doubled">2X CORES CLAIMED</string>

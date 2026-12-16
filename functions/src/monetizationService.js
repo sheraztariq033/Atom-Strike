@@ -273,6 +273,147 @@ async function handleAdmobSsvCallback({
   };
 }
 
+const MAX_DEBRIEF_CORES = 2500;
+const MAX_REASONABLE_WAVE = 500;
+const MAX_REASONABLE_KILLS = 50000;
+const MAX_REASONABLE_BOSSES = 200;
+
+function computeDebriefAtomCores({ wave, kills, bossesDefeated }) {
+  if (wave <= 0 && kills <= 0 && bossesDefeated <= 0) {
+    return 0;
+  }
+  const waveBonus = wave * 25;
+  const killBonus = kills * 2;
+  const bossBonus = bossesDefeated * 60;
+  const raw = Math.max(25, waveBonus + killBonus + bossBonus);
+  return Math.min(raw, MAX_DEBRIEF_CORES);
+}
+
+/**
+ * Validates run debrief telemetry against the server-side debrief formula cap,
+ * enforces runId idempotency in users/{uid}/run_rewards/{runId}, and credits wallet.atomCores.
+ */
+async function claimRunDebriefCores({
+  uid,
+  runId,
+  wave,
+  kills,
+  bossesDefeated,
+  store,
+  nowMs = Date.now(),
+}) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  if (!runId || typeof runId !== "string" || runId.trim().length === 0 || runId.length > 128) {
+    return { verified: false, code: "INVALID_RUN_ID", reason: "A valid runId is required." };
+  }
+  const normalizedRunId = runId.trim();
+  const parsedWave = Number(wave);
+  const parsedKills = Number(kills);
+  const parsedBosses = Number(bossesDefeated);
+
+  if (
+    !Number.isInteger(parsedWave) ||
+    !Number.isInteger(parsedKills) ||
+    !Number.isInteger(parsedBosses) ||
+    parsedWave < 0 ||
+    parsedKills < 0 ||
+    parsedBosses < 0 ||
+    parsedWave > MAX_REASONABLE_WAVE ||
+    parsedKills > MAX_REASONABLE_KILLS ||
+    parsedBosses > MAX_REASONABLE_BOSSES
+  ) {
+    return {
+      verified: false,
+      code: "INVALID_RUN_STATS",
+      reason: "Run telemetry values are out of valid bounds.",
+    };
+  }
+
+  const coresToGrant = computeDebriefAtomCores({
+    wave: parsedWave,
+    kills: parsedKills,
+    bossesDefeated: parsedBosses,
+  });
+  if (coresToGrant <= 0) {
+    return { verified: false, code: "NO_CORES_EARNED", reason: "No debrief Atom Cores earned for this run." };
+  }
+
+  return store.claimRunDebriefCores({
+    uid,
+    runId: normalizedRunId,
+    wave: parsedWave,
+    kills: parsedKills,
+    bossesDefeated: parsedBosses,
+    coresToGrant,
+    nowMs,
+  });
+}
+
+/**
+ * Verifies Remove Ads Pass entitlement in Firestore, enforces runId idempotency,
+ * and credits the matching 2x debrief bonus Atom Cores.
+ */
+async function claimRemoveAdsDoubleCores({
+  uid,
+  runId,
+  baseDebriefCores = 0,
+  store,
+  nowMs = Date.now(),
+}) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  if (!runId || typeof runId !== "string" || runId.trim().length === 0 || runId.length > 128) {
+    return { verified: false, code: "INVALID_RUN_ID", reason: "A valid runId is required." };
+  }
+  const normalizedRunId = runId.trim();
+  const parsedFallbackCores = Number(baseDebriefCores) || 0;
+  if (!Number.isFinite(parsedFallbackCores) || parsedFallbackCores < 0) {
+    return { verified: false, code: "INVALID_AMOUNT", reason: "Invalid debrief Atom Cores amount." };
+  }
+  const cappedFallbackCores = Math.min(Math.floor(parsedFallbackCores), MAX_DEBRIEF_CORES);
+
+  return store.claimRemoveAdsDoubleCores({
+    uid,
+    runId: normalizedRunId,
+    fallbackCores: cappedFallbackCores,
+    maxDebriefCores: MAX_DEBRIEF_CORES,
+    nowMs,
+  });
+}
+
+/**
+ * Atomically decrements wallet.bonusDraftRerolls by one when at least one reroll exists,
+ * using (runId, draftStep) for idempotency.
+ */
+async function consumeBonusDraftReroll({
+  uid,
+  runId,
+  draftStep,
+  store,
+  nowMs = Date.now(),
+}) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  if (!runId || typeof runId !== "string" || runId.trim().length === 0 || runId.length > 128) {
+    return { verified: false, code: "INVALID_RUN_ID", reason: "A valid runId is required." };
+  }
+  const parsedStep = Number(draftStep);
+  if (!Number.isInteger(parsedStep) || parsedStep < 0) {
+    return { verified: false, code: "INVALID_DRAFT_STEP", reason: "A non-negative integer draftStep is required." };
+  }
+
+  return store.consumeBonusDraftReroll({
+    uid,
+    runId: runId.trim(),
+    draftStep: parsedStep,
+    nowMs,
+  });
+}
+
 /**
  * Atomically spends Atom Cores on the server to unlock a Silo Skin entitlement.
  */
@@ -290,9 +431,14 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
 module.exports = {
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
+  MAX_DEBRIEF_CORES,
+  computeDebriefAtomCores,
   hashPurchaseToken,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
   spendAtomCoresForSkin,
+  claimRunDebriefCores,
+  claimRemoveAdsDoubleCores,
+  consumeBonusDraftReroll,
 };

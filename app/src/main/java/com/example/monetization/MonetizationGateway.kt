@@ -82,6 +82,35 @@ interface MonetizationGateway {
         baseDebriefCores: Int = 0,
     ): RewardOutcome
 
+    /**
+     * Credits base debrief Atom Cores for a completed run via the server-authoritative
+     * `claimRunDebriefCores` Cloud Function and persists the updated wallet to Room.
+     */
+    suspend fun claimRunDebriefCores(
+        runId: String,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+    ): ServerWalletMutationResult
+
+    /**
+     * Credits 2x debrief Atom Cores for Remove Ads Pass owners via the server-authoritative
+     * `claimRemoveAdsDoubleCores` Cloud Function and persists the updated wallet to Room.
+     */
+    suspend fun claimRemoveAdsDoubleCores(
+        runId: String,
+        baseDebriefCores: Int,
+    ): RewardOutcome
+
+    /**
+     * Consumes one Starter Kit bonus draft reroll via the server-authoritative
+     * `consumeBonusDraftReroll` Cloud Function and persists the updated wallet to Room.
+     */
+    suspend fun consumeBonusDraftReroll(
+        runId: String,
+        draftStep: Int,
+    ): RewardOutcome
+
     fun clearStatusMessage()
 
     fun release()

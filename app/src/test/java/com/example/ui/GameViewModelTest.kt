@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
@@ -12,15 +13,24 @@ import com.example.data.HighScoreDao
 import com.example.data.HighScoreRecord
 import com.example.data.RunSaveResult
 import com.example.data.SiloSkin
+import com.example.monetization.MonetizationGateway
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
+import com.example.monetization.RewardOutcome
+import com.example.monetization.RewardedPlacement
+import com.example.monetization.ServerWalletMutationResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -297,6 +307,149 @@ class GameViewModelTest {
 
             assertEquals(listOf(false, true), repo.sfxWriteHistory)
             assertEquals(listOf(false), repo.hapticsWriteHistory)
+
+            viewModel.soundEngine.release()
+        }
+
+    private class FakeMonetizationGateway(
+        initialRerolls: Int = 3,
+    ) : MonetizationGateway {
+        private val _uiState =
+            MutableStateFlow(
+                MonetizationUiState(
+                    initialized = true,
+                    isOnline = true,
+                    isSignedIn = true,
+                    uid = "pilot-vm-1",
+                    atomCores = 100,
+                    bonusDraftRerolls = initialRerolls,
+                ),
+            )
+        override val uiState: StateFlow<MonetizationUiState> = _uiState.asStateFlow()
+
+        val debriefClaimCalls = mutableListOf<String>()
+        val rerollConsumeSteps = mutableListOf<Pair<String, Int>>()
+
+        override suspend fun initializePostFirstFrame() = Unit
+
+        override suspend fun signInOrSyncWithGoogle(activity: Activity?): Boolean = true
+
+        override suspend fun syncCloudEntitlements(): Boolean = true
+
+        override suspend fun purchaseProduct(
+            activity: Activity?,
+            productId: String,
+        ): PurchaseOutcome = PurchaseOutcome.Failed("Unused")
+
+        override suspend fun verifyPlayPurchaseToken(
+            productId: String,
+            purchaseToken: String,
+            orderId: String?,
+        ): PurchaseOutcome = PurchaseOutcome.Failed("Unused")
+
+        override suspend fun requestRewardedPlacement(
+            activity: Activity?,
+            placement: RewardedPlacement,
+            runId: String,
+            baseDebriefCores: Int,
+        ): RewardOutcome = RewardOutcome.FailedClosed(placement, "Unused")
+
+        override suspend fun claimRunDebriefCores(
+            runId: String,
+            wave: Int,
+            kills: Int,
+            bossesDefeated: Int,
+        ): ServerWalletMutationResult {
+            debriefClaimCalls.add(runId)
+            val cores = (wave * 25 + kills * 2 + bossesDefeated * 60).coerceIn(25, 2500)
+            _uiState.value = _uiState.value.copy(atomCores = _uiState.value.atomCores + cores)
+            return ServerWalletMutationResult.Success(
+                code = "DEBRIEF_CORES_CREDITED",
+                message = "Credited",
+                coresAwarded = cores,
+            )
+        }
+
+        override suspend fun claimRemoveAdsDoubleCores(
+            runId: String,
+            baseDebriefCores: Int,
+        ): RewardOutcome = RewardOutcome.FailedClosed(RewardedPlacement.DOUBLE_DEBRIEF_CORES, "Unused")
+
+        override suspend fun consumeBonusDraftReroll(
+            runId: String,
+            draftStep: Int,
+        ): RewardOutcome {
+            if (_uiState.value.bonusDraftRerolls <= 0) {
+                return RewardOutcome.FailedClosed(RewardedPlacement.BONUS_DRAFT_REROLL, "None left")
+            }
+            rerollConsumeSteps.add(runId to draftStep)
+            _uiState.value = _uiState.value.copy(bonusDraftRerolls = _uiState.value.bonusDraftRerolls - 1)
+            return RewardOutcome.Granted(
+                placement = RewardedPlacement.BONUS_DRAFT_REROLL,
+                instantClaim = true,
+                message = "Starter Kit reroll used",
+            )
+        }
+
+        override fun clearStatusMessage() = Unit
+
+        override fun release() = Unit
+    }
+
+    @Test
+    fun `onRunEnded credits debrief cores and useBonusDraftReroll decrements rerolls and deals fresh upgrades`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val gateway = FakeMonetizationGateway(initialRerolls = 3)
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    monetizationGatewayProvider = { gateway },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            // 1. Completing a run credits base debrief Atom Cores once per runId
+            viewModel.onRunEnded(
+                runId = 7L,
+                score = 4200,
+                wave = 4,
+                kills = 25,
+                bossesDefeated = 1,
+                difficulty = DifficultyMode.STANDARD,
+                skin = SiloSkin.DESERT_VANGUARD,
+                map = BattleMap.NEW_YORK,
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, gateway.debriefClaimCalls.size)
+            assertEquals(100 + (4 * 25 + 25 * 2 + 60), viewModel.monetizationState.value.atomCores)
+
+            // 2. Using a Starter Kit bonus draft reroll decrements count and refreshes the 3 choices
+            viewModel.simulation.startNewRun()
+            viewModel.simulation.drainPendingCommands()
+            viewModel.simulation.enterUpgradeDraftForTest(rerolls = 0)
+            val initialIds =
+                viewModel.hudState.value.upgradeChoices
+                    .map { it.id }
+                    .toSet()
+
+            viewModel.useBonusDraftReroll()
+            advanceUntilIdle()
+            viewModel.simulation.drainPendingCommands()
+
+            assertEquals(2, viewModel.monetizationState.value.bonusDraftRerolls)
+            assertEquals(1, gateway.rerollConsumeSteps.size)
+            val updatedIds =
+                viewModel.hudState.value.upgradeChoices
+                    .map { it.id }
+                    .toSet()
+            assertEquals(3, updatedIds.size)
+            assertNotEquals(initialIds, updatedIds)
 
             viewModel.soundEngine.release()
         }

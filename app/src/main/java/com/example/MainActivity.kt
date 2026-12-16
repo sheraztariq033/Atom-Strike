@@ -483,8 +483,10 @@ internal fun AtomStrikeScreen(
                         onSkip = viewModel::skipUpgradeDraft,
                         onPause = viewModel::togglePause,
                         removeAdsOwned = monetization.removeAdsOwned,
+                        bonusDraftRerolls = monetization.bonusDraftRerolls,
                         rewardStatusMessage = monetization.statusMessage,
                         isRewardError = monetization.isErrorMessage,
+                        onUseBonusDraftReroll = viewModel::useBonusDraftReroll,
                         onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) },
                     )
                 }
@@ -690,8 +692,10 @@ private fun UpgradeDraftHost(
     onSkip: () -> Unit,
     onPause: () -> Unit,
     removeAdsOwned: Boolean = false,
+    bonusDraftRerolls: Int = 0,
     rewardStatusMessage: String? = null,
     isRewardError: Boolean = false,
+    onUseBonusDraftReroll: (() -> Unit)? = null,
     onRewardedReroll: (() -> Unit)? = null,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -702,8 +706,10 @@ private fun UpgradeDraftHost(
         onSkip = onSkip,
         onPause = onPause,
         removeAdsOwned = removeAdsOwned,
+        bonusDraftRerolls = bonusDraftRerolls,
         rewardStatusMessage = rewardStatusMessage,
         isRewardError = isRewardError,
+        onUseBonusDraftReroll = onUseBonusDraftReroll,
         onRewardedReroll = onRewardedReroll,
     )
 }
