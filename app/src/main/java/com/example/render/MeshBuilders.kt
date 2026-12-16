@@ -143,6 +143,53 @@ object BakedTransformMatrix {
     }
 }
 
+private class DynamicMeshBuffer(
+    private val vertexFloats: Int,
+    initialVertexCapacity: Int,
+    initialIndexCapacity: Int,
+) {
+    var vertData = FloatArray(initialVertexCapacity * vertexFloats)
+        private set
+    var vertFloatCount = 0
+    var idxData = IntArray(initialIndexCapacity)
+        private set
+    var idxCount = 0
+        private set
+
+    val vertexCount: Int get() = vertFloatCount / vertexFloats
+    val indexCount: Int get() = idxCount
+
+    fun isEmpty(): Boolean = idxCount == 0
+
+    fun ensureVertexCapacity(neededFloats: Int) {
+        if (neededFloats <= vertData.size) return
+        var newCap = vertData.size.coerceAtLeast(vertexFloats * 64)
+        while (newCap < neededFloats) newCap *= 2
+        vertData = vertData.copyOf(newCap)
+    }
+
+    fun ensureIndexCapacity(neededIndices: Int) {
+        if (neededIndices <= idxData.size) return
+        var newCap = idxData.size.coerceAtLeast(256)
+        while (newCap < neededIndices) newCap *= 2
+        idxData = idxData.copyOf(newCap)
+    }
+
+    fun appendOffsetIndices(
+        srcIndices: IntArray,
+        baseVertex: Int,
+    ) {
+        ensureIndexCapacity(idxCount + srcIndices.size)
+        var iOut = idxCount
+        for (i in srcIndices.indices) {
+            idxData[iOut++] = baseVertex + srcIndices[i]
+        }
+        idxCount = iOut
+    }
+
+    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+}
+
 /**
  * CPU builder that merges static PBR sub-parts into a single world-space vertex/index buffer.
  * Vertex layout (17 floats): pos(3), normal(3), uv(2), albedo(3), emissive(3), material(3: metallic, roughness, texMix).
@@ -152,17 +199,14 @@ class StaticPbrMeshBuilder(
     initialVertexCapacity: Int = 1024,
     initialIndexCapacity: Int = 2048,
 ) {
-    private var vertData = FloatArray(initialVertexCapacity * VERTEX_FLOATS)
-    private var vertFloatCount = 0
-    private var idxData = IntArray(initialIndexCapacity)
-    private var idxCount = 0
+    private val buffer = DynamicMeshBuffer(VERTEX_FLOATS, initialVertexCapacity, initialIndexCapacity)
     var partCount: Int = 0
         private set
 
-    val vertexCount: Int get() = vertFloatCount / VERTEX_FLOATS
-    val indexCount: Int get() = idxCount
+    val vertexCount: Int get() = buffer.vertexCount
+    val indexCount: Int get() = buffer.indexCount
 
-    fun isEmpty(): Boolean = idxCount == 0
+    fun isEmpty(): Boolean = buffer.isEmpty()
 
     fun addPart(
         raw: RawMeshData,
@@ -179,11 +223,10 @@ class StaticPbrMeshBuilder(
     ) {
         val srcVerts = raw.vertices
         val srcVertCount = srcVerts.size / 8
-        val srcIndices = raw.indices
         val baseVertex = vertexCount
 
-        ensureVertexCapacity(vertFloatCount + srcVertCount * VERTEX_FLOATS)
-        ensureIndexCapacity(idxCount + srcIndices.size)
+        buffer.ensureVertexCapacity(buffer.vertFloatCount + srcVertCount * VERTEX_FLOATS)
+        val vertData = buffer.vertData
 
         val m0 = modelMatrix[0]
         val m1 = modelMatrix[1]
@@ -198,7 +241,7 @@ class StaticPbrMeshBuilder(
         val m13 = modelMatrix[13]
         val m14 = modelMatrix[14]
 
-        var out = vertFloatCount
+        var out = buffer.vertFloatCount
         var src = 0
         for (v in 0 until srcVertCount) {
             val px = srcVerts[src]
@@ -240,36 +283,18 @@ class StaticPbrMeshBuilder(
             vertData[out++] = roughness
             vertData[out++] = texMix
         }
-        vertFloatCount = out
+        buffer.vertFloatCount = out
 
-        var iOut = idxCount
-        for (i in srcIndices.indices) {
-            idxData[iOut++] = baseVertex + srcIndices[i]
-        }
-        idxCount = iOut
+        buffer.appendOffsetIndices(raw.indices, baseVertex)
         partCount++
     }
 
-    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+    fun toRawMeshData(): RawMeshData = buffer.toRawMeshData()
 
     fun build(): GlMesh? {
         if (isEmpty()) return null
         val raw = toRawMeshData()
         return MeshBuilders.uploadStaticPbrMesh(raw.vertices, raw.indices)
-    }
-
-    private fun ensureVertexCapacity(needed: Int) {
-        if (needed <= vertData.size) return
-        var newCap = vertData.size.coerceAtLeast(VERTEX_FLOATS * 64)
-        while (newCap < needed) newCap *= 2
-        vertData = vertData.copyOf(newCap)
-    }
-
-    private fun ensureIndexCapacity(needed: Int) {
-        if (needed <= idxData.size) return
-        var newCap = idxData.size.coerceAtLeast(256)
-        while (newCap < needed) newCap *= 2
-        idxData = idxData.copyOf(newCap)
     }
 
     companion object {
@@ -285,17 +310,14 @@ class StaticShadowMeshBuilder(
     initialVertexCapacity: Int = 512,
     initialIndexCapacity: Int = 1024,
 ) {
-    private var vertData = FloatArray(initialVertexCapacity * VERTEX_FLOATS)
-    private var vertFloatCount = 0
-    private var idxData = IntArray(initialIndexCapacity)
-    private var idxCount = 0
+    private val buffer = DynamicMeshBuffer(VERTEX_FLOATS, initialVertexCapacity, initialIndexCapacity)
     var discCount: Int = 0
         private set
 
-    val vertexCount: Int get() = vertFloatCount / VERTEX_FLOATS
-    val indexCount: Int get() = idxCount
+    val vertexCount: Int get() = buffer.vertexCount
+    val indexCount: Int get() = buffer.indexCount
 
-    fun isEmpty(): Boolean = idxCount == 0
+    fun isEmpty(): Boolean = buffer.isEmpty()
 
     fun addShadowDisc(
         rawDisc: RawMeshData,
@@ -307,14 +329,13 @@ class StaticShadowMeshBuilder(
     ) {
         val srcVerts = rawDisc.vertices
         val srcVertCount = srcVerts.size / 8
-        val srcIndices = rawDisc.indices
         val baseVertex = vertexCount
 
-        ensureVertexCapacity(vertFloatCount + srcVertCount * VERTEX_FLOATS)
-        ensureIndexCapacity(idxCount + srcIndices.size)
+        buffer.ensureVertexCapacity(buffer.vertFloatCount + srcVertCount * VERTEX_FLOATS)
+        val vertData = buffer.vertData
 
         val ty = groundY + 0.06f
-        var out = vertFloatCount
+        var out = buffer.vertFloatCount
         var src = 0
         for (v in 0 until srcVertCount) {
             val px = srcVerts[src]
@@ -332,36 +353,18 @@ class StaticShadowMeshBuilder(
             vertData[out++] = tv
             vertData[out++] = opacity
         }
-        vertFloatCount = out
+        buffer.vertFloatCount = out
 
-        var iOut = idxCount
-        for (i in srcIndices.indices) {
-            idxData[iOut++] = baseVertex + srcIndices[i]
-        }
-        idxCount = iOut
+        buffer.appendOffsetIndices(rawDisc.indices, baseVertex)
         discCount++
     }
 
-    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+    fun toRawMeshData(): RawMeshData = buffer.toRawMeshData()
 
     fun build(): GlMesh? {
         if (isEmpty()) return null
         val raw = toRawMeshData()
         return MeshBuilders.uploadStaticShadowMesh(raw.vertices, raw.indices)
-    }
-
-    private fun ensureVertexCapacity(needed: Int) {
-        if (needed <= vertData.size) return
-        var newCap = vertData.size.coerceAtLeast(VERTEX_FLOATS * 64)
-        while (newCap < needed) newCap *= 2
-        vertData = vertData.copyOf(newCap)
-    }
-
-    private fun ensureIndexCapacity(needed: Int) {
-        if (needed <= idxData.size) return
-        var newCap = idxData.size.coerceAtLeast(256)
-        while (newCap < needed) newCap *= 2
-        idxData = idxData.copyOf(newCap)
     }
 
     companion object {
@@ -1311,9 +1314,11 @@ object StaticSceneryBaker {
 }
 
 object MeshBuilders {
-    private fun uploadMesh(
+    private fun uploadIndexedMesh(
         vertices: FloatArray,
         indices: IntArray,
+        vertexFloats: Int,
+        vararg attributeSizes: Int,
     ): GlMesh {
         val vaos = IntArray(1)
         val vbos = IntArray(1)
@@ -1346,117 +1351,33 @@ object MeshBuilders {
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
         GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
 
-        val stride = 8 * 4 // 3 pos + 3 normal + 2 uv
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+        val stride = vertexFloats * 4
+        var floatOffset = 0
+        for (location in attributeSizes.indices) {
+            val size = attributeSizes[location]
+            GLES30.glEnableVertexAttribArray(location)
+            GLES30.glVertexAttribPointer(location, size, GLES30.GL_FLOAT, false, stride, floatOffset * 4)
+            floatOffset += size
+        }
 
         GLES30.glBindVertexArray(0)
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
+
+    private fun uploadMesh(
+        vertices: FloatArray,
+        indices: IntArray,
+    ): GlMesh = uploadIndexedMesh(vertices, indices, 8, 3, 3, 2)
 
     internal fun uploadStaticPbrMesh(
         vertices: FloatArray,
         indices: IntArray,
-    ): GlMesh {
-        val vaos = IntArray(1)
-        val vbos = IntArray(1)
-        val ibos = IntArray(1)
-        GLES30.glGenVertexArrays(1, vaos, 0)
-        GLES30.glGenBuffers(1, vbos, 0)
-        GLES30.glGenBuffers(1, ibos, 0)
-
-        GLES30.glBindVertexArray(vaos[0])
-
-        val vBuf =
-            ByteBuffer
-                .allocateDirect(vertices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .put(vertices)
-        vBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
-
-        val iBuf =
-            ByteBuffer
-                .allocateDirect(indices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asIntBuffer()
-                .put(indices)
-        iBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
-        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
-
-        val stride = StaticPbrMeshBuilder.VERTEX_FLOATS * 4
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
-        GLES30.glEnableVertexAttribArray(3)
-        GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, stride, 8 * 4)
-        GLES30.glEnableVertexAttribArray(4)
-        GLES30.glVertexAttribPointer(4, 3, GLES30.GL_FLOAT, false, stride, 11 * 4)
-        GLES30.glEnableVertexAttribArray(5)
-        GLES30.glVertexAttribPointer(5, 3, GLES30.GL_FLOAT, false, stride, 14 * 4)
-
-        GLES30.glBindVertexArray(0)
-        return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
-    }
+    ): GlMesh = uploadIndexedMesh(vertices, indices, StaticPbrMeshBuilder.VERTEX_FLOATS, 3, 3, 2, 3, 3, 3)
 
     internal fun uploadStaticShadowMesh(
         vertices: FloatArray,
         indices: IntArray,
-    ): GlMesh {
-        val vaos = IntArray(1)
-        val vbos = IntArray(1)
-        val ibos = IntArray(1)
-        GLES30.glGenVertexArrays(1, vaos, 0)
-        GLES30.glGenBuffers(1, vbos, 0)
-        GLES30.glGenBuffers(1, ibos, 0)
-
-        GLES30.glBindVertexArray(vaos[0])
-
-        val vBuf =
-            ByteBuffer
-                .allocateDirect(vertices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .put(vertices)
-        vBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
-
-        val iBuf =
-            ByteBuffer
-                .allocateDirect(indices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asIntBuffer()
-                .put(indices)
-        iBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
-        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
-
-        val stride = StaticShadowMeshBuilder.VERTEX_FLOATS * 4
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, stride, 3 * 4)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 1, GLES30.GL_FLOAT, false, stride, 5 * 4)
-
-        GLES30.glBindVertexArray(0)
-        return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
-    }
+    ): GlMesh = uploadIndexedMesh(vertices, indices, StaticShadowMeshBuilder.VERTEX_FLOATS, 3, 2, 1)
 
     private fun appendQuadStripIndices(
         indices: MutableList<Int>,
