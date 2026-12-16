@@ -620,6 +620,8 @@ class GameViewModel internal constructor(
         }
         val profile = _careerProfile.value
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val targetMap = StoryCampaignCatalog.chapterForNumber(chapterNumber)?.map ?: _screenRouteState.value.selectedMap
+        syncActiveSettlementBonuses(targetMap)
         simulation.setDifficulty(diff)
         simulation.startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
     }
@@ -677,6 +679,7 @@ class GameViewModel internal constructor(
             activeOp != null -> {
                 soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
                 _activeModal.value = ActiveModal.NONE
+                syncActiveSettlementBonuses(activeOp.map)
                 simulation.startDailyOperation(activeOp)
             }
 
@@ -726,6 +729,7 @@ class GameViewModel internal constructor(
         launchPersistence("clearCheckpoint") {
             repository.clearCheckpoint()
         }
+        syncActiveSettlementBonuses(config.map)
         simulation.startDailyOperation(config)
     }
 
@@ -751,7 +755,7 @@ class GameViewModel internal constructor(
     ) {
         launchPersistence("purchaseSettlementUpgrade") {
             val result = repository.purchaseSettlementUpgrade(map, branch, mode)
-            if (result != null) {
+            if (result is PurchaseResult.Success) {
                 soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.03f)
             }
         }

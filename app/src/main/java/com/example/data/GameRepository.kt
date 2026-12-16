@@ -34,6 +34,8 @@ sealed interface PurchaseResult {
     data object AlreadyUnlocked : PurchaseResult
 
     data object MaxRankReached : PurchaseResult
+
+    data object SettlementNotReclaimed : PurchaseResult
 }
 
 data class DailySyncSnapshot(
@@ -175,7 +177,10 @@ open class GameRepository(
                 val all = ensureSettlementsInitialized()
                 val currentSettlement =
                     all.firstOrNull { it.mapName == map.name }
-                        ?: SettlementProgressEntity(mapName = map.name, isReclaimed = true)
+                        ?: SettlementProgressEntity(
+                            mapName = map.name,
+                            isReclaimed = SettlementCatalog.specFor(map).startingReclaimed,
+                        )
                 val currentLevel = currentSettlement.levelFor(branch)
                 val quote =
                     SettlementUpgradeMath.quoteBulkPurchase(
@@ -185,6 +190,10 @@ open class GameRepository(
                         mode = mode,
                     )
                 when {
+                    !currentSettlement.isReclaimed -> {
+                        PurchaseResult.SettlementNotReclaimed
+                    }
+
                     quote.isMaxed -> {
                         PurchaseResult.MaxRankReached
                     }
@@ -196,9 +205,7 @@ open class GameRepository(
                     else -> {
                         val nextAlloy = (profile.alloyBalance - quote.totalCost).coerceAtLeast(0)
                         val updatedSettlement =
-                            currentSettlement
-                                .copy(isReclaimed = true)
-                                .withBranchLevel(branch, quote.targetLevel)
+                            currentSettlement.withBranchLevel(branch, quote.targetLevel)
                         settlementProgressDao.upsert(updatedSettlement)
                         careerProfileDao.updateHangarUpgrades(
                             alloyBalance = nextAlloy,
@@ -674,7 +681,13 @@ open class GameRepository(
                         it.isUnlocked(before.highestWave, before.totalBossesDefeated, before.totalKills)
                     }.toSet()
 
-            val alloyEarned = calculateAlloyEarned(waveReached, kills, bossesDefeated, difficulty)
+            val baseAlloyEarned = calculateAlloyEarned(waveReached, kills, bossesDefeated, difficulty)
+            val settlementBonuses = SettlementCombatBonuses.fromEntity(settlementProgressDao.getByMap(map.name))
+            val alloyEarned =
+                kotlin.math
+                    .round(baseAlloyEarned * settlementBonuses.alloyRewardMultiplier)
+                    .toInt()
+                    .coerceAtLeast(baseAlloyEarned)
 
             // Advance login streak once per UTC day on first completed run
             val streakWasAlreadyActiveToday = before.lastStreakEpochDay == today

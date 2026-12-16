@@ -1978,7 +1978,16 @@ class AtomStrikeRenderer(
 
         // Stronghold Evolution Tiers (Tier 2..6 architectural progression)
         if (tier >= 2) {
-            // War Citadel twin fortress bastions & lightning spire
+            // Tier 2: Sanctuary Citadel reinforced perimeter buttresses & purified courtyard planters
+            for (side in floatArrayOf(-3.2f, 3.2f)) {
+                setTransform(sx + side, 1.05f, sz - 1.4f, 0f, 1.05f, 1.9f, 1.15f)
+                drawMeshPbr(armoredHullMesh, skin.armorR * 0.90f, skin.armorG * 0.92f, skin.armorB * 0.96f, 0f, 0f, 0f, 0.84f, 0.30f, 0.90f)
+                setTransform(sx + side, 2.20f, sz - 1.4f, 0f, 0.85f, 0.45f, 0.85f)
+                drawMeshPbr(coneMesh, 0.16f, 0.82f, 0.46f, 0.08f, 0.45f, 0.22f, 0.15f, 0.62f, 0.35f)
+            }
+        }
+        if (tier >= 3) {
+            // Tier 3: Overcharged War-Citadel twin fortress bastions & energized orbital lightning spire
             for (side in floatArrayOf(-3.8f, 3.8f)) {
                 setTransform(sx + side, 1.85f, sz + 1.8f, 0f, 1.35f, 3.6f, 1.35f)
                 drawMeshPbr(armoredHullMesh, skin.armorR * 0.85f, skin.armorG * 0.85f, skin.armorB * 0.92f, 0f, 0f, 0f, 0.88f, 0.28f, 0.92f)
@@ -1986,8 +1995,8 @@ class AtomStrikeRenderer(
                 drawMeshPbr(sphereMesh, 0.28f, 0.88f, 1.0f, 0.4f, 1.8f, 2.4f, 0.3f, 0.15f, 0.2f)
             }
         }
-        if (tier >= 3) {
-            // World-Tree / Biosphere Sanctuary emerald canopy & glowing bio-domes
+        if (tier >= 4) {
+            // Tier 4: World-Tree Bio-Sanctuary emerald canopy & glowing bio-domes
             for (side in floatArrayOf(-5.2f, 5.2f)) {
                 setTransform(sx + side, 1.15f, sz - 0.8f, 0f, 1.65f, 1.25f, 1.65f)
                 drawMeshPbr(sphereMesh, 0.18f, 0.86f, 0.56f, 0.18f, 1.15f, 0.65f, 0.35f, 0.18f, 0.4f)
@@ -1995,8 +2004,8 @@ class AtomStrikeRenderer(
             setTransform(sx, 5.2f, sz + 2.4f, t * 18f, 2.2f, 1.35f, 2.2f)
             drawMeshPbr(coneMesh, 0.14f, 0.78f, 0.42f, 0.12f, 0.85f, 0.45f, 0.2f, 0.55f, 0.4f)
         }
-        if (tier >= 4) {
-            // Mobile Walker articulated hex-walker mechanical leg struts
+        if (tier >= 5) {
+            // Tier 5: Titan-Walker Citadel articulated hex-walker mechanical leg struts
             for (i in 0 until 6) {
                 val ang = i * 1.0472f + 0.52f
                 val lx = sx + cos(ang) * 4.9f
@@ -2006,8 +2015,8 @@ class AtomStrikeRenderer(
                 drawMeshPbr(armoredHullMesh, 0.30f, 0.34f, 0.40f, 0.25f, 0.45f, 0.6f, 0.90f, 0.26f, 0.94f)
             }
         }
-        if (tier >= 5) {
-            // Sky Citadel anti-gravity hovering ring & thruster nacelles
+        if (tier >= 6) {
+            // Tier 6: Sky-Bastion Orbital Eden anti-gravity hovering ring & thruster nacelles
             val hoverPulse = 0.75f + 0.25f * sin(t * 5.0f)
             for (i in 0 until 4) {
                 val ang = i * 1.5708f + t * 0.45f
@@ -2652,7 +2661,7 @@ class AtomStrikeRenderer(
         val stunned = e.stunTimer > 0f
         val yawDeg = Math.toDegrees(e.yaw.toDouble()).toFloat()
         val trait = e.eliteTrait
-        val eliteScale = if (trait != null && !e.archetype.isBoss) 1.18f else 1.0f
+        val eliteScale = if (trait != null && !e.isBoss) 1.18f else 1.0f
 
         val emR =
             when {
@@ -3673,7 +3682,7 @@ class AtomStrikeRenderer(
 
                 // 4. Colossus Boss Telegraphed Laser Charge Warning Line
                 for (e in simulation.enemies) {
-                    if (e.archetype.isBoss && e.telegraphTimer > 0f) {
+                    if (e.isBoss && e.telegraphTimer > 0f) {
                         val p = (e.telegraphTimer / 0.75f).coerceIn(0f, 1f)
                         drawBeamSegment(
                             e.x,

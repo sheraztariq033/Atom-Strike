@@ -1047,7 +1047,7 @@ class DynamicEntityBatchBuilder(
         val stunned = e.stunTimer > 0f
         val yawDeg = Math.toDegrees(e.yaw.toDouble()).toFloat()
         val trait = e.eliteTrait
-        val eliteScale = if (trait != null && !e.archetype.isBoss) 1.18f else 1.0f
+        val eliteScale = if (trait != null && !e.isBoss) 1.18f else 1.0f
 
         val emR =
             when {

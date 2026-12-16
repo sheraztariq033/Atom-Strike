@@ -145,20 +145,28 @@ fun EnemyGalleryContent(
     rememberEnemyGalleryPhaseProvider(reducedMotion)
     val allItems =
         remember {
+            fun normalizeGalleryKey(raw: String): String =
+                raw
+                    .trim()
+                    .lowercase(Locale.US)
+                    .removePrefix("the ")
+                    .replace(Regex("[^a-z0-9]+"), "_")
+                    .trim('_')
+
             val archetypeItems =
                 EnemyArchetype.entries.mapIndexed { idx, enemy ->
                     val cat =
                         when {
+                            enemy == EnemyArchetype.MUTANT_STALKER_HOUND || enemy == EnemyArchetype.RADIATION_LEVIATHAN -> {
+                                VillainCategory.MUTANT_CREATURE
+                            }
+
                             enemy.isBoss -> {
                                 VillainCategory.APEX_OVERLORD
                             }
 
                             enemy.isAerial -> {
                                 VillainCategory.AERIAL_ARMADA
-                            }
-
-                            enemy == EnemyArchetype.MUTANT_STALKER_HOUND || enemy == EnemyArchetype.RADIATION_LEVIATHAN -> {
-                                VillainCategory.MUTANT_CREATURE
                             }
 
                             enemy.isCyborg -> {
@@ -208,11 +216,20 @@ fun EnemyGalleryContent(
                         category = cat,
                     )
                 }
+            val seenTestTags = archetypeItems.mapTo(mutableSetOf()) { it.testTagKey.uppercase(Locale.US) }
+            val seenNormalizedNames = archetypeItems.mapTo(mutableSetOf()) { normalizeGalleryKey(it.label) }
+            val seenNormalizedIds = archetypeItems.mapTo(mutableSetOf()) { normalizeGalleryKey(it.testTagKey) }
             val expandedItems =
-                EnemyRosterCatalog.all.map { enemy ->
+                EnemyRosterCatalog.all.mapNotNull { enemy ->
+                    val tagKey = enemy.id.uppercase(Locale.US)
+                    val normId = normalizeGalleryKey(enemy.id)
+                    val normName = normalizeGalleryKey(enemy.name)
+                    if (!seenTestTags.add(tagKey) || !seenNormalizedIds.add(normId) || !seenNormalizedNames.add(normName)) {
+                        return@mapNotNull null
+                    }
                     GalleryItemUi(
                         id = "roster_${enemy.id}",
-                        testTagKey = enemy.id.uppercase(Locale.US),
+                        testTagKey = tagKey,
                         label = enemy.name,
                         roleTag = enemy.tacticalRole.badgeLabel,
                         abilityBadge = enemy.abilityTag,

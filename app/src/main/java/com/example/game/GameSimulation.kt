@@ -610,6 +610,7 @@ class GameSimulation(
     private data class SpawnEntry(
         val archetype: EnemyArchetype,
         val eliteTrait: EliteTrait? = null,
+        val isBoss: Boolean = archetype.isBoss,
     )
 
     // Spawner & wave mutator bookkeeping
@@ -3128,6 +3129,11 @@ class GameSimulation(
         val mortarThreshold = if (heavyBombardment) 0.28f else 0.16f
         val viperThreshold = if (heavyBombardment) 0.44f else 0.36f
         val ironcladThreshold = if (heavyBombardment) 0.64f else 0.58f
+        val viperBandEnd = (viperThreshold + aerialBias).coerceAtMost(0.76f)
+        val viperBandSpan = (viperBandEnd - mortarThreshold).coerceAtLeast(0f)
+        val ironcladBandStart = maxOf(mortarThreshold, viperBandEnd)
+        val ironcladBandEnd = maxOf(ironcladThreshold, ironcladBandStart + 0.12f).coerceAtMost(0.84f)
+        val ironcladBandSpan = (ironcladBandEnd - ironcladBandStart).coerceAtLeast(0f)
 
         val baseEliteRate =
             if (waveNum >= 6) {
@@ -3158,16 +3164,17 @@ class GameSimulation(
                     waveNum >= 4 && r < mortarThreshold * 0.35f -> EnemyArchetype.TESLA_STORM_RIG
                     waveNum >= 3 && r < mortarThreshold * 0.65f -> EnemyArchetype.MORTAR
                     waveNum >= 3 && r < mortarThreshold -> EnemyArchetype.HOVER_DRONE
-                    waveNum >= 4 && r < (viperThreshold + aerialBias) * 0.35f -> EnemyArchetype.VALKYRIE_DREADNOUGHT
-                    waveNum >= 2 && r < (viperThreshold + aerialBias) * 0.6f -> EnemyArchetype.VIPER
-                    waveNum >= 3 && r < (viperThreshold + aerialBias) * 0.8f -> EnemyArchetype.CYBER_SERPENT
-                    waveNum >= 2 && r < (viperThreshold + aerialBias) -> EnemyArchetype.CYBORG_BERSERKER
-                    waveNum >= 4 && r < ironcladThreshold * 0.30f -> EnemyArchetype.MECHA_CENTAUR
-                    r < ironcladThreshold * 0.55f -> EnemyArchetype.IRONCLAD
-                    waveNum >= 3 && r < ironcladThreshold * 0.78f -> EnemyArchetype.GRAVITY_ARCHITECT
-                    r < ironcladThreshold -> EnemyArchetype.CYBORG_SHIELD_GUARD
-                    waveNum >= 2 && r < 0.74f -> EnemyArchetype.MUTANT_STALKER_HOUND
-                    r < 0.85f -> EnemyArchetype.CYBORG_TROOPER
+                    waveNum >= 4 && r < mortarThreshold + viperBandSpan * 0.28f -> EnemyArchetype.VALKYRIE_DREADNOUGHT
+                    waveNum >= 2 && r < mortarThreshold + viperBandSpan * 0.56f -> EnemyArchetype.VIPER
+                    waveNum >= 3 && r < mortarThreshold + viperBandSpan * 0.78f -> EnemyArchetype.CYBER_SERPENT
+                    waveNum >= 2 && r < viperBandEnd -> EnemyArchetype.CYBORG_BERSERKER
+                    waveNum >= 4 && r < ironcladBandStart + ironcladBandSpan * 0.25f -> EnemyArchetype.MECHA_CENTAUR
+                    r < ironcladBandStart + ironcladBandSpan * 0.55f -> EnemyArchetype.IRONCLAD
+                    waveNum >= 5 && r < ironcladBandStart + ironcladBandSpan * 0.78f -> EnemyArchetype.PLASMA_FORGE_TITAN
+                    waveNum >= 3 && r < ironcladBandStart + ironcladBandSpan * 0.78f -> EnemyArchetype.JUGGERNAUT_EXCAVATOR
+                    r < ironcladBandEnd -> EnemyArchetype.CYBORG_SHIELD_GUARD
+                    waveNum >= 2 && r < maxOf(0.74f, ironcladBandEnd + 0.06f) -> EnemyArchetype.MUTANT_STALKER_HOUND
+                    r < maxOf(0.85f, ironcladBandEnd + 0.12f) -> EnemyArchetype.CYBORG_TROOPER
                     else -> EnemyArchetype.ARACHNID
                 }
             val trait = if (i in eliteIndices) traits[runRandom.nextInt(traits.size)] else null
@@ -3175,7 +3182,7 @@ class GameSimulation(
         }
         if (isBossWave) {
             val sectorBoss = SettlementCatalog.specFor(selectedMap).overlordArchetype
-            pendingSpawns.addLast(SpawnEntry(sectorBoss, null))
+            pendingSpawns.addLast(SpawnEntry(sectorBoss, null, isBoss = true))
             if (waveNum >= 10 || excessBudget > 0) {
                 val escortArchetypes = listOf(EnemyArchetype.IRONCLAD, EnemyArchetype.VALKYRIE_DREADNOUGHT)
                 for (escort in escortArchetypes) {
@@ -3239,7 +3246,7 @@ class GameSimulation(
         spawnTimer -= dt
         if (spawnTimer <= 0f) {
             val entry = pendingSpawns.removeFirst()
-            spawnEnemy(entry.archetype, entry.eliteTrait)
+            spawnEnemy(entry.archetype, entry.eliteTrait, entry.isBoss)
             val baseInterval = (1.45f - wave * 0.055f).coerceAtLeast(0.42f)
             val opSpawnMult = activeDailyOperation?.modifier?.spawnRateMult ?: 1.0f
             val surgeMult = if (hasMutator(WaveMutator.SWARM_SURGE)) 0.75f else 1.0f
@@ -3249,23 +3256,35 @@ class GameSimulation(
         }
     }
 
+    private fun isHoverArchetype(archetype: EnemyArchetype): Boolean =
+        archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
+            archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
+            archetype == EnemyArchetype.CHRONO_WEAVER
+
     private fun spawnEnemy(
         archetype: EnemyArchetype,
         eliteTrait: EliteTrait? = null,
+        isBoss: Boolean = archetype.isBoss,
     ) {
         val x =
-            if (archetype.isBoss) {
+            if (isBoss) {
                 runRandom.nextFloat() * 8f - 4f
             } else {
                 runRandom.nextFloat() * 32f - 16f
             }
         val z = if (archetype.isAerial) -44f else runRandom.nextFloat() * -8f - 33f
         val groundY = TerrainHeightfield.getHeight(x, z)
-        val y = if (archetype.isAerial) groundY + 6.5f + runRandom.nextFloat() * 2.2f else groundY
+        val y =
+            when {
+                isHoverArchetype(archetype) -> groundY + 2.4f
+                archetype.isAerial -> groundY + 6.5f + runRandom.nextFloat() * 2.2f
+                else -> groundY
+            }
         val waveScale = 1f + (wave - 1) * 0.16f
         val opArmorMult = activeDailyOperation?.modifier?.armorHpMult ?: 1.0f
         val armorMutatorMult = if (hasMutator(WaveMutator.ARMORED_PLATING)) 1.25f else 1.0f
         val eliteHpMult = eliteTrait?.hpMult ?: 1.0f
+        val bossOverlordHpMult = if (isBoss && !archetype.isBoss) 3.2f else 1.0f
         val evolutionProfile =
             EnemyEvolutionCatalog.computeSectorThreatProfile(
                 map = selectedMap,
@@ -3276,6 +3295,7 @@ class GameSimulation(
         val evoHpMult = if (wave > 1 || settlementBonuses.totalUpgrades > 0) evolutionProfile.hpMultiplier else 1.0f
         val hp =
             archetype.baseHp *
+                bossOverlordHpMult *
                 waveScale *
                 difficulty.enemyHpMultiplier *
                 opArmorMult *
@@ -3296,6 +3316,7 @@ class GameSimulation(
                 attackCooldown = (runRandom.nextFloat() * 1.1f + 0.9f) / waveAttackCadenceMultiplier(wave),
                 strafeSign = if (runRandom.nextBoolean()) 1f else -1f,
                 eliteTrait = eliteTrait,
+                isBoss = isBoss,
             ),
         )
     }
@@ -3670,10 +3691,10 @@ class GameSimulation(
         val it = enemies.iterator()
         while (it.hasNext()) {
             val e = it.next()
-            e.stunTimer = if (e.archetype.isBoss) 3.4f else 5.8f
+            e.stunTimer = if (e.isBoss) 3.4f else 5.8f
             e.freezeTimer = maxOf(e.freezeTimer, 3.5f)
             e.hitFlash = 1f
-            val empDmg = if (e.archetype.isBoss) e.maxHp * 0.14f else e.maxHp * 0.42f
+            val empDmg = if (e.isBoss) e.maxHp * 0.14f else e.maxHp * 0.42f
             e.hp -= empDmg
             spawnFloatingText("EMP -${empDmg.toInt()}", e.x, e.y + 2.2f, e.z, 0xFF2CE6FF)
             if (e.hp <= 0f) {
@@ -3981,7 +4002,7 @@ class GameSimulation(
                 var finalDmg = maxDamage * falloff
                 var isShatterCrit = false
                 if (kind == WarheadKind.CRYO) {
-                    val baseFreeze = if (e.archetype.isBoss) 3.2f else 5.2f
+                    val baseFreeze = if (e.isBoss) 3.2f else 5.2f
                     e.freezeTimer = baseFreeze * selectedMap.cryoBonusMultiplier
                 } else if (e.freezeTimer > 0f) {
                     finalDmg *= 1.55f
@@ -4016,7 +4037,7 @@ class GameSimulation(
                     spawnFloatingText("SHATTER ${finalDmg.toInt()}!", e.x, e.y + 2.4f, e.z, 0xFF2CE6FF, isLarge = true)
                 } else if (isRailCrit) {
                     spawnFloatingText("CRIT ${finalDmg.toInt()}!", e.x, e.y + 2.4f, e.z, 0xFFFFD166, isLarge = true)
-                } else if (e.archetype.isBoss || finalDmg >= 45f) {
+                } else if (e.isBoss || finalDmg >= 45f) {
                     spawnFloatingText("-${finalDmg.toInt()}", e.x, e.y + 2.1f, e.z, 0xFFFF9E2C)
                 }
 
@@ -4065,7 +4086,7 @@ class GameSimulation(
 
         val chargeBase =
             when {
-                e.archetype.isBoss -> 70f
+                e.isBoss -> 70f
                 e.isElite -> 18f
                 else -> 10f
             }
@@ -4075,7 +4096,7 @@ class GameSimulation(
             e.x,
             e.y + 0.6f,
             e.z,
-            if (e.archetype.isBoss) {
+            if (e.isBoss) {
                 8.5f
             } else if (e.isElite) {
                 3.4f
@@ -4092,11 +4113,11 @@ class GameSimulation(
             pendingVolatileBlasts.addLast(floatArrayOf(e.x, e.y, e.z))
         }
 
-        if (e.archetype.isBoss) {
+        if (e.isBoss) {
             bossesDefeated += 1
             triggerCameraShake(1.65f)
             slowMoTimer = 0.65f
-            showCallout("COLOSSUS OBLITERATED! +$gained")
+            showCallout("${e.archetype.label.uppercase()} OBLITERATED! +$gained")
             spawnFloatingText("BOSS SLAIN!", e.x, e.y + 4.5f, e.z, 0xFFFFD166, isLarge = true)
             soundEngine.play(SoundEffect.NUKE, 0.9f, 0.08f)
             soundEngine.triggerHaptic(HapticEvent.ATOM_NUKE)
@@ -4303,7 +4324,27 @@ class GameSimulation(
                     (if (hasMutator(WaveMutator.SWARM_SURGE)) 1.15f else 1.0f) *
                     (e.eliteTrait?.speedMult ?: 1.0f)
             val speed = e.archetype.speed * difficulty.enemySpeedMultiplier * aerialOpMult * speedScale * slowMult * onboardingSpeedMult
-            if (e.archetype.isAerial) {
+            val isHoverUnit = isHoverArchetype(e.archetype)
+            if (isHoverUnit) {
+                if (dist > e.archetype.attackRange) {
+                    val hoverZigZag =
+                        when (e.archetype) {
+                            EnemyArchetype.CHRONO_WEAVER -> sin(worldTime * 3.0f + e.id) * 3.6f * e.strafeSign
+                            EnemyArchetype.GESTALT_SWARM_HIVE -> sin(worldTime * 2.2f + e.id) * 2.8f * e.strafeSign
+                            EnemyArchetype.GRAVITY_ARCHITECT -> sin(worldTime * 1.6f + e.id) * 2.0f * e.strafeSign
+                            else -> 0f
+                        }
+                    e.x =
+                        (e.x + ((dx / dist) * speed + hoverZigZag) * dt).coerceIn(
+                            TerrainHeightfield.PLAYABLE_MIN_X,
+                            TerrainHeightfield.PLAYABLE_MAX_X,
+                        )
+                    e.z += (dz / dist) * speed * dt
+                }
+                val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
+                e.y = gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
+            } else if (e.archetype.isAerial) {
                 val strafe = sin(worldTime * 1.8f + e.id) * 4.5f * e.strafeSign
                 val dirX = dx / dist
                 val dirZ = dz / dist
@@ -4343,10 +4384,6 @@ class GameSimulation(
                             sin(worldTime * 4.2f + e.id) * 3.2f * e.strafeSign
                         }
 
-                        EnemyArchetype.HOVER_DRONE -> {
-                            sin(worldTime * 2.6f + e.id) * 4.0f * e.strafeSign
-                        }
-
                         EnemyArchetype.CYBER_SERPENT, EnemyArchetype.RADIATION_LEVIATHAN -> {
                             sin(worldTime * 3.6f + e.id) * 4.6f *
                                 e.strafeSign
@@ -4354,10 +4391,6 @@ class GameSimulation(
 
                         EnemyArchetype.MUTANT_STALKER_HOUND -> {
                             sin(worldTime * 5.0f + e.id) * 3.4f * e.strafeSign
-                        }
-
-                        EnemyArchetype.CHRONO_WEAVER -> {
-                            sin(worldTime * 3.0f + e.id) * 3.6f * e.strafeSign
                         }
 
                         else -> {
@@ -4372,35 +4405,14 @@ class GameSimulation(
                 e.z += (dz / dist) * speed * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.groundY = gY
-                val isHoverUnit =
-                    e.archetype == EnemyArchetype.HOVER_DRONE ||
-                        e.archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
-                        e.archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
-                        e.archetype == EnemyArchetype.CHRONO_WEAVER
-                e.y =
-                    if (isHoverUnit) {
-                        gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
-                    } else {
-                        gY
-                    }
+                e.y = gY
             } else {
-                val gY = e.groundY
-                val isHoverUnit =
-                    e.archetype == EnemyArchetype.HOVER_DRONE ||
-                        e.archetype == EnemyArchetype.GESTALT_SWARM_HIVE ||
-                        e.archetype == EnemyArchetype.GRAVITY_ARCHITECT ||
-                        e.archetype == EnemyArchetype.CHRONO_WEAVER
-                e.y =
-                    if (isHoverUnit) {
-                        gY + 2.4f + sin(worldTime * 4.0f + e.id) * 0.45f
-                    } else {
-                        gY
-                    }
+                e.y = e.groundY
             }
 
             if (dist <= e.archetype.attackRange + 1.2f) {
                 e.attackCooldown -= dt * slowMult
-                if (e.archetype.isBoss && e.attackCooldown in 0.01f..0.75f) {
+                if (e.isBoss && e.attackCooldown in 0.01f..0.75f) {
                     e.telegraphTimer = 0.75f - e.attackCooldown
                 } else {
                     e.telegraphTimer = 0f
@@ -4440,7 +4452,7 @@ class GameSimulation(
 
     private fun fireEnemyAttack(e: EnemyUnit) {
         val sx = e.x
-        val sy = e.y + if (e.archetype.isBoss) 3.4f else 1.2f
+        val sy = e.y + if (e.isBoss) 3.4f else 1.2f
         val sz = e.z
         val tx = TerrainHeightfield.SILO_X + (runRandom.nextFloat() - 0.5f) * 2.4f
         val ty = 1.6f + runRandom.nextFloat() * 1.4f
@@ -4467,7 +4479,7 @@ class GameSimulation(
                     r = if (isElectric) 0.25f else 1.0f,
                     g = if (isElectric) 0.85f else 0.28f,
                     b = if (isElectric) 1.0f else 0.22f,
-                    width = if (e.archetype.isBoss) 0.42f else 0.20f,
+                    width = if (e.isBoss) 0.42f else 0.20f,
                     duration = 0.28f,
                 ),
             )
@@ -5375,7 +5387,7 @@ class GameSimulation(
     }
 
     fun emitHudNow() {
-        val boss = enemies.firstOrNull { it.archetype.isBoss }
+        val boss = enemies.firstOrNull { it.isBoss }
         val maxCd = computeFireCooldown()
 
         // Project 3D enemy health bars & floating damage popups into [0..1] screen coords
@@ -5384,9 +5396,9 @@ class GameSimulation(
             if (projector != null && phase == GamePhase.PLAYING) {
                 val out = ArrayList<ProjectedEnemyBar>(12)
                 for (e in enemies) {
-                    if (e.hp < e.maxHp || e.freezeTimer > 0f || e.archetype.isBoss || e.isElite) {
+                    if (e.hp < e.maxHp || e.freezeTimer > 0f || e.isBoss || e.isElite) {
                         val yOff =
-                            if (e.archetype.isBoss) {
+                            if (e.isBoss) {
                                 5.8f
                             } else if (e.archetype == EnemyArchetype.IRONCLAD) {
                                 3.1f
@@ -5401,7 +5413,7 @@ class GameSimulation(
                                     screenY = scratchProj[1],
                                     hpFraction = (e.hp / e.maxHp).coerceIn(0f, 1f),
                                     isFrozen = e.freezeTimer > 0f,
-                                    isBoss = e.archetype.isBoss,
+                                    isBoss = e.isBoss,
                                     isElite = e.isElite,
                                     eliteTrait = e.eliteTrait,
                                 ),

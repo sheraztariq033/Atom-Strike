@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -113,6 +114,7 @@ fun EarthGlobeOverlay(
             )
     val selectedTier = selectedEntity.strongholdTierEnum()
     val reducedMotion = LocalReducedMotion.current
+    val currentOnSelectMap by rememberUpdatedState(onSelectMap)
 
     val initialFocus = remember(selectedSpec) { EarthGlobeMath.rotationToFocus(selectedSpec.latDeg, selectedSpec.lonDeg) }
     var rotation by remember { mutableStateOf(initialFocus) }
@@ -263,7 +265,8 @@ fun EarthGlobeOverlay(
                                                 )
                                         },
                                     )
-                                }.pointerInput(specs, rotation, canvasSize) {
+                                }.pointerInput(specs) {
+                                    val hitRadiusPx = 28.dp.toPx()
                                     detectTapGestures { tapOffset ->
                                         val w = canvasSize.width.toFloat()
                                         val h = canvasSize.height.toFloat()
@@ -284,9 +287,9 @@ fun EarthGlobeOverlay(
                                                     )
                                                 GlobePinHitCandidate(spec.map, proj)
                                             }
-                                        val hitMap = EarthGlobeMath.hitTestPin(tapOffset.x, tapOffset.y, pins, hitRadiusPx = 38f)
+                                        val hitMap = EarthGlobeMath.hitTestPin(tapOffset.x, tapOffset.y, pins, hitRadiusPx = hitRadiusPx)
                                         if (hitMap != null) {
-                                            onSelectMap(hitMap)
+                                            currentOnSelectMap(hitMap)
                                         }
                                     }
                                 },
@@ -834,6 +837,7 @@ fun EarthGlobeOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val canUpgrade = selectedEntity.isReclaimed
                         Box(
                             modifier =
                                 Modifier
@@ -841,19 +845,24 @@ fun EarthGlobeOverlay(
                                     .height(38.dp)
                                     .testTag("globe_open_upgrades_button")
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(SupplyEmerald.copy(alpha = 0.18f))
-                                    .border(1.3.dp, SupplyEmerald, RoundedCornerShape(9.dp))
-                                    .clickable { onOpenUpgrades(selectedMap) },
+                                    .background(if (canUpgrade) SupplyEmerald.copy(alpha = 0.18f) else Color(0x331B2635))
+                                    .border(1.3.dp, if (canUpgrade) SupplyEmerald else CarbonBorder, RoundedCornerShape(9.dp))
+                                    .clickable(enabled = canUpgrade) { onOpenUpgrades(selectedMap) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(Icons.Default.Park, contentDescription = null, tint = SupplyEmerald, modifier = Modifier.size(15.dp))
+                                Icon(
+                                    Icons.Default.Park,
+                                    contentDescription = null,
+                                    tint = if (canUpgrade) SupplyEmerald else HudTextMuted,
+                                    modifier = Modifier.size(15.dp),
+                                )
                                 Text(
-                                    text = "UPGRADE & PLANT",
-                                    color = SupplyEmerald,
+                                    text = if (canUpgrade) "UPGRADE & PLANT" else "RECLAIM FIRST",
+                                    color = if (canUpgrade) SupplyEmerald else HudTextMuted,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 0.6.sp,

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +40,7 @@ import com.example.data.StrongholdTier
 import com.example.data.VillainCategory
 import com.example.data.VillainCodexCatalog
 import com.example.game.EarthGlobeMath
+import com.example.game.EnemyUnit
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
@@ -55,6 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -380,6 +383,17 @@ class PostNuclearOverhaulTest {
                 val initial = repo.settlements.first()
                 assertEquals(BattleMap.entries.size, initial.size)
 
+                // Unreclaimed sectors must reject upgrades until reclaimed through combat
+                val blocked =
+                    repo.purchaseSettlementUpgrade(
+                        map = BattleMap.TOKYO,
+                        branch = SettlementBranch.TERRAFORMING_BIODOME,
+                        mode = BulkBuyMode.X10,
+                    )
+                assertTrue("Expected PurchaseResult.SettlementNotReclaimed, got $blocked", blocked is PurchaseResult.SettlementNotReclaimed)
+
+                repo.recordSettlementMissionProgress(BattleMap.TOKYO, waveReached = 9, bossesDefeated = 1)
+
                 val result =
                     repo.purchaseSettlementUpgrade(
                         map = BattleMap.TOKYO,
@@ -387,8 +401,6 @@ class PostNuclearOverhaulTest {
                         mode = BulkBuyMode.X10,
                     )
                 assertTrue("Expected PurchaseResult.Success, got $result", result is PurchaseResult.Success)
-
-                repo.recordSettlementMissionProgress(BattleMap.TOKYO, waveReached = 9, bossesDefeated = 1)
             } finally {
                 migratedDb.close()
             }
@@ -637,5 +649,182 @@ class PostNuclearOverhaulTest {
         composeRule.onNodeWithTag("earth_globe_button").assertIsDisplayed().performClick()
         assertTrue(openedGlobe)
         maybeSaveScreenshot("title_hub.png")
+    }
+
+    @Test
+    fun earthGlobeOverlay_disablesUpgradeCtaForUnreclaimedSector() {
+        var openedUpgrades = false
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF060C16))) {
+                    EarthGlobeOverlay(
+                        selectedMap = BattleMap.TOKYO,
+                        settlements =
+                            mapOf(
+                                BattleMap.TOKYO to
+                                    SettlementProgressEntity(
+                                        mapName = BattleMap.TOKYO.name,
+                                        isReclaimed = false,
+                                    ),
+                            ),
+                        alloyBalance = 5_000,
+                        onSelectMap = {},
+                        onOpenUpgrades = { openedUpgrades = true },
+                        onDeployMission = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("globe_open_upgrades_button").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("RECLAIM FIRST").assertIsDisplayed()
+        assertFalse(openedUpgrades)
+    }
+
+    @Test
+    fun recordCompletedRun_appliesReactorHarvesterAlloyMultiplier() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val db =
+                Room
+                    .inMemoryDatabaseBuilder(context, AtomStrikeDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val repo = GameRepository(database = db)
+                repo.ensureSettlementsInitialized()
+                val baseRun =
+                    repo.recordCompletedRun(
+                        score = 4_000,
+                        waveReached = 5,
+                        kills = 30,
+                        bossesDefeated = 1,
+                        difficulty = DifficultyMode.STANDARD,
+                        skin = SiloSkin.DESERT_VANGUARD,
+                        map = BattleMap.NEW_YORK,
+                    )
+                // Upgrade REACTOR_HARVESTERS on reclaimed NEW_YORK to level 100 (+120% alloy)
+                val boostedEntity =
+                    db.settlementProgressDao().getByMap(BattleMap.NEW_YORK.name)!!.withBranchLevel(
+                        SettlementBranch.REACTOR_HARVESTERS,
+                        100,
+                    )
+                db.settlementProgressDao().upsert(boostedEntity)
+                val boostedRun =
+                    repo.recordCompletedRun(
+                        score = 4_000,
+                        waveReached = 5,
+                        kills = 30,
+                        bossesDefeated = 1,
+                        difficulty = DifficultyMode.STANDARD,
+                        skin = SiloSkin.DESERT_VANGUARD,
+                        map = BattleMap.NEW_YORK,
+                    )
+                assertTrue(
+                    "Expected Reactor Harvesters to boost Alloy (${boostedRun.alloyEarned} > ${baseRun.alloyEarned})",
+                    boostedRun.alloyEarned > baseRun.alloyEarned,
+                )
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun beginWave_reachesValkyrieAndCentaur_excludesGravityArchitect_andMarksAllSectorOverlordsAsBoss() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val soundEngine = ProceduralSoundEngine(context)
+        try {
+            val sim = GameSimulation(soundEngine)
+            sim.setTutorialCompleted(true)
+            val beginWaveMethod = GameSimulation::class.java.getDeclaredMethod("beginWave", Int::class.javaPrimitiveType)
+            beginWaveMethod.isAccessible = true
+            val pendingField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
+            pendingField.isAccessible = true
+
+            // Check standard wave 6 spawns across multiple runs
+            val seenRegular = mutableSetOf<EnemyArchetype>()
+            for (trial in 0 until 8) {
+                sim.returnToTitle()
+                sim.setMap(BattleMap.NEW_YORK)
+                sim.startNewRun(playRaidIntro = false)
+                sim.drainPendingCommands()
+                beginWaveMethod.invoke(sim, 6)
+                @Suppress("UNCHECKED_CAST")
+                val queue = pendingField.get(sim) as ArrayDeque<Any>
+                for (entry in queue) {
+                    val arch =
+                        entry.javaClass
+                            .getDeclaredField("archetype")
+                            .apply { isAccessible = true }
+                            .get(entry) as EnemyArchetype
+                    seenRegular.add(arch)
+                }
+            }
+            assertTrue("Expected VALKYRIE_DREADNOUGHT in standard waves", EnemyArchetype.VALKYRIE_DREADNOUGHT in seenRegular)
+            assertTrue("Expected MECHA_CENTAUR in standard waves", EnemyArchetype.MECHA_CENTAUR in seenRegular)
+            assertFalse("GRAVITY_ARCHITECT (boss) must not spawn in regular waves", EnemyArchetype.GRAVITY_ARCHITECT in seenRegular)
+
+            // Verify every map's wave-5 sector overlord is flagged as isBoss = true
+            for (map in BattleMap.entries) {
+                sim.returnToTitle()
+                sim.setMap(map)
+                sim.startNewRun(playRaidIntro = false)
+                sim.drainPendingCommands()
+                beginWaveMethod.invoke(sim, 5)
+                @Suppress("UNCHECKED_CAST")
+                val queue = pendingField.get(sim) as ArrayDeque<Any>
+                val bossEntry = queue.last()
+                val arch =
+                    bossEntry.javaClass
+                        .getDeclaredField("archetype")
+                        .apply { isAccessible = true }
+                        .get(bossEntry) as EnemyArchetype
+                val isBossFlag =
+                    bossEntry.javaClass
+                        .getDeclaredField("isBoss")
+                        .apply { isAccessible = true }
+                        .getBoolean(bossEntry)
+                assertEquals(SettlementCatalog.specFor(map).overlordArchetype, arch)
+                assertTrue("Expected wave 5 overlord on $map ($arch) to have isBoss=true", isBossFlag)
+            }
+        } finally {
+            soundEngine.release()
+        }
+    }
+
+    @Test
+    fun stepEnemies_hoverUnitsStayAtHoverAltitudeNotHighFlight() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val soundEngine = ProceduralSoundEngine(context)
+        try {
+            val sim = GameSimulation(soundEngine)
+            sim.setTutorialCompleted(true)
+            sim.startNewRun(playRaidIntro = false)
+            sim.enemies.clear()
+            val chrono =
+                EnemyUnit(
+                    id = 9001,
+                    archetype = EnemyArchetype.CHRONO_WEAVER,
+                    x = 0f,
+                    y = 2.4f,
+                    z = -30f,
+                    groundY = 0f,
+                    hp = 600f,
+                    maxHp = 600f,
+                    isBoss = true,
+                )
+            sim.enemies.add(chrono)
+            val stepEnemiesMethod = GameSimulation::class.java.getDeclaredMethod("stepEnemies", Float::class.javaPrimitiveType)
+            stepEnemiesMethod.isAccessible = true
+            stepEnemiesMethod.invoke(sim, 0.1f)
+            val altitudeAboveGround = chrono.y - chrono.groundY
+            assertTrue(
+                "Expected hover unit CHRONO_WEAVER near hover altitude (~2.4f), got $altitudeAboveGround",
+                altitudeAboveGround in 1.5f..3.5f,
+            )
+        } finally {
+            soundEngine.release()
+        }
     }
 }

@@ -352,6 +352,7 @@ class EnemyUnit(
     var strafeSign: Float = 1f,
     var telegraphTimer: Float = 0f,
     val eliteTrait: EliteTrait? = null,
+    val isBoss: Boolean = archetype.isBoss,
 ) {
     val isElite: Boolean
         get() = eliteTrait != null
