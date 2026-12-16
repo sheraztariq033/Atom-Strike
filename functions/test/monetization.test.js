@@ -10,6 +10,8 @@ const {
   extractRawQueryString,
   parseAdmobSsvQuery,
   hashPurchaseToken,
+  PRODUCT_CATALOG,
+  SKIN_CORE_PRICES,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
@@ -1688,4 +1690,137 @@ test("handlePlayRtdnNotification ignores payloads with foreign, missing, or whit
   assert.equal(store.getWallet("pilot-006").atomCores, 4000);
   assert.equal(store.getEntitlements("pilot-006").removeAdsOwned, true);
   assert.deepEqual(store.getEntitlements("pilot-006").ownedSkins, ["ARCTIC_AEGIS"]);
+});
+
+test("catalogs are frozen null-prototype objects", () => {
+  assert.equal(Object.getPrototypeOf(PRODUCT_CATALOG), null);
+  assert.equal(Object.getPrototypeOf(SKIN_CORE_PRICES), null);
+  assert.equal(Object.isFrozen(PRODUCT_CATALOG), true);
+  assert.equal(Object.isFrozen(SKIN_CORE_PRICES), true);
+});
+
+test("spendAtomCoresForSkin rejects prototype property names and non-string keys without mutating wallet", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  let spendCalls = 0;
+  const guardedStore = {
+    ...store,
+    async spendCoresForSkin(args) {
+      spendCalls += 1;
+      return store.spendCoresForSkin(args);
+    },
+  };
+
+  const invalidKeys = [
+    "toString",
+    "constructor",
+    "valueOf",
+    "__proto__",
+    null,
+    undefined,
+    123,
+    [],
+    {},
+    Object.create(null),
+  ];
+
+  for (const skinId of invalidKeys) {
+    const res = await spendAtomCoresForSkin({
+      uid: "pilot-proto-skin",
+      skinId,
+      store: guardedStore,
+    });
+    assert.equal(res.verified, false);
+    assert.equal(res.code, "INVALID_SKIN");
+  }
+
+  assert.equal(spendCalls, 0);
+  assert.deepEqual(store.getWallet("pilot-proto-skin"), { atomCores: 0, bonusDraftRerolls: 0 });
+  assert.deepEqual(store.getEntitlements("pilot-proto-skin"), { removeAdsOwned: false, ownedSkins: [] });
+});
+
+test("verifyPlayPurchase rejects prototype property names and non-string productIds before Play API calls", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  let playApiCalls = 0;
+  const playApi = {
+    async getProductPurchase() {
+      playApiCalls += 1;
+      return { purchaseState: 0, acknowledgementState: 1 };
+    },
+    async acknowledgeProductPurchase() {
+      playApiCalls += 1;
+    },
+  };
+
+  const invalidProductIds = [
+    "toString",
+    "constructor",
+    "valueOf",
+    "__proto__",
+    null,
+    undefined,
+    42,
+    ["atom_cores_1000"],
+    {},
+    Object.create(null),
+  ];
+
+  for (const productId of invalidProductIds) {
+    const res = await verifyPlayPurchase({
+      uid: "pilot-proto-product",
+      packageName: "com.aistudio.atomstrike.xrqvkn",
+      productId,
+      purchaseToken: "tok_proto_guard",
+      store,
+      playApi,
+    });
+    assert.equal(res.verified, false);
+    assert.equal(res.code, "INVALID_PRODUCT");
+  }
+
+  assert.equal(playApiCalls, 0);
+  assert.deepEqual(store.getWallet("pilot-proto-product"), { atomCores: 0, bonusDraftRerolls: 0 });
+  assert.deepEqual(store.getEntitlements("pilot-proto-product"), { removeAdsOwned: false, ownedSkins: [] });
+});
+
+test("handlePlayRtdnNotification ignores prototype productId on receipt without corrupting wallet to NaN", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.VALID-1" };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  await verifyPlayPurchase({
+    uid: "pilot-rtdn-proto",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_cores_1000",
+    purchaseToken: "tok_seed_balance",
+    store,
+    playApi,
+  });
+
+  const protoReceiptStore = {
+    ...store,
+    async getPurchaseReceipt() {
+      return { uid: "pilot-rtdn-proto", productId: "toString", status: "VERIFIED" };
+    },
+  };
+
+  const rtdnPayload = Buffer.from(
+    JSON.stringify({
+      packageName: "com.aistudio.atomstrike.xrqvkn",
+      voidedPurchaseNotification: {
+        purchaseToken: "tok_corrupted_product_id",
+        orderId: "GPA.PROTO-1",
+      },
+    }),
+    "utf8"
+  ).toString("base64");
+
+  const res = await handlePlayRtdnNotification({ messageDataBase64: rtdnPayload, store: protoReceiptStore });
+  assert.equal(res.handled, true);
+  assert.equal(res.action, "REVOKED");
+  assert.equal(Number.isFinite(res.wallet.atomCores), true);
+  assert.equal(res.wallet.atomCores, 1000);
 });
