@@ -289,6 +289,52 @@ async function handlePlayRtdnNotification({ messageDataBase64, store, nowMs = Da
   };
 }
 
+const FIRESTORE_DOC_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+/**
+ * Validates that a value is a safe, single-segment Firestore document ID.
+ * Allows Firebase Auth UIDs and AdMob SSV transaction IDs (including '.' and ':')
+ * while strictly forbidding non-strings, oversized values, path separators ('/', '\'),
+ * single '.', any '..', leading/trailing '__', whitespace, and control characters.
+ */
+function isValidFirestoreDocId(value) {
+  if (typeof value !== "string") {
+    return false;
+  }
+  if (!FIRESTORE_DOC_ID_PATTERN.test(value)) {
+    return false;
+  }
+  if (value === "." || value.includes("..")) {
+    return false;
+  }
+  if (value.startsWith("__") || value.endsWith("__")) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Validates and normalizes an Express req.query object so that every parameter
+ * is a single string value (rejecting duplicate query parameters parsed as arrays
+ * or nested objects).
+ */
+function normalizeSsvQuery(query) {
+  if (!query || typeof query !== "object" || Array.isArray(query)) {
+    return { valid: false, reason: "Invalid AdMob SSV query parameters." };
+  }
+  const normalized = {};
+  for (const [key, value] of Object.entries(query)) {
+    if (typeof value !== "string") {
+      return {
+        valid: false,
+        reason: `AdMob SSV parameter '${key}' must be a single string value.`,
+      };
+    }
+    normalized[key] = value;
+  }
+  return { valid: true, query: normalized };
+}
+
 /**
  * Extracts the full raw query string after the first '?' so a second '?'
  * in the URL cannot truncate trailing query parameters.
@@ -393,7 +439,16 @@ async function handleAdmobSsvCallback({
   store,
   nowMs = Date.now(),
 }) {
-  void query;
+  if (query && typeof query === "object") {
+    const normalized = normalizeSsvQuery(query);
+    if (!normalized.valid) {
+      return {
+        verified: false,
+        code: "INVALID_PARAMETERS",
+        reason: normalized.reason,
+      };
+    }
+  }
   const parsed = parseAdmobSsvQuery(rawQueryString);
   if (!parsed.ok) {
     return { verified: false, code: parsed.code, reason: parsed.reason };
@@ -444,6 +499,12 @@ async function handleAdmobSsvCallback({
   const customDataRaw = signedParams.get("custom_data");
   if (!txId || !uid) {
     return { verified: false, code: "MISSING_PARAMETERS", reason: "Missing required AdMob SSV parameters." };
+  }
+  if (!isValidFirestoreDocId(uid)) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "Invalid AdMob SSV user_id." };
+  }
+  if (!isValidFirestoreDocId(txId)) {
+    return { verified: false, code: "INVALID_PARAMETERS", reason: "Invalid AdMob SSV transaction_id." };
   }
 
   const alreadyProcessed = await store.hasAdRewardTransaction(uid, txId);
@@ -721,6 +782,8 @@ module.exports = {
   hashPurchaseToken,
   extractRawQueryString,
   parseAdmobSsvQuery,
+  isValidFirestoreDocId,
+  normalizeSsvQuery,
   verifyPlayPurchase,
   handlePlayRtdnNotification,
   handleAdmobSsvCallback,
