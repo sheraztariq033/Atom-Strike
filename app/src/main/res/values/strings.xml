@@ -141,8 +141,12 @@
     <!-- Live Supply Shop & Rewarded Ads -->
     <string name="shop">SHOP</string>
     <string name="shop_title">LIVE SUPPLY SHOP</string>
+    <string name="shop_restore">RESTORE</string>
     <string name="shop_sign_in_sync">SIGN IN / SYNC</string>
     <string name="shop_server_verified">SERVER VERIFIED</string>
+    <string name="action_retry">RETRY</string>
+    <string name="action_sign_in">SIGN IN</string>
+    <string name="dismiss_alert">Dismiss alert</string>
     <string name="draft_rewarded_reroll">WATCH AD · +1 REROLL</string>
     <string name="draft_instant_reroll">INSTANT REROLL (AD-FREE)</string>
     <string name="gameover_second_wind">SECOND WIND REVIVE</string>

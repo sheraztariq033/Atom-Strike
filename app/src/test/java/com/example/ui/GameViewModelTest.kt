@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
@@ -12,10 +13,23 @@ import com.example.data.HighScoreDao
 import com.example.data.HighScoreRecord
 import com.example.data.RunSaveResult
 import com.example.data.SiloSkin
+import com.example.game.GameHudState
+import com.example.game.GamePhase
+import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.MonetizationFeedback
+import com.example.monetization.MonetizationFeedbackChannel
+import com.example.monetization.MonetizationGateway
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
+import com.example.monetization.RewardOutcome
+import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -297,6 +311,113 @@ class GameViewModelTest {
 
             assertEquals(listOf(false, true), repo.sfxWriteHistory)
             assertEquals(listOf(false), repo.hapticsWriteHistory)
+
+            viewModel.soundEngine.release()
+        }
+
+    private class FakeMonetizationGateway : MonetizationGateway {
+        private val _uiState =
+            MutableStateFlow(
+                MonetizationUiState(
+                    shopFeedback =
+                        MonetizationFeedback(
+                            message = "Shop error",
+                            isError = true,
+                            recoveryAction = FeedbackRecoveryAction.RETRY,
+                        ),
+                    draftRewardFeedback =
+                        MonetizationFeedback(
+                            message = "Draft error",
+                            isError = true,
+                            recoveryAction = FeedbackRecoveryAction.RETRY,
+                        ),
+                    debriefRewardFeedback =
+                        MonetizationFeedback(
+                            message = "Debrief error",
+                            isError = true,
+                            recoveryAction = FeedbackRecoveryAction.RETRY,
+                        ),
+                ),
+            )
+        override val uiState: StateFlow<MonetizationUiState> = _uiState.asStateFlow()
+        val clearedChannels = mutableListOf<MonetizationFeedbackChannel?>()
+
+        override suspend fun initializePostFirstFrame() = Unit
+
+        override suspend fun signInOrSyncWithGoogle(activity: Activity?): Boolean = false
+
+        override suspend fun syncCloudEntitlements(): Boolean = false
+
+        override suspend fun restorePurchases(): Boolean = false
+
+        override suspend fun purchaseProduct(
+            activity: Activity?,
+            productId: String,
+        ): PurchaseOutcome = PurchaseOutcome.Failed("Unavailable")
+
+        override suspend fun verifyPlayPurchaseToken(
+            productId: String,
+            purchaseToken: String,
+            orderId: String?,
+        ): PurchaseOutcome = PurchaseOutcome.Failed("Unavailable")
+
+        override suspend fun requestRewardedPlacement(
+            activity: Activity?,
+            placement: RewardedPlacement,
+            runId: String,
+            baseDebriefCores: Int,
+        ): RewardOutcome = RewardOutcome.FailedClosed(placement, "Unavailable")
+
+        override fun clearFeedback(channel: MonetizationFeedbackChannel?) {
+            clearedChannels.add(channel)
+            _uiState.update { state ->
+                when (channel) {
+                    null -> state.copy(shopFeedback = null, draftRewardFeedback = null, debriefRewardFeedback = null)
+                    MonetizationFeedbackChannel.SHOP -> state.copy(shopFeedback = null)
+                    MonetizationFeedbackChannel.DRAFT_REWARD -> state.copy(draftRewardFeedback = null)
+                    MonetizationFeedbackChannel.DEBRIEF_REWARD -> state.copy(debriefRewardFeedback = null)
+                }
+            }
+        }
+
+        override fun release() = Unit
+    }
+
+    @Test
+    fun `closing shop modal and changing game phases clear scoped feedback channels`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val gateway = FakeMonetizationGateway()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { RecordingRepository() },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                    monetizationGatewayProvider = { gateway },
+                )
+            advanceUntilIdle()
+
+            // Opening and closing shop clears SHOP feedback only
+            viewModel.openShop()
+            viewModel.closeModal()
+            advanceUntilIdle()
+            assertTrue(MonetizationFeedbackChannel.SHOP in gateway.clearedChannels)
+            assertEquals(null, gateway.uiState.value.shopFeedback)
+            assertTrue(gateway.uiState.value.draftRewardFeedback != null)
+            assertTrue(gateway.uiState.value.debriefRewardFeedback != null)
+
+            // Transitioning out of UPGRADE_DRAFT clears DRAFT_REWARD
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.UPGRADE_DRAFT))
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.PLAYING))
+            assertEquals(null, gateway.uiState.value.draftRewardFeedback)
+            assertTrue(gateway.uiState.value.debriefRewardFeedback != null)
+
+            // Transitioning out of GAME_OVER clears DEBRIEF_REWARD
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.GAME_OVER))
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.TITLE))
+            assertEquals(null, gateway.uiState.value.debriefRewardFeedback)
 
             viewModel.soundEngine.release()
         }

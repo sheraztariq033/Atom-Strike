@@ -225,6 +225,39 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/my-upload-key.jks"
           chmod 600 "$RUNNER_TEMP/my-upload-key.jks"
 
+      - name: Inject Production Firebase & AdMob Credentials
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_REWARDED_REVIVE_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_REVIVE_AD_UNIT_ID }}
+          ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID }}
+          ADMOB_REWARDED_REROLL_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_REROLL_AD_UNIT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "Error: GOOGLE_SERVICES_JSON_BASE64 secret is not configured." >&2
+            exit 1
+          fi
+          for var_name in \
+            ADMOB_APP_ID \
+            ADMOB_REWARDED_REVIVE_AD_UNIT_ID \
+            ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID \
+            ADMOB_REWARDED_REROLL_AD_UNIT_ID; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "Error: $var_name secret is not configured." >&2
+              exit 1
+            fi
+          done
+          umask 077
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          cat <<EOF > .env
+          ADMOB_APP_ID=$ADMOB_APP_ID
+          ADMOB_REWARDED_REVIVE_AD_UNIT_ID=$ADMOB_REWARDED_REVIVE_AD_UNIT_ID
+          ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID=$ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID
+          ADMOB_REWARDED_REROLL_AD_UNIT_ID=$ADMOB_REWARDED_REROLL_AD_UNIT_ID
+          EOF
+          chmod 600 .env
+
       - name: Build Release APK
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
@@ -238,9 +271,9 @@ jobs:
             gradle :app:assembleRelease --stacktrace --no-daemon
           fi
 
-      - name: Remove Release Keystore
+      - name: Remove Release Keystore & Credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/my-upload-key.jks"
+        run: rm -f "$RUNNER_TEMP/my-upload-key.jks" .env
 
       - name: Generate Release APK Checksums
         shell: bash

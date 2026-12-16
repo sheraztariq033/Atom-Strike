@@ -1,6 +1,7 @@
 package com.example.monetization
 
 import androidx.annotation.DrawableRes
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.SiloSkin
 
@@ -24,25 +25,46 @@ enum class CloudSyncStatus {
     CLOUD_SYNCED,
 }
 
+enum class FeedbackRecoveryAction {
+    NONE,
+    RETRY,
+    SIGN_IN,
+    RESTORE,
+}
+
+enum class MonetizationFeedbackChannel {
+    SHOP,
+    DRAFT_REWARD,
+    DEBRIEF_REWARD,
+}
+
+data class MonetizationFeedback(
+    val message: String,
+    val isError: Boolean = false,
+    val recoveryAction: FeedbackRecoveryAction = FeedbackRecoveryAction.NONE,
+    val retryProductId: String? = null,
+    val retryPlacement: RewardedPlacement? = null,
+)
+
 enum class RewardedPlacement(
     val id: String,
     val displayTitle: String,
-    val adUnitIdDebug: String,
+    val adUnitId: String,
 ) {
     SECOND_WIND_REVIVE(
         id = "second_wind_revive",
         displayTitle = "Second Wind Revive",
-        adUnitIdDebug = "ca-app-pub-3940256099942544/5224354917",
+        adUnitId = BuildConfig.ADMOB_REWARDED_REVIVE_AD_UNIT_ID,
     ),
     DOUBLE_DEBRIEF_CORES(
         id = "double_debrief_cores",
         displayTitle = "2x Debrief Atom Cores",
-        adUnitIdDebug = "ca-app-pub-3940256099942544/5224354917",
+        adUnitId = BuildConfig.ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID,
     ),
     BONUS_DRAFT_REROLL(
         id = "bonus_draft_reroll",
         displayTitle = "Bonus Draft Reroll",
-        adUnitIdDebug = "ca-app-pub-3940256099942544/5224354917",
+        adUnitId = BuildConfig.ADMOB_REWARDED_REROLL_AD_UNIT_ID,
     ),
 }
 
@@ -107,6 +129,8 @@ sealed interface PurchaseOutcome {
     data class Failed(
         val reason: String,
         val retryable: Boolean = true,
+        val recoveryAction: FeedbackRecoveryAction =
+            if (retryable) FeedbackRecoveryAction.RETRY else FeedbackRecoveryAction.NONE,
     ) : PurchaseOutcome
 }
 
@@ -138,8 +162,9 @@ data class MonetizationUiState(
     val lastSyncedEpochMs: Long = 0L,
     val catalog: ShopCatalogConfig = DefaultShopCatalog.config,
     val isBusy: Boolean = false,
-    val statusMessage: String? = null,
-    val isErrorMessage: Boolean = false,
+    val shopFeedback: MonetizationFeedback? = null,
+    val draftRewardFeedback: MonetizationFeedback? = null,
+    val debriefRewardFeedback: MonetizationFeedback? = null,
     val activeMediationAdapters: List<String> = emptyList(),
 )
 

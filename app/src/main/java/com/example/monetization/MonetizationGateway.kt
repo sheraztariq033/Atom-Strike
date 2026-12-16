@@ -53,6 +53,12 @@ interface MonetizationGateway {
     suspend fun syncCloudEntitlements(): Boolean
 
     /**
+     * Queries Google Play Billing for previously purchased items, verifies them server-side,
+     * and syncs cloud entitlements into the local Room cache.
+     */
+    suspend fun restorePurchases(): Boolean
+
+    /**
      * Launches a Play Billing v7 purchase flow for an IAP bundle/pack or spends Atom Cores
      * server-side for a Silo Skin. Fails closed when offline.
      */
@@ -72,7 +78,7 @@ interface MonetizationGateway {
     ): PurchaseOutcome
 
     /**
-     * Shows a mediated rewarded ad with AdMob SSV metadata, or grants an instant claim
+     * Shows a mediated rewarded ad with SSV metadata, or grants an instant claim
      * when the player owns Remove Ads Pass. Fails closed with a retry message when offline.
      */
     suspend fun requestRewardedPlacement(
@@ -82,7 +88,7 @@ interface MonetizationGateway {
         baseDebriefCores: Int = 0,
     ): RewardOutcome
 
-    fun clearStatusMessage()
+    fun clearFeedback(channel: MonetizationFeedbackChannel? = null)
 
     fun release()
 }

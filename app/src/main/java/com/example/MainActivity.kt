@@ -62,6 +62,7 @@ import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.ProjectedOverlayState
+import com.example.monetization.MonetizationFeedback
 import com.example.render.AtomStrikeGlView
 import com.example.ui.ActiveModal
 import com.example.ui.BattlefieldAssistiveLayer
@@ -362,8 +363,10 @@ internal fun AtomStrikeScreen(
                                 onSignInOrSync = { viewModel.signInOrSyncCloud(activity) },
                                 onPurchaseProduct = { productId -> viewModel.purchaseShopProduct(activity, productId) },
                                 onEquipSkin = viewModel::equipSkin,
-                                onDismissStatus = viewModel::dismissMonetizationStatus,
+                                onDismissStatus = viewModel::dismissShopFeedback,
                                 onClose = viewModel::closeModal,
+                                onRestorePurchases = viewModel::restoreShopPurchases,
+                                onRetryAction = { viewModel.retryShopAction(activity) },
                             )
                         }
 
@@ -483,8 +486,8 @@ internal fun AtomStrikeScreen(
                         onSkip = viewModel::skipUpgradeDraft,
                         onPause = viewModel::togglePause,
                         removeAdsOwned = monetization.removeAdsOwned,
-                        rewardStatusMessage = monetization.statusMessage,
-                        isRewardError = monetization.isErrorMessage,
+                        rewardFeedback = monetization.draftRewardFeedback,
+                        onDismissRewardFeedback = viewModel::dismissDraftRewardFeedback,
                         onRewardedReroll = { viewModel.requestRewardedDraftReroll(activity) },
                     )
                 }
@@ -499,8 +502,9 @@ internal fun AtomStrikeScreen(
                         onReturnMenu = viewModel::returnToMenu,
                         removeAdsOwned = monetization.removeAdsOwned,
                         debriefDoubledRunId = debriefDoubledRunId,
-                        rewardStatusMessage = monetization.statusMessage,
-                        isRewardError = monetization.isErrorMessage,
+                        rewardFeedback = monetization.debriefRewardFeedback,
+                        onDismissRewardFeedback = viewModel::dismissDebriefRewardFeedback,
+                        onRetryReward = { viewModel.retryDebriefReward(activity) },
                         onSecondWindRevive = { viewModel.requestSecondWindRevive(activity) },
                         onDoubleDebriefCores = { viewModel.requestDoubleDebriefCores(activity) },
                     )
@@ -690,8 +694,8 @@ private fun UpgradeDraftHost(
     onSkip: () -> Unit,
     onPause: () -> Unit,
     removeAdsOwned: Boolean = false,
-    rewardStatusMessage: String? = null,
-    isRewardError: Boolean = false,
+    rewardFeedback: MonetizationFeedback? = null,
+    onDismissRewardFeedback: (() -> Unit)? = null,
     onRewardedReroll: (() -> Unit)? = null,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
@@ -702,8 +706,8 @@ private fun UpgradeDraftHost(
         onSkip = onSkip,
         onPause = onPause,
         removeAdsOwned = removeAdsOwned,
-        rewardStatusMessage = rewardStatusMessage,
-        isRewardError = isRewardError,
+        rewardFeedback = rewardFeedback,
+        onDismissRewardFeedback = onDismissRewardFeedback,
         onRewardedReroll = onRewardedReroll,
     )
 }
@@ -718,8 +722,9 @@ private fun GameOverHost(
     onReturnMenu: () -> Unit,
     removeAdsOwned: Boolean = false,
     debriefDoubledRunId: String? = null,
-    rewardStatusMessage: String? = null,
-    isRewardError: Boolean = false,
+    rewardFeedback: MonetizationFeedback? = null,
+    onDismissRewardFeedback: (() -> Unit)? = null,
+    onRetryReward: (() -> Unit)? = null,
     onSecondWindRevive: (() -> Unit)? = null,
     onDoubleDebriefCores: (() -> Unit)? = null,
 ) {
@@ -733,8 +738,9 @@ private fun GameOverHost(
         onReturnMenu = onReturnMenu,
         removeAdsOwned = removeAdsOwned,
         debriefCoresDoubled = debriefDoubledRunId == hud.runId && hud.runId.isNotEmpty(),
-        rewardStatusMessage = rewardStatusMessage,
-        isRewardError = isRewardError,
+        rewardFeedback = rewardFeedback,
+        onDismissRewardFeedback = onDismissRewardFeedback,
+        onRetryReward = onRetryReward,
         onSecondWindRevive = onSecondWindRevive,
         onDoubleDebriefCores = onDoubleDebriefCores,
     )

@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import groovy.json.JsonSlurper
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -21,6 +23,27 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val envProps = Properties()
+        providers
+            .fileContents(rootProject.layout.projectDirectory.file(".env.example"))
+            .asText
+            .orNull
+            ?.let { envProps.load(it.reader()) }
+        providers
+            .fileContents(rootProject.layout.projectDirectory.file(".env"))
+            .asText
+            .orNull
+            ?.let { envProps.load(it.reader()) }
+        val resolvedAdMobAppId =
+            envProps
+                .getProperty("ADMOB_APP_ID")
+                ?.trim()
+                ?.trim('"', '\'')
+                .orEmpty()
+        if (resolvedAdMobAppId.isNotEmpty()) {
+            manifestPlaceholders["ADMOB_APP_ID"] = resolvedAdMobAppId
+        }
     }
 
     // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -91,6 +114,167 @@ secrets {
     propertiesFileName = ".env"
     defaultPropertiesFileName = ".env.example"
     ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+}
+
+abstract class ValidateReleaseCredentialsTask : DefaultTask() {
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val googleServicesFile: RegularFileProperty
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val envFile: RegularFileProperty
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val envExampleFile: RegularFileProperty
+
+    @TaskAction
+    fun validate() {
+        val violations = mutableListOf<String>()
+        val gsFile = googleServicesFile.orNull?.asFile
+        if (gsFile == null || !gsFile.exists()) {
+            violations += "app/google-services.json is missing."
+        } else {
+            val parsed =
+                runCatching { JsonSlurper().parse(gsFile) as? Map<*, *> }.getOrNull()
+            if (parsed == null) {
+                violations += "app/google-services.json is not valid JSON."
+            } else {
+                val projectInfo = parsed["project_info"] as? Map<*, *>
+                val projectId = (projectInfo?.get("project_id") as? String).orEmpty().trim()
+                val projectNumber = (projectInfo?.get("project_number") as? String).orEmpty().trim()
+                if (projectId.isBlank() ||
+                    projectId.equals("atom-strike-dev", ignoreCase = true) ||
+                    projectId.contains("placeholder", ignoreCase = true)
+                ) {
+                    violations += "app/google-services.json contains placeholder project_id ('$projectId')."
+                }
+                if (projectNumber.isBlank() || projectNumber == "100000000000") {
+                    violations += "app/google-services.json contains placeholder project_number ('$projectNumber')."
+                }
+                val clients = parsed["client"] as? List<*>
+                if (clients.isNullOrEmpty()) {
+                    violations += "app/google-services.json does not define any Firebase Android clients."
+                } else {
+                    clients.filterIsInstance<Map<*, *>>().forEach { client ->
+                        val clientInfo = client["client_info"] as? Map<*, *>
+                        val mobileSdkAppId = (clientInfo?.get("mobilesdk_app_id") as? String).orEmpty().trim()
+                        if (mobileSdkAppId.isBlank() ||
+                            mobileSdkAppId.contains("0000000000000000000001") ||
+                            mobileSdkAppId.startsWith("1:100000000000:")
+                        ) {
+                            violations += "app/google-services.json contains placeholder mobilesdk_app_id."
+                        }
+                        val apiKeys = client["api_key"] as? List<*>
+                        if (apiKeys.isNullOrEmpty()) {
+                            violations += "app/google-services.json client is missing api_key."
+                        } else {
+                            apiKeys.filterIsInstance<Map<*, *>>().forEach { entry ->
+                                val key = (entry["current_key"] as? String).orEmpty().trim()
+                                if (key.isBlank() ||
+                                    key.contains("placeholder", ignoreCase = true) ||
+                                    key.contains("0000000")
+                                ) {
+                                    violations += "app/google-services.json contains placeholder API key."
+                                }
+                            }
+                        }
+                        val oauthClients = client["oauth_client"] as? List<*>
+                        oauthClients?.filterIsInstance<Map<*, *>>()?.forEach { oauth ->
+                            val clientId = (oauth["client_id"] as? String).orEmpty().trim()
+                            if (clientId.contains("placeholder", ignoreCase = true) ||
+                                clientId.startsWith("100000000000-")
+                            ) {
+                                violations += "app/google-services.json contains placeholder OAuth client_id."
+                            }
+                        }
+                        val services = client["services"] as? Map<*, *>
+                        val appInvite = services?.get("appinvite_service") as? Map<*, *>
+                        val otherOauth = appInvite?.get("other_platform_oauth_client") as? List<*>
+                        otherOauth?.filterIsInstance<Map<*, *>>()?.forEach { oauth ->
+                            val clientId = (oauth["client_id"] as? String).orEmpty().trim()
+                            if (clientId.contains("placeholder", ignoreCase = true) ||
+                                clientId.startsWith("100000000000-")
+                            ) {
+                                violations += "app/google-services.json contains placeholder other_platform_oauth_client."
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val props = Properties()
+        envExampleFile.orNull
+            ?.asFile
+            ?.takeIf { it.exists() }
+            ?.inputStream()
+            ?.use { props.load(it) }
+        envFile.orNull
+            ?.asFile
+            ?.takeIf { it.exists() }
+            ?.inputStream()
+            ?.use { props.load(it) }
+
+        val testAdMobPrefix = "ca-app-pub-3940256099942544"
+        val requiredKeys =
+            listOf(
+                "ADMOB_APP_ID",
+                "ADMOB_REWARDED_REVIVE_AD_UNIT_ID",
+                "ADMOB_REWARDED_DOUBLE_CORES_AD_UNIT_ID",
+                "ADMOB_REWARDED_REROLL_AD_UNIT_ID",
+            )
+        requiredKeys.forEach { key ->
+            val value = props.getProperty(key).orEmpty().trim()
+            when {
+                value.isBlank() -> {
+                    violations += "$key is missing or blank in .env."
+                }
+
+                value.startsWith(testAdMobPrefix) || value.contains(testAdMobPrefix) -> {
+                    violations += "$key uses Google test AdMob ID prefix ($testAdMobPrefix)."
+                }
+
+                value.contains("placeholder", ignoreCase = true) -> {
+                    violations += "$key contains a placeholder value."
+                }
+            }
+        }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "Release credential validation failed. Provide production Firebase google-services.json and " +
+                    "AdMob IDs in .env before building a release:\n - " +
+                    violations.distinct().joinToString("\n - "),
+            )
+        }
+    }
+}
+
+val validateReleaseCredentials =
+    tasks.register<ValidateReleaseCredentialsTask>("validateReleaseCredentials") {
+        group = "verification"
+        description = "Fails release builds if placeholder Firebase or Google test AdMob credentials remain."
+        val gs = layout.projectDirectory.file("google-services.json")
+        if (gs.asFile.exists()) {
+            googleServicesFile.set(gs)
+        }
+        val env = rootProject.layout.projectDirectory.file(".env")
+        if (env.asFile.exists()) {
+            envFile.set(env)
+        }
+        val envExample = rootProject.layout.projectDirectory.file(".env.example")
+        if (envExample.asFile.exists()) {
+            envExampleFile.set(envExample)
+        }
+    }
+
+tasks.matching { it.name in setOf("preReleaseBuild", "assembleRelease", "bundleRelease") }.configureEach {
+    dependsOn(validateReleaseCredentials)
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
