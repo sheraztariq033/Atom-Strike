@@ -54,7 +54,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
+import com.example.data.HangarUpgrade
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
@@ -368,11 +371,9 @@ internal fun AtomStrikeScreen(
                         }
 
                         ActiveModal.MAPS -> {
-                            val mapsHud by viewModel.hudState.collectAsStateWithLifecycle()
-                            MapsOverlay(
+                            MapsOverlayHost(
+                                hudStateFlow = viewModel.hudState,
                                 selectedMap = route.selectedMap,
-                                activeSeed = mapsHud.activeSeed,
-                                autoRandomize = mapsHud.autoRandomizeDistrict,
                                 highestStoryChapterUnlocked = profile.highestStoryChapterUnlocked,
                                 completedStoryChapters = profile.completedStoryChapters(),
                                 onSelectMap = viewModel::selectMap,
@@ -387,10 +388,9 @@ internal fun AtomStrikeScreen(
                         }
 
                         ActiveModal.ARMORY -> {
-                            val hangarHud by viewModel.hudState.collectAsStateWithLifecycle()
-                            HangarOverlay(
+                            HangarOverlayHost(
+                                hudStateFlow = viewModel.hudState,
                                 profile = profile,
-                                previewedShip = hangarHud.selectedShip,
                                 previewedSkin = route.selectedSkin,
                                 onPreviewShip = viewModel::previewShipLive,
                                 onUnlockShip = viewModel::unlockShip,
@@ -423,9 +423,8 @@ internal fun AtomStrikeScreen(
                 }
 
                 GamePhase.RAID_INTRO -> {
-                    val raidHud by viewModel.hudState.collectAsStateWithLifecycle()
-                    RaidIntroOverlay(
-                        hud = raidHud,
+                    RaidIntroHost(
+                        hudStateFlow = viewModel.hudState,
                         onSkip = viewModel::skipRaidIntro,
                     )
                 }
@@ -448,17 +447,14 @@ internal fun AtomStrikeScreen(
                         onReloadWeapon = viewModel::reloadWeapon,
                     )
                     if (route.phase == GamePhase.PAUSED) {
-                        val pausedHud by viewModel.hudState.collectAsStateWithLifecycle()
-                        PauseOverlay(
+                        PauseOverlayHost(
+                            hudStateFlow = viewModel.hudState,
                             sfxEnabled = profile.sfxEnabled,
                             sfxVolume = profile.sfxVolume,
                             hapticsEnabled = profile.hapticsEnabled,
                             reducedFlashAndShake = profile.reducedFlashAndShake,
                             reducedMotionEnabled = isReducedMotion,
                             systemReducedMotion = systemReducedMotion,
-                            wave = pausedHud.wave,
-                            score = pausedHud.score,
-                            kills = pausedHud.kills,
                             pendingAction = pauseConfirmAction,
                             onPendingActionChange = { pauseConfirmAction = it },
                             onToggleSfx = viewModel::toggleSfx,
@@ -737,6 +733,125 @@ private fun GameOverHost(
         isRewardError = isRewardError,
         onSecondWindRevive = onSecondWindRevive,
         onDoubleDebriefCores = onDoubleDebriefCores,
+    )
+}
+
+@Composable
+private fun MapsOverlayHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    selectedMap: BattleMap,
+    highestStoryChapterUnlocked: Int,
+    completedStoryChapters: Set<Int>,
+    onSelectMap: (BattleMap) -> Unit,
+    onRerollDistrict: () -> Unit,
+    onToggleAutoRandomize: (Boolean) -> Unit,
+    onLaunchStoryChapter: (Int) -> Unit,
+    onDeployNow: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    MapsOverlay(
+        selectedMap = selectedMap,
+        activeSeed = hud.activeSeed,
+        autoRandomize = hud.autoRandomizeDistrict,
+        highestStoryChapterUnlocked = highestStoryChapterUnlocked,
+        completedStoryChapters = completedStoryChapters,
+        onSelectMap = onSelectMap,
+        onRerollDistrict = onRerollDistrict,
+        onToggleAutoRandomize = onToggleAutoRandomize,
+        onLaunchStoryChapter = onLaunchStoryChapter,
+        onDeployNow = onDeployNow,
+        onClose = onClose,
+    )
+}
+
+@Composable
+private fun HangarOverlayHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    profile: CareerProfile,
+    previewedSkin: SiloSkin,
+    onPreviewShip: (DefenseShip) -> Unit,
+    onUnlockShip: (DefenseShip) -> Unit,
+    onEquipShip: (DefenseShip) -> Unit,
+    onDeployShip: (DefenseShip) -> Unit,
+    onPurchaseUpgrade: (HangarUpgrade) -> Unit,
+    onPreviewSkin: (SiloSkin) -> Unit,
+    onEquipSkin: (SiloSkin) -> Unit,
+    onClose: () -> Unit,
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    HangarOverlay(
+        profile = profile,
+        previewedShip = hud.selectedShip,
+        previewedSkin = previewedSkin,
+        onPreviewShip = onPreviewShip,
+        onUnlockShip = onUnlockShip,
+        onEquipShip = onEquipShip,
+        onDeployShip = onDeployShip,
+        onPurchaseUpgrade = onPurchaseUpgrade,
+        onPreviewSkin = onPreviewSkin,
+        onEquipSkin = onEquipSkin,
+        onClose = onClose,
+    )
+}
+
+@Composable
+private fun RaidIntroHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    onSkip: () -> Unit,
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    RaidIntroOverlay(
+        hud = hud,
+        onSkip = onSkip,
+    )
+}
+
+@Composable
+private fun PauseOverlayHost(
+    hudStateFlow: StateFlow<GameHudState>,
+    sfxEnabled: Boolean,
+    sfxVolume: Float,
+    hapticsEnabled: Boolean,
+    reducedFlashAndShake: Boolean,
+    reducedMotionEnabled: Boolean,
+    systemReducedMotion: Boolean,
+    pendingAction: PauseConfirmAction?,
+    onPendingActionChange: (PauseConfirmAction?) -> Unit,
+    onToggleSfx: () -> Unit,
+    onSfxVolumeChange: (Float) -> Unit,
+    onSfxVolumeChangeFinished: (Float) -> Unit,
+    onToggleHaptics: () -> Unit,
+    onToggleReducedFlashAndShake: () -> Unit,
+    onToggleReducedMotion: () -> Unit,
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onReturnMenu: () -> Unit,
+    onReplayTraining: () -> Unit,
+) {
+    val hud by hudStateFlow.collectAsStateWithLifecycle()
+    PauseOverlay(
+        sfxEnabled = sfxEnabled,
+        sfxVolume = sfxVolume,
+        hapticsEnabled = hapticsEnabled,
+        reducedFlashAndShake = reducedFlashAndShake,
+        reducedMotionEnabled = reducedMotionEnabled,
+        systemReducedMotion = systemReducedMotion,
+        wave = hud.wave,
+        score = hud.score,
+        kills = hud.kills,
+        pendingAction = pendingAction,
+        onPendingActionChange = onPendingActionChange,
+        onToggleSfx = onToggleSfx,
+        onSfxVolumeChange = onSfxVolumeChange,
+        onSfxVolumeChangeFinished = onSfxVolumeChangeFinished,
+        onToggleHaptics = onToggleHaptics,
+        onToggleReducedFlashAndShake = onToggleReducedFlashAndShake,
+        onToggleReducedMotion = onToggleReducedMotion,
+        onResume = onResume,
+        onRestart = onRestart,
+        onReturnMenu = onReturnMenu,
+        onReplayTraining = onReplayTraining,
     )
 }
 
