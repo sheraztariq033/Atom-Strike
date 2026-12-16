@@ -6,6 +6,7 @@ import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.BattleMap
 import com.example.data.DailyOperationConfig
+import com.example.data.DailyOpsGenerator
 import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.EliteTrait
@@ -118,7 +119,9 @@ class GameSimulation(
             val unlockedBadges: List<MilestoneBadge> = emptyList(),
         ) : SimulationCommand
 
-        data object ReturnToTitle : SimulationCommand
+        data class ReturnToTitle(
+            val preserveCheckpoint: Boolean = false,
+        ) : SimulationCommand
 
         data class StartNewRun(
             val forceOnboarding: Boolean = false,
@@ -833,8 +836,8 @@ class GameSimulation(
         )
     }
 
-    fun returnToTitle() {
-        commandQueue.offer(SimulationCommand.ReturnToTitle)
+    fun returnToTitle(preserveCheckpoint: Boolean = false) {
+        commandQueue.offer(SimulationCommand.ReturnToTitle(preserveCheckpoint))
     }
 
     fun startNewRun(
@@ -1122,8 +1125,8 @@ class GameSimulation(
                 )
             }
 
-            SimulationCommand.ReturnToTitle -> {
-                applyReturnToTitle()
+            is SimulationCommand.ReturnToTitle -> {
+                applyReturnToTitle(preserveCheckpoint = command.preserveCheckpoint)
             }
 
             is SimulationCommand.StartNewRun -> {
@@ -1476,12 +1479,16 @@ class GameSimulation(
         listener?.onRunEnded(activeRunId, score, wave, kills, bossesDefeated, difficulty, selectedSkin, selectedMap)
     }
 
-    private fun applyReturnToTitle() {
-        finalizeActiveRunIfProgressed()
+    private fun applyReturnToTitle(preserveCheckpoint: Boolean = false) {
+        if (!preserveCheckpoint) {
+            finalizeActiveRunIfProgressed()
+        }
         activeRunId += 1L
         phase = GamePhase.TITLE
         pausedReturnPhase = GamePhase.PLAYING
         activeDailyOperation = null
+        activeStoryChapter = null
+        storyChapterAwarded = false
         runRandom = Random.Default
         clearDynamicEntities()
         onboardingStep = null
@@ -1867,28 +1874,61 @@ class GameSimulation(
                 } else {
                     emptyList()
                 },
+            selectedShip = selectedShip,
+            storyChapterNumber = activeStoryChapter?.chapterNumber,
+            dailyOperationEpochDay = activeDailyOperation?.epochDay,
+            combo = combo,
+            peakCombo = peakCombo,
+            comboTimer = comboTimer,
+            overdriveTimer = overdriveTimer,
         )
     }
 
     private fun applyRestoreCheckpoint(checkpoint: RunCheckpoint) {
         activeRunId += 1L
+        runRecorded = false
         clearDynamicEntities()
         selectedMap = checkpoint.map
         TerrainHeightfield.activeMap = checkpoint.map
         canyonProps = buildCanyonProps()
         craters.clear()
         selectedSkin = checkpoint.skin
+        selectedShip = checkpoint.selectedShip
         difficulty = checkpoint.difficulty
         warheadMode = checkpoint.warheadMode
+        val restoredDailyOp =
+            checkpoint.dailyOperationEpochDay?.let { epochDay ->
+                DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+            }
+        activeDailyOperation = restoredDailyOp
+        activeStoryChapter =
+            if (restoredDailyOp == null) {
+                checkpoint.storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) }
+            } else {
+                null
+            }
+        storyChapterAwarded = false
+        runRandom =
+            if (restoredDailyOp != null) {
+                Random(restoredDailyOp.seed)
+            } else {
+                Random.Default
+            }
+        runMutatorSeed = runRandom.nextInt(WaveMutator.entries.size)
         wave = checkpoint.wave.coerceAtLeast(1)
         score = checkpoint.score.coerceAtLeast(0)
         kills = checkpoint.kills.coerceAtLeast(0)
         bossesDefeated = checkpoint.bossesDefeated.coerceAtLeast(0)
-        combo = 0
-        nextOverdriveCombo = OVERDRIVE_COMBO_STEP
-        peakCombo = 0
-        comboTimer = 0f
-        overdriveTimer = 0f
+        combo = checkpoint.combo.coerceAtLeast(0)
+        peakCombo = maxOf(checkpoint.peakCombo.coerceAtLeast(0), combo)
+        comboTimer = checkpoint.comboTimer.coerceAtLeast(0f)
+        overdriveTimer = checkpoint.overdriveTimer.coerceAtLeast(0f)
+        nextOverdriveCombo =
+            if (combo > 0) {
+                ((combo / OVERDRIVE_COMBO_STEP) + 1) * OVERDRIVE_COMBO_STEP
+            } else {
+                OVERDRIVE_COMBO_STEP
+            }
         slowMoTimer = 0f
         pausedReturnPhase = GamePhase.PLAYING
         maxHull = checkpoint.maxHull.coerceAtLeast(1f)
@@ -1926,8 +1966,9 @@ class GameSimulation(
                 currentUpgradeChoices = restoredChoices
                 draftRerollsRemaining = 1
                 phase = GamePhase.UPGRADE_DRAFT
-                val cycleIdx = ((wave - 1) / 2) % WeatherPhase.entries.size
-                applyWeatherTarget(WeatherPhase.entries[cycleIdx], instant = true)
+                val weatherSeq = resolveWeatherSequence()
+                val cycleIdx = ((wave - 1) / 2) % weatherSeq.size
+                applyWeatherTarget(weatherSeq[cycleIdx], instant = true)
             } else {
                 currentUpgradeChoices = emptyList()
                 draftRerollsRemaining = 0

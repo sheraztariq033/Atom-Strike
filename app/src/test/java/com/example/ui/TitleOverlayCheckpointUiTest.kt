@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.RunCheckpoint
 import com.example.data.SiloSkin
@@ -80,6 +81,8 @@ class TitleOverlayCheckpointUiTest {
                 upgradeStacks = emptyMap(),
                 activePhase = GamePhase.PLAYING,
                 pendingUpgradeChoices = emptyList(),
+                selectedShip = DefenseShip.VALKYRIE_GUNSHIP,
+                storyChapterNumber = 2,
             )
 
         composeRule.setContent {
@@ -106,6 +109,8 @@ class TitleOverlayCheckpointUiTest {
         composeRule
             .onNodeWithTag("saved_run_pill")
             .assertIsDisplayed()
+            .assertTextContains("STORY CH. 2", substring = true)
+            .assertTextContains("VALKYRIE GUNSHIP", substring = true)
             .assertTextContains("WAVE 7", substring = true)
             .assertTextContains("14,250", substring = true)
         composeRule

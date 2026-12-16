@@ -1259,10 +1259,19 @@ private fun SavedRunSummaryPill(
                         .clip(CircleShape)
                         .background(SupplyEmerald),
             )
+            val modeLabel =
+                when {
+                    savedCheckpoint.storyChapterNumber != null -> "STORY CH. ${savedCheckpoint.storyChapterNumber}"
+                    savedCheckpoint.dailyOperationEpochDay != null -> "DAILY OP"
+                    else -> savedCheckpoint.difficulty.displayName.uppercase(Locale.US)
+                }
+            val shipLabel = savedCheckpoint.selectedShip.displayName.uppercase(Locale.US)
             Text(
-                text = "SAVED RUN • ${savedCheckpoint.map.displayName.uppercase()} • WAVE ${savedCheckpoint.wave} • ${fmt.format(
+                text = "SAVED RUN • $modeLabel • $shipLabel • ${savedCheckpoint.map.displayName.uppercase(
+                    Locale.US,
+                )} • WAVE ${savedCheckpoint.wave} • ${fmt.format(
                     savedCheckpoint.score,
-                )} PTS • ${savedCheckpoint.difficulty.displayName}",
+                )} PTS",
                 style = MaterialTheme.typography.labelSmall,
                 color = SupplyEmerald,
                 fontWeight = FontWeight.Bold,

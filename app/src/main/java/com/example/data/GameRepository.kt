@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.util.Log
 import androidx.room.withTransaction
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -128,6 +129,7 @@ open class GameRepository(
                 } else {
                     val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
                     if (decoded == null) {
+                        logInvalidCheckpoint(source = "savedCheckpoint", entity = entity)
                         checkpointMutex.withLock {
                             runCheckpointDao.clearCheckpoint()
                         }
@@ -166,13 +168,29 @@ open class GameRepository(
             val entity = dao.getCheckpointOnce() ?: return@withLock null
             val decoded = RunCheckpointCodec.fromEntityOrNull(entity)
             if (decoded == null) {
+                logInvalidCheckpoint(source = "loadValidCheckpointOnce", entity = entity)
                 dao.clearCheckpoint()
             }
             decoded
         }
     }
 
+    private fun logInvalidCheckpoint(
+        source: String,
+        entity: SavedRunCheckpoint,
+    ) {
+        val message =
+            "Clearing invalid saved checkpoint in $source: " +
+                "wave=${entity.wave}, phase=${entity.activePhaseName}, map=${entity.mapName}, " +
+                "skin=${entity.skinName}, difficulty=${entity.difficultyName}, " +
+                "warhead=${entity.warheadModeName}, stacks=${entity.upgradeStacksEncoded}, " +
+                "choices=${entity.pendingUpgradeChoicesEncoded}"
+        runCatching { Log.w(TAG, message) }
+    }
+
     companion object {
+        private const val TAG = "GameRepository"
+
         fun calculateAlloyEarned(
             waveReached: Int,
             kills: Int,
