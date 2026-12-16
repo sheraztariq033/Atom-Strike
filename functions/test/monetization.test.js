@@ -636,12 +636,12 @@ test("handleAdmobSsvCallback ignores spoofed query object including array signat
   const { publicKeyPem, sig } = createSignedAdmobSsvFixture(baseQuery);
   const rawQueryString = `${baseQuery}&signature=${sig}&key_id=101`;
 
-  // Even if Express qs produces arrays or spoofed fields in query, only signedContent is trusted
+  // Spoofed string fields in query are ignored in favor of signedContent from rawQueryString
   const res = await handleAdmobSsvCallback({
     rawQueryString,
     query: {
-      signature: [sig, "extra"],
-      key_id: ["101", "999"],
+      signature: sig,
+      key_id: "101",
       user_id: "pilot-attacker",
       transaction_id: "tx_forged",
       custom_data: JSON.stringify({ placement: "double_debrief_cores", baseDebriefCores: 2500 }),
@@ -653,6 +653,22 @@ test("handleAdmobSsvCallback ignores spoofed query object including array signat
   assert.equal(res.code, "REWARD_GRANTED");
   assert.equal(res.coresAwarded, 120);
   assert.equal(store.getWallet("pilot-qs").atomCores, 120);
+  assert.equal(store.getWallet("pilot-attacker").atomCores, 0);
+
+  // Express qs array pollution in query is rejected fail-closed before touching store
+  const arrayRes = await handleAdmobSsvCallback({
+    rawQueryString,
+    query: {
+      signature: [sig, "extra"],
+      key_id: ["101", "999"],
+      user_id: "pilot-attacker",
+      transaction_id: "tx_forged",
+    },
+    publicKeyPem,
+    store,
+  });
+  assert.equal(arrayRes.verified, false);
+  assert.equal(arrayRes.code, "INVALID_PARAMETERS");
   assert.equal(store.getWallet("pilot-attacker").atomCores, 0);
 });
 
@@ -1335,6 +1351,8 @@ function loadCloudFunctionsWithMocks({ db, playProductGet, playProductAck, verif
   };
 
   global.fetch = async () => ({
+    ok: true,
+    status: 200,
     async json() {
       return { keys: verifierKeys };
     },
@@ -1359,6 +1377,7 @@ function loadCloudFunctionsWithMocks({ db, playProductGet, playProductAck, verif
 function createMockSsvHttpCall(rawQueryString, query) {
   const response = { statusCode: null, body: null };
   const req = {
+    method: "GET",
     originalUrl: `/admobSsvCallback?${rawQueryString}`,
     query,
   };
@@ -1827,7 +1846,7 @@ test("handlePlayRtdnNotification ignores prototype productId on receipt without 
   assert.equal(res.wallet.atomCores, 1000);
 });
 
-function createSignedAdmobSsvFixture({
+function createSignedAdmobSsvFixtureFromParams({
   userId = "pilot-004",
   transactionId = "tx_ssv_99",
   keyId = "101",
@@ -1968,7 +1987,7 @@ test("handleAdmobSsvCallback rejects slash-delimited, traversal, oversized, and 
   ];
 
   for (const tc of cases) {
-    const fixture = createSignedAdmobSsvFixture({
+    const fixture = createSignedAdmobSsvFixtureFromParams({
       userId: tc.userId,
       transactionId: tc.transactionId,
     });
@@ -1986,7 +2005,7 @@ test("handleAdmobSsvCallback rejects slash-delimited, traversal, oversized, and 
 });
 
 test("handleAdmobSsvCallback rejects array and object query parameters without throwing or touching store", async () => {
-  const fixture = createSignedAdmobSsvFixture();
+  const fixture = createSignedAdmobSsvFixtureFromParams();
   const invalidQueryOverrides = [
     { user_id: ["pilot-1", "pilot-2"] },
     { transaction_id: ["tx1", "tx2"] },
@@ -2013,7 +2032,7 @@ test("handleAdmobSsvCallback rejects array and object query parameters without t
 
 test("handleAdmobSsvCallback still verifies valid AdMob transaction_id containing dots and colons", async () => {
   const store = createInMemoryFirestoreEmulator();
-  const fixture = createSignedAdmobSsvFixture({
+  const fixture = createSignedAdmobSsvFixtureFromParams({
     userId: "pilot-006",
     transactionId: "admob.tx:2026-12-16_01",
   });
@@ -2053,6 +2072,8 @@ test("functions/index.js rejects duplicate array query params with HTTP 400 and 
     global.fetch = async () => {
       fetchCalls += 1;
       return {
+        ok: true,
+        status: 200,
         async json() {
           return { keys: [{ keyId: 101, pem: "FAKE_PEM" }] };
         },
@@ -2116,6 +2137,7 @@ test("functions/index.js rejects duplicate array query params with HTTP 400 and 
     const dupRes = createMockRes();
     await functionsIndex.admobSsvCallback(
       {
+        method: "GET",
         originalUrl: "/admobSsvCallback?user_id=pilot-1&user_id=pilot-2&transaction_id=tx1&key_id=101&signature=sig",
         query: {
           user_id: ["pilot-1", "pilot-2"],
@@ -2136,6 +2158,7 @@ test("functions/index.js rejects duplicate array query params with HTTP 400 and 
     const slashRes = createMockRes();
     await functionsIndex.admobSsvCallback(
       {
+        method: "GET",
         originalUrl: "/admobSsvCallback?user_id=pilot/col/doc&transaction_id=tx1&key_id=101&signature=sig",
         query: {
           user_id: "pilot/col/doc",
@@ -2156,6 +2179,7 @@ test("functions/index.js rejects duplicate array query params with HTTP 400 and 
     const validRes = createMockRes();
     await functionsIndex.admobSsvCallback(
       {
+        method: "GET",
         originalUrl: "/admobSsvCallback?user_id=pilot-004&transaction_id=tx_1&signature=sig&key_id=101",
         query: {
           user_id: "pilot-004",
@@ -2208,5 +2232,382 @@ test("functions/index.js rejects duplicate array query params with HTTP 400 and 
     Module._load = originalLoad;
     global.fetch = originalFetch;
     delete require.cache[indexPath];
+  }
+});
+
+function createMockFirestoreDb() {
+  const docs = new Map();
+
+  function makeDocRef(path) {
+    return {
+      path,
+      collection(name) {
+        return makeCollectionRef(`${path}/${name}`);
+      },
+      async get() {
+        const exists = docs.has(path);
+        return {
+          exists,
+          data: () => (exists ? { ...docs.get(path) } : undefined),
+        };
+      },
+    };
+  }
+
+  function makeCollectionRef(path) {
+    return {
+      doc(id) {
+        return makeDocRef(`${path}/${id}`);
+      },
+      document(id) {
+        return makeDocRef(`${path}/${id}`);
+      },
+    };
+  }
+
+  return {
+    collection(name) {
+      return makeCollectionRef(name);
+    },
+    async runTransaction(fn) {
+      const tx = {
+        async get(ref) {
+          return ref.get();
+        },
+        set(ref, data, options) {
+          const prev = options && options.merge && docs.has(ref.path) ? docs.get(ref.path) : {};
+          docs.set(ref.path, { ...prev, ...data });
+        },
+      };
+      return fn(tx);
+    },
+    getDocData(path) {
+      return docs.get(path) || null;
+    },
+  };
+}
+
+function loadFreshFunctionsIndex(mockDb = createMockFirestoreDb()) {
+  const indexPath = require.resolve("../index");
+  delete require.cache[indexPath];
+
+  const originalLoad = Module._load;
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === "firebase-functions/v2/https") {
+      return {
+        onCall: (_opts, handler) => (typeof _opts === "function" ? _opts : handler),
+        onRequest: (handler) => handler,
+        HttpsError: class HttpsError extends Error {
+          constructor(code, message) {
+            super(message);
+            this.code = code;
+          }
+        },
+      };
+    }
+    if (request === "firebase-functions/v2/pubsub") {
+      return {
+        onMessagePublished: (_topic, handler) => handler,
+      };
+    }
+    if (request === "firebase-functions/params") {
+      return {
+        defineSecret: (name) => ({ name, value: () => "{}" }),
+      };
+    }
+    if (request === "firebase-admin") {
+      return {
+        initializeApp: () => {},
+        firestore: () => mockDb,
+      };
+    }
+    if (request === "googleapis") {
+      return {
+        google: {
+          auth: { GoogleAuth: class GoogleAuth {} },
+          androidpublisher: () => ({}),
+        },
+      };
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+
+  try {
+    return require("../index");
+  } finally {
+    Module._load = originalLoad;
+  }
+}
+
+function createSignedSsvRequest({
+  privateKey,
+  keyId = "101",
+  txId = "tx_http_1",
+  userId = "pilot-http-1",
+  baseDebriefCores = 120,
+}) {
+  const customData = JSON.stringify({
+    placement: "double_debrief_cores",
+    runId: "run_http",
+    baseDebriefCores,
+  });
+  const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
+    customData
+  )}&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=${txId}&user_id=${userId}`;
+  const signer = crypto.createSign("SHA256");
+  signer.update(baseQuery);
+  signer.end();
+  const signature = signer.sign(privateKey).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+  const rawQueryString = `${baseQuery}&signature=${signature}&key_id=${keyId}`;
+
+  return {
+    method: "GET",
+    originalUrl: `/admobSsvCallback?${rawQueryString}`,
+    query: {
+      signature,
+      key_id: keyId,
+      transaction_id: txId,
+      user_id: userId,
+      custom_data: customData,
+    },
+  };
+}
+
+function createMockResponse() {
+  return {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    set(name, value) {
+      this.headers[name] = value;
+      return this;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.body = payload;
+      return this;
+    },
+  };
+}
+
+test("admobSsvCallback rejects non-GET and missing query params with zero fetch calls", async () => {
+  const { admobSsvCallback } = loadFreshFunctionsIndex();
+  const originalFetch = global.fetch;
+  const fetchCalls = [];
+  global.fetch = async (url, options) => {
+    fetchCalls.push({ url, options });
+    throw new Error("fetch should not be called");
+  };
+
+  try {
+    const postRes = createMockResponse();
+    await admobSsvCallback({ method: "POST", originalUrl: "/admobSsvCallback", query: {} }, postRes);
+    assert.equal(postRes.statusCode, 405);
+    assert.equal(postRes.headers.Allow, "GET");
+    assert.equal(postRes.body.verified, false);
+    assert.equal(postRes.body.code, "METHOD_NOT_ALLOWED");
+
+    const emptyGetRes1 = createMockResponse();
+    await admobSsvCallback({ method: "GET", originalUrl: "/admobSsvCallback", query: {} }, emptyGetRes1);
+    assert.equal(emptyGetRes1.statusCode, 400);
+    assert.equal(emptyGetRes1.body.verified, false);
+    assert.equal(emptyGetRes1.body.code, "MISSING_PARAMETERS");
+
+    const emptyGetRes2 = createMockResponse();
+    await admobSsvCallback(
+      {
+        method: "GET",
+        originalUrl: "/admobSsvCallback?key_id=101",
+        query: { key_id: "101", signature: "   ", transaction_id: ["tx1"], user_id: "pilot-1" },
+      },
+      emptyGetRes2
+    );
+    assert.equal(emptyGetRes2.statusCode, 400);
+    assert.equal(emptyGetRes2.body.verified, false);
+    assert.equal(emptyGetRes2.body.code, "MISSING_PARAMETERS");
+
+    assert.equal(fetchCalls.length, 0);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("admobSsvCallback caches verifier keys with timeout signal and handles key rotation with cooldown", async () => {
+  const mockDb = createMockFirestoreDb();
+  const { admobSsvCallback } = loadFreshFunctionsIndex(mockDb);
+  const keyPair1 = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const keyPair2 = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const pem1 = keyPair1.publicKey.export({ type: "spki", format: "pem" });
+  const pem2 = keyPair2.publicKey.export({ type: "spki", format: "pem" });
+
+  const originalFetch = global.fetch;
+  const originalDateNow = Date.now;
+  let fakeNow = 1_700_000_000_000;
+  Date.now = () => fakeNow;
+
+  let currentKeys = [{ keyId: 101, pem: pem1 }];
+  const fetchCalls = [];
+  global.fetch = async (url, options) => {
+    fetchCalls.push({ url, options });
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { keys: currentKeys };
+      },
+    };
+  };
+
+  try {
+    // First valid request populates cache and passes AbortSignal timeout
+    const req1 = createSignedSsvRequest({ privateKey: keyPair1.privateKey, keyId: "101", txId: "tx_cache_1" });
+    const res1 = createMockResponse();
+    await admobSsvCallback(req1, res1);
+    assert.equal(res1.statusCode, 200);
+    assert.equal(res1.body.verified, true);
+    assert.equal(res1.body.code, "REWARD_GRANTED");
+    assert.equal(fetchCalls.length, 1);
+    assert.ok(fetchCalls[0].options && fetchCalls[0].options.signal instanceof AbortSignal);
+
+    // Second valid request reuses cached keys without fetching again
+    const req2 = createSignedSsvRequest({ privateKey: keyPair1.privateKey, keyId: "101", txId: "tx_cache_2" });
+    const res2 = createMockResponse();
+    await admobSsvCallback(req2, res2);
+    assert.equal(res2.statusCode, 200);
+    assert.equal(res2.body.verified, true);
+    assert.equal(fetchCalls.length, 1);
+
+    // Rotated key triggers one cache-miss refresh and succeeds
+    currentKeys = [
+      { keyId: 101, pem: pem1 },
+      { keyId: 202, pem: pem2 },
+    ];
+    const req3 = createSignedSsvRequest({ privateKey: keyPair2.privateKey, keyId: "202", txId: "tx_cache_3" });
+    const res3 = createMockResponse();
+    await admobSsvCallback(req3, res3);
+    assert.equal(res3.statusCode, 200);
+    assert.equal(res3.body.verified, true);
+    assert.equal(fetchCalls.length, 2);
+
+    // Unknown key within cooldown window does not trigger another fetch
+    const req4 = createSignedSsvRequest({ privateKey: keyPair2.privateKey, keyId: "999", txId: "tx_cache_4" });
+    const res4 = createMockResponse();
+    await admobSsvCallback(req4, res4);
+    assert.equal(res4.statusCode, 400);
+    assert.equal(res4.body.code, "UNKNOWN_KEY_ID");
+    assert.equal(fetchCalls.length, 2);
+
+    // After 24h TTL expires, next valid request refreshes keys
+    fakeNow += 24 * 60 * 60 * 1000 + 1;
+    const req5 = createSignedSsvRequest({ privateKey: keyPair2.privateKey, keyId: "202", txId: "tx_cache_5" });
+    const res5 = createMockResponse();
+    await admobSsvCallback(req5, res5);
+    assert.equal(res5.statusCode, 200);
+    assert.equal(fetchCalls.length, 3);
+  } finally {
+    global.fetch = originalFetch;
+    Date.now = originalDateNow;
+  }
+});
+
+test("admobSsvCallback preserves valid cached keys when refresh returns non-2xx or malformed response", async () => {
+  const mockDb = createMockFirestoreDb();
+  const { admobSsvCallback } = loadFreshFunctionsIndex(mockDb);
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+
+  const originalFetch = global.fetch;
+  const originalConsoleError = console.error;
+  const originalDateNow = Date.now;
+  let fakeNow = 1_700_000_000_000;
+  Date.now = () => fakeNow;
+  console.error = () => {};
+
+  let fetchCount = 0;
+  global.fetch = async () => {
+    fetchCount += 1;
+    if (fetchCount === 1) {
+      return { ok: true, status: 200, async json() { return { keys: [{ keyId: 101, pem }] }; } };
+    }
+    if (fetchCount === 2) {
+      return { ok: false, status: 503, async json() { return {}; } };
+    }
+    return { ok: true, status: 200, async json() { return { unexpected: true }; } };
+  };
+
+  try {
+    // Warm the cache with key 101
+    const res1 = createMockResponse();
+    await admobSsvCallback(createSignedSsvRequest({ privateKey, keyId: "101", txId: "tx_keep_1" }), res1);
+    assert.equal(res1.statusCode, 200);
+    assert.equal(fetchCount, 1);
+
+    // Unknown key triggers refresh that gets HTTP 503 -> safe 500, cache stays intact
+    const res2 = createMockResponse();
+    await admobSsvCallback(createSignedSsvRequest({ privateKey, keyId: "777", txId: "tx_keep_2" }), res2);
+    assert.equal(res2.statusCode, 500);
+    assert.equal(res2.body.code, "INTERNAL_ERROR");
+    assert.equal(fetchCount, 2);
+
+    // Existing cached key 101 still works without fetching
+    const res3 = createMockResponse();
+    await admobSsvCallback(createSignedSsvRequest({ privateKey, keyId: "101", txId: "tx_keep_3" }), res3);
+    assert.equal(res3.statusCode, 200);
+    assert.equal(fetchCount, 2);
+
+    // After cooldown, malformed JSON response also returns safe 500 without clobbering cache
+    fakeNow += 61 * 1000;
+    const res4 = createMockResponse();
+    await admobSsvCallback(createSignedSsvRequest({ privateKey, keyId: "888", txId: "tx_keep_4" }), res4);
+    assert.equal(res4.statusCode, 500);
+    assert.equal(res4.body.code, "INTERNAL_ERROR");
+    assert.equal(fetchCount, 3);
+
+    const res5 = createMockResponse();
+    await admobSsvCallback(createSignedSsvRequest({ privateKey, keyId: "101", txId: "tx_keep_5" }), res5);
+    assert.equal(res5.statusCode, 200);
+    assert.equal(fetchCount, 3);
+  } finally {
+    global.fetch = originalFetch;
+    console.error = originalConsoleError;
+    Date.now = originalDateNow;
+  }
+});
+
+test("admobSsvCallback sanitizes HTTP 500 errors and logs details server-side", async () => {
+  const { admobSsvCallback } = loadFreshFunctionsIndex();
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const canary = "INTERNAL_CANARY_ERR_BACKEND_DETAIL_9481";
+
+  const originalFetch = global.fetch;
+  const originalConsoleError = console.error;
+  const loggedErrors = [];
+  console.error = (...args) => {
+    loggedErrors.push(args);
+  };
+  global.fetch = async () => {
+    throw new Error(canary);
+  };
+
+  try {
+    const req = createSignedSsvRequest({ privateKey, keyId: "101", txId: "tx_err_1" });
+    const res = createMockResponse();
+    await admobSsvCallback(req, res);
+
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(res.body, {
+      verified: false,
+      code: "INTERNAL_ERROR",
+      reason: "Internal server error.",
+    });
+    assert.equal(JSON.stringify(res.body).includes(canary), false);
+    assert.equal(loggedErrors.length, 1);
+    assert.equal(loggedErrors[0][1].message, canary);
+  } finally {
+    global.fetch = originalFetch;
+    console.error = originalConsoleError;
   }
 });
