@@ -53,8 +53,14 @@ interface MonetizationGateway {
     suspend fun syncCloudEntitlements(): Boolean
 
     /**
+     * Reconnects Play Billing if disconnected, reconciles active Play purchases (including
+     * acknowledged non-consumables and unconsumed consumables), and syncs cloud entitlements.
+     */
+    suspend fun restorePurchases(): Boolean
+
+    /**
      * Launches a Play Billing v7 purchase flow for an IAP bundle/pack or spends Atom Cores
-     * server-side for a Silo Skin. Fails closed when offline.
+     * server-side for a Silo Skin. Fails closed when offline or signed out.
      */
     suspend fun purchaseProduct(
         activity: Activity?,
@@ -69,6 +75,7 @@ interface MonetizationGateway {
         productId: String,
         purchaseToken: String,
         orderId: String? = null,
+        isRestore: Boolean = false,
     ): PurchaseOutcome
 
     /**

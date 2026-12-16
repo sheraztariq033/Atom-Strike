@@ -104,6 +104,7 @@ fun ShopOverlay(
     state: MonetizationUiState,
     profile: CareerProfile,
     onSignInOrSync: () -> Unit,
+    onRestorePurchases: () -> Unit = {},
     onPurchaseProduct: (String) -> Unit,
     onEquipSkin: (SiloSkin) -> Unit,
     onDismissStatus: () -> Unit,
@@ -151,6 +152,7 @@ fun ShopOverlay(
                     state = state,
                     formattedCores = fmt.format(state.atomCores),
                     onSignInOrSync = onSignInOrSync,
+                    onRestorePurchases = onRestorePurchases,
                     onClose = onClose,
                 )
 
@@ -345,6 +347,7 @@ private fun ShopHeaderBar(
     state: MonetizationUiState,
     formattedCores: String,
     onSignInOrSync: () -> Unit,
+    onRestorePurchases: () -> Unit,
     onClose: () -> Unit,
 ) {
     val (pillLabel, pillColor, pillIcon) =
@@ -433,10 +436,10 @@ private fun ShopHeaderBar(
             }
         }
 
-        // Right: Currency Readout, Sign In / Sync, Close
+        // Right: Currency Readout, Rerolls Badge, Restore, Sign In / Sync, Close
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Surface(
                 modifier = Modifier.testTag("shop_atom_cores_pill"),
@@ -445,15 +448,15 @@ private fun ShopHeaderBar(
                 border = BorderStroke(1.dp, ShopOutlineWarm),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Bolt,
                         contentDescription = null,
                         tint = ShopAmberPrimary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = "$formattedCores ATOM CORES",
@@ -463,6 +466,50 @@ private fun ShopHeaderBar(
                         maxLines = 1,
                     )
                 }
+            }
+
+            Surface(
+                modifier = Modifier.testTag("shop_bonus_rerolls_pill"),
+                color = ObsidianBackdrop,
+                shape = RoundedCornerShape(6.dp),
+                border =
+                    BorderStroke(
+                        1.dp,
+                        if (state.bonusDraftRerolls > 0) ShopAmberCta.copy(alpha = 0.7f) else ShopOutlineWarm,
+                    ),
+            ) {
+                Text(
+                    text = stringResource(R.string.shop_rerolls_format, state.bonusDraftRerolls),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (state.bonusDraftRerolls > 0) ShopAmberPrimary else HudTextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+
+            OutlinedButton(
+                onClick = onRestorePurchases,
+                enabled = !state.isBusy,
+                modifier =
+                    Modifier
+                        .height(34.dp)
+                        .testTag("shop_restore_purchases_button"),
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(1.dp, ShopOutlineWarm),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = ShopHeroSurface,
+                        contentColor = HudTextSecondary,
+                    ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.shop_restore),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
             }
 
             OutlinedButton(
@@ -485,20 +532,24 @@ private fun ShopHeaderBar(
                 )
             }
 
-            IconButton(
+            Surface(
                 onClick = onClose,
                 modifier =
                     Modifier
-                        .size(36.dp)
-                        .border(1.dp, ShopOutlineWarm, RoundedCornerShape(6.dp))
+                        .size(34.dp)
                         .testTag("shop_close_button"),
+                color = ShopHeroSurface,
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(1.dp, ShopOutlineWarm),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.close),
-                    tint = HudTextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = HudTextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

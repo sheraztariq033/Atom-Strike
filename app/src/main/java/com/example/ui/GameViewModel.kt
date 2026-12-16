@@ -663,6 +663,13 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun restorePurchases() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.restorePurchases()
+        }
+    }
+
     fun purchaseShopProduct(
         activity: Activity?,
         productId: String,
@@ -727,7 +734,7 @@ class GameViewModel internal constructor(
     fun consumeStarterKitDraftReroll() {
         val hud = _hudState.value
         if (hud.phase != GamePhase.UPGRADE_DRAFT) return
-        if (!hud.canRerollDraft && !hud.canUseRewardedReroll) return
+        if (!hud.canUseBonusDraftReroll && !hud.canRerollDraft && !hud.canUseRewardedReroll) return
         if (monetizationState.value.isBusy) return
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
@@ -740,6 +747,10 @@ class GameViewModel internal constructor(
                 simulation.grantBonusDraftReroll()
             }
         }
+    }
+
+    fun useBonusDraftReroll() {
+        consumeStarterKitDraftReroll()
     }
 
     fun requestSecondWindRevive(activity: Activity?) {

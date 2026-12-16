@@ -554,11 +554,9 @@ fun UpgradeDraftOverlay(
                 }
 
                 val effectiveBonusRerollClick = onConsumeBonusDraftReroll ?: onUseBonusDraftReroll
+                val canRollDraft = hud.canUseBonusDraftReroll || hud.canRerollDraft || hud.canUseRewardedReroll
                 val bonusDraftRerollButton: (@Composable (Modifier) -> Unit)? =
-                    if (bonusDraftRerolls > 0 &&
-                        (hud.canRerollDraft || hud.canUseRewardedReroll) &&
-                        effectiveBonusRerollClick != null
-                    ) {
+                    if (bonusDraftRerolls > 0 && canRollDraft && effectiveBonusRerollClick != null) {
                         { btnModifier ->
                             ScalablePrimaryButton(
                                 text = stringResource(R.string.draft_bonus_reroll_format, bonusDraftRerolls),

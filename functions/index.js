@@ -30,6 +30,15 @@ function createFirestoreStore() {
       return snap.exists ? snap.data() : null;
     },
 
+    async getWalletAndEntitlements(uid) {
+      const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+      const entRef = db.collection("users").doc(uid).collection("monetization").doc("entitlements");
+      const [walletSnap, entSnap] = await Promise.all([walletRef.get(), entRef.get()]);
+      const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
+      const entitlements = entSnap.exists ? entSnap.data() : { removeAdsOwned: false, ownedSkins: [] };
+      return { wallet, entitlements };
+    },
+
     async applyVerifiedPurchase({ uid, tokenHash, productId, orderId, sku, nowMs }) {
       return db.runTransaction(async (tx) => {
         const receiptRef = db.collection("play_receipts").doc(tokenHash);
@@ -451,7 +460,7 @@ exports.verifyPlayPurchase = onCall(
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Firebase Auth ID token is required.");
     }
-    const { productId, purchaseToken, packageName, orderId } = request.data || {};
+    const { productId, purchaseToken, packageName, orderId, isRestore } = request.data || {};
     const store = createFirestoreStore();
     const playApi = createPlayDeveloperApi(PLAY_PUBLISHER_SA_JSON.value());
     return verifyPlayPurchase({
@@ -460,6 +469,7 @@ exports.verifyPlayPurchase = onCall(
       productId,
       purchaseToken,
       orderId,
+      isRestore: Boolean(isRestore),
       store,
       playApi,
     });

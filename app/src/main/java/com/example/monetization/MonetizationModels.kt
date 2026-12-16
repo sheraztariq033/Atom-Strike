@@ -113,6 +113,7 @@ sealed interface PurchaseOutcome {
         val message: String,
         val updatedWallet: CloudWalletSnapshot? = null,
         val alloyGranted: Int = 0,
+        val consumable: Boolean = false,
     ) : PurchaseOutcome
 
     data class Pending(
@@ -204,6 +205,14 @@ object DefaultShopCatalog {
             PRODUCT_STARTER_KIT,
             PRODUCT_REMOVE_ADS,
             PRODUCT_ELITE_ARMOR,
+            PRODUCT_CORES_1000,
+            PRODUCT_CORES_5750,
+            PRODUCT_CORES_13000,
+        )
+
+    val consumablePlayBillingProductIds: Set<String> =
+        setOf(
+            PRODUCT_STARTER_KIT,
             PRODUCT_CORES_1000,
             PRODUCT_CORES_5750,
             PRODUCT_CORES_13000,

@@ -96,6 +96,7 @@ async function verifyPlayPurchase({
   orderId,
   store,
   playApi,
+  isRestore = false,
   nowMs = Date.now(),
 }) {
   if (!uid) {
@@ -116,12 +117,25 @@ async function verifyPlayPurchase({
       return {
         verified: false,
         code: "REFUNDED_TOKEN",
+        consumable: Boolean(sku.consumable),
         reason: "This purchase has been refunded or voided and cannot be re-claimed.",
+      };
+    }
+    if (isRestore && existing.uid === uid) {
+      const current = await store.getWalletAndEntitlements(uid);
+      return {
+        verified: true,
+        code: "ALREADY_OWNED_SYNCED",
+        consumable: Boolean(sku.consumable),
+        message: "Purchase already verified and synced to your Pilot Account.",
+        wallet: current.wallet,
+        entitlements: current.entitlements,
       };
     }
     return {
       verified: false,
       code: "DUPLICATE_TOKEN",
+      consumable: Boolean(sku.consumable),
       reason: "Purchase token has already been verified and fulfilled.",
     };
   }
@@ -162,6 +176,7 @@ async function verifyPlayPurchase({
   return {
     verified: true,
     code: "VERIFIED",
+    consumable: Boolean(sku.consumable),
     message: "Purchase verified on server, acknowledged, and synced.",
     wallet: result.wallet,
     entitlements: result.entitlements,
@@ -447,6 +462,9 @@ async function spendAtomCoresForSkin({ uid, skinId, store, nowMs = Date.now() })
 async function consumeBonusDraftReroll({ uid, runId, wave, draftStep, store, nowMs = Date.now() }) {
   if (!uid) {
     return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  if (runId === undefined && wave === undefined && draftStep === undefined) {
+    return store.consumeBonusDraftReroll({ uid, nowMs });
   }
   const normalizedRunId = typeof runId === "string" ? runId.trim() : "";
   if (!normalizedRunId || normalizedRunId.length > 128 || normalizedRunId.includes("/")) {

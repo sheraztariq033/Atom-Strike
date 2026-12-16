@@ -14,6 +14,7 @@ import com.example.monetization.CloudSyncStatus
 import com.example.monetization.CloudWalletSnapshot
 import com.example.monetization.DefaultShopCatalog
 import com.example.monetization.NetworkConnectivityChecker
+import com.example.monetization.PlayPurchaseRecord
 import com.example.monetization.PurchaseOutcome
 import com.example.monetization.RewardOutcome
 import com.example.monetization.RewardedAdGateway
@@ -61,7 +62,7 @@ class MonetizationRepositoryTest {
 
     private class FakeBackend : CloudMonetizationBackend {
         val cloudWallets = mutableMapOf<String, CloudWalletSnapshot>()
-        val usedTokens = mutableSetOf<String>()
+        val usedTokens = mutableMapOf<String, String>()
         val claimedDebriefRuns = mutableMapOf<String, Int>()
         val claimedDoubleRuns = mutableSetOf<String>()
         val consumedRerollKeys = mutableSetOf<String>()
@@ -82,10 +83,22 @@ class MonetizationRepositoryTest {
             productId: String,
             purchaseToken: String,
             orderId: String?,
+            isRestore: Boolean,
         ): PurchaseOutcome {
-            if (!usedTokens.add(purchaseToken)) {
+            val isConsumable = productId in DefaultShopCatalog.consumablePlayBillingProductIds
+            val existingOwner = usedTokens[purchaseToken]
+            if (existingOwner != null) {
+                if (isRestore && existingOwner == uid) {
+                    return PurchaseOutcome.Verified(
+                        productId = productId,
+                        message = "Purchase already verified and synced to your Pilot Account.",
+                        updatedWallet = cloudWallets[uid],
+                        consumable = isConsumable,
+                    )
+                }
                 return PurchaseOutcome.Failed("Duplicate purchase token.", retryable = false)
             }
+            usedTokens[purchaseToken] = uid
             val current =
                 cloudWallets[uid] ?: CloudWalletSnapshot(
                     uid = uid,
@@ -103,7 +116,7 @@ class MonetizationRepositoryTest {
                             atomCores = current.atomCores + 4000,
                             removeAdsOwned = true,
                             ownedSkins = current.ownedSkins + SiloSkin.ARCTIC_AEGIS.name,
-                            lastSyncedEpochMs = 2000L,
+                            lastSyncedEpochMs = current.lastSyncedEpochMs + 1000L,
                         )
                     }
 
@@ -131,6 +144,7 @@ class MonetizationRepositoryTest {
                 productId = productId,
                 message = "Purchase verified on server.",
                 updatedWallet = updated,
+                consumable = isConsumable,
             )
         }
 
@@ -188,7 +202,7 @@ class MonetizationRepositoryTest {
                 current.copy(
                     atomCores = current.atomCores - coreCost,
                     ownedSkins = current.ownedSkins + skinId,
-                    lastSyncedEpochMs = 3000L,
+                    lastSyncedEpochMs = current.lastSyncedEpochMs + 1000L,
                 )
             cloudWallets[uid] = updated
             return PurchaseOutcome.Verified(skinId, "Skin unlocked.", updated)
@@ -582,6 +596,180 @@ class MonetizationRepositoryTest {
         }
 
     @Test
+    fun consumablePurchase_consumesTokenOnlyAfterServerVerification_andAllowsRepurchase() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val backend = FakeBackend()
+            val consumedTokens = mutableListOf<String>()
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(uid = "pilot-consume-1", pilotDisplayName = "Striker", isSignedIn = true),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { true },
+                    backend = backend,
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                    consumePlayPurchaseOverride = { token ->
+                        consumedTokens += token
+                        true
+                    },
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            // First 1,000 Atom Cores purchase is verified and consumed
+            val first = repo.verifyPlayPurchaseToken(DefaultShopCatalog.PRODUCT_CORES_1000, "tok_cores_1", "GPA.1")
+            assertTrue(first is PurchaseOutcome.Verified)
+            assertEquals(listOf("tok_cores_1"), consumedTokens)
+            assertEquals(1000, repo.uiState.value.atomCores)
+            assertFalse(repo.uiState.value.isBusy)
+
+            // Replaying the same token without restore fails and must NOT re-consume
+            val replay = repo.verifyPlayPurchaseToken(DefaultShopCatalog.PRODUCT_CORES_1000, "tok_cores_1", "GPA.1")
+            assertTrue(replay is PurchaseOutcome.Failed)
+            assertEquals(listOf("tok_cores_1"), consumedTokens)
+            assertFalse(repo.uiState.value.isBusy)
+
+            // Second 1,000 Atom Cores purchase with a new Play token succeeds and consumes
+            val second = repo.verifyPlayPurchaseToken(DefaultShopCatalog.PRODUCT_CORES_1000, "tok_cores_2", "GPA.2")
+            assertTrue(second is PurchaseOutcome.Verified)
+            assertEquals(listOf("tok_cores_1", "tok_cores_2"), consumedTokens)
+            assertEquals(2000, repo.uiState.value.atomCores)
+
+            // Non-consumable bundle must NOT be consumed
+            val bundle = repo.verifyPlayPurchaseToken(DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE, "tok_bundle_1", "GPA.3")
+            assertTrue(bundle is PurchaseOutcome.Verified)
+            assertEquals(listOf("tok_cores_1", "tok_cores_2"), consumedTokens)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun guestCheckout_checksSignInBeforeIsBusy_andVerifyResetsIsBusyOnErrors() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var online = true
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { online },
+                    backend = FakeBackend(),
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            // Guest tapping a paid offer fails with sign-in prompt and leaves isBusy false
+            val guestPurchase = repo.purchaseProduct(null, DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE)
+            assertTrue(guestPurchase is PurchaseOutcome.Failed)
+            assertFalse(repo.uiState.value.isBusy)
+            assertTrue(
+                repo.uiState.value.statusMessage
+                    .orEmpty()
+                    .contains("SIGN IN", ignoreCase = true),
+            )
+
+            // Blank uid in verifyPlayPurchaseToken leaves isBusy false
+            val guestVerify = repo.verifyPlayPurchaseToken(DefaultShopCatalog.PRODUCT_CORES_1000, "tok_guest_1")
+            assertTrue(guestVerify is PurchaseOutcome.Failed)
+            assertFalse(repo.uiState.value.isBusy)
+
+            // Offline verifyPlayPurchaseToken leaves isBusy false
+            online = false
+            val offlineVerify = repo.verifyPlayPurchaseToken(DefaultShopCatalog.PRODUCT_CORES_1000, "tok_offline_1")
+            assertTrue(offlineVerify is PurchaseOutcome.Failed)
+            assertFalse(repo.uiState.value.isBusy)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
+    fun restorePurchases_reconcilesAcknowledgedAndUnconsumedItems_andFailsClosedOffline() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var online = true
+            val backend = FakeBackend()
+            val consumedTokens = mutableListOf<String>()
+
+            // Seed already-verified non-consumable + unconsumed consumable on backend
+            backend.verifyPlayPurchase(
+                uid = "pilot-restore-1",
+                productId = DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE,
+                purchaseToken = "tok_ack_bundle",
+                orderId = "GPA.ACK1",
+            )
+            backend.verifyPlayPurchase(
+                uid = "pilot-restore-1",
+                productId = DefaultShopCatalog.PRODUCT_CORES_1000,
+                purchaseToken = "tok_unconsumed_pack",
+                orderId = "GPA.ACK2",
+            )
+
+            db.monetizationCacheDao().upsertCache(
+                MonetizationCacheEntity(uid = "pilot-restore-1", pilotDisplayName = "Ranger", isSignedIn = true),
+            )
+
+            val repo =
+                CloudMonetizationRepository(
+                    context = context,
+                    cacheDao = db.monetizationCacheDao(),
+                    connectivityChecker = NetworkConnectivityChecker { online },
+                    backend = backend,
+                    rewardedAdGateway = FakeRewardedAdGateway(),
+                    ioDispatcher = dispatcher,
+                    queryPlayPurchasesOverride = {
+                        listOf(
+                            PlayPurchaseRecord(
+                                productId = DefaultShopCatalog.PRODUCT_VANGUARD_BUNDLE,
+                                purchaseToken = "tok_ack_bundle",
+                                orderId = "GPA.ACK1",
+                                isAcknowledged = true,
+                            ),
+                            PlayPurchaseRecord(
+                                productId = DefaultShopCatalog.PRODUCT_CORES_1000,
+                                purchaseToken = "tok_unconsumed_pack",
+                                orderId = "GPA.ACK2",
+                                isAcknowledged = true,
+                            ),
+                        )
+                    },
+                    consumePlayPurchaseOverride = { token ->
+                        consumedTokens += token
+                        true
+                    },
+                )
+            repo.initializePostFirstFrame()
+            testScheduler.advanceUntilIdle()
+
+            val restored = repo.restorePurchases()
+            assertTrue(restored)
+            assertFalse(repo.uiState.value.isBusy)
+            assertEquals(5000, repo.uiState.value.atomCores)
+            assertTrue(repo.uiState.value.removeAdsOwned)
+            // Unconsumed consumable was consumed during restore, non-consumable was not
+            assertEquals(listOf("tok_unconsumed_pack"), consumedTokens)
+
+            // Offline restore fails closed and keeps controls unlocked
+            online = false
+            val offlineRestore = repo.restorePurchases()
+            assertFalse(offlineRestore)
+            assertFalse(repo.uiState.value.isBusy)
+            assertEquals(CloudSyncStatus.OFFLINE_CACHE, repo.uiState.value.syncStatus)
+
+            repo.release()
+            testScheduler.advanceUntilIdle()
+        }
+
+    @Test
     fun serverBackedPerks_creditDebriefCores_doubleWithRemoveAds_andConsumeStarterKitRerolls() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
@@ -601,6 +789,7 @@ class MonetizationRepositoryTest {
                     backend = backend,
                     rewardedAdGateway = ads,
                     ioDispatcher = dispatcher,
+                    consumePlayPurchaseOverride = { true },
                 )
             repo.initializePostFirstFrame()
             testScheduler.advanceUntilIdle()
@@ -695,6 +884,7 @@ class MonetizationRepositoryTest {
                     backend = backend,
                     rewardedAdGateway = ads,
                     ioDispatcher = dispatcher,
+                    consumePlayPurchaseOverride = { true },
                 )
             repo.initializePostFirstFrame()
             testScheduler.advanceUntilIdle()
@@ -710,6 +900,7 @@ class MonetizationRepositoryTest {
             val rerollOutcome = repo.consumeBonusDraftReroll(runId = "run_99", wave = 2)
             assertTrue(rerollOutcome is BonusRerollOutcome.Consumed)
             assertEquals(2, repo.uiState.value.bonusDraftRerolls)
+            assertEquals(2, db.monetizationCacheDao().getCacheOnce()?.bonusDraftRerolls)
             assertEquals(1, backend.bonusRerollCallCount)
 
             // Online Remove Ads 2x debrief bonus calls server, credits cores, and updates wallet
@@ -721,8 +912,14 @@ class MonetizationRepositoryTest {
                     baseDebriefCores = 350,
                 )
             assertTrue(debriefOutcome is RewardOutcome.Granted)
+            assertEquals(350, (debriefOutcome as RewardOutcome.Granted).atomCoresAwarded)
             assertEquals(5550, repo.uiState.value.atomCores)
             assertEquals(1, backend.debriefBonusCallCount)
+
+            // Syncing from cloud preserves the credited Atom Cores
+            assertTrue(repo.syncCloudEntitlements())
+            assertEquals(5550, repo.uiState.value.atomCores)
+            assertEquals(5550, db.monetizationCacheDao().getCacheOnce()?.atomCores)
 
             // Replaying same runId is idempotent and does not grant extra cores
             val replayOutcome =
@@ -749,6 +946,7 @@ class MonetizationRepositoryTest {
                     baseDebriefCores = 400,
                 )
             assertTrue(offlineDebrief is RewardOutcome.FailedClosed)
+            assertFalse(repo.uiState.value.isBusy)
             assertEquals(5550, repo.uiState.value.atomCores)
 
             repo.release()

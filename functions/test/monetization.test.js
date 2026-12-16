@@ -39,6 +39,12 @@ function createInMemoryFirestoreEmulator() {
     async getPurchaseReceipt(tokenHash) {
       return receipts.get(tokenHash) || null;
     },
+    async getWalletAndEntitlements(uid) {
+      return {
+        wallet: this.getWallet(uid),
+        entitlements: this.getEntitlements(uid),
+      };
+    },
     async applyVerifiedPurchase({ uid, tokenHash, productId, orderId, sku, nowMs }) {
       const wallet = this.getWallet(uid);
       const ent = this.getEntitlements(uid);
@@ -198,8 +204,13 @@ function createInMemoryFirestoreEmulator() {
     async consumeBonusDraftReroll({ uid, idempotencyKey, runId, wave, draftStep, nowMs }) {
       const wallet = this.getWallet(uid);
       const ent = this.getEntitlements(uid);
-      const key = idempotencyKey ? `${uid}:${idempotencyKey}` : `${uid}:${runId}:${draftStep}`;
-      if (draftRerolls.has(key)) {
+      const hasIdempotencyKey = idempotencyKey !== undefined || runId !== undefined;
+      const key = hasIdempotencyKey
+        ? idempotencyKey
+          ? `${uid}:${idempotencyKey}`
+          : `${uid}:${runId}:${draftStep}`
+        : null;
+      if (key && draftRerolls.has(key)) {
         return {
           verified: true,
           code: wave !== undefined ? "DUPLICATE_REROLL" : "ALREADY_CONSUMED",
@@ -212,7 +223,7 @@ function createInMemoryFirestoreEmulator() {
       if ((wallet.bonusDraftRerolls || 0) <= 0) {
         return {
           verified: false,
-          code: wave !== undefined ? "NO_BONUS_REROLLS" : "INSUFFICIENT_REROLLS",
+          code: wave !== undefined || !hasIdempotencyKey ? "NO_BONUS_REROLLS" : "INSUFFICIENT_REROLLS",
           reason: "No Starter Kit draft rerolls remaining.",
           wallet,
           entitlements: ent,
@@ -223,7 +234,9 @@ function createInMemoryFirestoreEmulator() {
         bonusDraftRerolls: wallet.bonusDraftRerolls - 1,
         updatedAtMs: nowMs,
       };
-      draftRerolls.set(key, { runId, wave: wave ?? null, draftStep: draftStep ?? null, consumedAtMs: nowMs });
+      if (key) {
+        draftRerolls.set(key, { runId, wave: wave ?? null, draftStep: draftStep ?? null, consumedAtMs: nowMs });
+      }
       wallets.set(uid, nextWallet);
       return {
         verified: true,
@@ -614,6 +627,67 @@ test("claimRemoveAdsDoubleCores enforces removeAdsOwned and runId idempotency", 
   assert.equal(store.getWallet("pilot-007").atomCores, 440);
 });
 
+test("verifyPlayPurchase returns consumable metadata and supports idempotent ALREADY_OWNED_SYNCED during restore", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 1, orderId: "GPA.RESTORE-001" };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  const nonConsumable = await verifyPlayPurchase({
+    uid: "pilot-restore-1",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_remove_ads_pass",
+    purchaseToken: "tok_remove_ads_1",
+    store,
+    playApi,
+  });
+  assert.equal(nonConsumable.verified, true);
+  assert.equal(nonConsumable.consumable, false);
+
+  // Same user restoring the acknowledged token gets ALREADY_OWNED_SYNCED without re-granting
+  const restored = await verifyPlayPurchase({
+    uid: "pilot-restore-1",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_remove_ads_pass",
+    purchaseToken: "tok_remove_ads_1",
+    isRestore: true,
+    store,
+    playApi,
+  });
+  assert.equal(restored.verified, true);
+  assert.equal(restored.code, "ALREADY_OWNED_SYNCED");
+  assert.equal(restored.consumable, false);
+  assert.equal(restored.entitlements.removeAdsOwned, true);
+
+  // Different user attempting to restore the same token must still be rejected
+  const stolen = await verifyPlayPurchase({
+    uid: "pilot-other-2",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_remove_ads_pass",
+    purchaseToken: "tok_remove_ads_1",
+    isRestore: true,
+    store,
+    playApi,
+  });
+  assert.equal(stolen.verified, false);
+  assert.equal(stolen.code, "DUPLICATE_TOKEN");
+
+  // Consumable SKU returns consumable: true
+  const pack = await verifyPlayPurchase({
+    uid: "pilot-restore-1",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_cores_1000",
+    purchaseToken: "tok_pack_1000",
+    store,
+    playApi,
+  });
+  assert.equal(pack.verified, true);
+  assert.equal(pack.consumable, true);
+});
+
 test("consumeBonusDraftReroll decrements Starter Kit rerolls with (runId, draftStep) idempotency", async () => {
   const store = createInMemoryFirestoreEmulator();
   const playApi = {
@@ -676,6 +750,39 @@ test("consumeBonusDraftReroll decrements Starter Kit rerolls with (runId, draftS
   assert.equal(r2.verified, true);
   assert.equal(r2.code, "REROLL_CONSUMED");
   assert.equal(store.getWallet("pilot-008").bonusDraftRerolls, 1);
+});
+
+test("consumeBonusDraftReroll decrements Starter Kit rerolls transactionally and rejects at zero", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const playApi = {
+    async getProductPurchase() {
+      return { purchaseState: 0, acknowledgementState: 0, orderId: "GPA.STARTER-1" };
+    },
+    async acknowledgeProductPurchase() {},
+  };
+
+  const starter = await verifyPlayPurchase({
+    uid: "pilot-starter-1",
+    packageName: "com.aistudio.atomstrike.xrqvkn",
+    productId: "atom_starter_kit",
+    purchaseToken: "tok_starter_kit_1",
+    store,
+    playApi,
+  });
+  assert.equal(starter.verified, true);
+  assert.equal(starter.consumable, true);
+  assert.equal(store.getWallet("pilot-starter-1").bonusDraftRerolls, 3);
+
+  for (let expected = 2; expected >= 0; expected--) {
+    const res = await consumeBonusDraftReroll({ uid: "pilot-starter-1", store });
+    assert.equal(res.verified, true);
+    assert.equal(res.code, "REROLL_CONSUMED");
+    assert.equal(res.wallet.bonusDraftRerolls, expected);
+  }
+
+  const exhausted = await consumeBonusDraftReroll({ uid: "pilot-starter-1", store });
+  assert.equal(exhausted.verified, false);
+  assert.equal(exhausted.code, "NO_BONUS_REROLLS");
 });
 
 test("consumeBonusDraftReroll decrements Starter Kit rerolls atomically and enforces run+wave idempotency", async () => {
