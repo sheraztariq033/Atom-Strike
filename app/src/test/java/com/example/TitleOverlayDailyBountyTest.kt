@@ -2,7 +2,6 @@ package com.example
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.ui.TitleOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -27,19 +27,20 @@ class TitleOverlayDailyBountyTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun titleOverlay_displaysDailyBountyStreakClaimButtonWith48dpTargetAndScoresBadge() {
-        var claimedClicks = 0
-        // Epoch day 20000 -> INTERCEPT 80 HOSTILES (target 80)
+    fun titleOverlay_displaysRpgResourceBarUnifiedDailyOpsPillAndScoresBadge() {
+        var dailyOpsClicks = 0
+        var armoryClicks = 0
+        var shopClicks = 0
         val claimableProfile =
             CareerProfile(
                 totalKills = 600, // Silver (2)
                 totalBossesDefeated = 5, // Silver (2)
                 highestWave = 10, // Silver (2)
                 totalRuns = 10, // Silver (2) -> 8/16 total
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = false,
-                loginStreakDays = 4,
+                alloyBalance = 1250,
+                currentStreak = 3,
+                lastStreakEpochDay = 19_999L,
+                lastStreakRewardClaimedEpochDay = 19_999L,
             )
 
         composeRule.setContent {
@@ -48,46 +49,54 @@ class TitleOverlayDailyBountyTest {
                     profile = claimableProfile,
                     selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
+                    atomCores = 75,
                     reducedMotionEnabled = true,
+                    todayEpochDay = 20_000L,
                     onSelectDifficulty = {},
                     onPlayNow = {},
+                    onOpenDailyOps = { dailyOpsClicks++ },
                     onOpenMaps = {},
-                    onOpenArmory = {},
+                    onOpenArmory = { armoryClicks++ },
+                    onOpenShop = { shopClicks++ },
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
-                    onClaimDailyBounty = { claimedClicks++ },
-                    currentEpochDay = 20_000L,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("daily_bounty_strip").assertIsDisplayed()
-        composeRule.onNodeWithText("DAY 4 STREAK").assertIsDisplayed()
-        composeRule.onNodeWithText("80 / 80").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_alloy_pill").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_cores_pill").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_equipped_ship_pill").assertIsDisplayed()
         composeRule
-            .onNodeWithTag("daily_bounty_claim_button")
+            .onNodeWithTag("title_daily_ops_pill")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertWidthIsAtLeast(48.dp)
             .performClick()
+        composeRule.onNodeWithTag("title_daily_ops_claim_badge", useUnmergedTree = true).assertIsDisplayed()
 
-        assertEquals(1, claimedClicks)
+        assertEquals(1, dailyOpsClicks)
+        assertEquals(1, armoryClicks)
+        assertEquals(1, shopClicks)
         composeRule.onNodeWithTag("scores_milestone_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("8/16", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
-    fun titleOverlay_displaysClaimedBadgeAfterDailyBountyIsClaimed() {
+    fun titleOverlay_displaysAllClaimedBadgeWhenDailyOpsAreClaimed() {
         val claimedProfile =
             CareerProfile(
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = true,
-                loginStreakDays = 5,
+                currentStreak = 5,
+                lastStreakEpochDay = 20_000L,
+                lastStreakRewardClaimedEpochDay = 20_000L,
             )
+        val claimedContracts =
+            DailyOpsGenerator.generateContracts(20_000L).map {
+                it.copy(progress = it.targetValue, isClaimed = true)
+            }
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -96,6 +105,8 @@ class TitleOverlayDailyBountyTest {
                     selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
                     reducedMotionEnabled = false,
+                    dailyContracts = claimedContracts,
+                    todayEpochDay = 20_000L,
                     onSelectDifficulty = {},
                     onPlayNow = {},
                     onOpenMaps = {},
@@ -105,14 +116,12 @@ class TitleOverlayDailyBountyTest {
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onToggleReducedMotion = {},
-                    onClaimDailyBounty = {},
-                    currentEpochDay = 20_000L,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("daily_bounty_claimed_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("CLAIMED").assertIsDisplayed()
-        composeRule.onNodeWithText("DAY 5 STREAK").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_claimed_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("STREAK D5", useUnmergedTree = true).assertIsDisplayed()
     }
 }
