@@ -1,6 +1,7 @@
 package com.example.game
 
 import com.example.data.BattleMap
+import com.example.data.WeatherBiome
 import com.example.data.WeatherPhase
 import kotlin.math.sin
 import kotlin.random.Random
@@ -130,8 +131,8 @@ class WeatherParticleSystem(
                 }
             }
 
-            return when (map) {
-                BattleMap.GLACIER_OUTPOST, BattleMap.NEO_MOSCOW -> {
+            return when (map.weatherBiome) {
+                WeatherBiome.ARCTIC_FROST -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
                             WeatherParticleProfile(
@@ -189,7 +190,7 @@ class WeatherParticleSystem(
                     }
                 }
 
-                BattleMap.OBSIDIAN_CALDERA -> {
+                WeatherBiome.VOLCANIC -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
                             WeatherParticleProfile(
@@ -247,7 +248,7 @@ class WeatherParticleSystem(
                     }
                 }
 
-                BattleMap.TOKYO, BattleMap.PARIS, BattleMap.EMERALD_WASTELAND -> {
+                WeatherBiome.HUMID_RAIN -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
                             WeatherParticleProfile(
@@ -341,8 +342,159 @@ class WeatherParticleSystem(
                     }
                 }
 
-                // RED_CANYON, NEW_YORK, LONDON, CAIRO
-                else -> {
+                WeatherBiome.TEMPERATE_URBAN -> {
+                    when (phase) {
+                        WeatherPhase.SANDSTORM -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.RAIN_STREAKS,
+                                activeCount = 290,
+                                velX = 4.4f,
+                                velY = -18.5f,
+                                velZ = 1.2f,
+                                width = 0.042f,
+                                length = 1.12f,
+                                colorR = 0.62f,
+                                colorG = 0.82f,
+                                colorB = 0.98f,
+                                alpha = 0.32f,
+                                swirlAmp = 0.14f,
+                                swirlFreq = 0.95f,
+                            )
+                        }
+
+                        WeatherPhase.CRIMSON_DUSK -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.AMBIENT_MOTES,
+                                activeCount = 180,
+                                velX = 2.6f,
+                                velY = -0.35f,
+                                velZ = 0.55f,
+                                width = 0.09f,
+                                length = 0.14f,
+                                colorR = 0.92f,
+                                colorG = 0.78f,
+                                colorB = 0.66f,
+                                alpha = 0.25f,
+                                swirlAmp = 0.68f,
+                                swirlFreq = 1.35f,
+                            )
+                        }
+
+                        WeatherPhase.TACTICAL_NIGHT -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.AMBIENT_MOTES,
+                                activeCount = 190,
+                                velX = 2.4f,
+                                velY = -0.40f,
+                                velZ = 0.50f,
+                                width = 0.085f,
+                                length = 0.14f,
+                                colorR = 0.52f + map.neonR * 0.28f,
+                                colorG = 0.72f + map.neonG * 0.22f,
+                                colorB = 0.94f,
+                                alpha = 0.28f,
+                                swirlAmp = 0.72f,
+                                swirlFreq = 1.45f,
+                            )
+                        }
+
+                        else -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.AMBIENT_MOTES,
+                                activeCount = 155,
+                                velX = 2.1f,
+                                velY = -0.25f,
+                                velZ = 0.45f,
+                                width = 0.088f,
+                                length = 0.13f,
+                                colorR = 0.78f,
+                                colorG = 0.85f,
+                                colorB = 0.94f,
+                                alpha = 0.22f,
+                                swirlAmp = 0.60f,
+                                swirlFreq = 1.25f,
+                            )
+                        }
+                    }
+                }
+
+                WeatherBiome.MARITIME_URBAN -> {
+                    when (phase) {
+                        WeatherPhase.SANDSTORM -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.RAIN_STREAKS,
+                                activeCount = 320,
+                                velX = 5.0f,
+                                velY = -19.8f,
+                                velZ = 1.3f,
+                                width = 0.044f,
+                                length = 1.22f,
+                                colorR = 0.64f,
+                                colorG = 0.76f,
+                                colorB = 0.88f,
+                                alpha = 0.36f,
+                                swirlAmp = 0.16f,
+                                swirlFreq = 1.05f,
+                            )
+                        }
+
+                        WeatherPhase.CRIMSON_DUSK -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.RAIN_STREAKS,
+                                activeCount = 240,
+                                velX = 2.4f,
+                                velY = -15.8f,
+                                velZ = 0.65f,
+                                width = 0.038f,
+                                length = 0.96f,
+                                colorR = 0.82f,
+                                colorG = 0.74f,
+                                colorB = 0.72f,
+                                alpha = 0.30f,
+                                swirlAmp = 0.12f,
+                                swirlFreq = 0.9f,
+                            )
+                        }
+
+                        WeatherPhase.TACTICAL_NIGHT -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.AMBIENT_MOTES,
+                                activeCount = 200,
+                                velX = 2.5f,
+                                velY = -0.30f,
+                                velZ = 0.60f,
+                                width = 0.105f,
+                                length = 0.15f,
+                                colorR = 0.64f,
+                                colorG = 0.74f,
+                                colorB = 0.84f,
+                                alpha = 0.28f,
+                                swirlAmp = 0.78f,
+                                swirlFreq = 1.35f,
+                            )
+                        }
+
+                        else -> {
+                            WeatherParticleProfile(
+                                kind = WeatherParticleKind.RAIN_STREAKS,
+                                activeCount = 210,
+                                velX = 2.0f,
+                                velY = -14.6f,
+                                velZ = 0.55f,
+                                width = 0.036f,
+                                length = 0.88f,
+                                colorR = 0.68f,
+                                colorG = 0.78f,
+                                colorB = 0.88f,
+                                alpha = 0.27f,
+                                swirlAmp = 0.11f,
+                                swirlFreq = 0.85f,
+                            )
+                        }
+                    }
+                }
+
+                WeatherBiome.ARID_DESERT -> {
                     when (phase) {
                         WeatherPhase.SANDSTORM -> {
                             WeatherParticleProfile(
@@ -382,16 +534,16 @@ class WeatherParticleSystem(
 
                         WeatherPhase.TACTICAL_NIGHT -> {
                             WeatherParticleProfile(
-                                kind = if (map == BattleMap.LONDON) WeatherParticleKind.VOLCANIC_ASH else WeatherParticleKind.AMBIENT_MOTES,
+                                kind = WeatherParticleKind.AMBIENT_MOTES,
                                 activeCount = 190,
                                 velX = 3.2f,
-                                velY = if (map == BattleMap.LONDON) 1.4f else -0.4f,
+                                velY = -0.4f,
                                 velZ = 0.6f,
                                 width = 0.085f,
                                 length = 0.16f,
-                                colorR = if (map == BattleMap.LONDON) 1.5f else 0.52f,
-                                colorG = if (map == BattleMap.LONDON) 0.64f else 0.66f,
-                                colorB = if (map == BattleMap.LONDON) 0.22f else 0.92f,
+                                colorR = 0.52f,
+                                colorG = 0.66f,
+                                colorB = 0.92f,
                                 alpha = 0.30f,
                                 swirlAmp = 0.8f,
                                 swirlFreq = 1.6f,

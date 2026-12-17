@@ -246,8 +246,8 @@ class ColorContrastTest {
     }
 
     @Test
-    fun enemyGalleryOverlayAllNineArchetypes_meetWcagAaContrast() {
-        assertTrue("Expected 9 EnemyArchetype entries", EnemyArchetype.entries.size == 9)
+    fun enemyGalleryOverlayAllArchetypes_meetWcagAaContrast() {
+        assertTrue("Expected 21 EnemyArchetype entries", EnemyArchetype.entries.size == 21)
 
         val unselectedTileBg = compositeOver(GalleryTileBg, CarbonSurface)
         val detailCardBg = compositeOver(GalleryDetailCardBg, CarbonSurface)
