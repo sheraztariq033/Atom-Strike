@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MonetizationCacheEntity::class,
         SettlementProgressEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class AtomStrikeDatabase : RoomDatabase() {
@@ -265,6 +265,13 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
         val MIGRATION_12_13: Migration =
             object : Migration(12, 13) {
                 override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE career_profile ADD COLUMN fastForwardEnabled INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+
+        val MIGRATION_13_14: Migration =
+            object : Migration(13, 14) {
+                override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         """
                         UPDATE career_profile
@@ -300,6 +307,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                 MIGRATION_10_11,
                 MIGRATION_11_12,
                 MIGRATION_12_13,
+                MIGRATION_13_14,
             )
 
         @Volatile

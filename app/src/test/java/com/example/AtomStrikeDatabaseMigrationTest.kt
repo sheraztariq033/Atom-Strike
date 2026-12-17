@@ -728,6 +728,11 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(setOf(DefenseShip.VANGUARD_SILO, DefenseShip.AEGIS_CRUISER), profile.unlockedShips())
                 assertEquals(3, profile.highestStoryChapterUnlocked)
                 assertEquals("1,2", profile.completedStoryChaptersCsv)
+                assertEquals(false, profile.fastForwardEnabled)
+
+                migratedDb.careerProfileDao().updateFastForwardEnabled(true)
+                val updated = migratedDb.careerProfileDao().getProfileOnce()
+                assertEquals(true, updated?.fastForwardEnabled)
             } finally {
                 migratedDb.close()
                 context.deleteDatabase(dbName)

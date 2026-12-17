@@ -110,6 +110,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
         }
 
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
+        }
+
         fun seedProfile(profile: CareerProfile) {
             this.profile.value = profile
         }
@@ -492,5 +496,20 @@ class GameRepositoryTest {
             assertTrue(profileDao.getProfileOnce()!!.joystickControlEnabled)
             repository.setJoystickControlEnabled(false)
             assertFalse(profileDao.getProfileOnce()!!.joystickControlEnabled)
+        }
+
+    @Test
+    fun grantPurchasedAlloy_incrementsAlloyBalance() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
+
+            val updated = repository.grantPurchasedAlloy(500)
+            assertEquals(500, updated.alloyBalance)
+            assertEquals(500, profileDao.getProfileOnce()!!.alloyBalance)
+
+            val ignored = repository.grantPurchasedAlloy(0)
+            assertEquals(500, ignored.alloyBalance)
         }
 }

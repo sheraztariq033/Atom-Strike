@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.MotionPhotosOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Vibration
@@ -129,6 +130,7 @@ fun TitleOverlay(
     onOpenShop: () -> Unit = {},
     onOpenCodex: () -> Unit,
     onOpenLeaderboard: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit = {},
@@ -166,6 +168,7 @@ fun TitleOverlay(
     val shopButtonFocus = remember { FocusRequester() }
     val codexButtonFocus = remember { FocusRequester() }
     val leaderboardButtonFocus = remember { FocusRequester() }
+    val settingsButtonFocus = remember { FocusRequester() }
     val playNowButtonFocus = remember { FocusRequester() }
     val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
@@ -182,6 +185,7 @@ fun TitleOverlay(
                 ActiveModal.ARMORY -> armoryButtonFocus
                 ActiveModal.CODEX -> codexButtonFocus
                 ActiveModal.LEADERBOARD -> leaderboardButtonFocus
+                ActiveModal.SETTINGS -> settingsButtonFocus
                 ActiveModal.DAILY_OPS -> dailyOpsButtonFocus
                 ActiveModal.SHOP -> shopButtonFocus
                 ActiveModal.NONE -> playNowButtonFocus
@@ -276,6 +280,8 @@ fun TitleOverlay(
                                     onToggleSfx = onToggleSfx,
                                     onToggleHaptics = onToggleHaptics,
                                     onToggleReducedMotion = onToggleReducedMotion,
+                                    onOpenSettings = onOpenSettings,
+                                    settingsFocusRequester = settingsButtonFocus,
                                 )
                             }
 
@@ -487,6 +493,8 @@ fun TitleOverlay(
                                         onToggleSfx = onToggleSfx,
                                         onToggleHaptics = onToggleHaptics,
                                         onToggleReducedMotion = onToggleReducedMotion,
+                                        onOpenSettings = onOpenSettings,
+                                        settingsFocusRequester = settingsButtonFocus,
                                     )
                                 }
                             } else {
@@ -522,6 +530,8 @@ fun TitleOverlay(
                                         onToggleSfx = onToggleSfx,
                                         onToggleHaptics = onToggleHaptics,
                                         onToggleReducedMotion = onToggleReducedMotion,
+                                        onOpenSettings = onOpenSettings,
+                                        settingsFocusRequester = settingsButtonFocus,
                                     )
                                 }
                             }
@@ -1267,6 +1277,8 @@ private fun QuickSettingsToggles(
     onToggleSfx: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit,
+    onOpenSettings: () -> Unit,
+    settingsFocusRequester: FocusRequester,
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1305,6 +1317,15 @@ private fun QuickSettingsToggles(
             iconTint = if (reducedMotionEnabled) AegisCyan else HudTextMuted,
             borderColor = if (reducedMotionEnabled) AegisCyan else CarbonBorder,
             testTag = "title_reduced_motion_toggle",
+        )
+        GlassIconButton(
+            icon = Icons.Filled.Settings,
+            contentDescription = stringResource(R.string.settings_title),
+            tint = OrdnanceAmber,
+            onClick = onOpenSettings,
+            testTag = "title_settings_button",
+            borderColor = CarbonBorder,
+            focusRequester = settingsFocusRequester,
         )
     }
 }

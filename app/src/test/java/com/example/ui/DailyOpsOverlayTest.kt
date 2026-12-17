@@ -137,6 +137,7 @@ class DailyOpsOverlayTest {
         var streakClaimed = false
         var claimedContractId: String? = null
         var launchedDailyOp = false
+        var openedHangar = false
         var closed = false
 
         composeRule.setContent {
@@ -151,6 +152,7 @@ class DailyOpsOverlayTest {
                     onClaimStreak = { streakClaimed = true },
                     onClaimContract = { claimedContractId = it },
                     onLaunchDailyOp = { launchedDailyOp = true },
+                    onOpenHangar = { openedHangar = true },
                     onClose = { closed = true },
                 )
             }
@@ -171,6 +173,13 @@ class DailyOpsOverlayTest {
         composeRule.onNodeWithText("CLAIM +100 ALLOY").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
+        composeRule
+            .onNodeWithTag("daily_ops_open_hangar_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(openedHangar)
+
         composeRule
             .onNodeWithTag("daily_ops_close_button")
             .assertIsDisplayed()
