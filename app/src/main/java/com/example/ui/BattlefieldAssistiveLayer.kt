@@ -32,6 +32,7 @@ import com.example.R
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
+import com.example.game.WeaponSystemState
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.PrototypeGold
 
@@ -57,6 +58,7 @@ fun BattlefieldAssistiveLayer(
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onPause: () -> Unit,
     modifier: Modifier = Modifier,
+    onReloadWeapon: () -> Unit = {},
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
@@ -65,9 +67,11 @@ fun BattlefieldAssistiveLayer(
     val cyclePrevLabel = stringResource(R.string.action_cycle_previous_target)
     val fireSalvoLabel = stringResource(R.string.action_fire_salvo)
     val redirectBeamLabel = stringResource(R.string.action_redirect_orbital_beam)
+    val reloadWeaponLabel = stringResource(R.string.action_reload_weapon)
 
     // Throttle TalkBack stateDescription updates to discrete, meaningful state transitions so
     // 20 Hz simulation HUD snapshots do not flood speech output.
+    val weapon = hud.weaponState
     val throttledStateDescription =
         remember(
             hud.warheadMode,
@@ -75,6 +79,10 @@ fun BattlefieldAssistiveLayer(
             hud.orbitalLaserActive,
             hud.orbitalLaserAutoSweep,
             hud.waveEnemiesRemaining,
+            weapon.ammo,
+            weapon.maxAmmo,
+            weapon.isReloading,
+            weapon.isOverheated,
         ) {
             buildBattlefieldStateDescription(
                 warheadMode = hud.warheadMode,
@@ -82,6 +90,10 @@ fun BattlefieldAssistiveLayer(
                 orbitalLaserActive = hud.orbitalLaserActive,
                 orbitalLaserAutoSweep = hud.orbitalLaserAutoSweep,
                 waveEnemiesRemaining = hud.waveEnemiesRemaining,
+                ammo = weapon.ammo,
+                maxAmmo = weapon.maxAmmo,
+                isReloading = weapon.isReloading,
+                isOverheated = weapon.isOverheated,
             )
         }
 
@@ -116,6 +128,10 @@ fun BattlefieldAssistiveLayer(
                             },
                             CustomAccessibilityAction(label = redirectBeamLabel) {
                                 onRedirectOrbitalBeam()
+                            },
+                            CustomAccessibilityAction(label = reloadWeaponLabel) {
+                                onReloadWeapon()
+                                true
                             },
                         )
                 }.onFocusChanged { focusState ->
@@ -200,6 +216,11 @@ fun BattlefieldAssistiveLayer(
                             true
                         }
 
+                        Key.X, Key.F -> {
+                            onReloadWeapon()
+                            true
+                        }
+
                         Key.Escape -> {
                             onPause()
                             true
@@ -219,6 +240,10 @@ internal fun buildBattlefieldStateDescription(
     orbitalLaserActive: Boolean,
     orbitalLaserAutoSweep: Boolean,
     waveEnemiesRemaining: Int,
+    ammo: Int = WeaponSystemState.DEFAULT_BASE_MAGAZINE,
+    maxAmmo: Int = WeaponSystemState.DEFAULT_BASE_MAGAZINE,
+    isReloading: Boolean = false,
+    isOverheated: Boolean = false,
 ): String {
     val targetPart =
         if (lockedTargetLabel != null) {
@@ -226,11 +251,17 @@ internal fun buildBattlefieldStateDescription(
         } else {
             "Manual aim"
         }
+    val weaponPart =
+        when {
+            isOverheated -> "Weapon overheated, venting heat."
+            isReloading -> "Weapon reloading."
+            else -> "Ammo $ammo of $maxAmmo."
+        }
     val beamPart =
         when {
             orbitalLaserActive && orbitalLaserAutoSweep -> " Orbital beam auto-sweep active."
             orbitalLaserActive -> " Orbital beam active."
             else -> ""
         }
-    return "Warhead: ${warheadMode.label}. $targetPart. $waveEnemiesRemaining threats remaining.$beamPart"
+    return "Warhead: ${warheadMode.label}. $weaponPart $targetPart. $waveEnemiesRemaining threats remaining.$beamPart"
 }

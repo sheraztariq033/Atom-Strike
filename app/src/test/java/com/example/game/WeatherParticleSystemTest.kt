@@ -74,4 +74,83 @@ class WeatherParticleSystemTest {
             assertTrue("Particle $i Z=$z out of bounds", z in WeatherParticleSystem.MIN_Z..WeatherParticleSystem.MAX_Z)
         }
     }
+
+    @Test
+    fun newYorkAndLondon_neverSpawnDesertGritOrVolcanicAshInBiomePhases() {
+        val biomeDrivenPhases =
+            listOf(
+                WeatherPhase.CANYON_NOON,
+                WeatherPhase.CRIMSON_DUSK,
+                WeatherPhase.SANDSTORM,
+                WeatherPhase.TACTICAL_NIGHT,
+            )
+
+        for (phase in biomeDrivenPhases) {
+            val ny = WeatherParticleSystem.resolveProfile(phase, BattleMap.NEW_YORK)
+            assertTrue(
+                "NEW_YORK/$phase must not spawn SANDSTORM_GRIT or VOLCANIC_ASH, got ${ny.kind}",
+                ny.kind != WeatherParticleKind.SANDSTORM_GRIT && ny.kind != WeatherParticleKind.VOLCANIC_ASH,
+            )
+            val london = WeatherParticleSystem.resolveProfile(phase, BattleMap.LONDON)
+            assertTrue(
+                "LONDON/$phase must not spawn SANDSTORM_GRIT or VOLCANIC_ASH, got ${london.kind}",
+                london.kind != WeatherParticleKind.SANDSTORM_GRIT && london.kind != WeatherParticleKind.VOLCANIC_ASH,
+            )
+        }
+
+        // New York: temperate urban mist/motes in day/dusk/night and rain squall in storm
+        assertEquals(
+            WeatherParticleKind.AMBIENT_MOTES,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.NEW_YORK).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.AMBIENT_MOTES,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.CRIMSON_DUSK, BattleMap.NEW_YORK).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.RAIN_STREAKS,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.SANDSTORM, BattleMap.NEW_YORK).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.AMBIENT_MOTES,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.TACTICAL_NIGHT, BattleMap.NEW_YORK).kind,
+        )
+
+        // London: maritime drizzle/rain in day/dusk/storm and cool non-rising river fog at night
+        assertEquals(
+            WeatherParticleKind.RAIN_STREAKS,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.LONDON).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.RAIN_STREAKS,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.CRIMSON_DUSK, BattleMap.LONDON).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.RAIN_STREAKS,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.SANDSTORM, BattleMap.LONDON).kind,
+        )
+        val londonNight = WeatherParticleSystem.resolveProfile(WeatherPhase.TACTICAL_NIGHT, BattleMap.LONDON)
+        assertEquals(WeatherParticleKind.AMBIENT_MOTES, londonNight.kind)
+        assertTrue("London night river fog must not rise like volcanic embers", londonNight.velY <= 0f)
+    }
+
+    @Test
+    fun desertAndArcticCities_matchExplicitBiomes() {
+        assertEquals(
+            WeatherParticleKind.SANDSTORM_GRIT,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.SANDSTORM, BattleMap.CAIRO).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.SANDSTORM_GRIT,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.CAIRO).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.SNOW_FLURRIES,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.CANYON_NOON, BattleMap.NEO_MOSCOW).kind,
+        )
+        assertEquals(
+            WeatherParticleKind.SNOW_FLURRIES,
+            WeatherParticleSystem.resolveProfile(WeatherPhase.TACTICAL_NIGHT, BattleMap.NEO_MOSCOW).kind,
+        )
+    }
 }

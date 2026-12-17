@@ -113,8 +113,8 @@ class PauseOverlayTest {
 
         assertEquals(0, menuCount)
         composeTestRule.onNodeWithTag("pause_confirm_card").assertIsDisplayed()
-        composeTestRule.onNodeWithText("EXIT TO COMMAND MENU?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("CONFIRM EXIT").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SAVE & EXIT TO MENU?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SAVE & EXIT").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("pause_confirm_action_button").performClick()
 
