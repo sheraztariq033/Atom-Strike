@@ -141,6 +141,16 @@ class GameSimulation(
             val playRaidIntro: Boolean = true,
         ) : SimulationCommand
 
+        data class SetCompletedStoryChapters(
+            val chapters: Set<Int>,
+        ) : SimulationCommand
+
+        data object ContinueEndlessFromVictory : SimulationCommand
+
+        data class StartNextStoryChapter(
+            val playRaidIntro: Boolean = true,
+        ) : SimulationCommand
+
         data object SkipRaidIntro : SimulationCommand
 
         data class SetJoystickAim(
@@ -890,6 +900,18 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.StartStoryChapter(chapterNumber, playRaidIntro))
     }
 
+    fun setCompletedStoryChapters(chapters: Set<Int>) {
+        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters))
+    }
+
+    fun continueEndlessFromVictory() {
+        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        commandQueue.offer(SimulationCommand.StartNextStoryChapter(playRaidIntro))
+    }
+
     fun skipRaidIntro() {
         commandQueue.offer(SimulationCommand.SkipRaidIntro)
     }
@@ -1181,6 +1203,18 @@ class GameSimulation(
                     playRaidIntro = command.playRaidIntro,
                     storyChapterNumber = command.chapterNumber,
                 )
+            }
+
+            is SimulationCommand.SetCompletedStoryChapters -> {
+                completedStoryChapters = command.chapters
+            }
+
+            SimulationCommand.ContinueEndlessFromVictory -> {
+                applyContinueEndlessFromVictory()
+            }
+
+            is SimulationCommand.StartNextStoryChapter -> {
+                applyStartNextStoryChapter(command.playRaidIntro)
             }
 
             SimulationCommand.SkipRaidIntro -> {
@@ -4838,6 +4872,16 @@ class GameSimulation(
         openUpgradeDraft()
     }
 
+    private fun applyStartNextStoryChapter(playRaidIntro: Boolean) {
+        val current = activeStoryChapter ?: return
+        val nextChapter = StoryCampaignCatalog.chapterForNumber(current.chapterNumber + 1) ?: return
+        applyStartNewRun(
+            forceOnboarding = false,
+            dailyOperation = null,
+            playRaidIntro = playRaidIntro,
+            storyChapterNumber = nextChapter.chapterNumber,
+        )
+    }
     @VisibleForTesting
     internal fun triggerGameOverForTest() {
         triggerGameOver()
