@@ -376,20 +376,32 @@ class StoryCampaignFlowTest {
             }
         }
 
-        // Chapter 1 (completed -> CLAIMED)
+        // Chapter 1 (completed -> CLEARED)
         val ch1 = StoryCampaignCatalog.chapters[0]
         composeRule.onNodeWithTag("story_chapter_card_1").assertIsDisplayed()
         composeRule.onNodeWithText("CH 1 · ${ch1.codeName}", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("${ch1.map.displayName} · ${ch1.subtitle}", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("CLAIMED", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText(ch1.featuredEnemy.label, useUnmergedTree = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                "${ch1.map.shortName.uppercase(java.util.Locale.getDefault())} · ${ch1.subtitle}",
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        composeRule.onNodeWithText("CLEARED", useUnmergedTree = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                ch1.featuredEnemy.label.uppercase(java.util.Locale.getDefault()),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
 
         // Chapter 2 (uncompleted -> +350 ALLOY)
         val ch2 = StoryCampaignCatalog.chapters[1]
         composeRule.onNodeWithTag("story_chapter_card_2").assertExists()
         composeRule.onNodeWithText("CH 2 · ${ch2.codeName}", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("+${ch2.rewardAlloy} ALLOY", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText(ch2.featuredEnemy.label, useUnmergedTree = true).assertExists()
+        composeRule
+            .onNodeWithText(
+                ch2.featuredEnemy.label.uppercase(java.util.Locale.getDefault()),
+                useUnmergedTree = true,
+            ).assertExists()
 
         maybeSaveScreenshot("story_maps_cards.png", isDialogModal = true)
     }
