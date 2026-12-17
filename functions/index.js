@@ -18,6 +18,7 @@ const {
   handleAdmobSsvCallback,
   spendAtomCores,
   spendAtomCoresForSkin,
+  spendAtomCoresForItem,
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
   consumeBonusDraftReroll,
@@ -559,6 +560,33 @@ function createFirestoreStore() {
             pack.alloyGranted > 0
               ? `Pack fulfilled: +${pack.alloyGranted} Hangar Alloy synced.`
               : `Pack fulfilled: +${pack.bonusDraftRerolls} Draft Rerolls synced.`,
+          wallet: nextWallet,
+        };
+      });
+    },
+
+    async spendCoresForItem({ uid, itemId, sku, nowMs }) {
+      return db.runTransaction(async (tx) => {
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
+        const walletSnap = await tx.get(walletRef);
+        const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
+        if ((wallet.atomCores || 0) < sku.cost) {
+          return { verified: false, code: "INSUFFICIENT_CORES", reason: "Insufficient Atom Cores." };
+        }
+        const nextWallet = {
+          ...wallet,
+          atomCores: (wallet.atomCores || 0) - sku.cost,
+          bonusDraftRerolls: (wallet.bonusDraftRerolls || 0) + (sku.bonusDraftRerolls || 0),
+          updatedAtMs: nowMs,
+        };
+        tx.set(walletRef, nextWallet, { merge: true });
+        return {
+          verified: true,
+          code: "PURCHASED",
+          itemId,
+          alloyGranted: sku.alloyGranted || 0,
+          bonusDraftRerollsGranted: sku.bonusDraftRerolls || 0,
+          bonusRerollsGranted: sku.bonusDraftRerolls || 0,
           wallet: nextWallet,
         };
       });

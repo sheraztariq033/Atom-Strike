@@ -820,6 +820,14 @@ async function spendAtomCores({ uid, itemId, skinId, store, nowMs = Date.now() }
     return store.spendCoresForPack({ uid, packId: targetId, pack, nowMs });
   }
 
+  const item = ATOM_CORE_ITEM_CATALOG[targetId];
+  if (item) {
+    if (item.skinId) {
+      return store.spendCoresForSkin({ uid, skinId: item.skinId, cost: item.cost, nowMs });
+    }
+    return store.spendCoresForItem({ uid, itemId: targetId, sku: item, nowMs });
+  }
+
   return { verified: false, code: "INVALID_ITEM", reason: `Unknown itemId: ${targetId}` };
 }
 

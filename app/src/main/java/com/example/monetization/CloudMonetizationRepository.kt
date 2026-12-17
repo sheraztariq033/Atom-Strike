@@ -316,6 +316,12 @@ class FirebaseCloudMonetizationBackend internal constructor(
         coreCost: Int,
     ): PurchaseOutcome = spendAtomCores(uid, skinId, coreCost)
 
+    override suspend fun spendAtomCoresForItem(
+        uid: String,
+        itemId: String,
+        coreCost: Int,
+    ): PurchaseOutcome = spendAtomCores(uid, itemId, coreCost)
+
     override suspend fun spendAtomCores(
         uid: String,
         itemId: String,
@@ -350,7 +356,11 @@ class FirebaseCloudMonetizationBackend internal constructor(
             } else {
                 val refreshed = parseWalletSnapshotFromFunctionResponse(uid, data) ?: fetchWalletAndEntitlements(uid)
                 val alloyGranted = (data["alloyGranted"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
-                val rerollsGranted = (data["bonusDraftRerollsGranted"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+                val rerollsGranted =
+                    (
+                        (data["bonusDraftRerollsGranted"] as? Number)
+                            ?: (data["bonusRerollsGranted"] as? Number)
+                    )?.toInt()?.coerceAtLeast(0) ?: 0
                 val message =
                     data["message"] as? String
                         ?: when {

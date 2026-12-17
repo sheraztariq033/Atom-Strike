@@ -59,14 +59,13 @@ data class CareerProfile(
     val highestStoryChapterUnlocked: Int = 1,
     val completedStoryChaptersCsv: String = "",
     val joystickControlEnabled: Boolean = false,
+    val fastForwardEnabled: Boolean = false,
 ) {
     fun completedStoryChapters(): Set<Int> =
         completedStoryChaptersCsv
             .split(',')
             .mapNotNull { it.trim().toIntOrNull() }
             .toSet()
-
-    fun isStoryChapterUnlocked(chapterNumber: Int): Boolean = chapterNumber <= highestStoryChapterUnlocked.coerceAtLeast(1)
 
     fun unlockedShips(): Set<DefenseShip> {
         val parsed =

@@ -73,9 +73,7 @@ import com.example.monetization.ShopOfferItem
 import com.example.monetization.ShopPurchaseCurrency
 import com.example.monetization.ShopTab
 import com.example.ui.theme.AegisCyan
-import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.HudTextMuted
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
@@ -360,7 +358,7 @@ fun ShopOverlay(
                             val isItemOwned =
                                 when {
                                     item.grantsRemoveAds && state.removeAdsOwned -> true
-                                    item.currency == ShopPurchaseCurrency.ATOM_CORES && isSkinUnlocked -> true
+                                    item.currency == ShopPurchaseCurrency.ATOM_CORES && matchingSkin != null && isSkinUnlocked -> true
                                     else -> false
                                 }
 
@@ -1161,20 +1159,31 @@ private fun ShopCatalogCard(
                     }
 
                     ShopTab.SUPPLIES -> {
-                        item.badgeText?.let { badge ->
-                            val accent = if (item.isCyanAccent) AegisCyan else SupplyEmerald
-                            Surface(
-                                color = accent.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(4.dp),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.7f)),
-                            ) {
-                                Text(
-                                    text = badge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = null,
+                                tint = if (item.isCyanAccent) AegisCyan else ShopAmberPrimary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            item.badgeText?.let { badge ->
+                                Surface(
+                                    color = Color.Transparent,
+                                    shape = RoundedCornerShape(4.dp),
+                                    border = BorderStroke(1.dp, if (item.isCyanAccent) AegisCyan else SupplyEmerald),
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (item.isCyanAccent) AegisCyan else SupplyEmerald,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
                         }
                     }

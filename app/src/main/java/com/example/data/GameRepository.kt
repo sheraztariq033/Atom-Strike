@@ -512,6 +512,11 @@ open class GameRepository(
         careerProfileDao.updateJoystickControlEnabled(enabled)
     }
 
+    open suspend fun setFastForwardEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateFastForwardEnabled(enabled)
+    }
+
     open suspend fun recordStoryChapterCompleted(
         chapterNumber: Int,
         rewardAlloy: Int,

@@ -370,6 +370,30 @@ function createInMemoryFirestoreEmulator() {
         wallet: nextWallet,
       };
     },
+    async spendCoresForItem({ uid, itemId, sku, nowMs }) {
+      const wallet = this.getWallet(uid);
+      const ent = this.getEntitlements(uid);
+      const cost = sku.cost;
+      if (wallet.atomCores < cost) {
+        return { verified: false, code: "INSUFFICIENT_CORES", reason: "Insufficient Atom Cores." };
+      }
+      const nextWallet = {
+        ...wallet,
+        atomCores: wallet.atomCores - cost,
+        bonusDraftRerolls: wallet.bonusDraftRerolls + (sku.bonusDraftRerolls || 0),
+        updatedAtMs: nowMs,
+      };
+      wallets.set(uid, nextWallet);
+      return {
+        verified: true,
+        code: "PURCHASED",
+        itemId,
+        alloyGranted: sku.alloyGranted || 0,
+        bonusRerollsGranted: sku.bonusDraftRerolls || 0,
+        wallet: nextWallet,
+        entitlements: ent,
+      };
+    },
   };
 }
 
@@ -2839,7 +2863,7 @@ test("spendAtomCoresForItem deducts cores and grants Alloy Supply Crate and Draf
     store,
   });
   assert.equal(rerollPack.verified, true);
-  assert.equal(rerollPack.bonusDraftRerollsGranted, 5);
+  assert.equal(rerollPack.bonusRerollsGranted, 5);
   assert.equal(store.getWallet("pilot-006").atomCores, 300);
   assert.equal(store.getWallet("pilot-006").bonusDraftRerolls, 5);
 
