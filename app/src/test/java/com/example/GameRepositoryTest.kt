@@ -110,6 +110,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
         }
 
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
+        }
+
         fun seedProfile(profile: CareerProfile) {
             this.profile.value = profile
         }

@@ -124,6 +124,10 @@
     <string name="reduced_motion_label">Reduced Motion</string>
     <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="fast_forward_label">Fast Forward (2x)</string>
+    <string name="fast_forward_speed_1x">1X</string>
+    <string name="fast_forward_speed_2x">2X</string>
+    <string name="a11y_combat_speed_toggle">Combat speed</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
     <string name="modal_pane_maps">Cities and combat zones</string>

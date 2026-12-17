@@ -348,6 +348,7 @@ data class GameHudState(
     val strongholdTier: Int = 1,
     val terraformingPercent: Int = 0,
     val settlementTotalUpgrades: Int = 0,
+    val combatSpeedMultiplier: Float = 1.0f,
 )
 
 class EnemyUnit(
