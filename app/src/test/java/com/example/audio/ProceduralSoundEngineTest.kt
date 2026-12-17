@@ -127,7 +127,7 @@ class ProceduralSoundEngineTest {
             try {
                 assertEquals(SoundEffect.entries.size, engine.synthesizedCount)
                 val expectedTotalBytes = SoundEffect.entries.sumOf { ProceduralSoundEngine.expectedWavByteSize(it) }
-                assertEquals(224_288L, expectedTotalBytes)
+                assertEquals(228_300L, expectedTotalBytes)
                 assertEquals(expectedTotalBytes, engine.bytesWritten)
 
                 for (effect in SoundEffect.entries) {
@@ -375,7 +375,7 @@ class ProceduralSoundEngineTest {
             )
 
             assertEquals(SoundEffect.entries.size, coldSynthesized)
-            assertEquals(224_288L, coldBytesWritten)
+            assertEquals(228_300L, coldBytesWritten)
             assertEquals(0, warmSynthesized)
             assertEquals(0L, warmBytesWritten)
             assertTrue("Cold start should not incur the old 950ms delay (took %.2fms)".format(coldMs), coldMs < 950.0)
@@ -789,6 +789,60 @@ class ProceduralSoundEngineTest {
                 nowMs += 1_000L
                 engine.triggerHaptic(HapticEvent.ATOM_NUKE)
                 assertFalse("triggerHaptic() after release() must be a no-op", shadowVibrator.isVibrating)
+            } finally {
+                if (!engine.isReleased) engine.release()
+            }
+        }
+
+    @Test
+    fun `denied fire audio and haptic cues are throttled to at most once every 350ms`() =
+        runBlocking {
+            val vibrator = context.getSystemService(Vibrator::class.java)
+            val shadowVibrator = shadowOf(vibrator)
+            var nowMs = 10_000L
+
+            val engine =
+                ProceduralSoundEngine(
+                    context = context,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                    clockMs = { nowMs },
+                    vibratorOverride = vibrator,
+                )
+            engine.initJob.join()
+
+            try {
+                val pool = requireNotNull(engine.soundPool)
+                val shadowPool = shadowOf(pool)
+                val deniedPath = engine.cacheFileFor(SoundEffect.DENIED_FIRE).absolutePath
+                shadowPool.notifyPathLoaded(deniedPath, true)
+
+                // Initial denied-fire cue plays both audio and haptic
+                engine.play(SoundEffect.DENIED_FIRE, 0.72f, 0.04f)
+                engine.triggerHaptic(HapticEvent.DENIED_FIRE)
+                assertTrue("Initial DENIED_FIRE audio should play", shadowPool.wasPathPlayed(deniedPath))
+                assertTrue("Initial DENIED_FIRE should vibrate", shadowVibrator.isVibrating)
+
+                // Rapid repeats within 350ms are throttled
+                shadowPool.clearPlayed()
+                vibrator.cancel()
+                nowMs += 120L
+                engine.play(SoundEffect.DENIED_FIRE, 0.72f, 0.04f)
+                engine.triggerHaptic(HapticEvent.DENIED_FIRE)
+                assertFalse("DENIED_FIRE audio within 350ms must be throttled", shadowPool.wasPathPlayed(deniedPath))
+                assertFalse("DENIED_FIRE haptic within 350ms must be throttled", shadowVibrator.isVibrating)
+
+                nowMs += 229L // total 349ms elapsed (< 350ms)
+                engine.play(SoundEffect.DENIED_FIRE, 0.72f, 0.04f)
+                engine.triggerHaptic(HapticEvent.DENIED_FIRE)
+                assertFalse("DENIED_FIRE audio at 349ms must still be throttled", shadowPool.wasPathPlayed(deniedPath))
+                assertFalse("DENIED_FIRE haptic at 349ms must still be throttled", shadowVibrator.isVibrating)
+
+                // Once 350ms elapses, both audio and haptic fire again
+                nowMs += 1L // total 350ms elapsed
+                engine.play(SoundEffect.DENIED_FIRE, 0.72f, 0.04f)
+                engine.triggerHaptic(HapticEvent.DENIED_FIRE)
+                assertTrue("DENIED_FIRE audio should play once 350ms elapses", shadowPool.wasPathPlayed(deniedPath))
+                assertTrue("DENIED_FIRE haptic should fire once 350ms elapses", shadowVibrator.isVibrating)
             } finally {
                 if (!engine.isReleased) engine.release()
             }

@@ -136,15 +136,15 @@ fun DailyOpsOverlay(
             "STREAK CLAIMED • DAY ${completedStreakCount.coerceAtLeast(1)} COMPLETE"
         }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(ObsidianBackdrop.copy(alpha = 0.84f))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .testTag("daily_ops_overlay"),
-        contentAlignment = Alignment.Center,
+    TacticalModalDialog(
+        paneTitle = stringResource(R.string.modal_pane_daily_ops),
+        onDismissRequest = onClose,
+        style = TacticalModalStyle.CENTERED,
+        dismissOnBackPress = true,
+        dismissOnClickOutside = true,
+        scrimColor = ObsidianBackdrop.copy(alpha = 0.84f),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        testTag = "daily_ops_overlay",
     ) {
         Surface(
             modifier =
@@ -233,13 +233,13 @@ fun DailyOpsOverlay(
                         Surface(
                             color = ObsidianBackdrop.copy(alpha = 0.88f),
                             shape = RoundedCornerShape(24.dp),
-                            border = BorderStroke(1.dp, CarbonBorder),
+                            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
                         ) {
                             Row(
                                 modifier =
                                     Modifier
                                         .padding(horizontal = 12.dp, vertical = 7.dp)
-                                        .testTag("daily_ops_credits_pill"),
+                                        .testTag("daily_ops_alloy_pill"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -250,13 +250,7 @@ fun DailyOpsOverlay(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = "COMMAND CREDITS:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextSecondary,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = fmt.format(profile.commandCredits),
+                                    text = "${fmt.format(profile.alloyBalance)} ALLOY",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = PrototypeGold,
                                     fontWeight = FontWeight.ExtraBold,
@@ -445,7 +439,7 @@ fun DailyOpsOverlay(
                                             if (resolvedOperation.bestScore > 0) {
                                                 "BEST: ${fmt.format(resolvedOperation.bestScore)}"
                                             } else {
-                                                "BONUS +${resolvedOperation.rewardCredits} CR"
+                                                "BONUS +${resolvedOperation.rewardCredits} ALLOY"
                                             },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (resolvedOperation.bestScore > 0) PrototypeGold else OrdnanceAmber,
@@ -526,11 +520,16 @@ fun DailyOpsOverlay(
                                         borderColor = CarbonBorder,
                                     )
                                     val diffColor = if (opDifficulty == DifficultyMode.STANDARD) OrdnanceAmber else SignalCrimson
-                                    OperationTagChip(
+                                    TacticalBadge(
                                         text = opDifficulty.displayName,
-                                        textColor = diffColor,
-                                        bgColor = diffColor.copy(alpha = 0.16f),
-                                        borderColor = diffColor.copy(alpha = 0.55f),
+                                        accent = diffColor,
+                                        fillAlpha = 0.16f,
+                                        borderAlpha = 0.55f,
+                                        cornerRadius = 6.dp,
+                                        horizontalPadding = 8.dp,
+                                        verticalPadding = 4.dp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     OperationTagChip(
                                         text = "SEED #${resolvedOperation.seedDisplayCode}",
@@ -652,7 +651,7 @@ private fun StreakDayCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = if (isReady) "TODAY • +${state.rewardCredits} CR" else "DAY ${state.dayNumber}",
+                text = if (isReady) "TODAY • +${state.rewardCredits} ALLOY" else "DAY ${state.dayNumber}",
                 style = MaterialTheme.typography.labelSmall,
                 color =
                     when {
@@ -706,7 +705,7 @@ private fun StreakDayCard(
                     )
                 }
                 Text(
-                    text = if (state.isMilestoneDay) "SILO +${state.rewardCredits} CR" else "+${state.rewardCredits} CR",
+                    text = if (state.isMilestoneDay) "SILO +${state.rewardCredits} ALLOY" else "+${state.rewardCredits} ALLOY",
                     style = MaterialTheme.typography.labelSmall,
                     color = SupplyEmerald,
                     fontWeight = FontWeight.Bold,
@@ -731,7 +730,7 @@ private fun StreakDayCard(
                         )
                     }
                     Text(
-                        text = "SILO +${state.rewardCredits} CR",
+                        text = "SILO +${state.rewardCredits} ALLOY",
                         style = MaterialTheme.typography.labelSmall,
                         color = PrototypeGold,
                         fontWeight = FontWeight.Bold,
@@ -745,7 +744,7 @@ private fun StreakDayCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "+${state.rewardCredits} CR",
+                        text = "+${state.rewardCredits} ALLOY",
                         style = MaterialTheme.typography.labelSmall,
                         color = HudTextMuted,
                         fontWeight = FontWeight.Bold,
@@ -822,7 +821,7 @@ private fun DailyContractCard(
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(ObsidianBackdrop)
-                            .border(1.dp, CarbonBorder.copy(alpha = 0.55f), RoundedCornerShape(4.dp)),
+                            .border(1.dp, CarbonBorder, RoundedCornerShape(4.dp)),
                 ) {
                     Box(
                         modifier =
@@ -852,7 +851,7 @@ private fun DailyContractCard(
                             ),
                     ) {
                         Text(
-                            text = "CLAIM +${contract.rewardCredits} CR",
+                            text = "CLAIM +${contract.rewardCredits} ALLOY",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
@@ -892,7 +891,7 @@ private fun DailyContractCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "+${contract.rewardCredits} CR",
+                            text = "+${contract.rewardCredits} ALLOY",
                             style = MaterialTheme.typography.labelMedium,
                             color = PrototypeGold,
                             fontWeight = FontWeight.Bold,
