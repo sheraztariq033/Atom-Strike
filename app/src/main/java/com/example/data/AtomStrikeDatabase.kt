@@ -282,6 +282,7 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE career_profile ADD COLUMN fastForwardEnabled INTEGER NOT NULL DEFAULT 0")
                 }
             }
+
         /**
          * Explicit Room schema migration registry. Every future schema version bump must
          * append a verified [Migration] here instead of dropping tables.

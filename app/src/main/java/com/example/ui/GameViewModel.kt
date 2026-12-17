@@ -695,11 +695,6 @@ class GameViewModel internal constructor(
         simulation.skipRaidIntro()
     }
 
-    fun continueEndlessFromVictory() {
-        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
-        simulation.continueEndlessFromVictory()
-    }
-
     fun setJoystickAim(
         normX: Float,
         normY: Float,
@@ -1254,6 +1249,7 @@ class GameViewModel internal constructor(
             repository.setJoystickControlEnabled(next)
         }
     }
+
     fun togglePause() {
         if (simulation.phase == GamePhase.PLAYING || simulation.phase == GamePhase.UPGRADE_DRAFT) {
             soundEngine.stopCombatStreams()

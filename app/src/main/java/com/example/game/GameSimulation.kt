@@ -196,12 +196,6 @@ class GameSimulation(
 
         data object SkipUpgradeDraft : SimulationCommand
 
-        data object ContinueEndlessFromVictory : SimulationCommand
-
-        data class SetCompletedStoryChapters(
-            val chapters: Set<Int>,
-        ) : SimulationCommand
-
         data object ReviveSecondWind : SimulationCommand
 
         data class ActivateSuperweapon(
@@ -968,14 +962,6 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
     }
 
-    fun continueEndlessFromVictory() {
-        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
-    }
-
-    fun setCompletedStoryChapters(chapters: Set<Int>) {
-        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters.toSet()))
-    }
-
     fun reviveSecondWind() {
         commandQueue.offer(SimulationCommand.ReviveSecondWind)
     }
@@ -1370,14 +1356,6 @@ class GameSimulation(
 
             SimulationCommand.ToggleOrbitalLaserAutoSweep -> {
                 applyToggleOrbitalLaserAutoSweep()
-            }
-
-            SimulationCommand.ContinueEndlessFromVictory -> {
-                applyContinueEndlessFromVictory()
-            }
-
-            is SimulationCommand.SetCompletedStoryChapters -> {
-                completedStoryChapters = command.chapters
             }
         }
     }
@@ -4882,6 +4860,7 @@ class GameSimulation(
             storyChapterNumber = nextChapter.chapterNumber,
         )
     }
+
     @VisibleForTesting
     internal fun triggerGameOverForTest() {
         triggerGameOver()
