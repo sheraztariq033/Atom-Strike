@@ -10,8 +10,8 @@ import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
 import com.example.data.BattleMap
+import com.example.data.BulkBuyMode
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
 import com.example.data.DailyContractRecord
 import com.example.data.DailyOperationRecord
 import com.example.data.DailyOpsGenerator
@@ -22,18 +22,24 @@ import com.example.data.HangarUpgrade
 import com.example.data.HighScoreRecord
 import com.example.data.PurchaseResult
 import com.example.data.RunCheckpoint
+import com.example.data.SettlementBranch
+import com.example.data.SettlementCombatBonuses
+import com.example.data.SettlementProgressEntity
 import com.example.data.SiloSkin
+import com.example.data.StoryCampaignCatalog
 import com.example.data.SuperweaponType
 import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
-import com.example.data.currentUtcEpochDay
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.GameSimulation
 import com.example.game.ProjectedOverlayState
 import com.example.game.ScreenRouteState
 import com.example.game.SimulationListener
+import com.example.monetization.BonusRerollOutcome
 import com.example.monetization.CloudMonetizationRepository
+import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
 import com.example.monetization.RewardOutcome
@@ -55,12 +61,38 @@ import kotlinx.coroutines.sync.withLock
 
 enum class ActiveModal {
     NONE,
+    EARTH_GLOBE,
+    SETTLEMENT_UPGRADES,
     MAPS,
     ARMORY,
     SHOP,
     CODEX,
     LEADERBOARD,
     DAILY_OPS,
+}
+
+sealed interface PendingRunLaunch {
+    data class Standard(
+        val map: BattleMap,
+        val playRaidIntro: Boolean = true,
+    ) : PendingRunLaunch
+
+    data class StoryChapter(
+        val chapterNumber: Int,
+        val codeName: String,
+        val map: BattleMap,
+        val playRaidIntro: Boolean = true,
+    ) : PendingRunLaunch
+
+    data class DailyOperation(
+        val codeName: String,
+        val map: BattleMap,
+    ) : PendingRunLaunch
+
+    data class HangarShip(
+        val ship: DefenseShip,
+        val map: BattleMap,
+    ) : PendingRunLaunch
 }
 
 class GameViewModel internal constructor(
@@ -108,6 +140,9 @@ class GameViewModel internal constructor(
     private val _activeModal = MutableStateFlow(ActiveModal.NONE)
     val activeModal: StateFlow<ActiveModal> = _activeModal.asStateFlow()
 
+    private val _mapsInitialTab = MutableStateFlow(3)
+    val mapsInitialTab: StateFlow<Int> = _mapsInitialTab.asStateFlow()
+
     private val _careerProfile = MutableStateFlow(CareerProfile())
     val careerProfile: StateFlow<CareerProfile> = _careerProfile.asStateFlow()
 
@@ -125,6 +160,9 @@ class GameViewModel internal constructor(
 
     private val _savedCheckpoint = MutableStateFlow<RunCheckpoint?>(null)
     val savedCheckpoint: StateFlow<RunCheckpoint?> = _savedCheckpoint.asStateFlow()
+
+    private val _pendingRunLaunch = MutableStateFlow<PendingRunLaunch?>(null)
+    val pendingRunLaunch: StateFlow<PendingRunLaunch?> = _pendingRunLaunch.asStateFlow()
 
     private val _todayEpochDay = MutableStateFlow(DailyOpsGenerator.currentUtcEpochDay())
     val todayEpochDay: StateFlow<Long> = _todayEpochDay.asStateFlow()
@@ -153,6 +191,22 @@ class GameViewModel internal constructor(
     private val _graphicsErrorVisible = MutableStateFlow(false)
     val graphicsErrorVisible: StateFlow<Boolean> = _graphicsErrorVisible.asStateFlow()
 
+    private val _settlements =
+        MutableStateFlow(
+            BattleMap.entries.associateWith { map ->
+                SettlementProgressEntity(
+                    mapName = map.name,
+                    isReclaimed = map == BattleMap.NEW_YORK,
+                    terraformingPercent = if (map == BattleMap.NEW_YORK) 12 else 0,
+                    bioSeedsInvested = if (map == BattleMap.NEW_YORK) 1 else 0,
+                )
+            },
+        )
+    val settlements: StateFlow<Map<BattleMap, SettlementProgressEntity>> = _settlements.asStateFlow()
+
+    private val _upgradeTargetMap = MutableStateFlow(BattleMap.NEW_YORK)
+    val upgradeTargetMap: StateFlow<BattleMap> = _upgradeTargetMap.asStateFlow()
+
     init {
         simulation.listener = this
         simulation.setReducedMotion(_reducedMotionEnabled.value)
@@ -175,6 +229,18 @@ class GameViewModel internal constructor(
             _dailyContracts.value = sync.contracts
             _dailyOperation.value = sync.operation
             syncProfileToEngine(sync.profile)
+            runCatching { repository.ensureSettlementsInitialized() }
+            launch {
+                repository.settlements
+                    .catch { e -> Log.e(TAG, "Failed to observe settlements", e) }
+                    .collect { list ->
+                        if (list.isNotEmpty()) {
+                            val mapped = list.associateBy { BattleMap.fromSavedName(it.mapName) }
+                            _settlements.value = mapped
+                            syncActiveSettlementBonuses(_screenRouteState.value.selectedMap, mapped)
+                        }
+                    }
+            }
             launch {
                 repository.careerProfile
                     .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
@@ -277,13 +343,22 @@ class GameViewModel internal constructor(
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
+        simulation.setCompletedStoryChapters(profile.completedStoryChapters())
         if (simulation.phase == GamePhase.TITLE && simulation.activeDailyOperation == null) {
             simulation.setSkin(skin)
             simulation.setShip(ship)
             simulation.setDifficulty(diff)
             simulation.setMap(map)
         }
+        syncActiveSettlementBonuses(map)
         syncMotionPolicy(profile)
+    }
+
+    private fun syncActiveSettlementBonuses(
+        map: BattleMap,
+        mapState: Map<BattleMap, SettlementProgressEntity> = _settlements.value,
+    ) {
+        simulation.setSettlementBonuses(SettlementCombatBonuses.fromEntity(mapState[map]))
     }
 
     private fun syncMotionPolicy(profile: CareerProfile = _careerProfile.value) {
@@ -299,6 +374,7 @@ class GameViewModel internal constructor(
     }
 
     override fun onHudSnapshot(state: GameHudState) {
+        val previousPhase = _screenRouteState.value.phase
         val nextRoute =
             ScreenRouteState(
                 phase = state.phase,
@@ -308,6 +384,14 @@ class GameViewModel internal constructor(
             )
         if (_screenRouteState.value != nextRoute) {
             _screenRouteState.value = nextRoute
+        }
+        if (previousPhase != state.phase) {
+            if (previousPhase == GamePhase.UPGRADE_DRAFT) {
+                monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DRAFT_REWARD)
+            }
+            if (previousPhase == GamePhase.GAME_OVER) {
+                monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DEBRIEF_REWARD)
+            }
         }
         _hudState.value = state
     }
@@ -339,6 +423,23 @@ class GameViewModel internal constructor(
     ) {
         _savedCheckpoint.value = null
         val dailyOpEpochDay = simulation.activeDailyOperation?.epochDay
+        val cloudRunId = _hudState.value.runId.ifBlank { "run_$runId" }
+        val earnedDebriefCores =
+            if (score <= 0 && wave <= 1 && kills <= 0) {
+                0
+            } else {
+                (wave * 25 + kills * 2 + bossesDefeated * 60).coerceAtLeast(25)
+            }
+        if (earnedDebriefCores > 0) {
+            launchPersistence("claimRunDebriefCores") {
+                monetizationGateway.claimRunDebriefCores(
+                    runId = cloudRunId,
+                    wave = wave,
+                    kills = kills,
+                    bossesDefeated = bossesDefeated,
+                )
+            }
+        }
         launchPersistence("recordCompletedRun") {
             repository.clearCheckpoint()
             val result =
@@ -352,6 +453,11 @@ class GameViewModel internal constructor(
                     map = map,
                     dailyOperationEpochDay = dailyOpEpochDay,
                 )
+            repository.recordSettlementMissionProgress(
+                map = map,
+                waveReached = wave,
+                bossesDefeated = bossesDefeated,
+            )
             simulation.markRunSaveResult(
                 runId = runId,
                 isNewBest = result.isNewHighScore,
@@ -391,8 +497,103 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun requestStartGame(playRaidIntro: Boolean = true) {
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            val map = BattleMap.fromSavedName(_careerProfile.value.selectedMapName)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.Standard(
+                    map = map,
+                    playRaidIntro = playRaidIntro,
+                )
+            return
+        }
+        startGame(playRaidIntro = playRaidIntro)
+    }
+
+    fun requestStartStoryChapter(
+        chapterNumber: Int,
+        playRaidIntro: Boolean = true,
+    ) {
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            val chapter = StoryCampaignCatalog.chapterForNumber(chapterNumber)
+            val map = chapter?.map ?: BattleMap.fromSavedName(_careerProfile.value.selectedMapName)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.StoryChapter(
+                    chapterNumber = chapterNumber,
+                    codeName = chapter?.codeName ?: map.displayName,
+                    map = map,
+                    playRaidIntro = playRaidIntro,
+                )
+            return
+        }
+        startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
+    }
+
+    fun requestLaunchDailyOperation() {
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            val op = _dailyOperation.value ?: DailyOpsGenerator.generateOperation(_todayEpochDay.value)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.DailyOperation(
+                    codeName = op.codeName,
+                    map = BattleMap.fromSavedName(op.mapName),
+                )
+            return
+        }
+        launchDailyOperation()
+    }
+
+    fun requestDeployShip(ship: DefenseShip) {
+        val current = _careerProfile.value
+        if (ship !in current.unlockedShips()) return
+        if (_savedCheckpoint.value != null) {
+            soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.02f)
+            _pendingRunLaunch.value =
+                PendingRunLaunch.HangarShip(
+                    ship = ship,
+                    map = BattleMap.fromSavedName(current.selectedMapName),
+                )
+            return
+        }
+        deployShip(ship)
+    }
+
+    fun dismissPendingRunLaunch() {
+        if (_pendingRunLaunch.value == null) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
+        _pendingRunLaunch.value = null
+    }
+
+    fun confirmPendingRunLaunch() {
+        val pending = _pendingRunLaunch.value ?: return
+        _pendingRunLaunch.value = null
+        when (pending) {
+            is PendingRunLaunch.Standard -> {
+                startGame(playRaidIntro = pending.playRaidIntro)
+            }
+
+            is PendingRunLaunch.StoryChapter -> {
+                startStoryChapter(
+                    chapterNumber = pending.chapterNumber,
+                    playRaidIntro = pending.playRaidIntro,
+                )
+            }
+
+            is PendingRunLaunch.DailyOperation -> {
+                launchDailyOperation()
+            }
+
+            is PendingRunLaunch.HangarShip -> {
+                deployShip(pending.ship)
+            }
+        }
+    }
+
     fun startGame(playRaidIntro: Boolean = false) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
         launchPersistence("clearCheckpoint") {
@@ -411,6 +612,7 @@ class GameViewModel internal constructor(
         playRaidIntro: Boolean = true,
     ) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
         launchPersistence("clearCheckpoint") {
@@ -418,6 +620,8 @@ class GameViewModel internal constructor(
         }
         val profile = _careerProfile.value
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        val targetMap = StoryCampaignCatalog.chapterForNumber(chapterNumber)?.map ?: _screenRouteState.value.selectedMap
+        syncActiveSettlementBonuses(targetMap)
         simulation.setDifficulty(diff)
         simulation.startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
     }
@@ -425,6 +629,11 @@ class GameViewModel internal constructor(
     fun skipRaidIntro() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         simulation.skipRaidIntro()
+    }
+
+    fun continueEndlessFromVictory() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        simulation.continueEndlessFromVictory()
     }
 
     fun setJoystickAim(
@@ -447,6 +656,7 @@ class GameViewModel internal constructor(
     fun resumeSavedRun() {
         val checkpoint = _savedCheckpoint.value ?: return
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         simulation.restoreCheckpoint(checkpoint)
     }
@@ -464,12 +674,22 @@ class GameViewModel internal constructor(
 
     fun restartCurrentRun() {
         val activeOp = simulation.activeDailyOperation
-        if (activeOp != null) {
-            soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
-            _activeModal.value = ActiveModal.NONE
-            simulation.startDailyOperation(activeOp)
-        } else {
-            startGame()
+        val activeStory = simulation.activeStoryChapter
+        when {
+            activeOp != null -> {
+                soundEngine.play(SoundEffect.UI_CLICK, 0.7f, 0.02f)
+                _activeModal.value = ActiveModal.NONE
+                syncActiveSettlementBonuses(activeOp.map)
+                simulation.startDailyOperation(activeOp)
+            }
+
+            activeStory != null -> {
+                startStoryChapter(activeStory.chapterNumber, playRaidIntro = false)
+            }
+
+            else -> {
+                startGame()
+            }
         }
     }
 
@@ -503,16 +723,58 @@ class GameViewModel internal constructor(
         val op = _dailyOperation.value ?: DailyOpsGenerator.generateOperation(_todayEpochDay.value)
         val config = DailyOpsGenerator.toOperationConfig(op)
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
         _savedCheckpoint.value = null
         launchPersistence("clearCheckpoint") {
             repository.clearCheckpoint()
         }
+        syncActiveSettlementBonuses(config.map)
         simulation.startDailyOperation(config)
     }
 
-    fun openMaps() {
+    fun openEarthGlobe() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        if (simulation.phase == GamePhase.GAME_OVER) {
+            simulation.returnToTitle()
+        }
+        _activeModal.value = ActiveModal.EARTH_GLOBE
+    }
+
+    fun openSettlementUpgrades(map: BattleMap = _screenRouteState.value.selectedMap) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _upgradeTargetMap.value = map
+        selectMap(map)
+        _activeModal.value = ActiveModal.SETTLEMENT_UPGRADES
+    }
+
+    fun purchaseSettlementUpgrade(
+        map: BattleMap,
+        branch: SettlementBranch,
+        mode: BulkBuyMode,
+    ) {
+        launchPersistence("purchaseSettlementUpgrade") {
+            val result = repository.purchaseSettlementUpgrade(map, branch, mode)
+            if (result is PurchaseResult.Success) {
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.85f, 0.03f)
+            }
+        }
+    }
+
+    fun deployFromGlobe(map: BattleMap) {
+        selectMap(map)
+        startGame(playRaidIntro = true)
+    }
+
+    fun openMaps(initialTab: Int = 3) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _mapsInitialTab.value = initialTab.coerceIn(0, 3)
+        _activeModal.value = ActiveModal.MAPS
+    }
+
+    fun openStoryCampaign() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _mapsInitialTab.value = 0
         _activeModal.value = ActiveModal.MAPS
     }
 
@@ -529,7 +791,7 @@ class GameViewModel internal constructor(
         if (simulation.phase == GamePhase.GAME_OVER) {
             simulation.returnToTitle()
         }
-        monetizationGateway.clearStatusMessage()
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
         _activeModal.value = ActiveModal.SHOP
     }
 
@@ -537,6 +799,17 @@ class GameViewModel internal constructor(
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
         viewModelScope.launch {
             monetizationGateway.signInOrSyncWithGoogle(activity)
+        }
+    }
+
+    fun restorePurchases() {
+        restoreShopPurchases()
+    }
+
+    fun restoreShopPurchases() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.03f)
+        viewModelScope.launch {
+            monetizationGateway.restorePurchases()
         }
     }
 
@@ -550,8 +823,51 @@ class GameViewModel internal constructor(
         }
     }
 
-    fun dismissMonetizationStatus() {
-        monetizationGateway.clearStatusMessage()
+    fun retryShopAction(activity: Activity?) {
+        val feedback = _monetizationState.value.shopFeedback ?: return
+        when (feedback.recoveryAction) {
+            FeedbackRecoveryAction.SIGN_IN -> {
+                signInOrSyncCloud(activity)
+            }
+
+            FeedbackRecoveryAction.RESTORE -> {
+                restoreShopPurchases()
+            }
+
+            FeedbackRecoveryAction.RETRY -> {
+                val retryProductId = feedback.retryProductId
+                if (!retryProductId.isNullOrBlank()) {
+                    purchaseShopProduct(activity, retryProductId)
+                } else {
+                    signInOrSyncCloud(activity)
+                }
+            }
+
+            FeedbackRecoveryAction.NONE -> {
+                Unit
+            }
+        }
+    }
+
+    fun retryDebriefReward(activity: Activity?) {
+        val placement = _monetizationState.value.debriefRewardFeedback?.retryPlacement
+        when (placement) {
+            RewardedPlacement.SECOND_WIND_REVIVE -> requestSecondWindRevive(activity)
+            RewardedPlacement.DOUBLE_DEBRIEF_CORES -> requestDoubleDebriefCores(activity)
+            else -> Unit
+        }
+    }
+
+    fun dismissShopFeedback() {
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
+    }
+
+    fun dismissDraftRewardFeedback() {
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DRAFT_REWARD)
+    }
+
+    fun dismissDebriefRewardFeedback() {
+        monetizationGateway.clearFeedback(MonetizationFeedbackChannel.DEBRIEF_REWARD)
     }
 
     fun requestRewardedDraftReroll(activity: Activity?) {
@@ -568,6 +884,28 @@ class GameViewModel internal constructor(
                 simulation.grantBonusDraftReroll()
             }
         }
+    }
+
+    fun consumeStarterKitDraftReroll() {
+        val hud = _hudState.value
+        if (hud.phase != GamePhase.UPGRADE_DRAFT) return
+        if (!hud.canUseBonusDraftReroll && !hud.canRerollDraft && !hud.canUseRewardedReroll) return
+        if (monetizationState.value.isBusy) return
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        viewModelScope.launch {
+            val outcome =
+                monetizationGateway.consumeBonusDraftReroll(
+                    runId = hud.runId,
+                    wave = hud.wave,
+                )
+            if (outcome is BonusRerollOutcome.Consumed) {
+                simulation.grantBonusDraftReroll()
+            }
+        }
+    }
+
+    fun useBonusDraftReroll() {
+        consumeStarterKitDraftReroll()
     }
 
     fun requestSecondWindRevive(activity: Activity?) {
@@ -588,7 +926,8 @@ class GameViewModel internal constructor(
 
     fun requestDoubleDebriefCores(activity: Activity?) {
         val hud = _hudState.value
-        if (_debriefDoubledRunId.value == hud.runId) return
+        if (_debriefDoubledRunId.value == hud.runId || hud.debriefAtomCoresEarned <= 0) return
+        if (monetizationState.value.isBusy) return
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
             val outcome =
@@ -600,7 +939,9 @@ class GameViewModel internal constructor(
                 )
             if (outcome is RewardOutcome.Granted) {
                 _debriefDoubledRunId.value = hud.runId
-                monetizationGateway.syncCloudEntitlements()
+                if (outcome.updatedWallet == null) {
+                    monetizationGateway.syncCloudEntitlements()
+                }
             }
         }
     }
@@ -623,10 +964,16 @@ class GameViewModel internal constructor(
 
     fun selectMap(map: BattleMap) {
         simulation.selectMap(map)
+        syncActiveSettlementBonuses(map)
         _careerProfile.update { it.copy(selectedMapName = map.name) }
         launchPersistence("selectMap") {
             repository.selectMap(map)
         }
+    }
+
+    fun previewMapLive(map: BattleMap) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.04f)
+        simulation.setMap(map)
     }
 
     fun rerollDistrict() {
@@ -640,12 +987,18 @@ class GameViewModel internal constructor(
 
     fun closeModal() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
+        if (_activeModal.value == ActiveModal.SHOP) {
+            monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
+        }
+        _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
-        // Restore persisted skin and ship in case user previewed a locked item
+        // Restore persisted skin, ship, and map in case user previewed another item or chapter
         val profile = careerProfile.value
         val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
+        val savedMap = BattleMap.fromSavedName(profile.selectedMapName)
         simulation.setSkin(savedSkin)
         simulation.setShip(profile.selectedShip())
+        simulation.setMap(savedMap)
     }
 
     fun previewSkinLive(skin: SiloSkin) {
@@ -796,26 +1149,15 @@ class GameViewModel internal constructor(
         }
     }
 
-    fun claimDailyBounty() {
-        val today = currentUtcEpochDay()
-        var claimed = false
+    fun toggleJoystickControl() {
+        var next = false
         _careerProfile.update { current ->
-            val state = DailyBountyCatalog.resolveState(current, today)
-            if (!state.isClaimable) {
-                current
-            } else {
-                claimed = true
-                current.copy(
-                    dailyBountyEpochDay = today,
-                    dailyBountyProgress = state.progress,
-                    dailyBountyClaimed = true,
-                )
-            }
+            next = !current.joystickControlEnabled
+            current.copy(joystickControlEnabled = next)
         }
-        if (!claimed) return
-        soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.7f, 0.03f)
-        launchPersistence("claimDailyBounty") {
-            repository.claimDailyBounty()
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setJoystickControlEnabled") {
+            repository.setJoystickControlEnabled(next)
         }
     }
 
@@ -846,7 +1188,7 @@ class GameViewModel internal constructor(
         soundEngine.stopCombatStreams()
         soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
         _activeModal.value = ActiveModal.NONE
-        simulation.returnToTitle()
+        simulation.returnToTitle(preserveCheckpoint = true)
         val profile = _careerProfile.value
         val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
         val map = BattleMap.fromSavedName(profile.selectedMapName)
@@ -861,6 +1203,15 @@ class GameViewModel internal constructor(
             simulation.setSkin(previewSkin)
         }
         _activeModal.value = ActiveModal.ARMORY
+    }
+
+    fun openDailyOpsFromGameOver() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        simulation.returnToTitle()
+        _activeModal.value = ActiveModal.DAILY_OPS
+        launchPersistence("ensureDailyStateSynced") {
+            repository.ensureDailyStateSynced()
+        }
     }
 
     fun pickUpgrade(upgrade: UpgradeDefinition) {

@@ -163,7 +163,7 @@ class DailyOpsOverlayTest {
 
         // Header & status assertions
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
-        composeRule.onNodeWithText("1,250").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
