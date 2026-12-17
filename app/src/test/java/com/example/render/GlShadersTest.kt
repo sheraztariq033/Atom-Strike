@@ -110,13 +110,19 @@ class GlShadersTest {
         assertTrue("ENTITY_FRAGMENT should define srgbToLinear helper", entity.contains("vec3 srgbToLinear(vec3 c)"))
         assertTrue("fresnelSchlick should compute fifth power via x2 * x2 * x", entity.contains("x2 * x2 * x"))
 
-        // Inline ACES and gamma encoding moved to COMPOSITE_FRAGMENT for linear HDR pipeline
-        assertFalse("SKY_FRAGMENT should output linear HDR without inline acesFilm", GlShaders.SKY_FRAGMENT.contains("acesFilm("))
-        assertFalse("SKY_FRAGMENT should output linear HDR without inline gamma", GlShaders.SKY_FRAGMENT.contains("vec3(1.0 / 2.2)"))
-        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline acesFilm", terrain.contains("acesFilm("))
-        assertFalse("TERRAIN_FRAGMENT should output linear HDR without inline gamma", terrain.contains("vec3(1.0 / 2.2)"))
-        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline acesFilm", entity.contains("acesFilm("))
-        assertFalse("ENTITY_FRAGMENT should output linear HDR without inline gamma", entity.contains("vec3(1.0 / 2.2)"))
+        // Inline ACES and gamma encoding are gated by uApplyToneMap for direct framebuffer 0 fallback
+        for ((name, src) in listOf(
+            "SKY_FRAGMENT" to GlShaders.SKY_FRAGMENT,
+            "TERRAIN_FRAGMENT" to terrain,
+            "ENTITY_FRAGMENT" to entity,
+        )) {
+            val guardIdx = src.indexOf("if (uApplyToneMap > 0.5)")
+            val callIdx = src.indexOf("toneMapAndGamma(", startIndex = maxOf(guardIdx, 0))
+            val fragColorIdx = src.lastIndexOf("fragColor = vec4(")
+            assertTrue("$name should guard inline tone mapping with if (uApplyToneMap > 0.5)", guardIdx >= 0)
+            assertTrue("$name should call toneMapAndGamma inside uApplyToneMap guard", callIdx > guardIdx)
+            assertTrue("$name should apply guarded toneMapAndGamma before writing fragColor", fragColorIdx > callIdx)
+        }
 
         val composite = GlShaders.COMPOSITE_FRAGMENT
         assertTrue("COMPOSITE_FRAGMENT should apply acesFilm tone mapping", composite.contains("acesFilm(color)"))
@@ -341,8 +347,12 @@ class GlShadersTest {
             "STATIC_ENTITY_FRAGMENT must sample directional shadow map via sampleShadowPCF",
             fs.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"),
         )
-        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline acesFilm", fs.contains("acesFilm("))
-        assertFalse("STATIC_ENTITY_FRAGMENT should output linear HDR without inline gamma", fs.contains("vec3(1.0 / 2.2)"))
+        val toneMapGuardIdx = fs.indexOf("if (uApplyToneMap > 0.5)")
+        val toneMapCallIdx = fs.indexOf("toneMapAndGamma(color)", startIndex = maxOf(toneMapGuardIdx, 0))
+        val fragColorIdx = fs.lastIndexOf("fragColor = vec4(color, 1.0);")
+        assertTrue("STATIC_ENTITY_FRAGMENT should guard inline tone mapping with if (uApplyToneMap > 0.5)", toneMapGuardIdx >= 0)
+        assertTrue("STATIC_ENTITY_FRAGMENT should call toneMapAndGamma(color) inside guard", toneMapCallIdx > toneMapGuardIdx)
+        assertTrue("STATIC_ENTITY_FRAGMENT should apply guarded toneMapAndGamma before writing fragColor", fragColorIdx > toneMapCallIdx)
     }
 
     @Test
@@ -439,6 +449,7 @@ class GlShadersTest {
                 "uniform int uNumLights;",
                 "uniform vec4 uLightPosRad[8];",
                 "uniform vec3 uLightCol[8];",
+                "uniform float uApplyToneMap;",
             )
         val sharedShadowUniforms =
             listOf(
@@ -457,6 +468,7 @@ class GlShadersTest {
                         "uniform vec2 uSunScreenPos;",
                         "uniform float uDustIntensity;",
                         "uniform float uTime;",
+                        "uniform float uApplyToneMap;",
                     ),
                 "TERRAIN_VERTEX" to
                     listOf(
@@ -646,18 +658,25 @@ class GlShadersTest {
 
     @Test
     fun fragmentShaders_reuseSharedToneMapAndPbrMathSnippets() {
-        assertTrue("COMPOSITE_FRAGMENT must define acesFilm", GlShaders.COMPOSITE_FRAGMENT.contains("vec3 acesFilm(vec3 x)"))
-        assertTrue(
-            "COMPOSITE_FRAGMENT must define toneMapAndGamma",
-            GlShaders.COMPOSITE_FRAGMENT.contains("vec3 toneMapAndGamma(vec3 color)"),
-        )
-        assertTrue("COMPOSITE_FRAGMENT must call toneMapAndGamma", GlShaders.COMPOSITE_FRAGMENT.contains("= toneMapAndGamma("))
+        for ((name, src) in listOf(
+            "COMPOSITE_FRAGMENT" to GlShaders.COMPOSITE_FRAGMENT,
+            "SKY_FRAGMENT" to GlShaders.SKY_FRAGMENT,
+            "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
+            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+            "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
+        )) {
+            assertTrue("$name must define acesFilm", src.contains("vec3 acesFilm(vec3 x)"))
+            assertTrue("$name must define toneMapAndGamma", src.contains("vec3 toneMapAndGamma(vec3 color)"))
+            assertTrue("$name must call toneMapAndGamma", src.contains("= toneMapAndGamma("))
+        }
 
         for ((name, src) in listOf(
             "TERRAIN_FRAGMENT" to GlShaders.TERRAIN_FRAGMENT,
             "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+            "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
         )) {
             assertTrue("$name must define PI", src.contains("const float PI = 3.14159265;"))
+            assertTrue("$name must define srgbToLinear", src.contains("vec3 srgbToLinear(vec3 c)"))
             assertTrue("$name must define distributionGGX", src.contains("float distributionGGX(vec3 N, vec3 H, float roughness)"))
             assertTrue("$name must define pointLightAttenuation", src.contains("float pointLightAttenuation(float dist, float radius)"))
             assertTrue("$name must call pointLightAttenuation(dist, lRad)", src.contains("pointLightAttenuation(dist, lRad)"))
@@ -665,14 +684,181 @@ class GlShadersTest {
             assertTrue("$name must call sampleShadowPCF", src.contains("sampleShadowPCF(vLightSpacePos, Ngeom, L)"))
         }
 
-        // Distinct point-light BRDF formulas must remain intact
+        // Shared entity PBR helpers and shading blocks in ENTITY_FRAGMENT and STATIC_ENTITY_FRAGMENT
+        for ((name, src) in listOf(
+            "ENTITY_FRAGMENT" to GlShaders.ENTITY_FRAGMENT,
+            "STATIC_ENTITY_FRAGMENT" to GlShaders.STATIC_ENTITY_FRAGMENT,
+        )) {
+            assertTrue(
+                "$name must define geometrySchlickGGX",
+                src.contains("float geometrySchlickGGX(float NdotV, float roughness)"),
+            )
+            assertTrue(
+                "$name must define fresnelSchlick",
+                src.contains("vec3 fresnelSchlick(float cosTheta, vec3 F0)"),
+            )
+            assertTrue(
+                "$name must define perturbNormalGrad",
+                src.contains("vec3 perturbNormalGrad("),
+            )
+            assertTrue(
+                "$name must preserve its point-light BRDF formula",
+                src.contains("((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8"),
+            )
+        }
+
+        // Point-light loop squared-distance culling in STATIC_ENTITY_FRAGMENT
+        val staticEntity = GlShaders.STATIC_ENTITY_FRAGMENT
+        val staticLightLoop =
+            staticEntity.substring(
+                staticEntity.indexOf("for (int i = 0; i < 8; i++)"),
+                staticEntity.indexOf("color += vEmissive;"),
+            )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should compute squared distance via dot()",
+            staticLightLoop.contains("dot(toL, toL)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should use strict dSq < rSq check",
+            staticLightLoop.contains("if (dSq < rSq)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should compute sqrt(dSq) inside bounds check",
+            staticLightLoop.indexOf("sqrt(dSq)") > staticLightLoop.indexOf("if (dSq < rSq)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should preserve max(dist, 0.001)",
+            staticLightLoop.contains("max(dist, 0.001)"),
+        )
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT light loop should call pointLightAttenuation(dist, lRad)",
+            staticLightLoop.contains("pointLightAttenuation(dist, lRad)"),
+        )
+        assertFalse(
+            "STATIC_ENTITY_FRAGMENT light loop should not call length()",
+            staticLightLoop.contains("length("),
+        )
+        val staticNdlGuardIdx = staticLightLoop.indexOf("if (ndl > 0.0)")
+        assertTrue("STATIC_ENTITY_FRAGMENT light loop should guard specular math with if (ndl > 0.0)", staticNdlGuardIdx >= 0)
+        assertTrue(
+            "distributionGGX should be inside if (ndl > 0.0) in STATIC_ENTITY_FRAGMENT",
+            staticLightLoop.indexOf("distributionGGX(") > staticNdlGuardIdx,
+        )
+        assertTrue(
+            "fresnelSchlick should be inside if (ndl > 0.0) in STATIC_ENTITY_FRAGMENT",
+            staticLightLoop.indexOf("fresnelSchlick(") > staticNdlGuardIdx,
+        )
+
+        // Distinct terrain point-light BRDF formula must remain intact
         assertTrue(
             "TERRAIN_FRAGMENT must preserve its point-light BRDF formula",
             GlShaders.TERRAIN_FRAGMENT.contains("(albedo / PI + vec3(pSpec)) * uLightCol[i] * ndl * atten * 2.4"),
         )
+    }
+
+    @Test
+    fun instancedEntityShaders_matchEs300LayoutAndNormalParity() {
+        val shadowVs = GlShaders.SHADOW_DEPTH_INSTANCED_VERTEX
+        val entityVs = GlShaders.ENTITY_INSTANCED_VERTEX
+
+        // Both shaders must start with '#version 300 es' on line 1 with balanced braces and single main()
+        for ((name, src) in listOf(
+            "SHADOW_DEPTH_INSTANCED_VERTEX" to shadowVs,
+            "ENTITY_INSTANCED_VERTEX" to entityVs,
+        )) {
+            assertTrue(
+                "$name must start with '#version 300 es' on line 1",
+                src.startsWith("#version 300 es\n") || src.startsWith("#version 300 es\r\n"),
+            )
+            assertEquals("$name line 1 must be '#version 300 es'", "#version 300 es", src.lineSequence().first())
+            val openBraces = src.count { it == '{' }
+            val closeBraces = src.count { it == '}' }
+            assertTrue("$name must contain braces", openBraces > 0)
+            assertEquals("$name must have balanced braces", openBraces, closeBraces)
+            assertEquals(
+                "$name must define main() once",
+                1,
+                Regex("""(?m)^\s*void\s+main\s*\(\s*\)\s*\{""").findAll(src).count(),
+            )
+        }
+
+        // SHADOW_DEPTH_INSTANCED_VERTEX contract (locations 0 and 3..6)
         assertTrue(
-            "ENTITY_FRAGMENT must preserve its point-light BRDF formula",
-            GlShaders.ENTITY_FRAGMENT.contains("((1.0 - metallic) * baseColor / PI + pD * pF * 0.35) * uLightCol[i] * ndl * atten * 2.8"),
+            "SHADOW_DEPTH_INSTANCED_VERTEX must bind aPos at location 0",
+            shadowVs.contains("layout(location = 0) in vec3 aPos;"),
+        )
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must bind mat4 aInstModel at location 3 (locations 3..6)",
+            shadowVs.contains("layout(location = 3) in mat4 aInstModel;"),
+        )
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must declare uLightViewProj",
+            shadowVs.contains("uniform mat4 uLightViewProj;"),
+        )
+        assertTrue(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must project via uLightViewProj * (aInstModel * vec4(aPos, 1.0))",
+            shadowVs.contains("uLightViewProj * (aInstModel * vec4(aPos, 1.0))"),
+        )
+        assertFalse(
+            "SHADOW_DEPTH_INSTANCED_VERTEX must not declare uModel uniform",
+            shadowVs.contains("uModel"),
+        )
+
+        // ENTITY_INSTANCED_VERTEX contract (locations 0..9, paired with STATIC_ENTITY_FRAGMENT)
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aPos at location 0",
+            entityVs.contains("layout(location = 0) in vec3 aPos;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aNormal at location 1",
+            entityVs.contains("layout(location = 1) in vec3 aNormal;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aUv at location 2",
+            entityVs.contains("layout(location = 2) in vec2 aUv;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind mat4 aInstModel at location 3 (locations 3..6)",
+            entityVs.contains("layout(location = 3) in mat4 aInstModel;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aInstAlbedo at location 7",
+            entityVs.contains("layout(location = 7) in vec3 aInstAlbedo;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aInstEmissive at location 8",
+            entityVs.contains("layout(location = 8) in vec3 aInstEmissive;"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must bind aInstMaterial at location 9",
+            entityVs.contains("layout(location = 9) in vec3 aInstMaterial;"),
+        )
+        assertTrue("ENTITY_INSTANCED_VERTEX must declare uViewProj", entityVs.contains("uniform mat4 uViewProj;"))
+        assertTrue("ENTITY_INSTANCED_VERTEX must declare uLightViewProj", entityVs.contains("uniform mat4 uLightViewProj;"))
+        assertFalse("ENTITY_INSTANCED_VERTEX must not declare uModel uniform", entityVs.contains("uModel"))
+
+        // Preserve unnormalized mat3(aInstModel) * aNormal matching ENTITY_VERTEX
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must preserve unnormalized mat3(aInstModel) * aNormal",
+            entityVs.contains("vNormal = mat3(aInstModel) * aNormal;"),
+        )
+        assertFalse(
+            "ENTITY_INSTANCED_VERTEX must not normalize vNormal in vertex shader",
+            entityVs.contains("normalize(mat3(aInstModel) * aNormal)"),
+        )
+        assertTrue(
+            "ENTITY_INSTANCED_VERTEX must output all STATIC_ENTITY_FRAGMENT varyings including zeroed facade params",
+            entityVs.contains("out vec3 vWorldPos;") &&
+                entityVs.contains("out vec3 vNormal;") &&
+                entityVs.contains("out vec2 vUv;") &&
+                entityVs.contains("out vec3 vAlbedo;") &&
+                entityVs.contains("out vec3 vEmissive;") &&
+                entityVs.contains("out vec3 vMaterial;") &&
+                entityVs.contains("out vec4 vFacadeParams;") &&
+                entityVs.contains("out vec3 vFacadeGlowColor;") &&
+                entityVs.contains("out vec4 vLightSpacePos;") &&
+                entityVs.contains("vFacadeParams = vec4(0.0);") &&
+                entityVs.contains("vFacadeGlowColor = vec3(0.0);"),
         )
     }
 }
