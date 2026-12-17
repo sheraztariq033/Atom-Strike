@@ -259,6 +259,205 @@ class GameSimulationCheckpointTest {
         assertNull(sim.captureCheckpoint())
     }
 
+    private fun setField(
+        sim: GameSimulation,
+        name: String,
+        value: Any,
+    ) {
+        val field = GameSimulation::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        field.set(sim, value)
+    }
+
+    private fun getFloatField(
+        sim: GameSimulation,
+        name: String,
+    ): Float {
+        val field = GameSimulation::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        return field.getFloat(sim)
+    }
+
+    @Test
+    fun `returnToTitle with preserveCheckpoint skips onRunEnded while default returnToTitle finalizes run`() {
+        val sim = GameSimulation(soundEngine)
+        var runEndedCalls = 0
+        val checkpoints = mutableListOf<RunCheckpoint>()
+        sim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) = Unit
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) {
+                    runEndedCalls++
+                }
+
+                override fun onCheckpointReady(checkpoint: RunCheckpoint) {
+                    checkpoints.add(checkpoint)
+                }
+            }
+
+        sim.setTutorialCompleted(true)
+        sim.startNewRun()
+        sim.drainPendingCommands()
+        setField(sim, "score", 12_500)
+        setField(sim, "kills", 48)
+        setField(sim, "wave", 5)
+        sim.pauseIfPlaying()
+        sim.requestCheckpoint()
+        sim.returnToTitle(preserveCheckpoint = true)
+        sim.drainPendingCommands()
+
+        assertEquals(GamePhase.TITLE, sim.phase)
+        assertEquals(1, checkpoints.size)
+        assertEquals(0, runEndedCalls)
+
+        // Restore and then exit without preserving checkpoint -> finalizes once
+        sim.restoreCheckpoint(checkpoints.last())
+        sim.drainPendingCommands()
+        sim.returnToTitle(preserveCheckpoint = false)
+        sim.drainPendingCommands()
+
+        assertEquals(1, runEndedCalls)
+    }
+
+    @Test
+    fun `story chapter checkpoint captures and restores chapter, ship, combo, and overdrive timer`() {
+        val sim = GameSimulation(soundEngine)
+        sim.setTutorialCompleted(true)
+        sim.setShip(DefenseShip.AEGIS_CRUISER)
+        sim.startStoryChapter(chapterNumber = 3, playRaidIntro = false)
+        sim.drainPendingCommands()
+
+        setField(sim, "wave", 3)
+        setField(sim, "score", 42_000)
+        setField(sim, "kills", 130)
+        setField(sim, "combo", 12)
+        setField(sim, "peakCombo", 19)
+        setField(sim, "comboTimer", 2.8f)
+        setField(sim, "overdriveTimer", 3.75f)
+        sim.pauseIfPlaying()
+        sim.drainPendingCommands()
+
+        val checkpoint = sim.captureCheckpoint()
+        assertNotNull(checkpoint)
+        assertEquals(3, checkpoint!!.storyChapterNumber)
+        assertNull(checkpoint.dailyOperationEpochDay)
+        assertEquals(DefenseShip.AEGIS_CRUISER, checkpoint.selectedShip)
+        assertEquals(12, checkpoint.combo)
+        assertEquals(19, checkpoint.peakCombo)
+        assertEquals(2.8f, checkpoint.comboTimer, 0.001f)
+        assertEquals(3.75f, checkpoint.overdriveTimer, 0.001f)
+
+        val restoredSim = GameSimulation(soundEngine)
+        var restoredHud = GameHudState()
+        restoredSim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    restoredHud = state
+                }
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
+
+        restoredSim.restoreCheckpoint(checkpoint)
+        restoredSim.drainPendingCommands()
+
+        val recaptured = restoredSim.captureCheckpoint()
+        assertNotNull(recaptured)
+        assertEquals(StoryCampaignCatalog.chapterForNumber(3), restoredSim.activeStoryChapter)
+        assertNull(restoredSim.activeDailyOperation)
+        assertEquals(DefenseShip.AEGIS_CRUISER, restoredSim.selectedShip)
+        assertEquals(12, recaptured!!.combo)
+        assertEquals(19, recaptured.peakCombo)
+        assertEquals(2.8f, getFloatField(restoredSim, "comboTimer"), 0.001f)
+        assertEquals(3.75f, restoredSim.overdriveTimer, 0.001f)
+        assertEquals(3, restoredHud.storyChapterNumber)
+        assertEquals(DefenseShip.AEGIS_CRUISER, restoredHud.selectedShip)
+    }
+
+    @Test
+    fun `daily operation checkpoint captures and restores exact daily seed, modifier, ship, and wave context`() {
+        val epochDay = 20_500L
+        val dailyOp = DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+
+        val sim = GameSimulation(soundEngine)
+        sim.setTutorialCompleted(true)
+        sim.setShip(DefenseShip.TITAN_DREADNOUGHT)
+        sim.startDailyOperation(dailyOp)
+        sim.drainPendingCommands()
+
+        setField(sim, "wave", 6)
+        setField(sim, "score", 68_400)
+        setField(sim, "kills", 210)
+        setField(sim, "combo", 9)
+        setField(sim, "peakCombo", 15)
+        setField(sim, "overdriveTimer", 2.25f)
+        sim.pauseIfPlaying()
+        sim.drainPendingCommands()
+
+        val checkpoint = sim.captureCheckpoint()
+        assertNotNull(checkpoint)
+        assertEquals(epochDay, checkpoint!!.dailyOperationEpochDay)
+        assertNull(checkpoint.storyChapterNumber)
+        assertEquals(DefenseShip.TITAN_DREADNOUGHT, checkpoint.selectedShip)
+
+        val restoredSim = GameSimulation(soundEngine)
+        var restoredHud = GameHudState()
+        restoredSim.listener =
+            object : SimulationListener {
+                override fun onHudSnapshot(state: GameHudState) {
+                    restoredHud = state
+                }
+
+                override fun onRunEnded(
+                    runId: Long,
+                    score: Int,
+                    wave: Int,
+                    kills: Int,
+                    bossesDefeated: Int,
+                    difficulty: DifficultyMode,
+                    skin: SiloSkin,
+                    map: BattleMap,
+                ) = Unit
+            }
+
+        restoredSim.restoreCheckpoint(checkpoint)
+        restoredSim.drainPendingCommands()
+
+        val recaptured = restoredSim.captureCheckpoint()
+        assertNotNull(recaptured)
+        assertNotNull(restoredSim.activeDailyOperation)
+        assertEquals(dailyOp.epochDay, restoredSim.activeDailyOperation!!.epochDay)
+        assertEquals(dailyOp.seed, restoredSim.activeDailyOperation!!.seed)
+        assertEquals(dailyOp.modifier, restoredSim.activeDailyOperation!!.modifier)
+        assertEquals(dailyOp.codeName, restoredSim.activeDailyOperation!!.codeName)
+        assertNull(restoredSim.activeStoryChapter)
+        assertEquals(DefenseShip.TITAN_DREADNOUGHT, restoredSim.selectedShip)
+        assertEquals(9, recaptured!!.combo)
+        assertEquals(15, recaptured.peakCombo)
+        assertEquals(2.25f, restoredSim.overdriveTimer, 0.001f)
+        assertEquals(dailyOp.epochDay, restoredHud.activeDailyOperation?.epochDay)
+        assertEquals(DefenseShip.TITAN_DREADNOUGHT, restoredHud.selectedShip)
+    }
+
     @Test
     fun `restoring checkpoint preserves seed, props, ship, story chapter, daily op, base, and weapon state`() {
         val hangar =

@@ -58,6 +58,7 @@ data class CareerProfile(
     val unlockedBadges: String = "",
     val highestStoryChapterUnlocked: Int = 1,
     val completedStoryChaptersCsv: String = "",
+    val joystickControlEnabled: Boolean = false,
 ) {
     fun completedStoryChapters(): Set<Int> =
         completedStoryChaptersCsv
@@ -241,14 +242,36 @@ data class RunCheckpoint(
     val savedAtMs: Long = System.currentTimeMillis(),
     val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     val selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
-    val activeStoryChapter: StoryChapter? = null,
+    val storyChapterNumber: Int? = null,
+    val activeStoryChapter: StoryChapter? = storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) },
     val storyChapterAwarded: Boolean = false,
-    val activeDailyOperation: DailyOperationConfig? = null,
+    val dailyOperationEpochDay: Long? = null,
+    val activeDailyOperation: DailyOperationConfig? =
+        dailyOperationEpochDay?.let { epochDay ->
+            DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+        },
+    val combo: Int = 0,
+    val peakCombo: Int = 0,
+    val comboTimer: Float = 0f,
+    val overdriveTimer: Float = 0f,
 )
 
 object RunCheckpointCodec {
+    private const val CONTEXT_DELIMITER = "|ctx="
+    private const val CONTEXT_VERSION_V1 = "v1"
+
     private val maxStacksById: Map<UpgradeId, Int> =
-        UpgradeCatalog.all.associate { it.id to it.maxStacks }
+        (UpgradeCatalog.all + OverclockCatalog.all).associate { it.id to it.maxStacks }
+
+    private data class DecodedRunContext(
+        val selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
+        val storyChapterNumber: Int? = null,
+        val dailyOperationEpochDay: Long? = null,
+        val combo: Int = 0,
+        val peakCombo: Int = 0,
+        val comboTimer: Float = 0f,
+        val overdriveTimer: Float = 0f,
+    )
 
     fun toEntity(checkpoint: RunCheckpoint): SavedRunCheckpoint {
         val stacksEncoded =
@@ -260,6 +283,8 @@ object RunCheckpointCodec {
         val choicesEncoded =
             checkpoint.pendingUpgradeChoices
                 .joinToString(",") { it.name }
+        val contextEncoded = encodeContextTrailer(checkpoint)
+        val pendingChoicesWithContext = "$choicesEncoded$CONTEXT_DELIMITER$contextEncoded"
 
         return SavedRunCheckpoint(
             id = 1,
@@ -280,13 +305,13 @@ object RunCheckpointCodec {
             nukeCharge = checkpoint.nukeCharge,
             upgradeStacksEncoded = stacksEncoded,
             activePhaseName = checkpoint.activePhase.name,
-            pendingUpgradeChoicesEncoded = choicesEncoded,
+            pendingUpgradeChoicesEncoded = pendingChoicesWithContext,
             savedAtMs = checkpoint.savedAtMs,
             activeSeed = checkpoint.activeSeed,
             selectedShipName = checkpoint.selectedShip.name,
-            storyChapterNumber = checkpoint.activeStoryChapter?.chapterNumber,
+            storyChapterNumber = checkpoint.activeStoryChapter?.chapterNumber ?: checkpoint.storyChapterNumber,
             storyChapterAwarded = checkpoint.storyChapterAwarded,
-            dailyOpEpochDay = checkpoint.activeDailyOperation?.epochDay,
+            dailyOpEpochDay = checkpoint.activeDailyOperation?.epochDay ?: checkpoint.dailyOperationEpochDay,
         )
     }
 
@@ -333,10 +358,45 @@ object RunCheckpointCodec {
         }
 
         val stacks = decodeUpgradeStacks(entity.upgradeStacksEncoded) ?: return null
-        val choices = decodeUpgradeChoices(entity.pendingUpgradeChoicesEncoded) ?: return null
+        val delimiterIndex = entity.pendingUpgradeChoicesEncoded.indexOf(CONTEXT_DELIMITER)
+        val choicesPart =
+            if (delimiterIndex >= 0) {
+                entity.pendingUpgradeChoicesEncoded.substring(0, delimiterIndex)
+            } else {
+                entity.pendingUpgradeChoicesEncoded
+            }
+        val contextPart =
+            if (delimiterIndex >= 0) {
+                entity.pendingUpgradeChoicesEncoded.substring(delimiterIndex + CONTEXT_DELIMITER.length)
+            } else {
+                null
+            }
+
+        val choices = decodeUpgradeChoices(choicesPart) ?: return null
         if (phase == GamePhase.UPGRADE_DRAFT && choices.isEmpty()) {
             return null
         }
+        val context =
+            if (contextPart != null) {
+                decodeContextTrailer(contextPart) ?: return null
+            } else {
+                DecodedRunContext()
+            }
+
+        val resolvedShip =
+            if (entity.selectedShipName != DefenseShip.VANGUARD_SILO.name || contextPart == null) {
+                selectedShip
+            } else {
+                context.selectedShip
+            }
+        val resolvedStoryChapter =
+            activeStoryChapter
+                ?: context.storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) }
+        val resolvedDailyOp =
+            activeDailyOperation
+                ?: context.dailyOperationEpochDay?.let { epochDay ->
+                    DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+                }
 
         return RunCheckpoint(
             map = map,
@@ -359,10 +419,115 @@ object RunCheckpointCodec {
             pendingUpgradeChoices = choices,
             savedAtMs = entity.savedAtMs,
             activeSeed = entity.activeSeed,
-            selectedShip = selectedShip,
-            activeStoryChapter = activeStoryChapter,
+            selectedShip = resolvedShip,
+            storyChapterNumber = resolvedStoryChapter?.chapterNumber,
+            activeStoryChapter = resolvedStoryChapter,
             storyChapterAwarded = entity.storyChapterAwarded,
-            activeDailyOperation = activeDailyOperation,
+            dailyOperationEpochDay = resolvedDailyOp?.epochDay,
+            activeDailyOperation = resolvedDailyOp,
+            combo = context.combo,
+            peakCombo = context.peakCombo,
+            comboTimer = context.comboTimer,
+            overdriveTimer = context.overdriveTimer,
+        )
+    }
+
+    private fun encodeContextTrailer(checkpoint: RunCheckpoint): String {
+        val parts = ArrayList<String>(8)
+        parts.add(CONTEXT_VERSION_V1)
+        parts.add("ship=${checkpoint.selectedShip.name}")
+        (checkpoint.activeStoryChapter?.chapterNumber ?: checkpoint.storyChapterNumber)?.let { parts.add("story=$it") }
+        (checkpoint.activeDailyOperation?.epochDay ?: checkpoint.dailyOperationEpochDay)?.let { parts.add("daily=$it") }
+        val safeCombo = checkpoint.combo.coerceAtLeast(0)
+        val safePeak = checkpoint.peakCombo.coerceAtLeast(0)
+        val safeComboTimer =
+            if (checkpoint.comboTimer.isNaN() || checkpoint.comboTimer.isInfinite()) {
+                0f
+            } else {
+                checkpoint.comboTimer.coerceAtLeast(0f)
+            }
+        val safeOverdriveTimer =
+            if (checkpoint.overdriveTimer.isNaN() || checkpoint.overdriveTimer.isInfinite()) {
+                0f
+            } else {
+                checkpoint.overdriveTimer.coerceAtLeast(0f)
+            }
+        if (safeCombo > 0) parts.add("combo=$safeCombo")
+        if (safePeak > 0) parts.add("peak=$safePeak")
+        if (safeComboTimer > 0f) parts.add("ct=$safeComboTimer")
+        if (safeOverdriveTimer > 0f) parts.add("od=$safeOverdriveTimer")
+        return parts.joinToString(";")
+    }
+
+    private fun decodeContextTrailer(encoded: String): DecodedRunContext? {
+        if (encoded.isBlank()) return null
+        val tokens = encoded.split(";")
+        if (tokens.firstOrNull()?.trim() != CONTEXT_VERSION_V1) return null
+
+        var selectedShip = DefenseShip.VANGUARD_SILO
+        var storyChapterNumber: Int? = null
+        var dailyOperationEpochDay: Long? = null
+        var combo = 0
+        var peakCombo = 0
+        var comboTimer = 0f
+        var overdriveTimer = 0f
+
+        for (index in 1 until tokens.size) {
+            val token = tokens[index].trim()
+            if (token.isEmpty()) continue
+            val eqIndex = token.indexOf('=')
+            if (eqIndex <= 0 || eqIndex == token.lastIndex) return null
+            val key = token.substring(0, eqIndex).trim()
+            val value = token.substring(eqIndex + 1).trim()
+            when (key) {
+                "ship" -> {
+                    selectedShip = DefenseShip.entries.firstOrNull { it.name == value } ?: return null
+                }
+
+                "story" -> {
+                    val chapterNum = value.toIntOrNull() ?: return null
+                    if (StoryCampaignCatalog.chapterForNumber(chapterNum) == null) return null
+                    storyChapterNumber = chapterNum
+                }
+
+                "daily" -> {
+                    dailyOperationEpochDay = value.toLongOrNull() ?: return null
+                }
+
+                "combo" -> {
+                    val parsed = value.toIntOrNull() ?: return null
+                    if (parsed < 0) return null
+                    combo = parsed
+                }
+
+                "peak" -> {
+                    val parsed = value.toIntOrNull() ?: return null
+                    if (parsed < 0) return null
+                    peakCombo = parsed
+                }
+
+                "ct" -> {
+                    val parsed = value.toFloatOrNull() ?: return null
+                    if (parsed.isNaN() || parsed.isInfinite() || parsed < 0f) return null
+                    comboTimer = parsed
+                }
+
+                "od" -> {
+                    val parsed = value.toFloatOrNull() ?: return null
+                    if (parsed.isNaN() || parsed.isInfinite() || parsed < 0f) return null
+                    overdriveTimer = parsed
+                }
+            }
+        }
+
+        return DecodedRunContext(
+            selectedShip = selectedShip,
+            storyChapterNumber = storyChapterNumber,
+            dailyOperationEpochDay = dailyOperationEpochDay,
+            combo = combo,
+            peakCombo = peakCombo,
+            comboTimer = comboTimer,
+            overdriveTimer = overdriveTimer,
         )
     }
 

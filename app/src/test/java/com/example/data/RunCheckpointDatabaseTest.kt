@@ -270,6 +270,96 @@ class RunCheckpointDatabaseTest {
     }
 
     @Test
+    fun `codec and Room round-trip all four stacked Overclock upgrades with run context`() =
+        runTest {
+            val inMemory =
+                Room
+                    .inMemoryDatabaseBuilder(context, AtomStrikeDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
+            db = inMemory
+            val repo = GameRepository(inMemory)
+
+            val original =
+                sampleCheckpoint(wave = 18, phase = GamePhase.PAUSED).copy(
+                    upgradeStacks =
+                        mapOf(
+                            UpgradeId.TWIN_SALVO to 3,
+                            UpgradeId.OVERCLOCK_WARHEAD_YIELD to 4,
+                            UpgradeId.OVERCLOCK_AEGIS_SURGE to 2,
+                            UpgradeId.OVERCLOCK_FUSION_CATALYST to 3,
+                            UpgradeId.OVERCLOCK_TURRET_OVERDRIVE to 5,
+                        ),
+                    selectedShip = DefenseShip.TITAN_DREADNOUGHT,
+                    storyChapterNumber = 3,
+                    activeStoryChapter = StoryCampaignCatalog.chapterForNumber(3),
+                    dailyOperationEpochDay = null,
+                    combo = 14,
+                    peakCombo = 22,
+                    comboTimer = 3.25f,
+                    overdriveTimer = 4.5f,
+                )
+
+            val entity = RunCheckpointCodec.toEntity(original)
+            assertEquals(original, RunCheckpointCodec.fromEntityOrNull(entity))
+
+            repo.saveCheckpoint(original)
+            val restored = repo.loadValidCheckpointOnce()
+            assertEquals(original, restored)
+        }
+
+    @Test
+    fun `legacy v11 checkpoint without context trailer decodes cleanly with safe defaults`() {
+        val legacyPlaying =
+            SavedRunCheckpoint(
+                id = 1,
+                mapName = BattleMap.TOKYO.name,
+                skinName = SiloSkin.ARCTIC_AEGIS.name,
+                difficultyName = DifficultyMode.HARDCORE.name,
+                warheadModeName = WarheadMode.CRYO_SHATTER.name,
+                wave = 11,
+                score = 31_400,
+                kills = 215,
+                bossesDefeated = 2,
+                hull = 95f,
+                maxHull = 120f,
+                shield = 80f,
+                maxShield = 110f,
+                empCharge = 55f,
+                laserCharge = 70f,
+                nukeCharge = 120f,
+                upgradeStacksEncoded = "TWIN_SALVO:2,OVERCLOCK_WARHEAD_YIELD:3",
+                activePhaseName = GamePhase.PLAYING.name,
+                pendingUpgradeChoicesEncoded = "",
+                savedAtMs = 1_700_000_000_000L,
+            )
+
+        val decodedPlaying = RunCheckpointCodec.fromEntityOrNull(legacyPlaying)
+        assertNotNull(decodedPlaying)
+        assertEquals(DefenseShip.VANGUARD_SILO, decodedPlaying!!.selectedShip)
+        assertNull(decodedPlaying.storyChapterNumber)
+        assertNull(decodedPlaying.dailyOperationEpochDay)
+        assertEquals(0, decodedPlaying.combo)
+        assertEquals(0, decodedPlaying.peakCombo)
+        assertEquals(0f, decodedPlaying.comboTimer, 0.001f)
+        assertEquals(0f, decodedPlaying.overdriveTimer, 0.001f)
+        assertEquals(3, decodedPlaying.upgradeStacks[UpgradeId.OVERCLOCK_WARHEAD_YIELD])
+
+        val legacyDraft =
+            legacyPlaying.copy(
+                activePhaseName = GamePhase.UPGRADE_DRAFT.name,
+                pendingUpgradeChoicesEncoded = "TWIN_SALVO,AEGIS_CAPACITOR,OVERCLOCK_FUSION_CATALYST",
+            )
+        val decodedDraft = RunCheckpointCodec.fromEntityOrNull(legacyDraft)
+        assertNotNull(decodedDraft)
+        assertEquals(
+            listOf(UpgradeId.TWIN_SALVO, UpgradeId.AEGIS_CAPACITOR, UpgradeId.OVERCLOCK_FUSION_CATALYST),
+            decodedDraft!!.pendingUpgradeChoices,
+        )
+        assertEquals(DefenseShip.VANGUARD_SILO, decodedDraft.selectedShip)
+    }
+
+    @Test
     fun `codec round-trips activeSeed, selectedShip, activeStoryChapter, storyChapterAwarded, and activeDailyOperation`() {
         val chapter = StoryCampaignCatalog.chapterForNumber(5)!!
         val dailyOp = DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(20_555L))
@@ -279,8 +369,10 @@ class RunCheckpointDatabaseTest {
                 map = BattleMap.CAIRO,
                 activeSeed = 0x12AB34L,
                 selectedShip = DefenseShip.TITAN_DREADNOUGHT,
+                storyChapterNumber = chapter.chapterNumber,
                 activeStoryChapter = chapter,
                 storyChapterAwarded = true,
+                dailyOperationEpochDay = null,
                 activeDailyOperation = null,
             )
         val decodedStory = RunCheckpointCodec.fromEntityOrNull(RunCheckpointCodec.toEntity(storyCheckpoint))
@@ -292,8 +384,10 @@ class RunCheckpointDatabaseTest {
                 difficulty = dailyOp.difficulty,
                 activeSeed = dailyOp.seed,
                 selectedShip = DefenseShip.AEGIS_CRUISER,
+                storyChapterNumber = null,
                 activeStoryChapter = null,
                 storyChapterAwarded = false,
+                dailyOperationEpochDay = dailyOp.epochDay,
                 activeDailyOperation = dailyOp,
             )
         val decodedDailyOp = RunCheckpointCodec.fromEntityOrNull(RunCheckpointCodec.toEntity(dailyOpCheckpoint))
