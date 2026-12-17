@@ -56,6 +56,9 @@ interface CareerProfileDao {
     @Query("UPDATE career_profile SET reducedMotionEnabled = :enabled WHERE id = 1")
     suspend fun updateReducedMotionEnabled(enabled: Boolean)
 
+    @Query("UPDATE career_profile SET joystickControlEnabled = :enabled WHERE id = 1")
+    suspend fun updateJoystickControlEnabled(enabled: Boolean)
+
     @Query("UPDATE career_profile SET tutorialCompleted = :completed WHERE id = 1")
     suspend fun updateTutorialCompleted(completed: Boolean)
 
@@ -72,20 +75,6 @@ interface CareerProfileDao {
         highestUnlocked: Int,
         completedCsv: String,
         rewardAlloy: Int,
-    )
-
-    @Query(
-        """
-        UPDATE career_profile
-        SET dailyBountyEpochDay = :epochDay,
-            dailyBountyProgress = :progress,
-            dailyBountyClaimed = 1
-        WHERE id = 1
-        """,
-    )
-    suspend fun updateDailyBountyClaimed(
-        epochDay: Long,
-        progress: Int,
     )
 
     @Query("UPDATE career_profile SET selectedShipName = :shipName WHERE id = 1")
@@ -128,11 +117,7 @@ interface CareerProfileDao {
             highestWave = MAX(highestWave, :waveReached),
             highestScore = MAX(highestScore, :score),
             totalRuns = totalRuns + 1,
-            alloyBalance = alloyBalance + :alloyEarned,
-            dailyBountyEpochDay = :dailyBountyEpochDay,
-            dailyBountyProgress = :dailyBountyProgress,
-            dailyBountyClaimed = :dailyBountyClaimed,
-            loginStreakDays = :loginStreakDays
+            alloyBalance = alloyBalance + :alloyEarned
         WHERE id = 1
         """,
     )
@@ -142,22 +127,18 @@ interface CareerProfileDao {
         kills: Int,
         bossesDefeated: Int,
         alloyEarned: Int,
-        dailyBountyEpochDay: Long,
-        dailyBountyProgress: Int,
-        dailyBountyClaimed: Boolean,
-        loginStreakDays: Int,
     )
-
-    @Query("UPDATE career_profile SET alloyBalance = alloyBalance + :alloyDelta WHERE id = 1")
-    suspend fun addAlloyBalance(alloyDelta: Int)
 
     @Query("UPDATE career_profile SET currentStreak = 0 WHERE id = 1")
     suspend fun resetCurrentStreak()
 
+    @Query("UPDATE career_profile SET alloyBalance = alloyBalance + :alloyDelta WHERE id = 1")
+    suspend fun addAlloy(alloyDelta: Int)
+
     @Query(
         """
         UPDATE career_profile
-        SET alloyBalance = alloyBalance + :creditsDelta,
+        SET alloyBalance = alloyBalance + :alloyDelta,
             currentStreak = :currentStreak,
             bestStreak = :bestStreak,
             lastStreakEpochDay = :epochDay,
@@ -167,7 +148,7 @@ interface CareerProfileDao {
         """,
     )
     suspend fun applyStreakRewardClaim(
-        creditsDelta: Int,
+        alloyDelta: Int,
         currentStreak: Int,
         bestStreak: Int,
         epochDay: Long,
@@ -177,21 +158,21 @@ interface CareerProfileDao {
     @Query(
         """
         UPDATE career_profile
-        SET alloyBalance = alloyBalance + :creditsDelta,
+        SET alloyBalance = alloyBalance + :alloyDelta,
             completedContractsTotal = completedContractsTotal + 1,
             unlockedBadges = :unlockedBadges
         WHERE id = 1
         """,
     )
     suspend fun applyContractRewardClaim(
-        creditsDelta: Int,
+        alloyDelta: Int,
         unlockedBadges: String,
     )
 
     @Query(
         """
         UPDATE career_profile
-        SET alloyBalance = alloyBalance + :creditsDelta,
+        SET alloyBalance = alloyBalance + :alloyDelta,
             currentStreak = :currentStreak,
             bestStreak = :bestStreak,
             lastStreakEpochDay = :lastStreakEpochDay,
@@ -201,7 +182,7 @@ interface CareerProfileDao {
         """,
     )
     suspend fun applyDailyOpsRunUpdates(
-        creditsDelta: Int,
+        alloyDelta: Int,
         currentStreak: Int,
         bestStreak: Int,
         lastStreakEpochDay: Long,
@@ -268,4 +249,22 @@ interface MonetizationCacheDao {
 
     @Query("DELETE FROM monetization_cache")
     suspend fun clearCache()
+}
+
+@Dao
+interface SettlementProgressDao {
+    @Query("SELECT * FROM settlement_progress")
+    fun observeAll(): Flow<List<SettlementProgressEntity>>
+
+    @Query("SELECT * FROM settlement_progress")
+    suspend fun getAllOnce(): List<SettlementProgressEntity>
+
+    @Query("SELECT * FROM settlement_progress WHERE mapName = :mapName LIMIT 1")
+    suspend fun getByMap(mapName: String): SettlementProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIfMissing(entities: List<SettlementProgressEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SettlementProgressEntity)
 }

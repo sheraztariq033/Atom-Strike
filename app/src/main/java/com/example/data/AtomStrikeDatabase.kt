@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DailyContractRecord::class,
         DailyOperationRecord::class,
         MonetizationCacheEntity::class,
+        SettlementProgressEntity::class,
     ],
     version = 12,
     exportSchema = true,
@@ -29,6 +30,8 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
     abstract fun dailyOpsDao(): DailyOpsDao
 
     abstract fun monetizationCacheDao(): MonetizationCacheDao
+
+    abstract fun settlementProgressDao(): SettlementProgressDao
 
     companion object {
         const val DATABASE_NAME = "atom_strike_local.db"
@@ -228,12 +231,46 @@ abstract class AtomStrikeDatabase : RoomDatabase() {
         val MIGRATION_11_12: Migration =
             object : Migration(11, 12) {
                 override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN activeSeed INTEGER NOT NULL DEFAULT 8712873")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN selectedShipName TEXT NOT NULL DEFAULT 'VANGUARD_SILO'")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN storyChapterNumber INTEGER")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN storyChapterAwarded INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE saved_run_checkpoint ADD COLUMN dailyOpEpochDay INTEGER")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `settlement_progress` (
+                            `mapName` TEXT NOT NULL,
+                            `isReclaimed` INTEGER NOT NULL,
+                            `missionsCompleted` INTEGER NOT NULL,
+                            `bossDefeated` INTEGER NOT NULL,
+                            `fortificationLevel` INTEGER NOT NULL,
+                            `weaponsLevel` INTEGER NOT NULL,
+                            `reactorLevel` INTEGER NOT NULL,
+                            `terraformingLevel` INTEGER NOT NULL,
+                            `countermeasuresLevel` INTEGER NOT NULL,
+                            `orbitalLevel` INTEGER NOT NULL,
+                            `terraformingPercent` INTEGER NOT NULL,
+                            `strongholdTier` INTEGER NOT NULL,
+                            `bioSeedsInvested` INTEGER NOT NULL,
+                            PRIMARY KEY(`mapName`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        "ALTER TABLE career_profile ADD COLUMN joystickControlEnabled INTEGER NOT NULL DEFAULT 0",
+                    )
                     db.execSQL(
                         """
                         UPDATE career_profile
                         SET alloyBalance = alloyBalance + MAX(commandCredits, 0),
-                            commandCredits = 0
-                        WHERE commandCredits > 0
+                            commandCredits = 0,
+                            currentStreak = MAX(currentStreak, loginStreakDays),
+                            bestStreak = MAX(bestStreak, currentStreak, loginStreakDays),
+                            lastStreakEpochDay = CASE
+                                WHEN loginStreakDays > currentStreak AND dailyBountyEpochDay > 0 AND dailyBountyEpochDay > lastStreakEpochDay
+                                THEN dailyBountyEpochDay
+                                ELSE lastStreakEpochDay
+                            END
                         """.trimIndent(),
                     )
                 }

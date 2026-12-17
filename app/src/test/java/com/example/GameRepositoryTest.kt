@@ -106,16 +106,8 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) {
-            profile.value =
-                (profile.value ?: CareerProfile()).copy(
-                    dailyBountyEpochDay = epochDay,
-                    dailyBountyProgress = progress,
-                    dailyBountyClaimed = true,
-                )
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
         }
 
         fun seedProfile(profile: CareerProfile) {
@@ -178,10 +170,6 @@ class GameRepositoryTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
@@ -192,10 +180,6 @@ class GameRepositoryTest {
                     highestScore = maxOf(current.highestScore, score),
                     totalRuns = current.totalRuns + 1,
                     alloyBalance = current.alloyBalance + alloyEarned,
-                    dailyBountyEpochDay = dailyBountyEpochDay,
-                    dailyBountyProgress = dailyBountyProgress,
-                    dailyBountyClaimed = dailyBountyClaimed,
-                    loginStreakDays = loginStreakDays,
                 )
         }
 
@@ -203,8 +187,13 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
         }
 
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
+        }
+
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
@@ -213,7 +202,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    alloyBalance = current.alloyBalance + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = epochDay,
@@ -223,20 +212,20 @@ class GameRepositoryTest {
         }
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    alloyBalance = current.alloyBalance + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
         }
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -246,18 +235,13 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    alloyBalance = current.alloyBalance + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,
                     completedDailyOpsTotal = current.completedDailyOpsTotal + completedDailyOpsDelta,
                     unlockedBadges = unlockedBadges,
                 )
-        }
-
-        override suspend fun addAlloyBalance(alloyDelta: Int) {
-            val current = profile.value ?: CareerProfile()
-            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
         }
     }
 
@@ -438,5 +422,19 @@ class GameRepositoryTest {
 
             val ignored = repository.grantPurchasedAlloy(0)
             assertEquals(500, ignored.alloyBalance)
+        }
+
+    @Test
+    fun setJoystickControlEnabled_persistsToggleState() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
+
+            assertFalse(profileDao.getProfileOnce()?.joystickControlEnabled ?: false)
+            repository.setJoystickControlEnabled(true)
+            assertTrue(profileDao.getProfileOnce()!!.joystickControlEnabled)
+            repository.setJoystickControlEnabled(false)
+            assertFalse(profileDao.getProfileOnce()!!.joystickControlEnabled)
         }
 }

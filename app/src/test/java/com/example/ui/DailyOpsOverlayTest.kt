@@ -166,7 +166,7 @@ class DailyOpsOverlayTest {
         // Header & status assertions
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
         composeRule.onNodeWithTag("daily_ops_alloy_pill").assertIsDisplayed()
-        composeRule.onNodeWithText("1,250").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
         composeRule.onNodeWithText("2 REWARDS READY").assertIsDisplayed()
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
 

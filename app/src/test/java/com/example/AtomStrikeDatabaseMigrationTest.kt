@@ -408,9 +408,10 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.shieldUpgradeRank)
                 assertEquals(0, profile.turretUpgradeRank)
                 assertEquals(0, profile.commandCredits)
-                assertEquals(0, profile.currentStreak)
-                assertEquals(0, profile.bestStreak)
-                assertEquals(-1L, profile.lastStreakEpochDay)
+                assertEquals(2, profile.currentStreak)
+                assertEquals(2, profile.bestStreak)
+                assertFalse(profile.joystickControlEnabled)
+                assertEquals(20_000L, profile.lastStreakEpochDay)
                 assertEquals(-1L, profile.lastStreakRewardClaimedEpochDay)
                 assertEquals(0, profile.completedContractsTotal)
                 assertEquals(0, profile.completedDailyOpsTotal)
@@ -625,7 +626,10 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.alloyBalance)
                 assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
                 assertEquals(0, profile.commandCredits)
-                assertEquals(0, profile.currentStreak)
+                assertEquals(3, profile.currentStreak)
+                assertEquals(3, profile.bestStreak)
+                assertEquals(20_500L, profile.lastStreakEpochDay)
+                assertFalse(profile.joystickControlEnabled)
 
                 val cache = migratedDb.monetizationCacheDao().getCacheOnce()
                 assertNotNull(cache)
@@ -640,14 +644,16 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
     @Test
-    fun migration11To12ConsolidatesCommandCreditsIntoAlloyOnceWithoutDataLoss() =
+    fun migration11To12_mergesCommandCreditsIntoAlloyBalanceAndZeroesCredits() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val dbName = "migration_11_to_12_test.db"
+            val dbName = "migration_11_12_test.db"
             context.deleteDatabase(dbName)
+
             val dbFile = context.getDatabasePath(dbName)
             dbFile.parentFile?.mkdirs()
 
+            // Create a version 11 database with non-zero alloyBalance and legacy commandCredits
             SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
                 sqlite.execSQL(
                     """
@@ -738,6 +744,22 @@ class AtomStrikeDatabaseMigrationTest {
                 )
                 sqlite.execSQL(
                     """
+                    CREATE TABLE IF NOT EXISTS `monetization_cache` (
+                        `id` INTEGER NOT NULL,
+                        `uid` TEXT NOT NULL DEFAULT '',
+                        `pilotDisplayName` TEXT NOT NULL DEFAULT '',
+                        `isSignedIn` INTEGER NOT NULL DEFAULT 0,
+                        `atomCores` INTEGER NOT NULL DEFAULT 0,
+                        `removeAdsOwned` INTEGER NOT NULL DEFAULT 0,
+                        `ownedSkinsCsv` TEXT NOT NULL DEFAULT '',
+                        `bonusDraftRerolls` INTEGER NOT NULL DEFAULT 0,
+                        `lastSyncedEpochMs` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                sqlite.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS `daily_contracts` (
                         `id` TEXT NOT NULL,
                         `epochDay` INTEGER NOT NULL,
@@ -778,22 +800,6 @@ class AtomStrikeDatabaseMigrationTest {
                 )
                 sqlite.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `monetization_cache` (
-                        `id` INTEGER NOT NULL,
-                        `uid` TEXT NOT NULL,
-                        `pilotDisplayName` TEXT NOT NULL,
-                        `isSignedIn` INTEGER NOT NULL,
-                        `atomCores` INTEGER NOT NULL,
-                        `removeAdsOwned` INTEGER NOT NULL,
-                        `ownedSkinsCsv` TEXT NOT NULL,
-                        `bonusDraftRerolls` INTEGER NOT NULL,
-                        `lastSyncedEpochMs` INTEGER NOT NULL,
-                        PRIMARY KEY(`id`)
-                    )
-                    """.trimIndent(),
-                )
-                sqlite.execSQL(
-                    """
                     INSERT INTO `career_profile` (
                         `id`, `totalKills`, `totalBossesDefeated`, `highestWave`, `highestScore`,
                         `totalRuns`, `selectedSkinName`, `selectedDifficultyName`, `selectedMapName`,
@@ -808,17 +814,17 @@ class AtomStrikeDatabaseMigrationTest {
                         `completedContractsTotal`, `completedDailyOpsTotal`, `unlockedBadges`,
                         `highestStoryChapterUnlocked`, `completedStoryChaptersCsv`
                     ) VALUES (
-                        1, 450, 6, 12, 95000,
-                        14, 'DESERT_VANGUARD', 'HARDCORE', 'TOKYO',
+                        1, 500, 5, 12, 95000,
+                        10, 'DESERT_VANGUARD', 'HARDCORE', 'TOKYO',
                         1, 1, 0,
-                        0, 0, 0, 0,
+                        20500, 30, 0, 3,
                         1.0, 0, 1,
                         400, 'VANGUARD_SILO', 'VANGUARD_SILO',
+                        1, 1, 0,
                         0, 0, 0,
-                        0, 0, 0,
-                        750, 4, 7,
-                        0, 0,
-                        0, 0, '',
+                        350, 4, 6,
+                        20554, 20554,
+                        5, 2, 'CONTRACT_HUNTER',
                         1, ''
                     )
                     """.trimIndent(),
@@ -836,11 +842,11 @@ class AtomStrikeDatabaseMigrationTest {
             try {
                 val profile = migratedDb.careerProfileDao().getProfileOnce()
                 assertNotNull(profile)
-                assertEquals(1150, profile!!.alloyBalance)
+                assertEquals(750, profile!!.alloyBalance)
                 assertEquals(0, profile.commandCredits)
-                assertEquals(450, profile.totalKills)
+                assertEquals(500, profile.totalKills)
                 assertEquals(4, profile.currentStreak)
-                assertEquals(7, profile.bestStreak)
+                assertEquals("CONTRACT_HUNTER", profile.unlockedBadges)
             } finally {
                 migratedDb.close()
                 context.deleteDatabase(dbName)
