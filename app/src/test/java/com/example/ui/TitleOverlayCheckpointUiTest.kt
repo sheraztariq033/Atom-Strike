@@ -116,6 +116,8 @@ class TitleOverlayCheckpointUiTest {
                 upgradeStacks = emptyMap(),
                 activePhase = GamePhase.PLAYING,
                 pendingUpgradeChoices = emptyList(),
+                selectedShip = DefenseShip.VALKYRIE_GUNSHIP,
+                storyChapterNumber = 2,
             )
 
         composeRule.setContent {
@@ -142,6 +144,8 @@ class TitleOverlayCheckpointUiTest {
         composeRule
             .onNodeWithTag("saved_run_pill")
             .assertIsDisplayed()
+            .assertTextContains("STORY CH. 2", substring = true)
+            .assertTextContains("VALKYRIE GUNSHIP", substring = true)
             .assertTextContains("WAVE 7", substring = true)
             .assertTextContains("14,250", substring = true)
         composeRule

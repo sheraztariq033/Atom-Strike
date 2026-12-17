@@ -15,17 +15,22 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
+import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
@@ -38,6 +43,7 @@ import com.example.game.ProjectedEnemyBar
 import com.example.game.ProjectedFloatingText
 import com.example.game.ProjectedOverlayState
 import com.example.game.SimulationListener
+import com.example.game.TerrainHeightfield
 import com.example.ui.CombatHud
 import com.example.ui.GameViewModel
 import com.example.ui.LocalReducedMotion
@@ -134,6 +140,305 @@ class HudOptimizationRobolectricTest {
             composeRule.onAllNodesWithTag("projected_enemy_bars_canvas").assertCountEquals(1)
             composeRule.onAllNodesWithText("+160").assertCountEquals(13)
             composeRule.onNodeWithText("CRIT 14").assertIsDisplayed()
+        } finally {
+            viewModelStore.clear()
+        }
+    }
+
+    @Test
+    fun `root AtomStrikeScreen does not recompose across 20Hz HUD ticks during RAID_INTRO`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModelStore = ViewModelStore()
+        val viewModel =
+            ViewModelProvider(
+                viewModelStore,
+                ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+            )[GameViewModel::class.java]
+
+        try {
+            viewModel.onHudSnapshot(
+                GameHudState(
+                    phase = GamePhase.RAID_INTRO,
+                    selectedMap = BattleMap.NEW_YORK,
+                    raidIntroProgress = 0.05f,
+                    raidIntroStageLabel = "STAGE 1 · VANGUARD APPROACHING",
+                ),
+            )
+
+            var rootComposeCount = 0
+            composeRule.setContent {
+                AtomStrikeTheme {
+                    AtomStrikeScreen(
+                        viewModel = viewModel,
+                        mountGlView = false,
+                        onRootCompose = { rootComposeCount++ },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val baselineRootCount = rootComposeCount
+            assertTrue("Expected initial root composition", baselineRootCount >= 1)
+            composeRule.onNodeWithTag("raid_intro_overlay").assertIsDisplayed()
+            composeRule.onNodeWithText("STAGE 1 · VANGUARD APPROACHING").assertIsDisplayed()
+
+            // Simulate 96 ticks at 20 Hz across the 4.8s raid intro sequence
+            for (tick in 1..96) {
+                val progress = (tick / 96f).coerceIn(0f, 1f)
+                val stageLabel =
+                    when {
+                        progress < 0.45f -> "STAGE 1 · VANGUARD APPROACHING"
+                        progress < 0.85f -> "STAGE 2 · BASE DEPLOYING"
+                        else -> "STAGE 3 · WEAPONS HOT"
+                    }
+                viewModel.onHudSnapshot(
+                    GameHudState(
+                        phase = GamePhase.RAID_INTRO,
+                        selectedMap = BattleMap.NEW_YORK,
+                        raidIntroProgress = progress,
+                        raidIntroStageLabel = stageLabel,
+                    ),
+                )
+                composeRule.waitForIdle()
+            }
+
+            assertEquals(
+                "AtomStrikeScreen must not recompose on 20 Hz RAID_INTRO HUD updates",
+                baselineRootCount,
+                rootComposeCount,
+            )
+            composeRule.onNodeWithText("STAGE 3 · WEAPONS HOT").assertIsDisplayed()
+        } finally {
+            viewModelStore.clear()
+        }
+    }
+
+    @Test
+    fun `root AtomStrikeScreen does not recompose across 20Hz HUD ticks during PAUSED`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModelStore = ViewModelStore()
+        val viewModel =
+            ViewModelProvider(
+                viewModelStore,
+                ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+            )[GameViewModel::class.java]
+
+        try {
+            viewModel.onHudSnapshot(
+                GameHudState(
+                    phase = GamePhase.PAUSED,
+                    wave = 4,
+                    score = 3200,
+                    kills = 45,
+                ),
+            )
+
+            var rootComposeCount = 0
+            composeRule.setContent {
+                AtomStrikeTheme {
+                    AtomStrikeScreen(
+                        viewModel = viewModel,
+                        mountGlView = false,
+                        onRootCompose = { rootComposeCount++ },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val baselineRootCount = rootComposeCount
+            assertTrue("Expected initial root composition", baselineRootCount >= 1)
+
+            // Simulate 20 Hz HUD and nuke flash decay ticks while paused
+            for (tick in 1..20) {
+                viewModel.onHudSnapshot(
+                    GameHudState(
+                        phase = GamePhase.PAUSED,
+                        wave = 4,
+                        score = 3200 + tick * 10,
+                        kills = 45 + tick,
+                    ),
+                )
+                viewModel.onNukeFlashAlpha(((20 - tick) / 20f).coerceAtLeast(0f))
+                composeRule.waitForIdle()
+            }
+
+            assertEquals(
+                "AtomStrikeScreen must not recompose on 20 Hz PAUSED HUD or flash updates",
+                baselineRootCount,
+                rootComposeCount,
+            )
+
+            // Open confirmation dialog to verify PauseOverlay receives updated wave/score/kills
+            composeRule.onNodeWithTag("pause_restart_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("pause_confirm_card").assertIsDisplayed()
+
+            val confirmBaselineRootCount = rootComposeCount
+            for (tick in 1..10) {
+                viewModel.onHudSnapshot(
+                    GameHudState(
+                        phase = GamePhase.PAUSED,
+                        wave = 7,
+                        score = 8000 + tick * 50,
+                        kills = 110 + tick,
+                    ),
+                )
+                composeRule.waitForIdle()
+            }
+
+            assertEquals(
+                "AtomStrikeScreen must not recompose on PAUSED HUD updates while confirmation dialog is open",
+                confirmBaselineRootCount,
+                rootComposeCount,
+            )
+            composeRule
+                .onNode(hasText("7") and hasAnyAncestor(hasTestTag("pause_confirm_stats")))
+                .assertIsDisplayed()
+            composeRule
+                .onNode(hasText("8,500") and hasAnyAncestor(hasTestTag("pause_confirm_stats")))
+                .assertIsDisplayed()
+            composeRule
+                .onNode(hasText("120") and hasAnyAncestor(hasTestTag("pause_confirm_stats")))
+                .assertIsDisplayed()
+        } finally {
+            viewModelStore.clear()
+        }
+    }
+
+    @Test
+    fun `root AtomStrikeScreen does not recompose across HUD ticks when MAPS modal is open`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModelStore = ViewModelStore()
+        val viewModel =
+            ViewModelProvider(
+                viewModelStore,
+                ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+            )[GameViewModel::class.java]
+
+        try {
+            val initialSeed = 1001L
+            viewModel.onHudSnapshot(
+                GameHudState(
+                    phase = GamePhase.TITLE,
+                    selectedMap = BattleMap.NEW_YORK,
+                    activeSeed = initialSeed,
+                    autoRandomizeDistrict = true,
+                ),
+            )
+            viewModel.openMaps()
+
+            var rootComposeCount = 0
+            composeRule.setContent {
+                AtomStrikeTheme {
+                    AtomStrikeScreen(
+                        viewModel = viewModel,
+                        mountGlView = false,
+                        onRootCompose = { rootComposeCount++ },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val baselineRootCount = rootComposeCount
+            assertTrue("Expected initial root composition", baselineRootCount >= 1)
+            composeRule.onNodeWithTag("maps_modal").assertIsDisplayed()
+            composeRule
+                .onNodeWithText(TerrainHeightfield.formatDistrictSeed(BattleMap.NEW_YORK, initialSeed))
+                .assertIsDisplayed()
+
+            var finalSeed = initialSeed
+            for (tick in 1..20) {
+                finalSeed = initialSeed + tick * 97L
+                viewModel.onHudSnapshot(
+                    GameHudState(
+                        phase = GamePhase.TITLE,
+                        selectedMap = BattleMap.NEW_YORK,
+                        activeSeed = finalSeed,
+                        autoRandomizeDistrict = tick % 2 == 0,
+                    ),
+                )
+                composeRule.waitForIdle()
+            }
+
+            assertEquals(
+                "AtomStrikeScreen must not recompose on HUD updates while MAPS modal is open",
+                baselineRootCount,
+                rootComposeCount,
+            )
+            composeRule
+                .onNodeWithText(TerrainHeightfield.formatDistrictSeed(BattleMap.NEW_YORK, finalSeed))
+                .assertIsDisplayed()
+        } finally {
+            viewModelStore.clear()
+        }
+    }
+
+    @Test
+    fun `root AtomStrikeScreen does not recompose across HUD ticks when ARMORY modal is open`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModelStore = ViewModelStore()
+        val viewModel =
+            ViewModelProvider(
+                viewModelStore,
+                ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+            )[GameViewModel::class.java]
+
+        try {
+            viewModel.onHudSnapshot(
+                GameHudState(
+                    phase = GamePhase.TITLE,
+                    selectedShip = DefenseShip.VANGUARD_SILO,
+                ),
+            )
+            viewModel.openArmory()
+
+            var rootComposeCount = 0
+            composeRule.setContent {
+                AtomStrikeTheme {
+                    AtomStrikeScreen(
+                        viewModel = viewModel,
+                        mountGlView = false,
+                        onRootCompose = { rootComposeCount++ },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val baselineRootCount = rootComposeCount
+            assertTrue("Expected initial root composition", baselineRootCount >= 1)
+            composeRule.onNodeWithTag("armory_modal").assertIsDisplayed()
+            composeRule.onNodeWithTag("ship_deploy_vanguard_silo").performScrollTo().assertIsDisplayed()
+
+            val ships =
+                listOf(
+                    DefenseShip.VANGUARD_SILO,
+                    DefenseShip.VALKYRIE_GUNSHIP,
+                    DefenseShip.AEGIS_CRUISER,
+                    DefenseShip.TITAN_DREADNOUGHT,
+                )
+            for (tick in 1..20) {
+                val ship =
+                    if (tick == 20) {
+                        DefenseShip.VALKYRIE_GUNSHIP
+                    } else {
+                        ships[tick % ships.size]
+                    }
+                viewModel.onHudSnapshot(
+                    GameHudState(
+                        phase = GamePhase.TITLE,
+                        selectedShip = ship,
+                        score = tick * 10,
+                    ),
+                )
+                composeRule.waitForIdle()
+            }
+
+            assertEquals(
+                "AtomStrikeScreen must not recompose on HUD updates while ARMORY modal is open",
+                baselineRootCount,
+                rootComposeCount,
+            )
+            composeRule.onNodeWithTag("ship_unlock_valkyrie_gunship").performScrollTo().assertIsDisplayed()
         } finally {
             viewModelStore.clear()
         }

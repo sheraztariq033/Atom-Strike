@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
@@ -15,16 +16,31 @@ import com.example.data.RunCheckpoint
 import com.example.data.RunSaveResult
 import com.example.data.SiloSkin
 import com.example.data.WarheadMode
+import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.monetization.BonusRerollOutcome
+import com.example.monetization.FeedbackRecoveryAction
+import com.example.monetization.MonetizationFeedback
+import com.example.monetization.MonetizationFeedbackChannel
+import com.example.monetization.MonetizationGateway
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
+import com.example.monetization.RewardOutcome
+import com.example.monetization.RewardedPlacement
+import com.example.monetization.ServerWalletMutationResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,9 +64,10 @@ class GameViewModelTest {
         val sfxWriteHistory = mutableListOf<Boolean>()
         val hapticsWriteHistory = mutableListOf<Boolean>()
         val selectedShipHistory = mutableListOf<DefenseShip>()
-        var clearCheckpointCount = 0
         val profileFlow = MutableStateFlow(CareerProfile())
         val savedCheckpointFlow = MutableStateFlow<RunCheckpoint?>(null)
+        var clearCheckpointCalls = 0
+        var recordCompletedRunCalls = 0
 
         override val topScores: Flow<List<HighScoreRecord>> = emptyFlow()
         override val careerProfile: Flow<CareerProfile> = profileFlow
@@ -58,8 +75,12 @@ class GameViewModelTest {
 
         override suspend fun loadValidCheckpointOnce(): RunCheckpoint? = savedCheckpointFlow.value
 
+        override suspend fun saveCheckpoint(checkpoint: RunCheckpoint) {
+            savedCheckpointFlow.value = checkpoint
+        }
+
         override suspend fun clearCheckpoint() {
-            clearCheckpointCount++
+            clearCheckpointCalls++
             savedCheckpointFlow.value = null
         }
 
@@ -107,10 +128,9 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(reducedMotionEnabled = enabled)
         }
 
-        override suspend fun claimDailyBounty(): Boolean {
-            if (failOnWrites) throw SQLiteException("Simulated claimDailyBounty failure")
-            profileFlow.value = profileFlow.value.copy(dailyBountyClaimed = true)
-            return true
+        override suspend fun setJoystickControlEnabled(enabled: Boolean) {
+            if (failOnWrites) throw SQLiteException("Simulated setJoystickControlEnabled failure")
+            profileFlow.value = profileFlow.value.copy(joystickControlEnabled = enabled)
         }
 
         override suspend fun recordCompletedRun(
@@ -123,6 +143,7 @@ class GameViewModelTest {
             map: BattleMap,
             dailyOperationEpochDay: Long?,
         ): RunSaveResult {
+            recordCompletedRunCalls++
             if (failOnWrites) throw SQLiteException("Simulated recordCompletedRun failure")
             return RunSaveResult(isNewHighScore = true, newlyUnlockedSkins = emptyList())
         }
@@ -163,10 +184,7 @@ class GameViewModelTest {
 
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
 
-        override suspend fun updateDailyBountyClaimed(
-            epochDay: Long,
-            progress: Int,
-        ) = Unit
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) = Unit
 
         override suspend fun updateSelectedShip(shipName: String) = Unit
 
@@ -197,16 +215,14 @@ class GameViewModelTest {
             kills: Int,
             bossesDefeated: Int,
             alloyEarned: Int,
-            dailyBountyEpochDay: Long,
-            dailyBountyProgress: Int,
-            dailyBountyClaimed: Boolean,
-            loginStreakDays: Int,
         ) = Unit
 
         override suspend fun resetCurrentStreak() = Unit
 
+        override suspend fun addAlloy(alloyDelta: Int) = Unit
+
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             epochDay: Long,
@@ -214,12 +230,12 @@ class GameViewModelTest {
         ) = Unit
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) = Unit
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -325,6 +341,340 @@ class GameViewModelTest {
             viewModel.soundEngine.release()
         }
 
+    @Test
+    fun `returnToMenu from paused run preserves saved checkpoint without recording career completion`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.simulation.setTutorialCompleted(true)
+            viewModel.startGame()
+            viewModel.simulation.drainPendingCommands()
+            listOf("score" to 18_500, "kills" to 72, "wave" to 6).forEach { (name, value) ->
+                val field = viewModel.simulation::class.java.getDeclaredField(name)
+                field.isAccessible = true
+                field.setInt(viewModel.simulation, value)
+            }
+            viewModel.togglePause()
+            viewModel.simulation.drainPendingCommands()
+            advanceUntilIdle()
+            assertEquals(GamePhase.PAUSED, viewModel.simulation.phase)
+            repo.clearCheckpointCalls = 0
+            repo.recordCompletedRunCalls = 0
+
+            viewModel.returnToMenu()
+            viewModel.simulation.drainPendingCommands()
+            advanceUntilIdle()
+
+            assertEquals(GamePhase.TITLE, viewModel.simulation.phase)
+            assertEquals(0, repo.clearCheckpointCalls)
+            assertEquals(0, repo.recordCompletedRunCalls)
+            assertTrue(viewModel.savedCheckpoint.value != null)
+            assertEquals(6, viewModel.savedCheckpoint.value?.wave)
+            assertEquals(18_500, viewModel.savedCheckpoint.value?.score)
+            assertEquals(6, repo.savedCheckpointFlow.value?.wave)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `openStoryCampaign opens maps modal on story tab and openMaps opens all maps tab`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.openStoryCampaign()
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertEquals(0, viewModel.mapsInitialTab.value)
+
+            viewModel.openMaps()
+            assertEquals(ActiveModal.MAPS, viewModel.activeModal.value)
+            assertEquals(3, viewModel.mapsInitialTab.value)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `restartCurrentRun preserves active Story Chapter at wave 1`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.startStoryChapter(chapterNumber = 2, playRaidIntro = false)
+            viewModel.simulation.drainPendingCommands()
+            viewModel.simulation.step(0.05f)
+            assertEquals(2, viewModel.simulation.activeStoryChapter?.chapterNumber)
+            assertEquals(BattleMap.TOKYO, viewModel.hudState.value.selectedMap)
+
+            // Pause or defeat, then Redeploy -> must restart Story Chapter 2 at wave 1
+            viewModel.togglePause()
+            viewModel.simulation.drainPendingCommands()
+            viewModel.restartCurrentRun()
+            viewModel.simulation.drainPendingCommands()
+            viewModel.simulation.step(0.05f)
+
+            assertEquals(2, viewModel.simulation.activeStoryChapter?.chapterNumber)
+            assertEquals(1, viewModel.hudState.value.wave)
+            assertEquals(BattleMap.TOKYO, viewModel.hudState.value.selectedMap)
+            assertEquals(3, viewModel.hudState.value.storyChapterTargetWaves)
+
+            viewModel.soundEngine.release()
+        }
+
+    private class FakeMonetizationGateway(
+        initialRerolls: Int = 3,
+        seedScopedFeedback: Boolean = false,
+    ) : MonetizationGateway {
+        private val _uiState =
+            MutableStateFlow(
+                MonetizationUiState(
+                    initialized = true,
+                    isOnline = true,
+                    isSignedIn = true,
+                    uid = "pilot-vm-1",
+                    atomCores = 100,
+                    bonusDraftRerolls = initialRerolls,
+                    shopFeedback =
+                        if (seedScopedFeedback) {
+                            MonetizationFeedback(
+                                message = "Shop error",
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.RETRY,
+                            )
+                        } else {
+                            null
+                        },
+                    draftRewardFeedback =
+                        if (seedScopedFeedback) {
+                            MonetizationFeedback(
+                                message = "Draft error",
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.RETRY,
+                            )
+                        } else {
+                            null
+                        },
+                    debriefRewardFeedback =
+                        if (seedScopedFeedback) {
+                            MonetizationFeedback(
+                                message = "Debrief error",
+                                isError = true,
+                                recoveryAction = FeedbackRecoveryAction.RETRY,
+                            )
+                        } else {
+                            null
+                        },
+                ),
+            )
+        override val uiState: StateFlow<MonetizationUiState> = _uiState.asStateFlow()
+
+        val debriefClaimCalls = mutableListOf<String>()
+        val rerollConsumeSteps = mutableListOf<Pair<String, Int>>()
+        val clearedChannels = mutableListOf<MonetizationFeedbackChannel?>()
+
+        override suspend fun initializePostFirstFrame() = Unit
+
+        override suspend fun signInOrSyncWithGoogle(activity: Activity?): Boolean = true
+
+        override suspend fun syncCloudEntitlements(): Boolean = true
+
+        override suspend fun restorePurchases(): Boolean = true
+
+        override suspend fun purchaseProduct(
+            activity: Activity?,
+            productId: String,
+        ): PurchaseOutcome = PurchaseOutcome.Failed("Unavailable")
+
+        override suspend fun verifyPlayPurchaseToken(
+            productId: String,
+            purchaseToken: String,
+            orderId: String?,
+            isRestore: Boolean,
+        ): PurchaseOutcome = PurchaseOutcome.Failed("Unavailable")
+
+        override suspend fun requestRewardedPlacement(
+            activity: Activity?,
+            placement: RewardedPlacement,
+            runId: String,
+            baseDebriefCores: Int,
+        ): RewardOutcome = RewardOutcome.FailedClosed(placement, "Unavailable")
+
+        override suspend fun claimRunDebriefCores(
+            runId: String,
+            wave: Int,
+            kills: Int,
+            bossesDefeated: Int,
+        ): ServerWalletMutationResult {
+            debriefClaimCalls.add(runId)
+            val cores = (wave * 25 + kills * 2 + bossesDefeated * 60).coerceIn(25, 2500)
+            _uiState.value = _uiState.value.copy(atomCores = _uiState.value.atomCores + cores)
+            return ServerWalletMutationResult.Success(
+                code = "DEBRIEF_CORES_CREDITED",
+                message = "Credited",
+                coresAwarded = cores,
+            )
+        }
+
+        override suspend fun claimRemoveAdsDoubleCores(
+            runId: String,
+            baseDebriefCores: Int,
+        ): RewardOutcome = RewardOutcome.FailedClosed(RewardedPlacement.DOUBLE_DEBRIEF_CORES, "Unavailable")
+
+        override suspend fun consumeBonusDraftReroll(
+            runId: String,
+            wave: Int,
+        ): BonusRerollOutcome {
+            if (_uiState.value.bonusDraftRerolls <= 0) {
+                return BonusRerollOutcome.FailedClosed("None left")
+            }
+            rerollConsumeSteps.add(runId to wave)
+            val remaining = _uiState.value.bonusDraftRerolls - 1
+            _uiState.value = _uiState.value.copy(bonusDraftRerolls = remaining)
+            return BonusRerollOutcome.Consumed(
+                remainingRerolls = remaining,
+                message = "Starter Kit reroll used",
+            )
+        }
+
+        override fun clearFeedback(channel: MonetizationFeedbackChannel?) {
+            clearedChannels.add(channel)
+            _uiState.update { state ->
+                when (channel) {
+                    null -> state.copy(shopFeedback = null, draftRewardFeedback = null, debriefRewardFeedback = null)
+                    MonetizationFeedbackChannel.SHOP -> state.copy(shopFeedback = null)
+                    MonetizationFeedbackChannel.DRAFT_REWARD -> state.copy(draftRewardFeedback = null)
+                    MonetizationFeedbackChannel.DEBRIEF_REWARD -> state.copy(debriefRewardFeedback = null)
+                }
+            }
+        }
+
+        override fun release() = Unit
+    }
+
+    @Test
+    fun `onRunEnded credits debrief cores and useBonusDraftReroll decrements rerolls and deals fresh upgrades`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val gateway = FakeMonetizationGateway(initialRerolls = 3)
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    monetizationGatewayProvider = { gateway },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            // 1. Completing a run credits base debrief Atom Cores once per runId
+            viewModel.onRunEnded(
+                runId = 7L,
+                score = 4200,
+                wave = 4,
+                kills = 25,
+                bossesDefeated = 1,
+                difficulty = DifficultyMode.STANDARD,
+                skin = SiloSkin.DESERT_VANGUARD,
+                map = BattleMap.NEW_YORK,
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, gateway.debriefClaimCalls.size)
+            assertEquals(100 + (4 * 25 + 25 * 2 + 60), viewModel.monetizationState.value.atomCores)
+
+            // 2. Using a Starter Kit bonus draft reroll decrements count and refreshes the 3 choices
+            viewModel.simulation.startNewRun()
+            viewModel.simulation.drainPendingCommands()
+            viewModel.simulation.enterUpgradeDraftForTest(rerolls = 0)
+            val initialIds =
+                viewModel.hudState.value.upgradeChoices
+                    .map { it.id }
+                    .toSet()
+
+            viewModel.useBonusDraftReroll()
+            advanceUntilIdle()
+            viewModel.simulation.drainPendingCommands()
+
+            assertEquals(2, viewModel.monetizationState.value.bonusDraftRerolls)
+            assertEquals(1, gateway.rerollConsumeSteps.size)
+            val updatedIds =
+                viewModel.hudState.value.upgradeChoices
+                    .map { it.id }
+                    .toSet()
+            assertEquals(3, updatedIds.size)
+            assertNotEquals(initialIds, updatedIds)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `closing shop modal and changing game phases clear scoped feedback channels`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val gateway = FakeMonetizationGateway(seedScopedFeedback = true)
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { RecordingRepository() },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                    monetizationGatewayProvider = { gateway },
+                )
+            advanceUntilIdle()
+
+            // Opening and closing shop clears SHOP feedback only
+            viewModel.openShop()
+            viewModel.closeModal()
+            advanceUntilIdle()
+            assertTrue(MonetizationFeedbackChannel.SHOP in gateway.clearedChannels)
+            assertEquals(null, gateway.uiState.value.shopFeedback)
+            assertTrue(gateway.uiState.value.draftRewardFeedback != null)
+            assertTrue(gateway.uiState.value.debriefRewardFeedback != null)
+
+            // Transitioning out of UPGRADE_DRAFT clears DRAFT_REWARD
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.UPGRADE_DRAFT))
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.PLAYING))
+            assertEquals(null, gateway.uiState.value.draftRewardFeedback)
+            assertTrue(gateway.uiState.value.debriefRewardFeedback != null)
+
+            // Transitioning out of GAME_OVER clears DEBRIEF_REWARD
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.GAME_OVER))
+            viewModel.onHudSnapshot(GameHudState(phase = GamePhase.TITLE))
+            assertEquals(null, gateway.uiState.value.debriefRewardFeedback)
+
+            viewModel.soundEngine.release()
+        }
+
     private fun sampleCheckpoint(): RunCheckpoint =
         RunCheckpoint(
             map = BattleMap.TOKYO,
@@ -413,7 +763,7 @@ class GameViewModelTest {
             assertEquals(ActiveModal.ARMORY, viewModel.activeModal.value)
             assertEquals(DefenseShip.VANGUARD_SILO.name, viewModel.careerProfile.value.selectedShipName)
             assertTrue(repo.selectedShipHistory.isEmpty())
-            assertEquals(0, repo.clearCheckpointCount)
+            assertEquals(0, repo.clearCheckpointCalls)
 
             // Confirming Hangar deploy clears checkpoint, persists ship selection, and starts run
             viewModel.confirmPendingRunLaunch()
@@ -424,7 +774,7 @@ class GameViewModelTest {
             assertEquals(ActiveModal.NONE, viewModel.activeModal.value)
             assertEquals(DefenseShip.VALKYRIE_GUNSHIP.name, viewModel.careerProfile.value.selectedShipName)
             assertEquals(listOf(DefenseShip.VALKYRIE_GUNSHIP), repo.selectedShipHistory)
-            assertEquals(1, repo.clearCheckpointCount)
+            assertEquals(1, repo.clearCheckpointCalls)
             assertEquals(GamePhase.PLAYING, viewModel.simulation.phase)
 
             viewModel.soundEngine.release()

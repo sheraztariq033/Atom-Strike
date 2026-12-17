@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -754,56 +755,58 @@ class TacticalModalDialogTest {
             }
 
             AtomStrikeTheme {
-                when (activeModal) {
-                    ActiveModal.NONE -> {
-                        TitleOverlay(
-                            profile = CareerProfile(),
-                            selectedMap = BattleMap.TOKYO,
-                            selectedDifficulty = DifficultyMode.STANDARD,
-                            todayEpochDay = epochDay,
-                            onSelectDifficulty = {},
-                            onPlayNow = {},
-                            onOpenDailyOps = { activeModal = ActiveModal.DAILY_OPS },
-                            onOpenMaps = { activeModal = ActiveModal.MAPS },
-                            onOpenArmory = { activeModal = ActiveModal.ARMORY },
-                            onOpenShop = { activeModal = ActiveModal.SHOP },
-                            onOpenCodex = { activeModal = ActiveModal.CODEX },
-                            onOpenLeaderboard = { activeModal = ActiveModal.LEADERBOARD },
-                            onToggleSfx = {},
-                            onToggleHaptics = {},
-                            restoreFocusModal = restoreModal,
-                            onFocusRestored = { restoreModal = null },
-                        )
-                    }
+                CompositionLocalProvider(LocalReducedMotion provides true) {
+                    when (activeModal) {
+                        ActiveModal.NONE -> {
+                            TitleOverlay(
+                                profile = CareerProfile(),
+                                selectedMap = BattleMap.TOKYO,
+                                selectedDifficulty = DifficultyMode.STANDARD,
+                                todayEpochDay = epochDay,
+                                onSelectDifficulty = {},
+                                onPlayNow = {},
+                                onOpenDailyOps = { activeModal = ActiveModal.DAILY_OPS },
+                                onOpenMaps = { activeModal = ActiveModal.MAPS },
+                                onOpenArmory = { activeModal = ActiveModal.ARMORY },
+                                onOpenShop = { activeModal = ActiveModal.SHOP },
+                                onOpenCodex = { activeModal = ActiveModal.CODEX },
+                                onOpenLeaderboard = { activeModal = ActiveModal.LEADERBOARD },
+                                onToggleSfx = {},
+                                onToggleHaptics = {},
+                                restoreFocusModal = restoreModal,
+                                onFocusRestored = { restoreModal = null },
+                            )
+                        }
 
-                    ActiveModal.DAILY_OPS -> {
-                        DailyOpsOverlay(
-                            profile = CareerProfile(),
-                            todayEpochDay = epochDay,
-                            contracts = DailyOpsGenerator.generateContracts(epochDay),
-                            operation = DailyOpsGenerator.generateOperation(epochDay),
-                            countdownOverride = "08:00:00",
-                            onClaimStreak = {},
-                            onClaimContract = {},
-                            onLaunchDailyOp = {},
-                            onClose = { activeModal = ActiveModal.NONE },
-                        )
-                    }
+                        ActiveModal.DAILY_OPS -> {
+                            DailyOpsOverlay(
+                                profile = CareerProfile(),
+                                todayEpochDay = epochDay,
+                                contracts = DailyOpsGenerator.generateContracts(epochDay),
+                                operation = DailyOpsGenerator.generateOperation(epochDay),
+                                countdownOverride = "08:00:00",
+                                onClaimStreak = {},
+                                onClaimContract = {},
+                                onLaunchDailyOp = {},
+                                onClose = { activeModal = ActiveModal.NONE },
+                            )
+                        }
 
-                    ActiveModal.SHOP -> {
-                        ShopOverlay(
-                            state = MonetizationUiState(initialized = true),
-                            profile = CareerProfile(),
-                            onSignInOrSync = {},
-                            onPurchaseProduct = {},
-                            onEquipSkin = {},
-                            onDismissStatus = {},
-                            onClose = { activeModal = ActiveModal.NONE },
-                        )
-                    }
+                        ActiveModal.SHOP -> {
+                            ShopOverlay(
+                                state = MonetizationUiState(initialized = true),
+                                profile = CareerProfile(),
+                                onSignInOrSync = {},
+                                onPurchaseProduct = {},
+                                onEquipSkin = {},
+                                onDismissStatus = {},
+                                onClose = { activeModal = ActiveModal.NONE },
+                            )
+                        }
 
-                    else -> {
-                        Unit
+                        else -> {
+                            Unit
+                        }
                     }
                 }
             }
