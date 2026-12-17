@@ -246,42 +246,119 @@ class Wave1OnboardingSimulationTest {
     }
 
     @Test
-    fun joystickAutoFireAdvancesWave1OnboardingStep1() {
+    fun step1PromptMatchesJoystickAndBattlefieldControls() {
         simulation.setTutorialCompleted(false)
         simulation.startNewRun()
         simulation.drainPendingCommands()
 
         assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
-        assertTrue(
-            "Expected Wave 1 onboarding prompt to mention joystick",
-            latestHud.onboarding?.promptText?.contains("JOYSTICK", ignoreCase = true) == true,
+        assertEquals(
+            "USE JOYSTICK OR DRAG BATTLEFIELD TO FIRE HE SALVOS",
+            latestHud.onboarding?.promptText,
         )
-
-        // Hold joystick past 72% threshold so auto-fire launches 2 salvos
-        simulation.setJoystickAim(normX = 0.85f, normY = -0.25f, firing = true)
-        simulation.drainPendingCommands()
-        repeat(25) { simulation.step(0.04f) }
-        simulation.setJoystickAim(normX = 0f, normY = 0f, firing = false)
-        simulation.drainPendingCommands()
-
-        assertEquals(OnboardingStep.CRYO_SHATTER, simulation.onboardingStep)
     }
 
     @Test
-    fun fireAtCurrentAimAdvancesWave1OnboardingStep1() {
+    fun joystickAutoFireAdvancesDragFireToCryoShatter() {
         simulation.setTutorialCompleted(false)
         simulation.startNewRun()
         simulation.drainPendingCommands()
-
         assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
 
+        simulation.setJoystickAim(0.8f, -0.4f, firing = true)
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+
+        // Advance past fire cooldown so joystick auto-fire launches the second salvo
+        repeat(20) { simulation.step(0.04f) }
+        simulation.setJoystickAim(0f, 0f, firing = false)
+        simulation.drainPendingCommands()
+
+        assertEquals(OnboardingStep.CRYO_SHATTER, simulation.onboardingStep)
+        assertEquals(WarheadMode.CRYO_SHATTER, latestHud.onboarding?.highlightedWarhead)
+    }
+
+    @Test
+    fun fireButtonTapsAdvanceDragFireAndIgnoreBlockedCooldownShots() {
+        simulation.setTutorialCompleted(false)
+        simulation.startNewRun()
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+
+        // First FIRE tap launches salvo #1
         simulation.fireAtCurrentAim()
         simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+
+        // Immediate second tap during cooldown is blocked and must not advance Step 1
+        simulation.fireAtCurrentAim()
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+
+        // Wait for fire cooldown to expire, then second launched salvo advances Step 1
         repeat(15) { simulation.step(0.04f) }
         simulation.fireAtCurrentAim()
         simulation.drainPendingCommands()
 
         assertEquals(OnboardingStep.CRYO_SHATTER, simulation.onboardingStep)
+        assertEquals(WarheadMode.CRYO_SHATTER, latestHud.onboarding?.highlightedWarhead)
+    }
+
+    @Test
+    fun battlefieldTapsAdvanceDragFireToCryoShatter() {
+        simulation.setTutorialCompleted(false)
+        simulation.startNewRun()
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+
+        // First tap-and-release
+        simulation.onBattlefieldTouchDown(-8f, 0f, -24f)
+        simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+
+        // Wait for fire cooldown, then second tap-and-release advances Step 1
+        repeat(15) { simulation.step(0.04f) }
+        simulation.onBattlefieldTouchDown(8f, 0f, -24f)
+        simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
+
+        assertEquals(OnboardingStep.CRYO_SHATTER, simulation.onboardingStep)
+        assertEquals(WarheadMode.CRYO_SHATTER, latestHud.onboarding?.highlightedWarhead)
+    }
+
+    @Test
+    fun lateTutorialCompletedSyncDismissesNonForcedOnboardingWithoutCallback() {
+        // Simulate starting a run before Room profile load finishes (tutorialCompleted defaults to false)
+        simulation.startNewRun()
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+        assertNotNull(latestHud.onboarding)
+
+        // Late Room profile sync arrives with tutorialCompleted = true
+        simulation.setTutorialCompleted(true)
+        simulation.drainPendingCommands()
+
+        assertNull(simulation.onboardingStep)
+        assertNull(latestHud.onboarding)
+        assertTrue(simulation.tutorialCompleted)
+        assertEquals(0, onboardingCompletedCallbacks)
+    }
+
+    @Test
+    fun lateTutorialCompletedSyncPreservesForcedOnboarding() {
+        simulation.startNewRun(forceOnboarding = true)
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+        assertNotNull(latestHud.onboarding)
+
+        // Late sync must not dismiss an explicitly forced Replay Training session
+        simulation.setTutorialCompleted(true)
+        simulation.drainPendingCommands()
+
+        assertEquals(OnboardingStep.DRAG_FIRE, simulation.onboardingStep)
+        assertNotNull(latestHud.onboarding)
+        assertEquals(0, onboardingCompletedCallbacks)
     }
 
     @Test
