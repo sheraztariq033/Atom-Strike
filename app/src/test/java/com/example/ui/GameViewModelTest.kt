@@ -66,6 +66,7 @@ class GameViewModelTest {
         val sfxWriteHistory = mutableListOf<Boolean>()
         val hapticsWriteHistory = mutableListOf<Boolean>()
         val selectedShipHistory = mutableListOf<DefenseShip>()
+        val fastForwardWriteHistory = mutableListOf<Boolean>()
         val profileFlow = MutableStateFlow(CareerProfile())
         var profileCollectorCount: Int = 0
         val savedCheckpointFlow = MutableStateFlow<RunCheckpoint?>(null)
@@ -137,6 +138,12 @@ class GameViewModelTest {
             profileFlow.value = profileFlow.value.copy(joystickControlEnabled = enabled)
         }
 
+        override suspend fun setFastForwardEnabled(enabled: Boolean) {
+            fastForwardWriteHistory.add(enabled)
+            if (failOnWrites) throw SQLiteException("Simulated setFastForwardEnabled failure")
+            profileFlow.value = profileFlow.value.copy(fastForwardEnabled = enabled)
+        }
+
         override suspend fun recordCompletedRun(
             score: Int,
             waveReached: Int,
@@ -189,6 +196,8 @@ class GameViewModelTest {
         override suspend fun updateTutorialCompleted(completed: Boolean) = Unit
 
         override suspend fun updateJoystickControlEnabled(enabled: Boolean) = Unit
+
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) = Unit
 
         override suspend fun updateSelectedShip(shipName: String) = Unit
 
@@ -939,6 +948,41 @@ class GameViewModelTest {
             assertNull(viewModel.savedCheckpoint.value)
             assertEquals(GamePhase.RAID_INTRO, viewModel.simulation.phase)
             assertEquals(2, viewModel.hudState.value.storyChapterNumber)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `toggleFastForward updates profile, syncs simulation, and persists preference`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+
+            advanceUntilIdle()
+            assertFalse(viewModel.careerProfile.value.fastForwardEnabled)
+
+            viewModel.toggleFastForward()
+            assertTrue(viewModel.careerProfile.value.fastForwardEnabled)
+            viewModel.simulation.drainPendingCommands()
+            assertTrue(viewModel.simulation.fastForwardEnabled)
+            assertEquals(2.0f, viewModel.hudState.value.combatSpeedMultiplier, 0.0001f)
+
+            viewModel.toggleFastForward()
+            assertFalse(viewModel.careerProfile.value.fastForwardEnabled)
+            viewModel.simulation.drainPendingCommands()
+            assertFalse(viewModel.simulation.fastForwardEnabled)
+            assertEquals(1.0f, viewModel.hudState.value.combatSpeedMultiplier, 0.0001f)
+
+            advanceUntilIdle()
+            assertEquals(listOf(true, false), repo.fastForwardWriteHistory)
 
             viewModel.soundEngine.release()
         }

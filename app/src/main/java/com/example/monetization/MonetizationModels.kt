@@ -10,6 +10,7 @@ enum class ShopTab(
 ) {
     BUNDLES("BUNDLES"),
     ATOM_CORES("ATOM CORES"),
+    SUPPLIES("SUPPLIES"),
     SILO_SKINS("SILO SKINS"),
 }
 
@@ -104,8 +105,8 @@ data class ShopOfferItem(
     val currency: ShopPurchaseCurrency,
     val coreCost: Int = 0,
     val atomCoresGranted: Int = 0,
-    val bonusRerollsGranted: Int = 0,
     val alloyGranted: Int = 0,
+    val bonusRerollsGranted: Int = 0,
     val skinIdGranted: String? = null,
     val grantsRemoveAds: Boolean = false,
     val badgeText: String? = null,
@@ -135,6 +136,7 @@ sealed interface PurchaseOutcome {
         val message: String,
         val updatedWallet: CloudWalletSnapshot? = null,
         val alloyGranted: Int = 0,
+        val bonusRerollsGranted: Int = 0,
         val consumable: Boolean = false,
     ) : PurchaseOutcome
 
@@ -229,6 +231,9 @@ object DefaultShopCatalog {
     const val PRODUCT_CORES_13000 = "atom_cores_13000"
     const val PRODUCT_PACK_DRAFT_REROLLS = "pack_tactical_rerolls_5"
     const val PRODUCT_PACK_ALLOY_RESERVE = "pack_alloy_reserve_1500"
+    const val PRODUCT_ALLOY_CRATE_500 = "atom_alloy_crate_500"
+    const val PRODUCT_ALLOY_CRATE_1500 = "atom_alloy_crate_1500"
+    const val PRODUCT_DRAFT_REROLL_PACK_5 = "atom_draft_reroll_pack_5"
 
     val allPlayBillingProductIds: List<String> =
         listOf(
@@ -364,6 +369,44 @@ object DefaultShopCatalog {
                         currency = ShopPurchaseCurrency.PLAY_BILLING_IAP,
                         atomCoresGranted = 13000,
                         badgeText = "+30% BONUS",
+                    ),
+                    // SUPPLIES TAB (ATOM CORES SPEND FOR NON-MILESTONE VALUE)
+                    ShopOfferItem(
+                        id = "alloy_supply_crate_500",
+                        productId = PRODUCT_ALLOY_CRATE_500,
+                        tab = ShopTab.SUPPLIES,
+                        title = "ALLOY SUPPLY CRATE",
+                        subtitle = "+500 Alloy for Hangar ships and permanent upgrades",
+                        displayPrice = "400 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 400,
+                        alloyGranted = 500,
+                        badgeText = "HANGAR FUEL",
+                    ),
+                    ShopOfferItem(
+                        id = "alloy_supply_crate_1500",
+                        productId = PRODUCT_ALLOY_CRATE_1500,
+                        tab = ShopTab.SUPPLIES,
+                        title = "HEAVY ALLOY CACHE",
+                        subtitle = "+1,500 Alloy bulk shipment for rapid Hangar upgrades",
+                        displayPrice = "1,000 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 1000,
+                        alloyGranted = 1500,
+                        badgeText = "BEST VALUE",
+                    ),
+                    ShopOfferItem(
+                        id = "draft_reroll_pack_5",
+                        productId = PRODUCT_DRAFT_REROLL_PACK_5,
+                        tab = ShopTab.SUPPLIES,
+                        title = "DRAFT REROLL PACK",
+                        subtitle = "+5 Bonus Upgrade Draft Rerolls synced to your cloud wallet",
+                        displayPrice = "300 CORES",
+                        currency = ShopPurchaseCurrency.ATOM_CORES,
+                        coreCost = 300,
+                        bonusRerollsGranted = 5,
+                        badgeText = "TACTICAL",
+                        isCyanAccent = true,
                     ),
                     // SILO SKINS TAB
                     ShopOfferItem(

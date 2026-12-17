@@ -21,6 +21,13 @@
     <string name="overclock_draft_title">OVERCLOCK DRAFT</string>
     <string name="overclock_draft_subtitle">Standard modules maxed. Install repeatable Overclock tiers for endless escalation.</string>
     <string name="next_wave_mutators_label">NEXT WAVE MUTATORS</string>
+    <string name="incoming_wave_format">INCOMING WAVE %1$d</string>
+    <string name="boss_alert_badge">BOSS ALERT</string>
+    <string name="wave_preview_aerial_tag">AERIAL</string>
+    <string name="wave_preview_armored_tag">ARMORED</string>
+    <string name="wave_preview_units_format">%1$d UNITS</string>
+    <string name="codex_tactical_counterplay_label">TACTICAL COUNTERPLAY</string>
+    <string name="pause_codex_button">FIELD INTEL</string>
     <string name="installed_modules_label">INSTALLED MODULES</string>
     <string name="no_modules_installed">NO MODULES INSTALLED</string>
     <string name="draft_reroll_format">REROLL (%1$d LEFT)</string>
@@ -117,6 +124,10 @@
     <string name="reduced_motion_label">Reduced Motion</string>
     <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="fast_forward_label">Fast Forward (2x)</string>
+    <string name="fast_forward_speed_1x">1X</string>
+    <string name="fast_forward_speed_2x">2X</string>
+    <string name="a11y_combat_speed_toggle">Combat speed</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
     <string name="modal_pane_maps">Cities and combat zones</string>
@@ -148,6 +159,7 @@
     <string name="daily_ops_launch">LAUNCH DAILY OP</string>
     <string name="daily_ops_claim">CLAIM</string>
     <string name="daily_ops_claimed">CLAIMED</string>
+    <string name="open_hangar">OPEN HANGAR</string>
 
     <!-- Live Supply Shop & Rewarded Ads -->
     <string name="shop">SHOP</string>

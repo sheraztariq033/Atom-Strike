@@ -44,6 +44,7 @@ import com.example.monetization.FeedbackRecoveryAction
 import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
 import com.example.monetization.RewardOutcome
 import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.CancellationException
@@ -385,6 +386,7 @@ class GameViewModel internal constructor(
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
+        simulation.setFastForward(profile.fastForwardEnabled)
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
         simulation.setCompletedStoryChapters(profile.completedStoryChapters())
@@ -670,14 +672,27 @@ class GameViewModel internal constructor(
         simulation.startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
     }
 
-    fun skipRaidIntro() {
-        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
-        simulation.skipRaidIntro()
-    }
-
     fun continueEndlessFromVictory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
         simulation.continueEndlessFromVictory()
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        simulation.setDifficulty(diff)
+        simulation.startNextStoryChapter(playRaidIntro = playRaidIntro)
+    }
+
+    fun skipRaidIntro() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        simulation.skipRaidIntro()
     }
 
     fun setJoystickAim(
@@ -822,6 +837,10 @@ class GameViewModel internal constructor(
         _activeModal.value = ActiveModal.MAPS
     }
 
+    fun openStoryMode() {
+        openStoryCampaign()
+    }
+
     fun openArmory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         if (simulation.phase == GamePhase.GAME_OVER) {
@@ -863,7 +882,12 @@ class GameViewModel internal constructor(
     ) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
-            monetizationGateway.purchaseProduct(activity, productId)
+            val outcome = monetizationGateway.purchaseProduct(activity, productId)
+            if (outcome is PurchaseOutcome.Verified && outcome.alloyGranted > 0) {
+                val updatedProfile = repository.grantPurchasedAlloy(outcome.alloyGranted)
+                _careerProfile.value = updatedProfile
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
+            }
         }
     }
 
@@ -1042,7 +1066,7 @@ class GameViewModel internal constructor(
         }
         _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
-        if (closingModal != ActiveModal.SETTINGS) {
+        if (closingModal != ActiveModal.SETTINGS && (closingModal == ActiveModal.ARMORY || hudState.value.phase == GamePhase.TITLE)) {
             // Restore persisted skin, ship, and map in case user previewed another item or chapter
             val profile = careerProfile.value
             val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
@@ -1198,6 +1222,19 @@ class GameViewModel internal constructor(
         syncMotionPolicy(updated)
         launchPersistence("setReducedMotionEnabled") {
             repository.setReducedMotionEnabled(updated.reducedMotionEnabled)
+        }
+    }
+
+    fun toggleFastForward() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.fastForwardEnabled
+            current.copy(fastForwardEnabled = next)
+        }
+        simulation.setFastForward(next)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setFastForwardEnabled") {
+            repository.setFastForwardEnabled(next)
         }
     }
 
