@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,8 +54,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material.icons.filled.Warning
@@ -2869,6 +2870,7 @@ fun PauseOverlay(
     reducedMotionEnabled: Boolean = LocalReducedMotion.current,
     systemReducedMotion: Boolean = false,
     joystickControlEnabled: Boolean = false,
+    fastForwardEnabled: Boolean = false,
     wave: Int = 1,
     score: Int = 0,
     kills: Int = 0,
@@ -2886,12 +2888,14 @@ fun PauseOverlay(
     onToggleHaptics: () -> Unit,
     onToggleReducedFlashAndShake: () -> Unit = {},
     onToggleReducedMotion: () -> Unit = {},
-    onOpenCodex: () -> Unit = {},
     onToggleJoystickControl: () -> Unit = {},
+    onToggleFastForward: () -> Unit = {},
+    onOpenCodex: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
     onReplayTraining: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val expandedFontScale = isExpandedFontScale()
     val installedModules =
@@ -2937,6 +2941,7 @@ fun PauseOverlay(
     val hapticsLabel = stringResource(R.string.haptics_label)
     val reducedFlashShakeLabel = stringResource(R.string.reduced_flash_shake_label)
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
+    val fastForwardLabel = stringResource(R.string.fast_forward_label)
 
     val headerScrollState = rememberScrollState()
     val pauseHeaderAndSettings: @Composable (Modifier) -> Unit = { sectionModifier ->
@@ -2945,13 +2950,33 @@ fun PauseOverlay(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OverlayHeading(
-                text = stringResource(R.string.pause_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = OrdnanceAmber,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OverlayHeading(
+                    text = stringResource(R.string.pause_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OrdnanceAmber,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 48.dp),
+                )
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
+                            .testTag("pause_settings_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.settings_title),
+                        tint = OrdnanceAmber,
+                    )
+                }
+            }
 
             if (installedModules.isNotEmpty()) {
                 Column(
@@ -3026,8 +3051,7 @@ fun PauseOverlay(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
+                            .heightIn(min = MinTouchTargetDp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3087,8 +3111,7 @@ fun PauseOverlay(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
+                            .heightIn(min = MinTouchTargetDp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3102,8 +3125,7 @@ fun PauseOverlay(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
+                            .heightIn(min = MinTouchTargetDp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3127,7 +3149,7 @@ fun PauseOverlay(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = MinTouchTargetDp)
-                            .padding(top = 6.dp, bottom = 2.dp),
+                            .padding(vertical = 2.dp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3160,6 +3182,21 @@ fun PauseOverlay(
                         onToggle = onToggleJoystickControl,
                     )
                 }
+
+                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+                TacticalSwitchRow(
+                    label = fastForwardLabel,
+                    checked = fastForwardEnabled,
+                    onCheckedChange = onToggleFastForward,
+                    colors = switchColors,
+                    testTag = "pause_fast_forward_switch",
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTargetDp)
+                            .padding(vertical = 4.dp),
+                )
             }
         }
     }
@@ -3623,7 +3660,7 @@ fun PauseOverlay(
                 }
             }
         } else {
-            Box(
+            BoxWithConstraints(
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -3632,50 +3669,119 @@ fun PauseOverlay(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                pauseMainCard {
-                    Column(
+                val useTwoColumnLandscape = maxWidth >= 600.dp
+                if (useTwoColumnLandscape) {
+                    Surface(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(headerScrollState),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                                .widthIn(max = 720.dp)
+                                .fillMaxWidth(0.94f),
+                        color = CarbonSurface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
                     ) {
-                        pauseHeaderAndSettings(Modifier.fillMaxWidth())
-                        OutlinedButton(
-                            onClick = onOpenCodex,
+                        Row(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("pause_codex_button"),
-                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = null,
-                                tint = AegisCyan,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.pause_codex_button),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AegisCyan,
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(1.2f)
+                                        .verticalScroll(headerScrollState),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                            }
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(0.8f)
+                                        .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onOpenCodex,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("pause_codex_button"),
+                                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = AegisCyan,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.pause_codex_button),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = AegisCyan,
+                                    )
+                                }
+                                ReplayTrainingOutlinedButton(
+                                    onClick = onReplayTraining,
+                                    testTag = "pause_replay_training_button",
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                pauseActions()
+                            }
+                        }
+                    }
+                } else {
+                    pauseMainCard {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(headerScrollState),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                            OutlinedButton(
+                                onClick = onOpenCodex,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pause_codex_button"),
+                                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = AegisCyan,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.pause_codex_button),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AegisCyan,
+                                )
+                            }
+                            ReplayTrainingOutlinedButton(
+                                onClick = onReplayTraining,
+                                testTag = "pause_replay_training_button",
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        ReplayTrainingOutlinedButton(
-                            onClick = onReplayTraining,
-                            testTag = "pause_replay_training_button",
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        pauseActions()
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pauseActions()
+                        }
                     }
                 }
             }
@@ -3876,6 +3982,7 @@ fun GameOverOverlay(
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
     onOpenDailyOps: () -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onReturnMenu: () -> Unit,
     cloudOwnedSkins: Set<String> = emptySet(),
     removeAdsOwned: Boolean = false,
@@ -4740,6 +4847,21 @@ fun GameOverOverlay(
                             redeployButton(Modifier.fillMaxWidth(), 18.dp)
                             if (expandedFontScale) {
                                 armoryButton(Modifier.fillMaxWidth(), 12.dp)
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.shop),
+                                    onClick = onOpenShop,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("gameover_shop_button"),
+                                    icon = Icons.Filled.Storefront,
+                                    iconSize = 16.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, PrototypeGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                )
                                 returnMenuButton(Modifier.fillMaxWidth(), 12.dp)
                             } else {
                                 Row(
@@ -4747,8 +4869,23 @@ fun GameOverOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     armoryButton(Modifier.weight(1f), 12.dp)
-                                    returnMenuButton(Modifier.weight(1f), 12.dp)
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.shop),
+                                        onClick = onOpenShop,
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .testTag("gameover_shop_button"),
+                                        icon = Icons.Filled.Storefront,
+                                        iconSize = 16.dp,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, PrototypeGold),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                        textStyle = MaterialTheme.typography.labelLarge,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    )
                                 }
+                                returnMenuButton(Modifier.fillMaxWidth(), 12.dp)
                             }
                         }
                     } else {
@@ -4769,6 +4906,18 @@ fun GameOverOverlay(
                                 doubleCoresButton?.invoke(Modifier)
                                 redeployButton(Modifier, 18.dp)
                                 armoryButton(Modifier, 16.dp)
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.shop),
+                                    onClick = onOpenShop,
+                                    modifier = Modifier.testTag("gameover_shop_button"),
+                                    icon = Icons.Filled.Storefront,
+                                    iconSize = 16.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, PrototypeGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                )
                             }
                             returnMenuButton(Modifier, 16.dp)
                         }

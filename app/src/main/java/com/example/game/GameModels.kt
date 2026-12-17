@@ -348,6 +348,7 @@ data class GameHudState(
     val strongholdTier: Int = 1,
     val terraformingPercent: Int = 0,
     val settlementTotalUpgrades: Int = 0,
+    val combatSpeedMultiplier: Float = 1.0f,
 )
 
 class EnemyUnit(
@@ -477,6 +478,20 @@ class CanyonProp(
     val kind: PropKind,
     val accentVariant: Int = 0,
 )
+
+internal inline fun MutableList<CanyonProp>.addTerrainProp(
+    x: Float,
+    z: Float,
+    sx: Float,
+    sy: Float,
+    sz: Float,
+    yaw: Float,
+    kind: PropKind,
+    variant: Int = 0,
+    heightAt: (Float, Float) -> Float,
+) {
+    add(CanyonProp(x, heightAt(x, z), z, sx, sy, sz, yaw, kind, variant))
+}
 
 class MeteorStrike(
     val id: Int,

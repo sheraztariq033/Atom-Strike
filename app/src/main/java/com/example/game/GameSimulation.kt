@@ -141,6 +141,16 @@ class GameSimulation(
             val playRaidIntro: Boolean = true,
         ) : SimulationCommand
 
+        data class SetCompletedStoryChapters(
+            val chapters: Set<Int>,
+        ) : SimulationCommand
+
+        data object ContinueEndlessFromVictory : SimulationCommand
+
+        data class StartNextStoryChapter(
+            val playRaidIntro: Boolean = true,
+        ) : SimulationCommand
+
         data object SkipRaidIntro : SimulationCommand
 
         data class SetJoystickAim(
@@ -172,6 +182,10 @@ class GameSimulation(
             val clearedFlash: Boolean,
         ) : SimulationCommand
 
+        data class SetFastForward(
+            val enabled: Boolean,
+        ) : SimulationCommand
+
         data class SelectUpgrade(
             val upgrade: UpgradeDefinition,
         ) : SimulationCommand
@@ -181,12 +195,6 @@ class GameSimulation(
         data object GrantBonusDraftReroll : SimulationCommand
 
         data object SkipUpgradeDraft : SimulationCommand
-
-        data object ContinueEndlessFromVictory : SimulationCommand
-
-        data class SetCompletedStoryChapters(
-            val chapters: Set<Int>,
-        ) : SimulationCommand
 
         data object ReviveSecondWind : SimulationCommand
 
@@ -216,15 +224,6 @@ class GameSimulation(
         ) : SimulationCommand
 
         data class RayMove(
-            val ox: Float,
-            val oy: Float,
-            val oz: Float,
-            val dx: Float,
-            val dy: Float,
-            val dz: Float,
-        ) : SimulationCommand
-
-        data class SecondaryTapRay(
             val ox: Float,
             val oy: Float,
             val oz: Float,
@@ -326,6 +325,10 @@ class GameSimulation(
     var reducedFlashAndShake: Boolean = false
 
     @Volatile
+    var fastForwardEnabled: Boolean = false
+        private set
+
+    @Volatile
     var reducedMotionEnabled: Boolean = false
         private set
     var worldTime: Float = 0f
@@ -385,6 +388,10 @@ class GameSimulation(
             listener?.onNukeFlashAlpha(0f)
         }
         commandQueue.offer(SimulationCommand.SetReducedMotion(enabled, clearedFlash))
+    }
+
+    fun setFastForward(enabled: Boolean) {
+        commandQueue.offer(SimulationCommand.SetFastForward(enabled))
     }
 
     internal fun triggerCameraShake(amount: Float) {
@@ -673,25 +680,21 @@ class GameSimulation(
             }
         }
 
-        val list = mutableListOf<CanyonProp>()
-
-        fun addProp(
-            x: Float,
-            z: Float,
-            sx: Float,
-            sy: Float,
-            sz: Float,
-            yaw: Float,
-            kind: PropKind,
-            variant: Int = 0,
+        if (selectedMap != BattleMap.GLACIER_OUTPOST &&
+            selectedMap != BattleMap.OBSIDIAN_CALDERA &&
+            selectedMap != BattleMap.EMERALD_WASTELAND &&
+            selectedMap != BattleMap.RED_CANYON
         ) {
-            list.add(CanyonProp(x, TerrainHeightfield.getHeight(x, z, selectedMap, activeSeed), z, sx, sy, sz, yaw, kind, variant))
+            return emptyList()
         }
+
+        val list = mutableListOf<CanyonProp>()
+        val heightAt: (Float, Float) -> Float = { x, z -> TerrainHeightfield.getHeight(x, z, selectedMap, activeSeed) }
+        list.addTerrainProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER, heightAt = heightAt)
+        list.addTerrainProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER, heightAt = heightAt)
 
         when (selectedMap) {
             BattleMap.GLACIER_OUTPOST -> {
-                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
-                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
                 val crystals =
                     arrayOf(
                         floatArrayOf(15.5f, -5.5f, 2.2f, 5.8f, 2.2f, 18f),
@@ -705,12 +708,12 @@ class GameSimulation(
                         floatArrayOf(7.2f, -34.0f, 2.5f, 6.4f, 2.3f, 15f),
                         floatArrayOf(-7.8f, -35.5f, 2.7f, 6.9f, 2.5f, 128f),
                     )
-                for (c in crystals) addProp(c[0], c[1], c[2], c[3], c[4], c[5], PropKind.CRYSTAL_SPIRE)
+                for (c in crystals) {
+                    list.addTerrainProp(c[0], c[1], c[2], c[3], c[4], c[5], PropKind.CRYSTAL_SPIRE, heightAt = heightAt)
+                }
             }
 
             BattleMap.OBSIDIAN_CALDERA -> {
-                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
-                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
                 val vents =
                     arrayOf(
                         floatArrayOf(15.5f, -5.8f, 2.6f, 3.4f, 2.6f, 18f),
@@ -720,7 +723,9 @@ class GameSimulation(
                         floatArrayOf(8.2f, -33.5f, 2.9f, 4.2f, 2.9f, 15f),
                         floatArrayOf(-8.5f, -35.0f, 3.0f, 4.4f, 3.0f, 128f),
                     )
-                for (v in vents) addProp(v[0], v[1], v[2], v[3], v[4], v[5], PropKind.LAVA_VENT)
+                for (v in vents) {
+                    list.addTerrainProp(v[0], v[1], v[2], v[3], v[4], v[5], PropKind.LAVA_VENT, heightAt = heightAt)
+                }
                 val rocks =
                     arrayOf(
                         floatArrayOf(13.8f, -24.5f, 2.5f, 1.8f, 2.2f, 112f),
@@ -728,12 +733,12 @@ class GameSimulation(
                         floatArrayOf(11.4f, -6.2f, 1.8f, 1.35f, 1.7f, 32f),
                         floatArrayOf(-12.6f, -14.8f, 1.7f, 1.25f, 1.6f, 95f),
                     )
-                for (r in rocks) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER)
+                for (r in rocks) {
+                    list.addTerrainProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER, heightAt = heightAt)
+                }
             }
 
             BattleMap.EMERALD_WASTELAND -> {
-                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
-                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
                 val ruins =
                     arrayOf(
                         floatArrayOf(15.6f, -5.5f, 2.2f, 5.8f, 2.2f, 12f),
@@ -744,19 +749,21 @@ class GameSimulation(
                         floatArrayOf(-14.2f, -29.5f, 2.3f, 5.9f, 2.3f, -28f),
                         floatArrayOf(7.4f, -34.0f, 2.5f, 6.8f, 2.5f, 8f),
                     )
-                for (r in ruins) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.ANCIENT_RUIN)
+                for (r in ruins) {
+                    list.addTerrainProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.ANCIENT_RUIN, heightAt = heightAt)
+                }
                 val rocks =
                     arrayOf(
                         floatArrayOf(11.4f, -6.2f, 1.8f, 1.25f, 1.7f, 32f),
                         floatArrayOf(-12.6f, -14.8f, 1.6f, 1.15f, 1.5f, 95f),
                         floatArrayOf(-7.5f, -35.0f, 2.9f, 2.1f, 2.6f, 128f),
                     )
-                for (r in rocks) addProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER)
+                for (r in rocks) {
+                    list.addTerrainProp(r[0], r[1], r[2], r[3], r[4], r[5], PropKind.BOULDER, heightAt = heightAt)
+                }
             }
 
             BattleMap.RED_CANYON -> {
-                addProp(-14.8f, 9.5f, 1.15f, 1.35f, 1.15f, 22f, PropKind.RADAR_TOWER)
-                addProp(14.5f, 5.2f, 1.0f, 1.2f, 1.0f, -35f, PropKind.RADAR_TOWER)
                 val boulderCoords =
                     arrayOf(
                         floatArrayOf(15.5f, -5.5f, 2.8f, 1.9f, 2.4f, 18f),
@@ -772,7 +779,9 @@ class GameSimulation(
                         floatArrayOf(19.5f, 3.2f, 3.2f, 2.2f, 2.9f, 55f),
                         floatArrayOf(-18.5f, 12.0f, 2.6f, 1.8f, 2.4f, 70f),
                     )
-                for (b in boulderCoords) addProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.BOULDER)
+                for (b in boulderCoords) {
+                    list.addTerrainProp(b[0], b[1], b[2], b[3], b[4], b[5], PropKind.BOULDER, heightAt = heightAt)
+                }
             }
 
             else -> {
@@ -885,6 +894,18 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.StartStoryChapter(chapterNumber, playRaidIntro))
     }
 
+    fun setCompletedStoryChapters(chapters: Set<Int>) {
+        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters))
+    }
+
+    fun continueEndlessFromVictory() {
+        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        commandQueue.offer(SimulationCommand.StartNextStoryChapter(playRaidIntro))
+    }
+
     fun skipRaidIntro() {
         commandQueue.offer(SimulationCommand.SkipRaidIntro)
     }
@@ -941,14 +962,6 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
     }
 
-    fun continueEndlessFromVictory() {
-        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
-    }
-
-    fun setCompletedStoryChapters(chapters: Set<Int>) {
-        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters.toSet()))
-    }
-
     fun reviveSecondWind() {
         commandQueue.offer(SimulationCommand.ReviveSecondWind)
     }
@@ -977,17 +990,6 @@ class GameSimulation(
         dz: Float,
     ) {
         commandQueue.offer(SimulationCommand.RayMove(ox, oy, oz, dx, dy, dz))
-    }
-
-    fun onBattlefieldSecondaryTapRay(
-        ox: Float,
-        oy: Float,
-        oz: Float,
-        dx: Float,
-        dy: Float,
-        dz: Float,
-    ) {
-        commandQueue.offer(SimulationCommand.SecondaryTapRay(ox, oy, oz, dx, dy, dz))
     }
 
     fun onBattlefieldTouchDown(
@@ -1189,6 +1191,18 @@ class GameSimulation(
                 )
             }
 
+            is SimulationCommand.SetCompletedStoryChapters -> {
+                completedStoryChapters = command.chapters
+            }
+
+            SimulationCommand.ContinueEndlessFromVictory -> {
+                applyContinueEndlessFromVictory()
+            }
+
+            is SimulationCommand.StartNextStoryChapter -> {
+                applyStartNextStoryChapter(command.playRaidIntro)
+            }
+
             SimulationCommand.SkipRaidIntro -> {
                 applySkipRaidIntro()
             }
@@ -1234,6 +1248,10 @@ class GameSimulation(
                 applySetReducedMotion(command.enabled, command.clearedFlash)
             }
 
+            is SimulationCommand.SetFastForward -> {
+                applySetFastForward(command.enabled)
+            }
+
             is SimulationCommand.SelectUpgrade -> {
                 applySelectUpgrade(command.upgrade)
             }
@@ -1259,86 +1277,43 @@ class GameSimulation(
             }
 
             is SimulationCommand.RayDown -> {
-                applyBattlefieldRayDown(
+                applyBattlefieldRay(
                     command.ox,
                     command.oy,
                     command.oz,
                     command.dx,
                     command.dy,
                     command.dz,
+                    isDown = true,
                 )
             }
 
             is SimulationCommand.RayMove -> {
-                applyBattlefieldRayMove(
+                applyBattlefieldRay(
                     command.ox,
                     command.oy,
                     command.oz,
                     command.dx,
                     command.dy,
                     command.dz,
-                )
-            }
-
-            is SimulationCommand.SecondaryTapRay -> {
-                applyBattlefieldSecondaryTapRay(
-                    command.ox,
-                    command.oy,
-                    command.oz,
-                    command.dx,
-                    command.dy,
-                    command.dz,
+                    isDown = false,
                 )
             }
 
             is SimulationCommand.TouchDown -> {
-                applyBattlefieldTouchDown(command.worldX, command.worldY, command.worldZ)
+                applyBattlefieldTouch(command.worldX, command.worldY, command.worldZ, isDown = true)
             }
 
             is SimulationCommand.TouchMove -> {
-                applyBattlefieldTouchMove(command.worldX, command.worldY, command.worldZ)
+                applyBattlefieldTouch(command.worldX, command.worldY, command.worldZ, isDown = false)
             }
 
             is SimulationCommand.ScreenTouchDown -> {
-                val unprojector = screenRayUnprojector
-                if (unprojector != null) {
-                    if (unprojector(command.screenX, command.screenY, scratchScreenRay)) {
-                        applyBattlefieldRayDown(
-                            scratchScreenRay[0],
-                            scratchScreenRay[1],
-                            scratchScreenRay[2],
-                            scratchScreenRay[3],
-                            scratchScreenRay[4],
-                            scratchScreenRay[5],
-                        )
-                    }
-                } else {
-                    val raycaster = screenRaycaster
-                    if (raycaster != null && raycaster(command.screenX, command.screenY, scratchRayHit)) {
-                        applyBattlefieldTouchDown(scratchRayHit[0], scratchRayHit[1], scratchRayHit[2])
-                    }
-                }
+                applyScreenTouch(command.screenX, command.screenY, isDown = true)
             }
 
             is SimulationCommand.ScreenTouchMove -> {
-                val unprojector = screenRayUnprojector
-                if (unprojector != null) {
-                    if (unprojector(command.screenX, command.screenY, scratchScreenRay)) {
-                        applyBattlefieldRayMove(
-                            scratchScreenRay[0],
-                            scratchScreenRay[1],
-                            scratchScreenRay[2],
-                            scratchScreenRay[3],
-                            scratchScreenRay[4],
-                            scratchScreenRay[5],
-                        )
-                    }
-                } else {
-                    val raycaster = screenRaycaster
-                    if (raycaster != null && raycaster(command.screenX, command.screenY, scratchRayHit)) {
-                        applyBattlefieldTouchMove(scratchRayHit[0], scratchRayHit[1], scratchRayHit[2])
-                    }
-                }
+                applyScreenTouch(command.screenX, command.screenY, isDown = false)
             }
 
             is SimulationCommand.ScreenSecondaryTap -> {
@@ -1381,14 +1356,6 @@ class GameSimulation(
 
             SimulationCommand.ToggleOrbitalLaserAutoSweep -> {
                 applyToggleOrbitalLaserAutoSweep()
-            }
-
-            SimulationCommand.ContinueEndlessFromVictory -> {
-                applyContinueEndlessFromVictory()
-            }
-
-            is SimulationCommand.SetCompletedStoryChapters -> {
-                completedStoryChapters = command.chapters
             }
         }
     }
@@ -2660,65 +2627,73 @@ class GameSimulation(
         reticleY = TerrainHeightfield.getHeight(reticleX, reticleZ)
     }
 
-    private fun applyBattlefieldRayDown(
-        ox: Float,
-        oy: Float,
-        oz: Float,
-        dx: Float,
-        dy: Float,
-        dz: Float,
+    private fun applyScreenTouch(
+        screenX: Float,
+        screenY: Float,
+        isDown: Boolean,
     ) {
-        if (phase != GamePhase.PLAYING) return
-        pointerActive = true
-        hasPointerRay = true
-        pointerRayOx = ox
-        pointerRayOy = oy
-        pointerRayOz = oz
-        pointerRayDx = dx
-        pointerRayDy = dy
-        pointerRayDz = dz
-
-        if (orbitalLaserActive) {
-            TerrainHeightfield.raycast(ox, oy, oz, dx, dy, dz, scratchTerrainHit)
-            pointerLockedAerial = false
-            pointerTargetX = scratchTerrainHit[0]
-            pointerTargetY = scratchTerrainHit[1]
-            pointerTargetZ = scratchTerrainHit[2]
-            pointerDownX = pointerTargetX
-            pointerDownZ = pointerTargetZ
-            pointerDraggedDuringTouch = false
-            // Single-tap waypoint movement: smoothly glide beam to tapped location without requiring drag
-            orbitalLaserAutoSweep = false
-            orbitalLaserTargetX = clampPlayableX(scratchTerrainHit[0])
-            orbitalLaserTargetZ = clampPlayableZ(scratchTerrainHit[2])
-            emitHudNow()
+        val unprojector = screenRayUnprojector
+        if (unprojector != null) {
+            if (unprojector(screenX, screenY, scratchScreenRay)) {
+                applyBattlefieldRay(
+                    scratchScreenRay[0],
+                    scratchScreenRay[1],
+                    scratchScreenRay[2],
+                    scratchScreenRay[3],
+                    scratchScreenRay[4],
+                    scratchScreenRay[5],
+                    isDown = isDown,
+                )
+            }
         } else {
-            val isAerial = resolveRayTarget(ox, oy, oz, dx, dy, dz, currentWarheadKind(), scratchRayTarget)
-            pointerLockedAerial = isAerial
-            pointerTargetX = scratchRayTarget[0]
-            pointerTargetY = scratchRayTarget[1]
-            pointerTargetZ = scratchRayTarget[2]
-            pointerDownX = pointerTargetX
-            pointerDownZ = pointerTargetZ
-            pointerDraggedDuringTouch = false
-            tryFirePlayerSalvo(
-                tx = scratchRayTarget[0],
-                ty = scratchRayTarget[1],
-                tz = scratchRayTarget[2],
-                skipLegacyAssist = true,
-                isAerialLock = isAerial,
-                allowBuffer = true,
-            )
+            val raycaster = screenRaycaster
+            if (raycaster != null && raycaster(screenX, screenY, scratchRayHit)) {
+                applyBattlefieldTouch(
+                    scratchRayHit[0],
+                    scratchRayHit[1],
+                    scratchRayHit[2],
+                    isDown = isDown,
+                )
+            }
         }
     }
 
-    private fun applyBattlefieldRayMove(
+    private fun updatePointerPressOrDrag(isDown: Boolean) {
+        if (isDown) {
+            pointerDownX = pointerTargetX
+            pointerDownZ = pointerTargetZ
+            pointerDraggedDuringTouch = false
+        } else if (distXZ(pointerDownX, pointerDownZ, pointerTargetX, pointerTargetZ) > 0.5f) {
+            pointerDraggedDuringTouch = true
+        }
+    }
+
+    private fun updateOrbitalLaserTarget(
+        worldX: Float,
+        worldZ: Float,
+        snapBeam: Boolean,
+    ) {
+        orbitalLaserAutoSweep = false
+        orbitalLaserTargetX = clampPlayableX(worldX)
+        orbitalLaserTargetZ = clampPlayableZ(worldZ)
+        if (snapBeam) {
+            // Preserve responsive touch-drag orbital beam sweeping
+            orbitalLaserX = orbitalLaserTargetX
+            orbitalLaserZ = orbitalLaserTargetZ
+        } else {
+            // Single-tap waypoint movement: smoothly glide beam to tapped location without requiring drag
+            emitHudNow()
+        }
+    }
+
+    private fun applyBattlefieldRay(
         ox: Float,
         oy: Float,
         oz: Float,
         dx: Float,
         dy: Float,
         dz: Float,
+        isDown: Boolean,
     ) {
         if (phase != GamePhase.PLAYING) return
         pointerActive = true
@@ -2736,21 +2711,25 @@ class GameSimulation(
             pointerTargetX = scratchTerrainHit[0]
             pointerTargetY = scratchTerrainHit[1]
             pointerTargetZ = scratchTerrainHit[2]
-            // Preserve responsive touch-drag orbital beam sweeping
-            orbitalLaserAutoSweep = false
-            orbitalLaserTargetX = clampPlayableX(scratchTerrainHit[0])
-            orbitalLaserTargetZ = clampPlayableZ(scratchTerrainHit[2])
-            orbitalLaserX = orbitalLaserTargetX
-            orbitalLaserZ = orbitalLaserTargetZ
+            updatePointerPressOrDrag(isDown)
+            updateOrbitalLaserTarget(scratchTerrainHit[0], scratchTerrainHit[2], snapBeam = !isDown)
         } else {
             val isAerial = resolveRayTarget(ox, oy, oz, dx, dy, dz, currentWarheadKind(), scratchRayTarget)
             pointerLockedAerial = isAerial
             pointerTargetX = scratchRayTarget[0]
             pointerTargetY = scratchRayTarget[1]
             pointerTargetZ = scratchRayTarget[2]
-        }
-        if (distXZ(pointerDownX, pointerDownZ, pointerTargetX, pointerTargetZ) > 0.5f) {
-            pointerDraggedDuringTouch = true
+            updatePointerPressOrDrag(isDown)
+            if (isDown) {
+                tryFirePlayerSalvo(
+                    tx = scratchRayTarget[0],
+                    ty = scratchRayTarget[1],
+                    tz = scratchRayTarget[2],
+                    skipLegacyAssist = true,
+                    isAerialLock = isAerial,
+                    allowBuffer = true,
+                )
+            }
         }
     }
 
@@ -2774,10 +2753,11 @@ class GameSimulation(
         )
     }
 
-    private fun applyBattlefieldTouchDown(
+    private fun applyBattlefieldTouch(
         worldX: Float,
         worldY: Float,
         worldZ: Float,
+        isDown: Boolean,
     ) {
         if (phase != GamePhase.PLAYING) return
         pointerActive = true
@@ -2786,42 +2766,11 @@ class GameSimulation(
         pointerTargetX = worldX
         pointerTargetY = worldY
         pointerTargetZ = worldZ
-        pointerDownX = worldX
-        pointerDownZ = worldZ
-        pointerDraggedDuringTouch = false
+        updatePointerPressOrDrag(isDown)
         if (orbitalLaserActive) {
-            // Single-tap waypoint movement: smoothly glide beam to tapped location without requiring drag
-            orbitalLaserAutoSweep = false
-            orbitalLaserTargetX = clampPlayableX(worldX)
-            orbitalLaserTargetZ = clampPlayableZ(worldZ)
-            emitHudNow()
-        } else {
+            updateOrbitalLaserTarget(worldX, worldZ, snapBeam = !isDown)
+        } else if (isDown) {
             tryFirePlayerSalvo(worldX, worldY, worldZ, allowBuffer = true)
-        }
-    }
-
-    private fun applyBattlefieldTouchMove(
-        worldX: Float,
-        worldY: Float,
-        worldZ: Float,
-    ) {
-        if (phase != GamePhase.PLAYING) return
-        pointerActive = true
-        hasPointerRay = false
-        pointerLockedAerial = false
-        pointerTargetX = worldX
-        pointerTargetY = worldY
-        pointerTargetZ = worldZ
-        if (distXZ(pointerDownX, pointerDownZ, worldX, worldZ) > 0.5f) {
-            pointerDraggedDuringTouch = true
-        }
-        if (orbitalLaserActive) {
-            // Preserve responsive touch-drag orbital beam sweeping
-            orbitalLaserAutoSweep = false
-            orbitalLaserTargetX = clampPlayableX(worldX)
-            orbitalLaserTargetZ = clampPlayableZ(worldZ)
-            orbitalLaserX = orbitalLaserTargetX
-            orbitalLaserZ = orbitalLaserTargetZ
         }
     }
 
@@ -2830,6 +2779,12 @@ class GameSimulation(
         pointerDraggedDuringTouch = false
         hasPointerRay = false
         pointerLockedAerial = false
+    }
+
+    private fun applySetFastForward(enabled: Boolean) {
+        if (fastForwardEnabled == enabled) return
+        fastForwardEnabled = enabled
+        emitHudNow()
     }
 
     fun step(rawDt: Float) {
@@ -2850,19 +2805,18 @@ class GameSimulation(
             return
         }
 
+        val slowMoActive = slowMoTimer > 0f
         val timeScale =
-            if (slowMoTimer > 0f) {
+            if (slowMoActive) {
                 slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
                 0.30f
             } else {
                 1.0f
             }
-        val dt = clamped * timeScale
+        val baseDt = clamped * timeScale
 
-        worldTime += dt
         flashClockSec += clamped
         updateAtmosphere(clamped)
-        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
 
         if (reducedMotionEnabled) {
             cameraShake = 0f
@@ -2874,14 +2828,18 @@ class GameSimulation(
         siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
 
         if (phase == GamePhase.TITLE) {
-            stepTitleAttract(dt)
-            updateVfx(dt)
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+            stepTitleAttract(baseDt)
+            updateVfx(baseDt)
             return
         }
 
         if (phase == GamePhase.RAID_INTRO) {
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
             stepRaidIntro(clamped)
-            updateVfx(dt)
+            updateVfx(baseDt)
             hudEmitAccumulator += clamped
             if (hudEmitAccumulator >= 0.05f) {
                 hudEmitAccumulator = 0f
@@ -2891,11 +2849,45 @@ class GameSimulation(
         }
 
         if (phase == GamePhase.GAME_OVER) {
-            updateVfx(dt)
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+            updateVfx(baseDt)
             return
         }
 
         // === ACTIVE GAMEPLAY ===
+        // Wall-clock HUD banner & notice timers remain on clamped frame time for readability
+        if (waveBannerTimer > 0f) {
+            waveBannerTimer -= clamped
+            if (waveBannerTimer <= 0f) waveBannerText = null
+        }
+        if (calloutTimer > 0f) {
+            calloutTimer -= clamped
+            if (calloutTimer <= 0f) calloutBanner = null
+        }
+        if (chargingNoticeTimer > 0f) {
+            chargingNoticeTimer -= clamped
+            if (chargingNoticeTimer <= 0f) chargingNotice = null
+        }
+
+        val substeps = if (!slowMoActive && fastForwardEnabled) 2 else 1
+        for (substepIndex in 0 until substeps) {
+            if (phase != GamePhase.PLAYING) break
+            if (substepIndex > 0 && slowMoTimer > 0f) break
+            stepActiveGameplaySubstep(baseDt)
+        }
+
+        hudEmitAccumulator += clamped
+        if (hudEmitAccumulator >= 0.05f) {
+            hudEmitAccumulator = 0f
+            emitHudNow()
+        }
+    }
+
+    private fun stepActiveGameplaySubstep(dt: Float) {
+        worldTime += dt
+        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+
         weaponController.step(dt)
         if (baseTransformProgress < 1f || baseUpgradePulse > 0f) {
             baseTransformProgress = (baseTransformProgress + dt * 1.45f).coerceAtMost(1f)
@@ -2918,27 +2910,15 @@ class GameSimulation(
                 showCallout("${nextPhase.shortBadge} • ${nextPhase.displayName}")
             }
         }
-        if (waveBannerTimer > 0f) {
-            waveBannerTimer -= clamped
-            if (waveBannerTimer <= 0f) waveBannerText = null
-        }
-        if (calloutTimer > 0f) {
-            calloutTimer -= clamped
-            if (calloutTimer <= 0f) calloutBanner = null
-        }
-        if (chargingNoticeTimer > 0f) {
-            chargingNoticeTimer -= clamped
-            if (chargingNoticeTimer <= 0f) chargingNotice = null
-        }
         if (comboTimer > 0f) {
-            comboTimer -= clamped
+            comboTimer -= dt
             if (comboTimer <= 0f) {
                 combo = 0
                 nextOverdriveCombo = OVERDRIVE_COMBO_STEP
             }
         }
         if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            overdriveTimer = (overdriveTimer - dt).coerceAtLeast(0f)
             if (overdriveTimer == 0f) {
                 nextOverdriveCombo = combo + OVERDRIVE_COMBO_STEP
             }
@@ -3037,12 +3017,6 @@ class GameSimulation(
                     openUpgradeDraft()
                 }
             }
-        }
-
-        hudEmitAccumulator += clamped
-        if (hudEmitAccumulator >= 0.05f) {
-            hudEmitAccumulator = 0f
-            emitHudNow()
         }
     }
 
@@ -4876,6 +4850,17 @@ class GameSimulation(
         openUpgradeDraft()
     }
 
+    private fun applyStartNextStoryChapter(playRaidIntro: Boolean) {
+        val current = activeStoryChapter ?: return
+        val nextChapter = StoryCampaignCatalog.chapterForNumber(current.chapterNumber + 1) ?: return
+        applyStartNewRun(
+            forceOnboarding = false,
+            dailyOperation = null,
+            playRaidIntro = playRaidIntro,
+            storyChapterNumber = nextChapter.chapterNumber,
+        )
+    }
+
     @VisibleForTesting
     internal fun triggerGameOverForTest() {
         triggerGameOver()
@@ -5656,6 +5641,7 @@ class GameSimulation(
                 strongholdTier = settlementBonuses.strongholdTier.tierNumber,
                 terraformingPercent = settlementBonuses.terraformingPercent,
                 settlementTotalUpgrades = settlementBonuses.totalUpgrades,
+                combatSpeedMultiplier = if (fastForwardEnabled) 2.0f else 1.0f,
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)

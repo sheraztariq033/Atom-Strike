@@ -1,6 +1,8 @@
 package com.example
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
@@ -13,8 +15,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,7 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -42,6 +50,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -82,13 +92,16 @@ import com.example.ui.OverwriteCheckpointDialog
 import com.example.ui.PauseConfirmAction
 import com.example.ui.PauseOverlay
 import com.example.ui.RaidIntroOverlay
+import com.example.ui.SettingsOverlay
 import com.example.ui.SettlementUpgradesOverlay
 import com.example.ui.ShopOverlay
 import com.example.ui.StoryChapterVictoryOverlay
-import com.example.ui.TacticalStatusBanner
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
+import com.example.ui.statusLiveRegion
+import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.AtomStrikeTheme
+import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
@@ -158,9 +171,19 @@ internal fun AtomStrikeScreen(
     val reducedMotion by viewModel.reducedMotionEnabled.collectAsStateWithLifecycle()
     val systemReducedMotion by viewModel.systemReducedMotion.collectAsStateWithLifecycle()
     val graphicsErrorVisible by viewModel.graphicsErrorVisible.collectAsStateWithLifecycle()
+    val graphicsSafeMode by viewModel.graphicsSafeMode.collectAsStateWithLifecycle()
+    val storageBootstrapError by viewModel.storageBootstrapError.collectAsStateWithLifecycle()
+    val storageSynced by viewModel.storageSynced.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalActivity.current
+    val context = LocalContext.current
+    val copyDiagnostics: () -> Unit = {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(
+            ClipData.newPlainText("Atom Strike Diagnostics", viewModel.buildDiagnosticsReport()),
+        )
+    }
 
     SyncPhaseOrientation(phase = route.phase)
 
@@ -191,6 +214,12 @@ internal fun AtomStrikeScreen(
     // Sync Armory live 3D close-up camera mode
     LaunchedEffect(activeModal, glView) {
         glView?.renderer?.armoryShowcaseActive = (activeModal == ActiveModal.ARMORY)
+    }
+
+    LaunchedEffect(graphicsSafeMode) {
+        if (graphicsSafeMode) {
+            glView = null
+        }
     }
 
     // Lifecycle binding for GLSurfaceView & auto-pause on background
@@ -272,8 +301,8 @@ internal fun AtomStrikeScreen(
                     .fillMaxSize()
                     .background(ObsidianBackdrop),
         ) {
-            // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame)
-            if (mountGlView && glMounted) {
+            // Real-time OpenGL ES 3.0 3D PBR Battlefield Viewport (mounted cleanly post-first-frame; skipped in Safe Mode)
+            if (mountGlView && glMounted && !graphicsSafeMode) {
                 key(glMountGeneration) {
                     AndroidView(
                         factory = { ctx ->
@@ -338,6 +367,7 @@ internal fun AtomStrikeScreen(
                                 onOpenShop = viewModel::openShop,
                                 onOpenCodex = viewModel::openCodex,
                                 onOpenLeaderboard = viewModel::openLeaderboard,
+                                onOpenSettings = viewModel::openSettings,
                                 onToggleSfx = viewModel::toggleSfx,
                                 onToggleHaptics = viewModel::toggleHaptics,
                                 onToggleReducedMotion = viewModel::toggleReducedMotion,
@@ -385,6 +415,7 @@ internal fun AtomStrikeScreen(
                                 onClaimStreak = viewModel::claimStreakReward,
                                 onClaimContract = viewModel::claimContractReward,
                                 onLaunchDailyOp = viewModel::requestLaunchDailyOperation,
+                                onOpenHangar = viewModel::openArmory,
                                 onClose = viewModel::closeModal,
                             )
                         }
@@ -458,6 +489,29 @@ internal fun AtomStrikeScreen(
                                 onClose = viewModel::closeModal,
                             )
                         }
+
+                        ActiveModal.SETTINGS -> {
+                            SettingsOverlay(
+                                sfxEnabled = profile.sfxEnabled,
+                                sfxVolume = profile.sfxVolume,
+                                hapticsEnabled = profile.hapticsEnabled,
+                                reducedFlashAndShake = profile.reducedFlashAndShake,
+                                reducedMotionEnabled = isReducedMotion,
+                                systemReducedMotion = systemReducedMotion,
+                                graphicsSafeMode = graphicsSafeMode,
+                                storageSynced = storageSynced && storageBootstrapError == null,
+                                onToggleSfx = viewModel::toggleSfx,
+                                onSfxVolumeChange = viewModel::previewSfxVolume,
+                                onSfxVolumeChangeFinished = viewModel::setSfxVolume,
+                                onToggleHaptics = viewModel::toggleHaptics,
+                                onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
+                                onToggleReducedMotion = viewModel::toggleReducedMotion,
+                                onToggleGraphicsSafeMode = viewModel::toggleGraphicsSafeMode,
+                                onCopyDiagnostics = copyDiagnostics,
+                                onReplayTraining = viewModel::replayTraining,
+                                onClose = viewModel::closeModal,
+                            )
+                        }
                     }
                 }
 
@@ -476,6 +530,7 @@ internal fun AtomStrikeScreen(
                         isPaused = route.phase == GamePhase.PAUSED,
                         onPause = viewModel::togglePause,
                         onToggleSfx = viewModel::toggleSfx,
+                        onToggleFastForward = viewModel::toggleFastForward,
                         onFireSuperweapon = viewModel::fireSuperweapon,
                         onSelectWarhead = viewModel::selectWarhead,
                         pauseButtonFocusRequester = combatPauseFocusRequester,
@@ -503,6 +558,7 @@ internal fun AtomStrikeScreen(
                                 reducedMotionEnabled = isReducedMotion,
                                 systemReducedMotion = systemReducedMotion,
                                 joystickControlEnabled = profile.joystickControlEnabled,
+                                fastForwardEnabled = profile.fastForwardEnabled,
                                 pendingAction = pauseConfirmAction,
                                 onPendingActionChange = { pauseConfirmAction = it },
                                 onToggleSfx = viewModel::toggleSfx,
@@ -512,11 +568,35 @@ internal fun AtomStrikeScreen(
                                 onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
                                 onToggleReducedMotion = viewModel::toggleReducedMotion,
                                 onToggleJoystickControl = viewModel::toggleJoystickControl,
+                                onToggleFastForward = viewModel::toggleFastForward,
                                 onOpenCodex = viewModel::openCodex,
                                 onResume = viewModel::togglePause,
                                 onRestart = viewModel::restartCurrentRun,
                                 onReturnMenu = viewModel::returnToMenu,
                                 onReplayTraining = viewModel::replayTraining,
+                                onOpenSettings = viewModel::openSettings,
+                            )
+                        }
+                        if (activeModal == ActiveModal.SETTINGS) {
+                            SettingsOverlay(
+                                sfxEnabled = profile.sfxEnabled,
+                                sfxVolume = profile.sfxVolume,
+                                hapticsEnabled = profile.hapticsEnabled,
+                                reducedFlashAndShake = profile.reducedFlashAndShake,
+                                reducedMotionEnabled = isReducedMotion,
+                                systemReducedMotion = systemReducedMotion,
+                                graphicsSafeMode = graphicsSafeMode,
+                                storageSynced = storageSynced && storageBootstrapError == null,
+                                onToggleSfx = viewModel::toggleSfx,
+                                onSfxVolumeChange = viewModel::previewSfxVolume,
+                                onSfxVolumeChangeFinished = viewModel::setSfxVolume,
+                                onToggleHaptics = viewModel::toggleHaptics,
+                                onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
+                                onToggleReducedMotion = viewModel::toggleReducedMotion,
+                                onToggleGraphicsSafeMode = viewModel::toggleGraphicsSafeMode,
+                                onCopyDiagnostics = copyDiagnostics,
+                                onReplayTraining = viewModel::replayTraining,
+                                onClose = viewModel::closeModal,
                             )
                         }
                     }
@@ -562,6 +642,7 @@ internal fun AtomStrikeScreen(
                         onRestart = viewModel::restartCurrentRun,
                         onOpenArmory = viewModel::openArmoryFromGameOver,
                         onOpenDailyOps = viewModel::openDailyOpsFromGameOver,
+                        onOpenShop = viewModel::openShop,
                         onReturnMenu = viewModel::returnToMenu,
                         removeAdsOwned = monetization.removeAdsOwned,
                         debriefDoubledRunId = debriefDoubledRunId,
@@ -574,19 +655,38 @@ internal fun AtomStrikeScreen(
                 }
             }
 
-            if (graphicsErrorVisible) {
-                GraphicsRecoveryBanner(
-                    onRetry = {
-                        viewModel.clearGraphicsError()
-                        glView = null
-                        glMountGeneration += 1
-                    },
+            if (graphicsErrorVisible || storageBootstrapError != null) {
+                Column(
                     modifier =
                         Modifier
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (storageBootstrapError != null) {
+                        StorageRecoveryBanner(
+                            onRetry = viewModel::retryBootstrap,
+                            onDismiss = viewModel::dismissStorageBootstrapError,
+                        )
+                    }
+                    if (graphicsErrorVisible) {
+                        GraphicsRecoveryBanner(
+                            onRetry = {
+                                viewModel.setGraphicsSafeMode(false)
+                                viewModel.clearGraphicsError()
+                                glView = null
+                                glMountGeneration += 1
+                            },
+                            onEnableSafeMode = {
+                                viewModel.setGraphicsSafeMode(true)
+                                glView = null
+                            },
+                            onCopyDiagnostics = copyDiagnostics,
+                            onDismiss = viewModel::dismissGraphicsError,
+                        )
+                    }
+                }
             }
 
             val checkpointToOverwrite = savedCheckpoint
@@ -603,45 +703,170 @@ internal fun AtomStrikeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GraphicsRecoveryBanner(
+internal fun StorageRecoveryBanner(
     onRetry: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TacticalStatusBanner(
-        title = "Display issue detected",
-        message = "3D graphics couldn't load properly. Tap Retry to reload the battlefield.",
-        isError = true,
+    Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .testTag("graphics_recovery_banner"),
-        containerColor = CarbonElevated,
-        border = BorderStroke(1.dp, SignalCrimson),
+                .statusLiveRegion(LiveRegionMode.Assertive)
+                .testTag("storage_recovery_banner"),
         shape = RoundedCornerShape(12.dp),
+        color = CarbonElevated,
+        border = BorderStroke(1.dp, OrdnanceAmber),
         tonalElevation = 6.dp,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        titleStyle = MaterialTheme.typography.titleSmall,
-        titleColor = HudTextPrimary,
-        messageStyle = MaterialTheme.typography.bodySmall,
-        messageColor = HudTextSecondary,
-        trailingAction = {
-            Button(
-                onClick = onRetry,
-                modifier = Modifier.testTag("graphics_recovery_retry_button"),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = OrdnanceAmber,
-                        contentColor = ObsidianBackdrop,
-                    ),
-            ) {
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Retry",
-                    fontWeight = FontWeight.Bold,
+                    text = stringResource(R.string.storage_recovery_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HudTextPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.storage_recovery_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HudTextSecondary,
                 )
             }
-        },
-    )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.testTag("storage_recovery_retry_button"),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = OrdnanceAmber,
+                            contentColor = ObsidianBackdrop,
+                        ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recovery_retry),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("storage_recovery_dismiss_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recovery_dismiss),
+                        color = HudTextSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun GraphicsRecoveryBanner(
+    onRetry: () -> Unit,
+    onEnableSafeMode: () -> Unit = {},
+    onCopyDiagnostics: () -> Unit = {},
+    onDismiss: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .statusLiveRegion(LiveRegionMode.Assertive)
+                .testTag("graphics_recovery_banner"),
+        shape = RoundedCornerShape(12.dp),
+        color = CarbonElevated,
+        border = BorderStroke(1.dp, SignalCrimson),
+        tonalElevation = 6.dp,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.graphics_recovery_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HudTextPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.graphics_recovery_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HudTextSecondary,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.testTag("graphics_recovery_retry_button"),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = OrdnanceAmber,
+                            contentColor = ObsidianBackdrop,
+                        ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recovery_retry),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onEnableSafeMode,
+                    modifier = Modifier.testTag("graphics_recovery_safe_mode_button"),
+                    border = BorderStroke(1.dp, AegisCyan),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recovery_safe_mode),
+                        color = AegisCyan,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onCopyDiagnostics,
+                    modifier = Modifier.testTag("graphics_recovery_diagnostics_button"),
+                    border = BorderStroke(1.dp, CarbonBorder),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recovery_copy_diagnostics),
+                        color = HudTextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("graphics_recovery_dismiss_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recovery_dismiss),
+                        color = HudTextSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -706,6 +931,7 @@ private fun CombatHudHost(
     isPaused: Boolean,
     onPause: () -> Unit,
     onToggleSfx: () -> Unit,
+    onToggleFastForward: () -> Unit = {},
     onFireSuperweapon: (SuperweaponType) -> Unit,
     onSelectWarhead: (WarheadMode) -> Unit,
     pauseButtonFocusRequester: FocusRequester? = null,
@@ -723,6 +949,7 @@ private fun CombatHudHost(
         sfxEnabled = sfxEnabled,
         onPause = onPause,
         onToggleSfx = onToggleSfx,
+        onToggleFastForward = onToggleFastForward,
         onFireSuperweapon = onFireSuperweapon,
         onSelectWarhead = onSelectWarhead,
         pauseButtonFocusRequester = pauseButtonFocusRequester,
@@ -783,6 +1010,7 @@ private fun GameOverHost(
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
     onOpenDailyOps: () -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onReturnMenu: () -> Unit,
     removeAdsOwned: Boolean = false,
     debriefDoubledRunId: String? = null,
@@ -801,6 +1029,7 @@ private fun GameOverHost(
         onRestart = onRestart,
         onOpenArmory = onOpenArmory,
         onOpenDailyOps = onOpenDailyOps,
+        onOpenShop = onOpenShop,
         onReturnMenu = onReturnMenu,
         removeAdsOwned = removeAdsOwned,
         debriefCoresDoubled = debriefDoubledRunId == hud.runId && hud.runId.isNotEmpty(),
@@ -923,6 +1152,7 @@ private fun PauseOverlayHost(
     reducedMotionEnabled: Boolean,
     systemReducedMotion: Boolean,
     joystickControlEnabled: Boolean,
+    fastForwardEnabled: Boolean = false,
     pendingAction: PauseConfirmAction?,
     onPendingActionChange: (PauseConfirmAction?) -> Unit,
     onToggleSfx: () -> Unit,
@@ -932,11 +1162,13 @@ private fun PauseOverlayHost(
     onToggleReducedFlashAndShake: () -> Unit,
     onToggleReducedMotion: () -> Unit,
     onToggleJoystickControl: () -> Unit,
-    onOpenCodex: () -> Unit,
+    onToggleFastForward: () -> Unit = {},
+    onOpenCodex: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
     onReplayTraining: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()
     PauseOverlay(
@@ -947,6 +1179,7 @@ private fun PauseOverlayHost(
         reducedMotionEnabled = reducedMotionEnabled,
         systemReducedMotion = systemReducedMotion,
         joystickControlEnabled = joystickControlEnabled,
+        fastForwardEnabled = fastForwardEnabled,
         wave = hud.wave,
         score = hud.score,
         kills = hud.kills,
@@ -967,12 +1200,14 @@ private fun PauseOverlayHost(
         onToggleHaptics = onToggleHaptics,
         onToggleReducedFlashAndShake = onToggleReducedFlashAndShake,
         onToggleReducedMotion = onToggleReducedMotion,
-        onOpenCodex = onOpenCodex,
         onToggleJoystickControl = onToggleJoystickControl,
+        onToggleFastForward = onToggleFastForward,
+        onOpenCodex = onOpenCodex,
         onResume = onResume,
         onRestart = onRestart,
         onReturnMenu = onReturnMenu,
         onReplayTraining = onReplayTraining,
+        onOpenSettings = onOpenSettings,
     )
 }
 

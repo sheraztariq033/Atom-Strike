@@ -124,6 +124,10 @@
     <string name="reduced_motion_label">Reduced Motion</string>
     <string name="reduced_motion_subtitle">Disables flashes, camera shake, and pulses</string>
     <string name="reduced_motion_system_active">Enabled by system Remove animations setting</string>
+    <string name="fast_forward_label">Fast Forward (2x)</string>
+    <string name="fast_forward_speed_1x">1X</string>
+    <string name="fast_forward_speed_2x">2X</string>
+    <string name="a11y_combat_speed_toggle">Combat speed</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
     <string name="modal_pane_maps">Cities and combat zones</string>
@@ -131,6 +135,7 @@
     <string name="modal_pane_codex">Tactical field intel</string>
     <string name="modal_pane_leaderboard">Local leaderboard</string>
     <string name="modal_pane_pause">Command paused</string>
+    <string name="modal_pane_settings">Settings</string>
     <string name="modal_pane_upgrade_draft">Silo upgrade protocol</string>
     <string name="modal_pane_game_over">Mission debrief</string>
     <string name="modal_pane_shop">Live supply shop</string>
@@ -154,6 +159,7 @@
     <string name="daily_ops_launch">LAUNCH DAILY OP</string>
     <string name="daily_ops_claim">CLAIM</string>
     <string name="daily_ops_claimed">CLAIMED</string>
+    <string name="open_hangar">OPEN HANGAR</string>
 
     <!-- Live Supply Shop & Rewarded Ads -->
     <string name="shop">SHOP</string>
@@ -266,6 +272,28 @@
     <string name="arsenal_nuke_badge">SUPERWEAPON • 220 CHARGE</string>
     <string name="arsenal_nuke_summary">Launches a high-arc strategic nuclear warhead that detonates in cinematic slow-motion, obliterating meteors, triggering every fuel depot, and dealing 640 area damage.</string>
     <string name="arsenal_nuke_stats">DAMAGE: 640 MASSIVE AOE • CLEARS METEOR STORMS</string>
+
+    <!-- Settings Modal & Recovery Banners -->
+    <string name="settings_title">SETTINGS</string>
+    <string name="settings_close_cd">Close settings</string>
+    <string name="settings_section_audio">AUDIO</string>
+    <string name="settings_section_accessibility">ACCESSIBILITY</string>
+    <string name="settings_section_support_system">SUPPORT &amp; SYSTEM</string>
+    <string name="settings_graphics_safe_mode_label">Graphics Safe Mode</string>
+    <string name="settings_graphics_safe_mode_subtitle">Disables 3D view if display issues persist</string>
+    <string name="settings_copy_diagnostics">COPY DIAGNOSTICS</string>
+    <string name="settings_diagnostics_copied">COPIED</string>
+    <string name="settings_storage_synced">Local Save Synced</string>
+    <string name="settings_storage_offline">Local Save Offline</string>
+    <string name="settings_version_status_format">Atom Strike v%1$s (%2$d) · %3$s</string>
+    <string name="storage_recovery_title">Local save unavailable</string>
+    <string name="storage_recovery_body">Career progress could not be loaded. Tap Retry to reconnect local storage.</string>
+    <string name="graphics_recovery_title">Display issue detected</string>
+    <string name="graphics_recovery_body">3D graphics couldn\'t load properly. Retry, switch to Safe Mode, or copy diagnostics.</string>
+    <string name="recovery_retry">Retry</string>
+    <string name="recovery_safe_mode">Safe Mode</string>
+    <string name="recovery_copy_diagnostics">Copy Diagnostics</string>
+    <string name="recovery_dismiss">Dismiss</string>
 
     <!-- Combat HUD Weapon Reload & Opt-in Joystick Controls -->
     <string name="joystick_controls_label">Joystick Controls</string>

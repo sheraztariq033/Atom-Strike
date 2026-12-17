@@ -137,6 +137,7 @@ class DailyOpsOverlayTest {
         var streakClaimed = false
         var claimedContractId: String? = null
         var launchedDailyOp = false
+        var openedHangar = false
         var closed = false
 
         composeRule.setContent {
@@ -151,6 +152,7 @@ class DailyOpsOverlayTest {
                     onClaimStreak = { streakClaimed = true },
                     onClaimContract = { claimedContractId = it },
                     onLaunchDailyOp = { launchedDailyOp = true },
+                    onOpenHangar = { openedHangar = true },
                     onClose = { closed = true },
                 )
             }
@@ -163,10 +165,18 @@ class DailyOpsOverlayTest {
 
         // Header & status assertions
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
+        composeRule.onNodeWithTag("daily_ops_alloy_pill").assertIsDisplayed()
         composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
+        composeRule
+            .onNodeWithTag("daily_ops_open_hangar_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(openedHangar)
+
         composeRule
             .onNodeWithTag("daily_ops_close_button")
             .assertIsDisplayed()
@@ -272,7 +282,7 @@ class DailyOpsOverlayTest {
     }
 
     @Test
-    fun armoryOverlay_displaysCreditsAndMilestoneBadges() {
+    fun armoryOverlay_displaysAlloyAndMilestoneBadges() {
         val profile =
             CareerProfile(
                 alloyBalance = 1_250,
