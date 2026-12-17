@@ -408,9 +408,10 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.shieldUpgradeRank)
                 assertEquals(0, profile.turretUpgradeRank)
                 assertEquals(0, profile.commandCredits)
-                assertEquals(0, profile.currentStreak)
-                assertEquals(0, profile.bestStreak)
-                assertEquals(-1L, profile.lastStreakEpochDay)
+                assertEquals(2, profile.currentStreak)
+                assertEquals(2, profile.bestStreak)
+                assertFalse(profile.joystickControlEnabled)
+                assertEquals(20_000L, profile.lastStreakEpochDay)
                 assertEquals(-1L, profile.lastStreakRewardClaimedEpochDay)
                 assertEquals(0, profile.completedContractsTotal)
                 assertEquals(0, profile.completedDailyOpsTotal)
@@ -625,7 +626,10 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.alloyBalance)
                 assertEquals(DefenseShip.VANGUARD_SILO, profile.selectedShip())
                 assertEquals(0, profile.commandCredits)
-                assertEquals(0, profile.currentStreak)
+                assertEquals(3, profile.currentStreak)
+                assertEquals(3, profile.bestStreak)
+                assertEquals(20_500L, profile.lastStreakEpochDay)
+                assertFalse(profile.joystickControlEnabled)
 
                 val cache = migratedDb.monetizationCacheDao().getCacheOnce()
                 assertNotNull(cache)
@@ -640,14 +644,16 @@ class AtomStrikeDatabaseMigrationTest {
         }
 
     @Test
-    fun migrateV11ToV12PreservesProfileAndDefaultsJoystickControlDisabled() =
+    fun migration11To12_mergesCommandCreditsIntoAlloyBalanceAndDefaultsJoystickDisabled() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val dbName = "migration_v11_to_v12_${System.nanoTime()}.db"
             context.deleteDatabase(dbName)
+
             val dbFile = context.getDatabasePath(dbName)
             dbFile.parentFile?.mkdirs()
 
+            // Create a version 11 database with non-zero alloyBalance and legacy commandCredits
             SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sqlite ->
                 sqlite.execSQL(
                     """
@@ -659,11 +665,11 @@ class AtomStrikeDatabaseMigrationTest {
                         `bossesDefeated` INTEGER NOT NULL,
                         `difficultyName` TEXT NOT NULL,
                         `skinName` TEXT NOT NULL,
-                        `mapName` TEXT NOT NULL
+                        `mapName` TEXT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL
                     )
                     """.trimIndent(),
                 )
-                sqlite.execSQL("ALTER TABLE `high_scores` ADD COLUMN `timestampMs` INTEGER NOT NULL DEFAULT 0")
                 sqlite.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `career_profile` (
@@ -808,10 +814,18 @@ class AtomStrikeDatabaseMigrationTest {
                         `completedContractsTotal`, `completedDailyOpsTotal`, `unlockedBadges`,
                         `highestStoryChapterUnlocked`, `completedStoryChaptersCsv`
                     ) VALUES (
-                        1, 512, 8, 16, 125000, 14, 'SOLAR_TITAN', 'OVERDRIVE', 'CAIRO',
-                        1, 1, 0, 20600, 50, 1, 5, 0.9, 0, 1,
-                        350, 'VANGUARD_SILO', 'VANGUARD_SILO', 2, 1, 2, 1, 1, 1,
-                        420, 4, 6, 20600, 20600, 9, 3, 'ACE', 4, '1,2,3'
+                        1, 500, 5, 12, 95000,
+                        10, 'DESERT_VANGUARD', 'HARDCORE', 'TOKYO',
+                        1, 1, 0,
+                        20500, 30, 0, 3,
+                        1.0, 0, 1,
+                        400, 'VANGUARD_SILO', 'VANGUARD_SILO',
+                        1, 1, 0,
+                        0, 0, 0,
+                        350, 4, 6,
+                        20554, 20554,
+                        5, 2, 'CONTRACT_HUNTER',
+                        1, ''
                     )
                     """.trimIndent(),
                 )
@@ -828,9 +842,11 @@ class AtomStrikeDatabaseMigrationTest {
             try {
                 val profile = migratedDb.careerProfileDao().getProfileOnce()
                 assertNotNull(profile)
-                assertEquals(512, profile!!.totalKills)
-                assertEquals(4, profile.highestStoryChapterUnlocked)
-                assertEquals("1,2,3", profile.completedStoryChaptersCsv)
+                assertEquals(750, profile!!.alloyBalance)
+                assertEquals(0, profile.commandCredits)
+                assertEquals(500, profile.totalKills)
+                assertEquals(4, profile.currentStreak)
+                assertEquals("CONTRACT_HUNTER", profile.unlockedBadges)
                 assertFalse(profile.joystickControlEnabled)
 
                 migratedDb.careerProfileDao().updateJoystickControlEnabled(true)

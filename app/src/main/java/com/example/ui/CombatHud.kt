@@ -106,6 +106,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SuperweaponType
 import com.example.data.WarheadMode
+import com.example.game.DeniedFireReason
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.game.OnboardingUiState
@@ -147,12 +148,14 @@ fun CombatHud(
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
     joystickControlEnabled: Boolean = false,
+    reducedFlashAndShake: Boolean = false,
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null,
 ) {
     val fmt = rememberIntegerFormatter()
     val reducedMotion = LocalReducedMotion.current
     val freezePulses = reducedMotion || isPaused || hud.phase == GamePhase.PAUSED
+    val suppressDeniedFlash = freezePulses || reducedFlashAndShake
 
     Box(modifier = Modifier.fillMaxSize()) {
         // =========================================================================
@@ -209,6 +212,13 @@ fun CombatHud(
                             color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f),
                         ),
                 ) {
+                    val isStoryWaveProgress = hud.storyChapterNumber != null && hud.storyChapterTargetWaves != null
+                    val waveLabel =
+                        if (isStoryWaveProgress) {
+                            "CH ${hud.storyChapterNumber} · WAVE ${hud.wave}/${hud.storyChapterTargetWaves}"
+                        } else {
+                            stringResource(R.string.wave_format, hud.wave)
+                        }
                     Column(
                         modifier =
                             Modifier
@@ -221,8 +231,8 @@ fun CombatHud(
                                         Modifier.fillMaxWidth()
                                     } else {
                                         Modifier
-                                            .width(vitalsWidth)
-                                            .widthIn(min = 164.dp, max = 214.dp)
+                                            .width(if (isStoryWaveProgress) (vitalsWidth + 32.dp) else vitalsWidth)
+                                            .widthIn(min = 164.dp, max = if (isStoryWaveProgress) 252.dp else 214.dp)
                                     },
                                 ).padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -233,11 +243,18 @@ fun CombatHud(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = stringResource(R.string.wave_format, hud.wave),
-                                style = MaterialTheme.typography.titleMedium,
+                                text = waveLabel,
+                                style =
+                                    if (isStoryWaveProgress) {
+                                        MaterialTheme.typography.titleSmall
+                                    } else {
+                                        MaterialTheme.typography.titleMedium
+                                    },
                                 color = OrdnanceAmber,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("hud_wave_label"),
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
@@ -793,6 +810,14 @@ fun CombatHud(
                     reloadPulseActive = false
                 }
             }
+            var deniedFirePulseActive by remember { mutableStateOf(false) }
+            LaunchedEffect(hud.deniedFireSeq) {
+                if (hud.deniedFireSeq > 0) {
+                    deniedFirePulseActive = true
+                    delay(if (suppressDeniedFlash) 320L else 240L)
+                    deniedFirePulseActive = false
+                }
+            }
             val highlightReloadStrip = reloadPulseActive || hud.bufferedFireActive
             Row(
                 modifier =
@@ -831,6 +856,26 @@ fun CombatHud(
                     }
 
                     val weapon = hud.weaponState
+                    val deniedAccent =
+                        when {
+                            hud.deniedFireReason == DeniedFireReason.OVERHEATED || weapon.isOverheated -> SignalCrimson
+                            hud.deniedFireReason == DeniedFireReason.RELOADING || weapon.isReloading -> OrdnanceAmber
+                            else -> OrdnanceAmber
+                        }
+                    val telemetryBackground =
+                        if (deniedFirePulseActive && !suppressDeniedFlash) {
+                            deniedAccent.copy(alpha = 0.24f)
+                        } else {
+                            CarbonGlass
+                        }
+                    val telemetryBorderWidth = if (deniedFirePulseActive) 2.dp else 1.dp
+                    val telemetryBorderColor =
+                        when {
+                            deniedFirePulseActive -> deniedAccent
+                            weapon.isOverheated -> SignalCrimson
+                            weapon.isReloading -> OrdnanceAmber
+                            else -> CarbonBorder
+                        }
                     if (joystickControlEnabled) {
                         AimJoystickControl(
                             accentColor = activeAccent,
@@ -838,6 +883,9 @@ fun CombatHud(
                             isReloading = weapon.isReloading,
                             onAimChanged = onJoystickAim,
                             onFireTap = onFireAtCurrentAim,
+                            orbitalLaserActive = hud.orbitalLaserActive,
+                            deniedFirePulse = deniedFirePulseActive,
+                            reducedMotion = suppressDeniedFlash,
                         )
                     }
 
@@ -931,16 +979,21 @@ fun CombatHud(
                                                 role = Role.Button,
                                                 onClick = onReloadWeapon,
                                             ),
-                                    color = CarbonElevated.copy(alpha = 0.9f),
+                                    color = if (deniedFirePulseActive) telemetryBackground else CarbonElevated.copy(alpha = 0.9f),
                                     shape = RoundedCornerShape(8.dp),
                                     border =
                                         BorderStroke(
-                                            width = if (weapon.isOverheated || weapon.isReloading) 1.5.dp else 1.dp,
+                                            width =
+                                                when {
+                                                    deniedFirePulseActive -> telemetryBorderWidth
+                                                    weapon.isOverheated || weapon.isReloading -> 1.5.dp
+                                                    else -> 1.dp
+                                                },
                                             color =
-                                                if (weapon.isOverheated || weapon.isReloading) {
-                                                    reloadAccent
-                                                } else {
-                                                    CarbonBorder
+                                                when {
+                                                    deniedFirePulseActive -> telemetryBorderColor
+                                                    weapon.isOverheated || weapon.isReloading -> reloadAccent
+                                                    else -> CarbonBorder
                                                 },
                                         ),
                                 ) {
