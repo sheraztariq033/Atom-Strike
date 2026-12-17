@@ -44,6 +44,7 @@ import com.example.monetization.FeedbackRecoveryAction
 import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
 import com.example.monetization.RewardOutcome
 import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.CancellationException
@@ -864,7 +865,12 @@ class GameViewModel internal constructor(
     ) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
-            monetizationGateway.purchaseProduct(activity, productId)
+            val outcome = monetizationGateway.purchaseProduct(activity, productId)
+            if (outcome is PurchaseOutcome.Verified && outcome.alloyGranted > 0) {
+                val updatedProfile = repository.grantPurchasedAlloy(outcome.alloyGranted)
+                _careerProfile.value = updatedProfile
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
+            }
         }
     }
 
@@ -1226,7 +1232,6 @@ class GameViewModel internal constructor(
             repository.setJoystickControlEnabled(next)
         }
     }
-
     fun togglePause() {
         if (simulation.phase == GamePhase.PLAYING || simulation.phase == GamePhase.UPGRADE_DRAFT) {
             soundEngine.stopCombatStreams()

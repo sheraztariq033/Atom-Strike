@@ -426,4 +426,19 @@ class GameRepositoryTest {
             repository.setJoystickControlEnabled(false)
             assertFalse(profileDao.getProfileOnce()!!.joystickControlEnabled)
         }
+
+    @Test
+    fun grantPurchasedAlloy_incrementsAlloyBalance() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
+
+            val updated = repository.grantPurchasedAlloy(500)
+            assertEquals(500, updated.alloyBalance)
+            assertEquals(500, profileDao.getProfileOnce()!!.alloyBalance)
+
+            val ignored = repository.grantPurchasedAlloy(0)
+            assertEquals(500, ignored.alloyBalance)
+        }
 }

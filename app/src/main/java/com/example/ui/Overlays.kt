@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material.icons.filled.Warning
@@ -3981,6 +3982,7 @@ fun GameOverOverlay(
     onRestart: () -> Unit,
     onOpenArmory: (SiloSkin?) -> Unit,
     onOpenDailyOps: () -> Unit = {},
+    onOpenShop: () -> Unit = {},
     onReturnMenu: () -> Unit,
     cloudOwnedSkins: Set<String> = emptySet(),
     removeAdsOwned: Boolean = false,
@@ -4845,6 +4847,21 @@ fun GameOverOverlay(
                             redeployButton(Modifier.fillMaxWidth(), 18.dp)
                             if (expandedFontScale) {
                                 armoryButton(Modifier.fillMaxWidth(), 12.dp)
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.shop),
+                                    onClick = onOpenShop,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("gameover_shop_button"),
+                                    icon = Icons.Filled.Storefront,
+                                    iconSize = 16.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, PrototypeGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                )
                                 returnMenuButton(Modifier.fillMaxWidth(), 12.dp)
                             } else {
                                 Row(
@@ -4852,8 +4869,23 @@ fun GameOverOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     armoryButton(Modifier.weight(1f), 12.dp)
-                                    returnMenuButton(Modifier.weight(1f), 12.dp)
+                                    ScalableOutlinedActionButton(
+                                        text = stringResource(R.string.shop),
+                                        onClick = onOpenShop,
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .testTag("gameover_shop_button"),
+                                        icon = Icons.Filled.Storefront,
+                                        iconSize = 16.dp,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, PrototypeGold),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                        textStyle = MaterialTheme.typography.labelLarge,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    )
                                 }
+                                returnMenuButton(Modifier.fillMaxWidth(), 12.dp)
                             }
                         }
                     } else {
@@ -4874,6 +4906,18 @@ fun GameOverOverlay(
                                 doubleCoresButton?.invoke(Modifier)
                                 redeployButton(Modifier, 18.dp)
                                 armoryButton(Modifier, 16.dp)
+                                ScalableOutlinedActionButton(
+                                    text = stringResource(R.string.shop),
+                                    onClick = onOpenShop,
+                                    modifier = Modifier.testTag("gameover_shop_button"),
+                                    icon = Icons.Filled.Storefront,
+                                    iconSize = 16.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, PrototypeGold),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrototypeGold),
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                )
                             }
                             returnMenuButton(Modifier, 16.dp)
                         }

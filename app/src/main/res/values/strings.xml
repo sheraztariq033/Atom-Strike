@@ -159,6 +159,7 @@
     <string name="daily_ops_launch">LAUNCH DAILY OP</string>
     <string name="daily_ops_claim">CLAIM</string>
     <string name="daily_ops_claimed">CLAIMED</string>
+    <string name="open_hangar">OPEN HANGAR</string>
 
     <!-- Live Supply Shop & Rewarded Ads -->
     <string name="shop">SHOP</string>

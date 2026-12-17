@@ -358,7 +358,7 @@ fun ShopOverlay(
                             val isItemOwned =
                                 when {
                                     item.grantsRemoveAds && state.removeAdsOwned -> true
-                                    item.currency == ShopPurchaseCurrency.ATOM_CORES && isSkinUnlocked -> true
+                                    item.currency == ShopPurchaseCurrency.ATOM_CORES && matchingSkin != null && isSkinUnlocked -> true
                                     else -> false
                                 }
 
@@ -1150,6 +1150,36 @@ private fun ShopCatalogCard(
                                         text = badge,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isBonus) SupplyEmerald else HudTextSecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ShopTab.SUPPLIES -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = null,
+                                tint = if (item.isCyanAccent) AegisCyan else ShopAmberPrimary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            item.badgeText?.let { badge ->
+                                Surface(
+                                    color = Color.Transparent,
+                                    shape = RoundedCornerShape(4.dp),
+                                    border = BorderStroke(1.dp, if (item.isCyanAccent) AegisCyan else SupplyEmerald),
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (item.isCyanAccent) AegisCyan else SupplyEmerald,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )

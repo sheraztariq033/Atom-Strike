@@ -666,6 +666,8 @@ open class GameRepository(
             }
         }
 
+    open suspend fun grantPurchasedAlloy(alloyDelta: Int): CareerProfile = grantAlloy(alloyDelta)
+
     open suspend fun recordCompletedRun(
         score: Int,
         waveReached: Int,
