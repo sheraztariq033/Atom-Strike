@@ -252,6 +252,21 @@ data class SuperweaponChargingNotice(
     val percent: Int,
 )
 
+data class WavePreviewEnemyCount(
+    val archetype: EnemyArchetype,
+    val count: Int,
+)
+
+data class WavePreviewSummary(
+    val waveNumber: Int,
+    val enemyCounts: List<WavePreviewEnemyCount> = emptyList(),
+    val totalEnemyCount: Int = 0,
+    val hasAerial: Boolean = false,
+    val hasArmored: Boolean = false,
+    val isBossWave: Boolean = false,
+    val bossName: String? = null,
+)
+
 data class GameHudState(
     val phase: GamePhase = GamePhase.TITLE,
     val wave: Int = 1,
@@ -318,6 +333,7 @@ data class GameHudState(
     val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList(),
+    val nextWavePreview: WavePreviewSummary? = null,
     val weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON,
     val weaponState: WeaponSystemState = WeaponSystemState(),
     val modularBase: ModularBaseState = ModularBaseState(),
@@ -333,6 +349,7 @@ data class GameHudState(
     val strongholdTier: Int = 1,
     val terraformingPercent: Int = 0,
     val settlementTotalUpgrades: Int = 0,
+    val combatSpeedMultiplier: Float = 1.0f,
 )
 
 class EnemyUnit(
@@ -462,6 +479,20 @@ class CanyonProp(
     val kind: PropKind,
     val accentVariant: Int = 0,
 )
+
+internal inline fun MutableList<CanyonProp>.addTerrainProp(
+    x: Float,
+    z: Float,
+    sx: Float,
+    sy: Float,
+    sz: Float,
+    yaw: Float,
+    kind: PropKind,
+    variant: Int = 0,
+    heightAt: (Float, Float) -> Float,
+) {
+    add(CanyonProp(x, heightAt(x, z), z, sx, sy, sz, yaw, kind, variant))
+}
 
 class MeteorStrike(
     val id: Int,

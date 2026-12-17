@@ -35,6 +35,7 @@ class TitleOverlayTest {
         var openedArmory = false
         var openedCodex = false
         var openedLeaderboard = false
+        var openedSettings = false
         var startedGame = false
 
         val profile =
@@ -58,6 +59,7 @@ class TitleOverlayTest {
                     onOpenArmory = { openedArmory = true },
                     onOpenCodex = { openedCodex = true },
                     onOpenLeaderboard = { openedLeaderboard = true },
+                    onOpenSettings = { openedSettings = true },
                     onToggleSfx = {},
                     onToggleHaptics = {},
                 )
@@ -87,16 +89,18 @@ class TitleOverlayTest {
         composeRule.onNodeWithText("CHANGE ▸").assertIsDisplayed()
         composeRule.onNodeWithTag("maps_button").assertDoesNotExist()
 
-        // Three equal-width dock navigation buttons + PLAY NOW CTA
+        // Three equal-width dock navigation buttons + PLAY NOW CTA + Settings gear button
         composeRule.onNodeWithTag("armory_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("codex_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_settings_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().performClick()
 
         assertTrue(openedMaps)
         assertTrue(openedArmory)
         assertTrue(openedCodex)
         assertTrue(openedLeaderboard)
+        assertTrue(openedSettings)
         assertTrue(startedGame)
     }
 }

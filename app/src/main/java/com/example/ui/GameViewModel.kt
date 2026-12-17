@@ -3,9 +3,11 @@ package com.example.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.audio.ProceduralSoundEngine
 import com.example.audio.SoundEffect
 import com.example.data.AtomStrikeDatabase
@@ -42,12 +44,14 @@ import com.example.monetization.FeedbackRecoveryAction
 import com.example.monetization.MonetizationFeedbackChannel
 import com.example.monetization.MonetizationGateway
 import com.example.monetization.MonetizationUiState
+import com.example.monetization.PurchaseOutcome
 import com.example.monetization.RewardOutcome
 import com.example.monetization.RewardedPlacement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +73,7 @@ enum class ActiveModal {
     CODEX,
     LEADERBOARD,
     DAILY_OPS,
+    SETTINGS,
 }
 
 sealed interface PendingRunLaunch {
@@ -191,6 +196,20 @@ class GameViewModel internal constructor(
     private val _graphicsErrorVisible = MutableStateFlow(false)
     val graphicsErrorVisible: StateFlow<Boolean> = _graphicsErrorVisible.asStateFlow()
 
+    private val _graphicsSafeMode = MutableStateFlow(false)
+    val graphicsSafeMode: StateFlow<Boolean> = _graphicsSafeMode.asStateFlow()
+
+    private val _storageBootstrapError = MutableStateFlow<String?>(null)
+    val storageBootstrapError: StateFlow<String?> = _storageBootstrapError.asStateFlow()
+
+    private val _storageSynced = MutableStateFlow(false)
+    val storageSynced: StateFlow<Boolean> = _storageSynced.asStateFlow()
+
+    private var bootstrapJob: Job? = null
+
+    @Volatile
+    private var collectorsStarted = false
+
     private val _settlements =
         MutableStateFlow(
             BattleMap.entries.associateWith { map ->
@@ -211,86 +230,112 @@ class GameViewModel internal constructor(
         simulation.listener = this
         simulation.setReducedMotion(_reducedMotionEnabled.value)
         // Defer Room DB bootstrap onto IO after Frame 0 commits so startup never stalls SurfaceSyncGroup
-        viewModelScope.launch(ioDispatcher) {
-            if (bootstrapDelayMs > 0L) {
-                delay(bootstrapDelayMs)
-            }
-            val sync =
-                try {
-                    repository.ensureDailyStateSynced()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to initialize daily state and career profile", e)
-                    return@launch
+        bootstrapStorage(initialDelayMs = bootstrapDelayMs)
+    }
+
+    private fun bootstrapStorage(initialDelayMs: Long = 0L) {
+        if (bootstrapJob?.isActive == true) return
+        bootstrapJob =
+            viewModelScope.launch(ioDispatcher) {
+                _storageBootstrapError.value = null
+                if (initialDelayMs > 0L) {
+                    delay(initialDelayMs)
                 }
-            _todayEpochDay.value = sync.epochDay
-            _careerProfile.value = sync.profile
-            _dailyContracts.value = sync.contracts
-            _dailyOperation.value = sync.operation
-            syncProfileToEngine(sync.profile)
-            runCatching { repository.ensureSettlementsInitialized() }
-            launch {
-                repository.settlements
-                    .catch { e -> Log.e(TAG, "Failed to observe settlements", e) }
-                    .collect { list ->
-                        if (list.isNotEmpty()) {
-                            val mapped = list.associateBy { BattleMap.fromSavedName(it.mapName) }
-                            _settlements.value = mapped
-                            syncActiveSettlementBonuses(_screenRouteState.value.selectedMap, mapped)
-                        }
+                val sync =
+                    try {
+                        repository.ensureDailyStateSynced()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to initialize daily state and career profile", e)
+                        _storageBootstrapError.value = e.message?.takeIf { it.isNotBlank() } ?: "Unable to load local save data."
+                        return@launch
                     }
+                _storageBootstrapError.value = null
+                _storageSynced.value = true
+                _todayEpochDay.value = sync.epochDay
+                _careerProfile.value = sync.profile
+                _dailyContracts.value = sync.contracts
+                _dailyOperation.value = sync.operation
+                syncProfileToEngine(sync.profile)
+                runCatching { repository.ensureSettlementsInitialized() }
+                if (!collectorsStarted) {
+                    collectorsStarted = true
+                    startStorageCollectors()
+                }
             }
-            launch {
-                repository.careerProfile
-                    .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
-                    .collect { profile ->
-                        _careerProfile.value = profile
-                        syncProfileToEngine(profile)
+    }
+
+    private fun startStorageCollectors() {
+        viewModelScope.launch(ioDispatcher) {
+            repository.settlements
+                .catch { e -> Log.e(TAG, "Failed to observe settlements", e) }
+                .collect { list ->
+                    if (list.isNotEmpty()) {
+                        val mapped = list.associateBy { BattleMap.fromSavedName(it.mapName) }
+                        _settlements.value = mapped
+                        syncActiveSettlementBonuses(_screenRouteState.value.selectedMap, mapped)
                     }
-            }
-            launch {
-                observeLeaderboardScores()
-            }
-            launch {
-                monetizationGateway.uiState
-                    .catch { e -> Log.e(TAG, "Failed to observe monetization state", e) }
-                    .collect { state ->
-                        _monetizationState.value = state
-                    }
-            }
-            launch {
-                repository.savedCheckpoint
-                    .catch { e -> Log.e(TAG, "Failed to observe saved checkpoint", e) }
-                    .collect { checkpoint ->
-                        _savedCheckpoint.value = checkpoint
-                    }
-            }
-            launch {
-                repository.activeEpochDay
-                    .collect { day ->
-                        _todayEpochDay.value = day
-                    }
-            }
-            launch {
-                repository.dailyContracts
-                    .catch { e -> Log.e(TAG, "Failed to observe daily contracts", e) }
-                    .collect { contracts ->
-                        if (contracts.isNotEmpty()) {
-                            _dailyContracts.value = contracts
-                        }
-                    }
-            }
-            launch {
-                repository.dailyOperation
-                    .catch { e -> Log.e(TAG, "Failed to observe daily operation", e) }
-                    .collect { op ->
-                        if (op != null) {
-                            _dailyOperation.value = op
-                        }
-                    }
-            }
+                }
         }
+        viewModelScope.launch(ioDispatcher) {
+            repository.careerProfile
+                .catch { e -> Log.e(TAG, "Failed to observe career profile", e) }
+                .collect { profile ->
+                    _careerProfile.value = profile
+                    syncProfileToEngine(profile)
+                }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            observeLeaderboardScores()
+        }
+        viewModelScope.launch(ioDispatcher) {
+            monetizationGateway.uiState
+                .catch { e -> Log.e(TAG, "Failed to observe monetization state", e) }
+                .collect { state ->
+                    _monetizationState.value = state
+                }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            repository.savedCheckpoint
+                .catch { e -> Log.e(TAG, "Failed to observe saved checkpoint", e) }
+                .collect { checkpoint ->
+                    _savedCheckpoint.value = checkpoint
+                }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            repository.activeEpochDay
+                .collect { day ->
+                    _todayEpochDay.value = day
+                }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            repository.dailyContracts
+                .catch { e -> Log.e(TAG, "Failed to observe daily contracts", e) }
+                .collect { contracts ->
+                    if (contracts.isNotEmpty()) {
+                        _dailyContracts.value = contracts
+                    }
+                }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            repository.dailyOperation
+                .catch { e -> Log.e(TAG, "Failed to observe daily operation", e) }
+                .collect { op ->
+                    if (op != null) {
+                        _dailyOperation.value = op
+                    }
+                }
+        }
+    }
+
+    fun retryBootstrap() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        bootstrapStorage(initialDelayMs = 0L)
+    }
+
+    fun dismissStorageBootstrapError() {
+        _storageBootstrapError.value = null
     }
 
     private fun launchPersistence(
@@ -341,6 +386,7 @@ class GameViewModel internal constructor(
         soundEngine.sfxVolume = profile.sfxVolume.coerceIn(0f, 1f)
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         simulation.reducedFlashAndShake = profile.reducedFlashAndShake
+        simulation.setFastForward(profile.fastForwardEnabled)
         simulation.setTutorialCompleted(profile.tutorialCompleted)
         simulation.setHangarUpgrades(profile.hangarUpgradesSnapshot())
         simulation.setCompletedStoryChapters(profile.completedStoryChapters())
@@ -626,14 +672,27 @@ class GameViewModel internal constructor(
         simulation.startStoryChapter(chapterNumber = chapterNumber, playRaidIntro = playRaidIntro)
     }
 
-    fun skipRaidIntro() {
-        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
-        simulation.skipRaidIntro()
-    }
-
     fun continueEndlessFromVictory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
         simulation.continueEndlessFromVictory()
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.75f, 0.02f)
+        _activeModal.value = ActiveModal.NONE
+        _savedCheckpoint.value = null
+        launchPersistence("clearCheckpoint") {
+            repository.clearCheckpoint()
+        }
+        val profile = _careerProfile.value
+        val diff = DifficultyMode.entries.firstOrNull { it.name == profile.selectedDifficultyName } ?: DifficultyMode.STANDARD
+        simulation.setDifficulty(diff)
+        simulation.startNextStoryChapter(playRaidIntro = playRaidIntro)
+    }
+
+    fun skipRaidIntro() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        simulation.skipRaidIntro()
     }
 
     fun setJoystickAim(
@@ -778,6 +837,10 @@ class GameViewModel internal constructor(
         _activeModal.value = ActiveModal.MAPS
     }
 
+    fun openStoryMode() {
+        openStoryCampaign()
+    }
+
     fun openArmory() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         if (simulation.phase == GamePhase.GAME_OVER) {
@@ -819,7 +882,12 @@ class GameViewModel internal constructor(
     ) {
         soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
         viewModelScope.launch {
-            monetizationGateway.purchaseProduct(activity, productId)
+            val outcome = monetizationGateway.purchaseProduct(activity, productId)
+            if (outcome is PurchaseOutcome.Verified && outcome.alloyGranted > 0) {
+                val updatedProfile = repository.grantPurchasedAlloy(outcome.alloyGranted)
+                _careerProfile.value = updatedProfile
+                soundEngine.play(SoundEffect.UPGRADE_CHIME, 0.8f, 0.03f)
+            }
         }
     }
 
@@ -956,6 +1024,11 @@ class GameViewModel internal constructor(
         _activeModal.value = ActiveModal.LEADERBOARD
     }
 
+    fun openSettings() {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.65f, 0.03f)
+        _activeModal.value = ActiveModal.SETTINGS
+    }
+
     fun selectLeaderboardDifficulty(difficulty: DifficultyMode?) {
         if (_leaderboardDifficultyFilter.value == difficulty) return
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
@@ -987,18 +1060,21 @@ class GameViewModel internal constructor(
 
     fun closeModal() {
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.03f)
-        if (_activeModal.value == ActiveModal.SHOP) {
+        val closingModal = _activeModal.value
+        if (closingModal == ActiveModal.SHOP) {
             monetizationGateway.clearFeedback(MonetizationFeedbackChannel.SHOP)
         }
         _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
-        // Restore persisted skin, ship, and map in case user previewed another item or chapter
-        val profile = careerProfile.value
-        val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
-        val savedMap = BattleMap.fromSavedName(profile.selectedMapName)
-        simulation.setSkin(savedSkin)
-        simulation.setShip(profile.selectedShip())
-        simulation.setMap(savedMap)
+        if (closingModal != ActiveModal.SETTINGS && (closingModal == ActiveModal.ARMORY || hudState.value.phase == GamePhase.TITLE)) {
+            // Restore persisted skin, ship, and map in case user previewed another item or chapter
+            val profile = careerProfile.value
+            val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD
+            val savedMap = BattleMap.fromSavedName(profile.selectedMapName)
+            simulation.setSkin(savedSkin)
+            simulation.setShip(profile.selectedShip())
+            simulation.setMap(savedMap)
+        }
     }
 
     fun previewSkinLive(skin: SiloSkin) {
@@ -1149,6 +1225,19 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun toggleFastForward() {
+        var next = false
+        _careerProfile.update { current ->
+            next = !current.fastForwardEnabled
+            current.copy(fastForwardEnabled = next)
+        }
+        simulation.setFastForward(next)
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        launchPersistence("setFastForwardEnabled") {
+            repository.setFastForwardEnabled(next)
+        }
+    }
+
     fun toggleJoystickControl() {
         var next = false
         _careerProfile.update { current ->
@@ -1164,6 +1253,8 @@ class GameViewModel internal constructor(
     fun togglePause() {
         if (simulation.phase == GamePhase.PLAYING || simulation.phase == GamePhase.UPGRADE_DRAFT) {
             soundEngine.stopCombatStreams()
+        } else if (simulation.phase == GamePhase.PAUSED) {
+            _activeModal.value = ActiveModal.NONE
         }
         soundEngine.play(SoundEffect.UI_CLICK, 0.55f, 0.02f)
         simulation.togglePause()
@@ -1240,6 +1331,42 @@ class GameViewModel internal constructor(
 
     fun clearGraphicsError() {
         _graphicsErrorVisible.value = false
+    }
+
+    fun dismissGraphicsError() {
+        _graphicsErrorVisible.value = false
+    }
+
+    fun setGraphicsSafeMode(enabled: Boolean) {
+        soundEngine.play(SoundEffect.UI_CLICK, 0.6f, 0.02f)
+        _graphicsSafeMode.value = enabled
+        if (enabled) {
+            _graphicsErrorVisible.value = false
+        }
+    }
+
+    fun toggleGraphicsSafeMode() {
+        setGraphicsSafeMode(!_graphicsSafeMode.value)
+    }
+
+    fun buildDiagnosticsReport(): String {
+        val route = _screenRouteState.value
+        val storageStatus =
+            if (_storageBootstrapError.value != null) {
+                "error (${_storageBootstrapError.value})"
+            } else if (_storageSynced.value) {
+                "synced"
+            } else {
+                "initializing"
+            }
+        return buildString {
+            appendLine("Atom Strike v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Android SDK: ${Build.VERSION.SDK_INT} | Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Phase: ${route.phase} | Map: ${route.selectedMap.name} | Difficulty: ${route.difficulty.name}")
+            appendLine("Graphics Safe Mode: ${_graphicsSafeMode.value} | Graphics Error: ${_graphicsErrorVisible.value}")
+            appendLine("Reduced Motion: ${_reducedMotionEnabled.value} (System: ${_systemReducedMotion.value})")
+            append("Local Save: $storageStatus")
+        }
     }
 
     fun setReticleFocusActive(active: Boolean) {
