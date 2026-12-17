@@ -126,7 +126,7 @@ object TerrainHeightfield {
         map: com.example.data.BattleMap,
         seed: Long,
     ): Float {
-        // Dedicated seeded urban heightfields for each of the 4 real-world cities
+        // Dedicated seeded urban heightfields for each of the 6 real-world cities
         if (map.isCity) {
             val absX = abs(x)
             val params = citySeedParamsFor(seed)
@@ -190,6 +190,52 @@ object TerrainHeightfield {
                         val champDeMars = smoothStep(44.5f, 53.0f, -z) * params.parisChampDeMarsAmp
                         val promenadeCrown = 0.11f * cos((x / params.parisBoulevardHalf).coerceIn(-1.5f, 1.5f))
                         promenadeCrown + balustrade + radialPlaza + haussmannBlock + outerTerrace + champDeMars
+                    }
+
+                    com.example.data.BattleMap.CAIRO -> {
+                        // Heliopolis solar avenue: ceremonial sandstone causeway, stepped ziggurat terraces, obelisk plinths, and pyramid plateau
+                        val s0 = params.s0
+                        val s1 = params.s1
+                        val s2 = params.s2
+                        val s3 = params.s3
+                        val causewayHalf = 13.8f + s0 * 0.9f
+                        val zigguratCurb = smoothStep(causewayHalf, causewayHalf + 1.5f, absX) * (0.64f + s1 * 0.26f)
+                        val obeliskPlazaZ = -14.0f - s2 * 16.0f
+                        val obeliskPlinth =
+                            (0.42f + s3 * 0.26f) *
+                                exp(-(((z - obeliskPlazaZ) * (z - obeliskPlazaZ)) / 95.0f)) *
+                                smoothStep(12.5f, 19.5f, absX)
+                        val zigguratTier1 = smoothStep(22.5f + s2 * 1.4f, 26.0f + s2 * 1.4f, absX) * (2.25f + s0 * 0.85f)
+                        val zigguratTier2 = smoothStep(31.5f, 35.5f, absX) * (2.95f + s1 * 1.05f)
+                        val pyramidPlateau = smoothStep(44.0f, 52.5f, -z) * (3.15f + s3 * 0.95f)
+                        val sandstoneCrown =
+                            0.10f * cos((x / causewayHalf).coerceIn(-1.5f, 1.5f)) +
+                                0.09f * sin(z * (0.18f + s0 * 0.06f) + s1 * 6.2831855f) *
+                                (1f - smoothStep(13.0f, 17.5f, absX))
+                        sandstoneCrown + zigguratCurb + obeliskPlinth + zigguratTier1 + zigguratTier2 + pyramidPlateau
+                    }
+
+                    com.example.data.BattleMap.NEO_MOSCOW -> {
+                        // Iron Citadel frost boulevard: recessed armored rail trench, brutalist stepped bastions, and fortified citadel ridge
+                        val s0 = params.s0
+                        val s1 = params.s1
+                        val s2 = params.s2
+                        val s3 = params.s3
+                        val railCorridorHalf = 13.6f + s0 * 0.85f
+                        val bastionWall1 = smoothStep(railCorridorHalf, railCorridorHalf + 1.35f, absX) * (0.76f + s2 * 0.28f)
+                        val railCrossZ = -16.0f - s1 * 15.0f
+                        val railEmbankment =
+                            (0.38f + s0 * 0.22f) *
+                                exp(-(((z - railCrossZ) * (z - railCrossZ)) / 80.0f)) *
+                                smoothStep(11.5f, 17.0f, absX)
+                        val fortressTier1 = smoothStep(22.0f + s3 * 1.4f, 25.5f + s3 * 1.4f, absX) * (2.45f + s1 * 0.90f)
+                        val fortressTier2 = smoothStep(31.0f, 35.0f, absX) * (3.25f + s2 * 1.10f)
+                        val citadelNorthWall = smoothStep(45.0f, 53.5f, -z) * (3.30f + s0 * 1.05f)
+                        val frostTrench =
+                            -0.09f * cos((x / railCorridorHalf).coerceIn(-1.5f, 1.5f)) +
+                                0.08f * cos(z * (0.20f + s3 * 0.07f) + s2 * 6.2831855f) *
+                                smoothStep(12.5f, 20.0f, absX)
+                        frostTrench + bastionWall1 + railEmbankment + fortressTier1 + fortressTier2 + citadelNorthWall
                     }
 
                     else -> {
