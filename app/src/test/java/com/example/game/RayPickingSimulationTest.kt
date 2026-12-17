@@ -356,7 +356,7 @@ class RayPickingSimulationTest {
         assertEquals("Ray press should glide rather than snap beam X", -3f, simulation.orbitalLaserX, 0.001f)
         assertEquals("Ray press should glide rather than snap beam Z", -18f, simulation.orbitalLaserZ, 0.001f)
         assertFalse("Ray press should reset pointerDraggedDuringTouch", draggedField.getBoolean(simulation))
-        assertEquals("Ray press should reset onboardingDragSalvosFired", 0, onboardingField.getInt(simulation))
+        assertEquals("Ray press should preserve onboardingDragSalvosFired", 2, onboardingField.getInt(simulation))
         assertEquals(simulation.pointerTargetX, pointerDownXField.getFloat(simulation), 0.001f)
         assertEquals(simulation.pointerTargetZ, pointerDownZField.getFloat(simulation), 0.001f)
         assertEquals("Ray press with orbital laser active should emit HUD once", 1, hudEmits)

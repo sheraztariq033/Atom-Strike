@@ -290,9 +290,10 @@ class GameSimulationCommandQueueTest {
         simulation.startNewRun()
         simulation.drainPendingCommands()
 
-        val frameCount = 15
+        val frameCount = 20
         val renderHoldMs = 12L
-        val touchSamples = 60
+        val baselineSamples = 60
+        val queueSamples = 200
 
         // 1. Baseline measurement: mutex held across the simulated 12ms render pass
         val baselineLock = Any()
@@ -312,8 +313,8 @@ class GameSimulationCommandQueueTest {
         baselineGl.start()
         assertTrue(baselineReady.await(1, TimeUnit.SECONDS))
 
-        val baselineLatenciesUs = LongArray(touchSamples)
-        for (i in 0 until touchSamples) {
+        val baselineLatenciesUs = LongArray(baselineSamples)
+        for (i in 0 until baselineSamples) {
             val t0 = System.nanoTime()
             synchronized(baselineLock) {
                 // Simulates acquiring simulation.lock from onTouchEvent
@@ -322,6 +323,12 @@ class GameSimulationCommandQueueTest {
             Thread.sleep(2L)
         }
         baselineGl.join(3_000)
+
+        // Warm up command allocation and queue offer before timing to avoid cold class-loading/JIT outliers
+        repeat(50) { i ->
+            simulation.onBattlefieldScreenTouchMove(100f + i, 200f + i)
+        }
+        simulation.drainPendingCommands()
 
         // 2. After measurement: lock-free command queue while GL thread renders without mutex
         val queueReady = CountDownLatch(1)
@@ -337,24 +344,24 @@ class GameSimulationCommandQueueTest {
         queueGl.start()
         assertTrue(queueReady.await(1, TimeUnit.SECONDS))
 
-        val queueLatenciesUs = LongArray(touchSamples)
-        for (i in 0 until touchSamples) {
+        val queueLatenciesUs = LongArray(queueSamples)
+        for (i in 0 until queueSamples) {
             val t0 = System.nanoTime()
             simulation.onBattlefieldScreenTouchMove(100f + i, 200f + i)
             queueLatenciesUs[i] = (System.nanoTime() - t0) / 1_000L
-            Thread.sleep(2L)
+            Thread.sleep(1L)
         }
         queueGl.join(3_000)
 
         baselineLatenciesUs.sort()
         queueLatenciesUs.sort()
 
-        val baseP50 = baselineLatenciesUs[touchSamples / 2]
-        val baseP95 = baselineLatenciesUs[(touchSamples * 95) / 100]
-        val baseP99 = baselineLatenciesUs[(touchSamples * 99) / 100]
-        val queueP50 = queueLatenciesUs[touchSamples / 2]
-        val queueP95 = queueLatenciesUs[(touchSamples * 95) / 100]
-        val queueP99 = queueLatenciesUs[(touchSamples * 99) / 100]
+        val baseP50 = baselineLatenciesUs[baselineSamples / 2]
+        val baseP95 = baselineLatenciesUs[(baselineSamples * 95) / 100]
+        val baseP99 = baselineLatenciesUs[(baselineSamples * 99) / 100]
+        val queueP50 = queueLatenciesUs[queueSamples / 2]
+        val queueP95 = queueLatenciesUs[(queueSamples * 95) / 100]
+        val queueP99 = queueLatenciesUs[(queueSamples * 99) / 100]
 
         println(
             "Touch Dispatch Microbenchmark (us) — " +
