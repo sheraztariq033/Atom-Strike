@@ -69,14 +69,15 @@ class StaticSceneryBakingTest {
             assertFalse("Expected non-empty armor mesh for $map", baked.armorBuilder.isEmpty())
             assertFalse("Expected non-empty shadow mesh for $map", baked.shadowBuilder.isEmpty())
 
-            // Verify exact vertex buffer stride alignment and index bounds
+            // Verify exact vertex buffer stride alignment (24 floats = 96 bytes/vertex) and index bounds
+            assertEquals("StaticPbrMeshBuilder.VERTEX_FLOATS must be 24", 24, StaticPbrMeshBuilder.VERTEX_FLOATS)
             assertEquals(
-                "Cliff float array length must be vertexCount * 17 for $map",
+                "Cliff float array length must be vertexCount * 24 for $map",
                 baked.cliffBuilder.vertexCount * StaticPbrMeshBuilder.VERTEX_FLOATS,
                 cliffRaw.vertices.size,
             )
             assertEquals(
-                "Armor float array length must be vertexCount * 17 for $map",
+                "Armor float array length must be vertexCount * 24 for $map",
                 baked.armorBuilder.vertexCount * StaticPbrMeshBuilder.VERTEX_FLOATS,
                 armorRaw.vertices.size,
             )
@@ -337,6 +338,84 @@ class StaticSceneryBakingTest {
             assertEquals(0.45f, baked.vertices[d + 14], 1e-6f)
             assertEquals(0.14f, baked.vertices[d + 15], 1e-6f)
             assertEquals(0.55f, baked.vertices[d + 16], 1e-6f)
+            // Default facade attributes must be zeroed for non-windowed parts
+            assertEquals(0f, baked.vertices[d + 17], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 18], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 19], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 20], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 21], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 22], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 23], 1e-6f)
+        }
+    }
+
+    @Test
+    fun cityMapsBakePerVertexFacadeAttributes_whileWildernessMapsKeepFacadeDisabled() {
+        val cityMaps = BattleMap.entries.filter { it.isCity }
+        val wildernessMaps = BattleMap.entries.filterNot { it.isCity }
+        assertEquals("Expected 6 city maps", 6, cityMaps.size)
+
+        for (map in cityMaps) {
+            simulation.setMap(map)
+            simulation.drainPendingCommands()
+            val props = simulation.canyonProps.toList()
+            val baked = StaticSceneryBaker.bakeMap(props, map)
+            val cliffVerts = baked.cliffBuilder.toRawMeshData().vertices
+            val armorVerts = baked.armorBuilder.toRawMeshData().vertices
+            val stride = StaticPbrMeshBuilder.VERTEX_FLOATS
+
+            var facadeEnabledVerts = 0
+            var nonFacadeVerts = 0
+            for (v in 0 until baked.cliffBuilder.vertexCount) {
+                val base = v * stride
+                val cols = cliffVerts[base + 17]
+                val rows = cliffVerts[base + 18]
+                val mode = cliffVerts[base + 20]
+                val glowSum = cliffVerts[base + 21] + cliffVerts[base + 22] + cliffVerts[base + 23]
+                if (mode > 0.5f) {
+                    facadeEnabledVerts++
+                    assertTrue("Facade cols must be positive on $map", cols >= 2f)
+                    assertTrue("Facade rows must be positive on $map", rows >= 2f)
+                    assertTrue("Facade glow color must be non-zero on $map", glowSum > 0.1f)
+                } else {
+                    nonFacadeVerts++
+                    assertEquals("Non-windowed vertex facadeMode must be 0f on $map", 0f, mode, 1e-6f)
+                }
+            }
+            assertTrue("Expected windowed skyscraper vertices on city map $map", facadeEnabledVerts > 0)
+            assertTrue("Expected non-windowed trim/podium/spire vertices on city map $map", nonFacadeVerts > 0)
+
+            for (v in 0 until baked.armorBuilder.vertexCount) {
+                val mode = armorVerts[v * stride + 20]
+                assertEquals("Armor bucket (bridges/pylons/stacks) must keep facadeMode == 0f on $map", 0f, mode, 1e-6f)
+            }
+        }
+
+        for (map in wildernessMaps) {
+            simulation.setMap(map)
+            simulation.drainPendingCommands()
+            val props = simulation.canyonProps.toList()
+            val baked = StaticSceneryBaker.bakeMap(props, map)
+            val cliffVerts = baked.cliffBuilder.toRawMeshData().vertices
+            val armorVerts = baked.armorBuilder.toRawMeshData().vertices
+            val stride = StaticPbrMeshBuilder.VERTEX_FLOATS
+
+            for (v in 0 until baked.cliffBuilder.vertexCount) {
+                assertEquals(
+                    "Wilderness cliff props must keep facadeMode == 0f on $map",
+                    0f,
+                    cliffVerts[v * stride + 20],
+                    1e-6f,
+                )
+            }
+            for (v in 0 until baked.armorBuilder.vertexCount) {
+                assertEquals(
+                    "Wilderness armor props must keep facadeMode == 0f on $map",
+                    0f,
+                    armorVerts[v * stride + 20],
+                    1e-6f,
+                )
+            }
         }
     }
 
