@@ -563,6 +563,8 @@ $GLSL_ENTITY_FOG
         out vec3 vAlbedo;
         out vec3 vEmissive;
         out vec3 vMaterial;
+        out vec4 vFacadeParams;
+        out vec3 vFacadeGlowColor;
         out vec4 vLightSpacePos;
 
         void main() {
@@ -573,6 +575,8 @@ $GLSL_ENTITY_FOG
             vAlbedo = aInstAlbedo;
             vEmissive = aInstEmissive;
             vMaterial = aInstMaterial;
+            vFacadeParams = vec4(0.0);
+            vFacadeGlowColor = vec3(0.0);
             vLightSpacePos = uLightViewProj * wp;
             gl_Position = uViewProj * wp;
         }
@@ -765,6 +769,7 @@ $GLSL_ENTITY_PBR_HELPERS
         float hash21(vec2 p) {
             return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
         }
+
         void main() {
             vec3 N = normalize(vNormal);
             vec3 Ngeom = N;

@@ -847,14 +847,18 @@ class GlShadersTest {
             entityVs.contains("normalize(mat3(aInstModel) * aNormal)"),
         )
         assertTrue(
-            "ENTITY_INSTANCED_VERTEX must output vWorldPos, vNormal, vUv, vAlbedo, vEmissive, vMaterial, vLightSpacePos",
+            "ENTITY_INSTANCED_VERTEX must output all STATIC_ENTITY_FRAGMENT varyings including zeroed facade params",
             entityVs.contains("out vec3 vWorldPos;") &&
                 entityVs.contains("out vec3 vNormal;") &&
                 entityVs.contains("out vec2 vUv;") &&
                 entityVs.contains("out vec3 vAlbedo;") &&
                 entityVs.contains("out vec3 vEmissive;") &&
                 entityVs.contains("out vec3 vMaterial;") &&
-                entityVs.contains("out vec4 vLightSpacePos;"),
+                entityVs.contains("out vec4 vFacadeParams;") &&
+                entityVs.contains("out vec3 vFacadeGlowColor;") &&
+                entityVs.contains("out vec4 vLightSpacePos;") &&
+                entityVs.contains("vFacadeParams = vec4(0.0);") &&
+                entityVs.contains("vFacadeGlowColor = vec3(0.0);"),
         )
     }
 }

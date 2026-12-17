@@ -633,7 +633,7 @@ object StaticSceneryBaker {
                 }
 
                 PropKind.BIG_BEN_TOWER -> {
-                    bakeBigBenTowerStatic(cliff, m, prop)
+                    bakeBigBenTowerStatic(cliff, m, prop, map)
                 }
 
                 PropKind.TOKYO_TOWER -> {
@@ -1563,6 +1563,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, 0)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Wide Art Deco base podium
         val baseH = h * 0.18f
@@ -1572,13 +1573,51 @@ object StaticSceneryBaker {
         // Lower main shaft
         val tier1H = h * 0.38f
         BakedTransformMatrix.setTransform(m, x, y + baseH + tier1H * 0.5f, z, prop.yawDeg, w * 0.88f, tier1H, d * 0.86f)
-        out.addPart(boxRaw, m, 0.54f, 0.58f, 0.66f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.72f, 0.30f, 0.92f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.54f,
+            0.58f,
+            0.66f,
+            nr * 0.05f,
+            ng * 0.05f,
+            nb * 0.06f,
+            0.72f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.25f),
+            facadeRows = maxOf(6f, tier1H * 0.90f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
 
         // Mid Art Deco setback
         val tier2H = h * 0.20f
         val tier2Base = y + baseH + tier1H
         BakedTransformMatrix.setTransform(m, x, tier2Base + tier2H * 0.5f, z, prop.yawDeg, w * 0.62f, tier2H, d * 0.62f)
-        out.addPart(boxRaw, m, 0.62f, 0.66f, 0.74f, nr * 0.20f, ng * 0.20f, nb * 0.24f, 0.78f, 0.26f, 0.88f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.62f,
+            0.66f,
+            0.74f,
+            nr * 0.06f,
+            ng * 0.06f,
+            nb * 0.08f,
+            0.78f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(3f, w * 0.90f),
+            facadeRows = maxOf(4f, tier2H * 0.90f),
+            facadeSeed = buildingSeed + 9.7f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
 
         // Illuminated crown lantern & observation deck band
         val crownH = h * 0.10f
@@ -1604,6 +1643,7 @@ object StaticSceneryBaker {
         out: StaticPbrMeshBuilder,
         m: FloatArray,
         prop: CanyonProp,
+        map: BattleMap,
     ) {
         val x = prop.x
         val y = prop.y
@@ -1611,6 +1651,8 @@ object StaticSceneryBaker {
         val w = prop.scaleX
         val h = prop.scaleY
         val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Reinforced Westminster stone plinth
         val plinthH = h * 0.12f
@@ -1621,7 +1663,26 @@ object StaticSceneryBaker {
         val shaftH = h * 0.52f
         val shaftBase = y + plinthH
         BakedTransformMatrix.setTransform(m, x, shaftBase + shaftH * 0.5f, z, prop.yawDeg, w * 0.86f, shaftH, d * 0.86f)
-        out.addPart(boxRaw, m, 0.68f, 0.60f, 0.46f, 0.12f, 0.09f, 0.05f, 0.30f, 0.62f, 0.92f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.68f,
+            0.60f,
+            0.46f,
+            0.05f,
+            0.04f,
+            0.02f,
+            0.30f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(3f, w * 1.05f),
+            facadeRows = maxOf(5f, shaftH * 0.85f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
 
         // Belfry gallery collar (clock chamber between shaftBase + shaftH and belfryBase stays dynamic)
         val clockH = h * 0.14f
