@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
+import com.example.data.EnemyRosterCatalog
 import com.example.data.StoryCampaignCatalog
 import com.example.data.StoryChapter
 import com.example.game.TerrainHeightfield
@@ -95,7 +95,9 @@ fun MapsOverlay(
     autoRandomize: Boolean = true,
     highestStoryChapterUnlocked: Int = 1,
     completedStoryChapters: Set<Int> = emptySet(),
+    initialTab: Int? = null,
     onSelectMap: (BattleMap) -> Unit,
+    onPreviewMap: ((BattleMap) -> Unit)? = null,
     onRerollDistrict: () -> Unit = {},
     onToggleAutoRandomize: (Boolean) -> Unit = {},
     onLaunchStoryChapter: ((Int) -> Unit)? = null,
@@ -103,8 +105,23 @@ fun MapsOverlay(
     onClose: () -> Unit,
 ) {
     // 0 = STORY (6), 1 = CITIES (6), 2 = WILDS (4), 3 = ALL (10)
-    var filterTab by remember { mutableStateOf(if (onLaunchStoryChapter != null) 0 else 3) }
+    val resolvedInitialTab = initialTab?.coerceIn(0, 3) ?: if (onLaunchStoryChapter != null) 0 else 3
+    var filterTab by remember(resolvedInitialTab) { mutableStateOf(resolvedInitialTab) }
+    val defaultStoryChapter =
+        remember(highestStoryChapterUnlocked, completedStoryChapters) {
+            StoryCampaignCatalog.chapters
+                .firstOrNull { it.chapterNumber <= highestStoryChapterUnlocked && it.chapterNumber !in completedStoryChapters }
+                ?.chapterNumber
+                ?: highestStoryChapterUnlocked.coerceIn(1, StoryCampaignCatalog.chapters.size)
+        }
+    var selectedStoryChapterNumber by remember(defaultStoryChapter) { mutableStateOf(defaultStoryChapter) }
+    val selectedStoryChapter =
+        remember(selectedStoryChapterNumber) {
+            StoryCampaignCatalog.chapterForNumber(selectedStoryChapterNumber) ?: StoryCampaignCatalog.chapters.first()
+        }
+    val selectedStoryUnlocked = selectedStoryChapter.chapterNumber <= highestStoryChapterUnlocked
     val expandedFontScale = isExpandedFontScale()
+    val fmt = rememberIntegerFormatter()
     val cityCount = remember { BattleMap.entries.count { it.isCity } }
     val wildCount = remember { BattleMap.entries.count { !it.isCity } }
     val visibleMaps =
@@ -115,10 +132,11 @@ fun MapsOverlay(
                 else -> BattleMap.entries
             }
         }
-    val selectedAccent = Color(selectedMap.accentHex.toInt())
+    val previewedMap = if (filterTab == 0) selectedStoryChapter.map else selectedMap
+    val selectedAccent = Color(previewedMap.accentHex.toInt())
     val formattedSeed =
-        remember(selectedMap, activeSeed) {
-            TerrainHeightfield.formatDistrictSeed(selectedMap, activeSeed)
+        remember(previewedMap, activeSeed) {
+            TerrainHeightfield.formatDistrictSeed(previewedMap, activeSeed)
         }
 
     val isPortrait = isPortraitLayout()
@@ -155,7 +173,7 @@ fun MapsOverlay(
                                 .background(selectedAccent),
                     )
                     Text(
-                        text = "LIVE 3D PREVIEW · ${selectedMap.sectorCode}",
+                        text = "LIVE 3D PREVIEW · ${previewedMap.sectorCode}",
                         style = MaterialTheme.typography.labelSmall,
                         color = HudTextPrimary,
                         fontFamily = FontFamily.Monospace,
@@ -180,7 +198,7 @@ fun MapsOverlay(
                         } else {
                             stringResource(R.string.maps_subtitle_format, cityCount, wildCount)
                         },
-                    leadingIcon = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
+                    leadingIcon = if (previewedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
                     leadingIconTint = selectedAccent,
                     closeTag = "maps_close_button",
                     onClose = onClose,
@@ -206,7 +224,12 @@ fun MapsOverlay(
                                 Modifier
                                     .weight(1f)
                                     .testTag("maps_filter_story"),
-                            onClick = { filterTab = 0 },
+                            onClick = {
+                                filterTab = 0
+                                if (selectedStoryUnlocked) {
+                                    onPreviewMap?.invoke(selectedStoryChapter.map)
+                                }
+                            },
                         )
                         TacticalTabPill(
                             label = stringResource(R.string.maps_filter_cities_format, cityCount),
@@ -216,7 +239,10 @@ fun MapsOverlay(
                                 Modifier
                                     .weight(1f)
                                     .testTag("maps_filter_cities"),
-                            onClick = { filterTab = 1 },
+                            onClick = {
+                                filterTab = 1
+                                onPreviewMap?.invoke(selectedMap)
+                            },
                         )
                         TacticalTabPill(
                             label = stringResource(R.string.maps_filter_wilds_format, wildCount),
@@ -226,7 +252,10 @@ fun MapsOverlay(
                                 Modifier
                                     .weight(1f)
                                     .testTag("maps_filter_wilds"),
-                            onClick = { filterTab = 2 },
+                            onClick = {
+                                filterTab = 2
+                                onPreviewMap?.invoke(selectedMap)
+                            },
                         )
                         TacticalTabPill(
                             label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
@@ -236,7 +265,10 @@ fun MapsOverlay(
                                 Modifier
                                     .weight(1f)
                                     .testTag("maps_filter_all"),
-                            onClick = { filterTab = 3 },
+                            onClick = {
+                                filterTab = 3
+                                onPreviewMap?.invoke(selectedMap)
+                            },
                         )
                     }
                 }
@@ -265,28 +297,42 @@ fun MapsOverlay(
                                     selected = filterTab == 0,
                                     accentColor = PrototypeGold,
                                     modifier = Modifier.testTag("maps_filter_story"),
-                                    onClick = { filterTab = 0 },
+                                    onClick = {
+                                        filterTab = 0
+                                        if (selectedStoryUnlocked) {
+                                            onPreviewMap?.invoke(selectedStoryChapter.map)
+                                        }
+                                    },
                                 )
                                 TacticalTabPill(
                                     label = stringResource(R.string.maps_filter_cities_format, cityCount),
                                     selected = filterTab == 1,
                                     accentColor = AegisCyan,
                                     modifier = Modifier.testTag("maps_filter_cities"),
-                                    onClick = { filterTab = 1 },
+                                    onClick = {
+                                        filterTab = 1
+                                        onPreviewMap?.invoke(selectedMap)
+                                    },
                                 )
                                 TacticalTabPill(
                                     label = stringResource(R.string.maps_filter_wilds_format, wildCount),
                                     selected = filterTab == 2,
                                     accentColor = SupplyEmerald,
                                     modifier = Modifier.testTag("maps_filter_wilds"),
-                                    onClick = { filterTab = 2 },
+                                    onClick = {
+                                        filterTab = 2
+                                        onPreviewMap?.invoke(selectedMap)
+                                    },
                                 )
                                 TacticalTabPill(
                                     label = stringResource(R.string.maps_filter_all_format, BattleMap.entries.size),
                                     selected = filterTab == 3,
                                     accentColor = OrdnanceAmber,
                                     modifier = Modifier.testTag("maps_filter_all"),
-                                    onClick = { filterTab = 3 },
+                                    onClick = {
+                                        filterTab = 3
+                                        onPreviewMap?.invoke(selectedMap)
+                                    },
                                 )
                             }
                         }
@@ -295,79 +341,192 @@ fun MapsOverlay(
                         items(StoryCampaignCatalog.chapters, key = { "story_${it.chapterNumber}" }) { chapter ->
                             val unlocked = chapter.chapterNumber <= highestStoryChapterUnlocked
                             val completed = chapter.chapterNumber in completedStoryChapters
-                            val accent = Color(chapter.map.accentHex)
-                            Surface(
+                            val isSelected = chapter.chapterNumber == selectedStoryChapterNumber
+                            val accent = Color(chapter.map.accentHex.toInt())
+                            TacticalSelectableItem(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedStoryChapterNumber = chapter.chapterNumber
+                                    if (unlocked) {
+                                        onPreviewMap?.invoke(chapter.map)
+                                    }
+                                },
+                                role = Role.RadioButton,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .testTag("story_chapter_card_${chapter.chapterNumber}")
-                                        .clickable {
-                                            onSelectMap(chapter.map)
-                                            if (unlocked) {
-                                                onLaunchStoryChapter?.invoke(chapter.chapterNumber) ?: onDeployNow()
-                                            }
-                                        },
-                                color = if (chapter.map == selectedMap) accent.copy(alpha = 0.16f) else CarbonElevated.copy(alpha = 0.85f),
+                                        .testTag("story_chapter_card_${chapter.chapterNumber}"),
+                                containerColor =
+                                    when {
+                                        isSelected && unlocked -> accent.copy(alpha = 0.16f)
+                                        isSelected -> CarbonElevated
+                                        else -> CarbonElevated.copy(alpha = 0.85f)
+                                    },
                                 shape = RoundedCornerShape(10.dp),
                                 border =
                                     BorderStroke(
-                                        width = if (chapter.map == selectedMap) 1.6.dp else 1.dp,
-                                        color = if (unlocked) accent.copy(alpha = 0.72f) else CarbonBorder.copy(alpha = 0.5f),
+                                        width = if (isSelected) 1.8.dp else 1.dp,
+                                        color =
+                                            when {
+                                                isSelected && unlocked -> accent
+                                                isSelected -> SignalCrimson.copy(alpha = 0.72f)
+                                                unlocked -> accent.copy(alpha = 0.55f)
+                                                else -> CarbonBorder.copy(alpha = 0.5f)
+                                            },
                                     ),
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    CityLandmarkIcon(map = chapter.map, accent = accent, modifier = Modifier.size(34.dp))
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CityLandmarkIcon(
+                                            map = chapter.map,
+                                            accent = if (unlocked) accent else HudTextMuted,
+                                            modifier = Modifier.size(34.dp),
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = "CH ${chapter.chapterNumber} · ${chapter.codeName}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (unlocked) HudTextPrimary else HudTextSecondary,
+                                                    fontWeight = FontWeight.Black,
+                                                    maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (completed) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.CheckCircle,
+                                                        contentDescription = stringResource(R.string.story_chapter_cleared_badge),
+                                                        tint = SupplyEmerald,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "${chapter.map.shortName.uppercase(Locale.getDefault())} · ${chapter.subtitle}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = HudTextSecondary,
+                                                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(
+                                                        when {
+                                                            !unlocked -> CarbonSurface
+                                                            isSelected -> accent
+                                                            completed -> SupplyEmerald.copy(alpha = 0.22f)
+                                                            else -> accent.copy(alpha = 0.18f)
+                                                        },
+                                                    ).border(
+                                                        width = 1.dp,
+                                                        color =
+                                                            when {
+                                                                !unlocked -> CarbonBorder
+                                                                isSelected -> accent
+                                                                completed -> SupplyEmerald.copy(alpha = 0.7f)
+                                                                else -> accent.copy(alpha = 0.6f)
+                                                            },
+                                                        shape = RoundedCornerShape(6.dp),
+                                                    ).padding(horizontal = 8.dp, vertical = 4.dp),
                                         ) {
                                             Text(
-                                                text = "CH ${chapter.chapterNumber} · ${chapter.map.displayName}",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = HudTextPrimary,
+                                                text =
+                                                    when {
+                                                        !unlocked -> stringResource(R.string.locked)
+                                                        isSelected -> stringResource(R.string.selected_badge)
+                                                        completed -> stringResource(R.string.story_chapter_cleared_badge)
+                                                        else -> stringResource(R.string.story_chapter_preview_badge)
+                                                    },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color =
+                                                    when {
+                                                        !unlocked -> HudTextMuted
+                                                        isSelected -> ObsidianBackdrop
+                                                        completed -> SupplyEmerald
+                                                        else -> accent
+                                                    },
                                                 fontWeight = FontWeight.Black,
                                             )
-                                            if (completed) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.CheckCircle,
-                                                    contentDescription = "Completed",
-                                                    tint = SupplyEmerald,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
-                                            }
                                         }
+                                    }
+
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        ScalableHudBadge(
+                                            text = stringResource(R.string.story_chapter_waves_format, chapter.targetWaves),
+                                            textColor = AegisCyan,
+                                            backgroundColor = AegisCyan.copy(alpha = 0.14f),
+                                            borderColor = AegisCyan.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape(5.dp),
+                                            horizontalPadding = 6.dp,
+                                            verticalPadding = 2.dp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        ScalableHudBadge(
+                                            text = chapter.featuredEnemy.label.uppercase(Locale.getDefault()),
+                                            textColor = WarheadOrange,
+                                            backgroundColor = WarheadOrange.copy(alpha = 0.14f),
+                                            borderColor = WarheadOrange.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape(5.dp),
+                                            horizontalPadding = 6.dp,
+                                            verticalPadding = 2.dp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        ScalableHudBadge(
+                                            text = stringResource(R.string.story_chapter_alloy_format, fmt.format(chapter.rewardAlloy)),
+                                            textColor = PrototypeGold,
+                                            backgroundColor = PrototypeGold.copy(alpha = 0.15f),
+                                            borderColor = PrototypeGold.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(5.dp),
+                                            horizontalPadding = 6.dp,
+                                            verticalPadding = 2.dp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text(
                                                 text = chapter.architectureBadge,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = accent,
+                                                color = if (unlocked) accent else HudTextMuted,
                                                 fontWeight = FontWeight.Bold,
                                             )
                                             chapter.weatherSequence.take(3).forEach { w ->
-                                                WeatherVisualIcon(phase = w, modifier = Modifier.size(14.dp))
+                                                WeatherVisualIcon(phase = w, modifier = Modifier.size(13.dp))
                                             }
                                         }
                                     }
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(if (unlocked) accent else CarbonSurface)
-                                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    ) {
+
+                                    if (!unlocked && isSelected) {
                                         Text(
-                                            text = if (unlocked) "DEPLOY" else "LOCKED",
+                                            text =
+                                                stringResource(
+                                                    R.string.story_chapter_unlock_requirement_format,
+                                                    (chapter.chapterNumber - 1).coerceAtLeast(1),
+                                                ),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (unlocked) ObsidianBackdrop else HudTextMuted,
-                                            fontWeight = FontWeight.Black,
+                                            color = SignalCrimson,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.testTag("story_chapter_lock_reason_${chapter.chapterNumber}"),
                                         )
                                     }
                                 }
@@ -514,7 +673,7 @@ fun MapsOverlay(
                             }
                         }
                     }
-                    if (selectedMap.isCity && expandedFontScale) {
+                    if (filterTab != 0 && selectedMap.isCity && expandedFontScale) {
                         item(key = "maps_district_seed_expanded") {
                             DistrictSeedControlStrip(
                                 formattedSeed = formattedSeed,
@@ -533,7 +692,7 @@ fun MapsOverlay(
 
                 // Pinned District Seed & Auto-Randomize Control Strip for real-world cities at standard font scale;
                 // at expanded font scale, it scrolls inside the LazyColumn above so filter chips and Deploy CTA stay unobstructed.
-                if (selectedMap.isCity && !expandedFontScale) {
+                if (filterTab != 0 && selectedMap.isCity && !expandedFontScale) {
                     DistrictSeedControlStrip(
                         formattedSeed = formattedSeed,
                         selectedAccent = selectedAccent,
@@ -547,24 +706,54 @@ fun MapsOverlay(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                ScalablePrimaryButton(
-                    text =
+                val isStoryTab = filterTab == 0
+                val deployEnabled = !isStoryTab || selectedStoryUnlocked
+                val deployLabel =
+                    if (isStoryTab) {
+                        if (selectedStoryUnlocked) {
+                            stringResource(
+                                R.string.story_launch_chapter_format,
+                                selectedStoryChapter.chapterNumber,
+                                selectedStoryChapter.map.shortName.uppercase(Locale.getDefault()),
+                            )
+                        } else {
+                            stringResource(
+                                R.string.story_chapter_locked_cta_format,
+                                (selectedStoryChapter.chapterNumber - 1).coerceAtLeast(1),
+                            )
+                        }
+                    } else {
                         stringResource(
                             R.string.deploy_to_format,
                             selectedMap.shortName.uppercase(Locale.getDefault()),
-                        ),
-                    onClick = onDeployNow,
+                        )
+                    }
+
+                ScalablePrimaryButton(
+                    text = deployLabel,
+                    onClick = {
+                        if (isStoryTab) {
+                            if (selectedStoryUnlocked) {
+                                onLaunchStoryChapter?.invoke(selectedStoryChapter.chapterNumber) ?: onDeployNow()
+                            }
+                        } else {
+                            onDeployNow()
+                        }
+                    },
+                    enabled = deployEnabled,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .testTag("maps_deploy_button"),
-                    icon = Icons.Filled.PlayArrow,
+                    icon = if (deployEnabled) Icons.Filled.PlayArrow else null,
                     iconSize = 20.dp,
                     shape = RoundedCornerShape(10.dp),
                     colors =
                         ButtonDefaults.buttonColors(
                             containerColor = selectedAccent,
                             contentColor = ObsidianBackdrop,
+                            disabledContainerColor = CarbonElevated,
+                            disabledContentColor = HudTextMuted,
                         ),
                     textStyle = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
@@ -628,11 +817,11 @@ private fun DistrictSeedControlStrip(
             colors =
                 ButtonDefaults.outlinedButtonColors(
                     containerColor = selectedAccent.copy(alpha = 0.16f),
-                    contentColor = selectedAccent,
+                    contentColor = HudTextPrimary,
                 ),
             textStyle = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            textColor = selectedAccent,
+            textColor = HudTextPrimary,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         )
     }
@@ -810,7 +999,7 @@ fun CodexOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TacticalTabPill(
-                            label = stringResource(R.string.codex_tab_hostiles_format, EnemyArchetype.entries.size),
+                            label = stringResource(R.string.codex_tab_hostiles_format, EnemyRosterCatalog.totalEnemyTypes),
                             selected = activeTab == 0,
                             accentColor = SignalCrimson,
                             modifier = Modifier.testTag("codex_tab_hostiles"),
@@ -866,27 +1055,10 @@ fun CodexOverlay(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                ReplayTrainingOutlinedButton(
                     onClick = onReplayTraining,
-                    modifier =
-                        Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("codex_replay_training_button"),
-                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = AegisCyan,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.replay_training),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AegisCyan,
-                    )
-                }
+                    testTag = "codex_replay_training_button",
+                )
             }
         }
     }

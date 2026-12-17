@@ -43,6 +43,7 @@ import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.monetization.CloudSyncStatus
+import com.example.monetization.MonetizationFeedback
 import com.example.monetization.MonetizationUiState
 import com.example.monetization.ShopTab
 import com.example.ui.CodexOverlay
@@ -590,7 +591,7 @@ class ScalableUiFontScaleTest {
         composeRule.setContent {
             LandscapeScaledHost(fontScale = fontScale) {
                 ShopOverlay(
-                    state = baseState.copy(statusMessage = statusMessage),
+                    state = baseState.copy(shopFeedback = statusMessage?.let { MonetizationFeedback(message = it) }),
                     profile = CareerProfile(),
                     onSignInOrSync = { syncClicks++ },
                     onPurchaseProduct = { purchasedIds += it },

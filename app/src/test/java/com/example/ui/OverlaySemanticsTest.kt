@@ -489,13 +489,13 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedMotionToggled)
 
-        // Ensure there are only 4 switch nodes total (no duplicate nested Switch semantics)
+        // Ensure there are 5 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Aim Joystick)
         val switchNodes =
             composeRule
                 .onAllNodes(
                     SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
                 ).fetchSemanticsNodes()
-        assertEquals(4, switchNodes.size)
+        assertEquals(5, switchNodes.size)
     }
 
     @Test
