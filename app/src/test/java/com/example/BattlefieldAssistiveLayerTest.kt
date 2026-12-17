@@ -46,6 +46,7 @@ class BattlefieldAssistiveLayerTest {
         var fireCount = 0
         val warheads = mutableListOf<WarheadMode>()
         val superweapons = mutableListOf<SuperweaponType>()
+        var reloadCount = 0
         var pauseCount = 0
 
         composeRule.setContent {
@@ -62,6 +63,7 @@ class BattlefieldAssistiveLayerTest {
                 onSelectWarhead = { warheads.add(it) },
                 onFireSuperweapon = { superweapons.add(it) },
                 onPause = { pauseCount++ },
+                onReloadWeapon = { reloadCount++ },
             )
         }
 
@@ -90,6 +92,8 @@ class BattlefieldAssistiveLayerTest {
             pressKey(Key.Q)
             pressKey(Key.E)
             pressKey(Key.R)
+            pressKey(Key.X)
+            pressKey(Key.F)
             pressKey(Key.Escape)
         }
 
@@ -116,6 +120,7 @@ class BattlefieldAssistiveLayerTest {
             listOf(SuperweaponType.EMP_PULSE, SuperweaponType.ORBITAL_LASER, SuperweaponType.ATOM_STRIKE),
             superweapons,
         )
+        assertEquals(2, reloadCount)
         assertEquals(1, pauseCount)
     }
 
@@ -133,6 +138,13 @@ class BattlefieldAssistiveLayerTest {
                         waveEnemiesRemaining = 3,
                         orbitalLaserActive = true,
                         orbitalLaserAutoSweep = true,
+                        weaponState =
+                            com.example.game.WeaponSystemState(
+                                ammo = 4,
+                                maxAmmo = 6,
+                                isReloading = false,
+                                isOverheated = false,
+                            ),
                     ),
                 onFocusChanged = {},
                 onMoveReticle = { _, _ -> },
@@ -148,6 +160,7 @@ class BattlefieldAssistiveLayerTest {
                 onSelectWarhead = {},
                 onFireSuperweapon = {},
                 onPause = {},
+                onReloadWeapon = { invoked.add("reload") },
             )
         }
 
@@ -170,6 +183,10 @@ class BattlefieldAssistiveLayerTest {
                     orbitalLaserActive = true,
                     orbitalLaserAutoSweep = true,
                     waveEnemiesRemaining = 3,
+                    ammo = 4,
+                    maxAmmo = 6,
+                    isReloading = false,
+                    isOverheated = false,
                 ),
             ),
         )
@@ -177,12 +194,57 @@ class BattlefieldAssistiveLayerTest {
         val semanticsNode = node.fetchSemanticsNode()
         val actions = semanticsNode.config[SemanticsActions.CustomActions]
         assertEquals(
-            listOf("Cycle next target", "Cycle previous target", "Fire salvo", "Redirect orbital beam"),
+            listOf("Cycle next target", "Cycle previous target", "Fire salvo", "Redirect orbital beam", "Reload weapon"),
             actions.map { it.label },
         )
 
         actions.forEach { it.action() }
-        assertEquals(listOf("next", "prev", "fire", "redirect"), invoked)
+        assertEquals(listOf("next", "prev", "fire", "redirect", "reload"), invoked)
+    }
+
+    @Test
+    fun stateDescription_includesDiscreteAmmoReloadAndOverheatStatus() {
+        val ready =
+            buildBattlefieldStateDescription(
+                warheadMode = WarheadMode.THERMOBARIC,
+                lockedTargetLabel = null,
+                orbitalLaserActive = false,
+                orbitalLaserAutoSweep = false,
+                waveEnemiesRemaining = 5,
+                ammo = 4,
+                maxAmmo = 6,
+                isReloading = false,
+                isOverheated = false,
+            )
+        assertTrue(ready.contains("Ammo 4 of 6."))
+
+        val reloading =
+            buildBattlefieldStateDescription(
+                warheadMode = WarheadMode.THERMOBARIC,
+                lockedTargetLabel = null,
+                orbitalLaserActive = false,
+                orbitalLaserAutoSweep = false,
+                waveEnemiesRemaining = 5,
+                ammo = 0,
+                maxAmmo = 6,
+                isReloading = true,
+                isOverheated = false,
+            )
+        assertTrue(reloading.contains("Weapon reloading."))
+
+        val overheated =
+            buildBattlefieldStateDescription(
+                warheadMode = WarheadMode.THERMOBARIC,
+                lockedTargetLabel = null,
+                orbitalLaserActive = false,
+                orbitalLaserAutoSweep = false,
+                waveEnemiesRemaining = 5,
+                ammo = 3,
+                maxAmmo = 6,
+                isReloading = false,
+                isOverheated = true,
+            )
+        assertTrue(overheated.contains("Weapon overheated, venting heat."))
     }
 
     @Test
