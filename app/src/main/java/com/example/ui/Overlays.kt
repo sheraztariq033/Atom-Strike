@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.TouchApp
@@ -2721,6 +2722,7 @@ fun PauseOverlay(
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
     onReplayTraining: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val expandedFontScale = isExpandedFontScale()
     var sliderVolume by remember(sfxVolume) { mutableFloatStateOf(sfxVolume.coerceIn(0f, 1f)) }
@@ -2767,13 +2769,33 @@ fun PauseOverlay(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OverlayHeading(
-                text = stringResource(R.string.pause_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = OrdnanceAmber,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OverlayHeading(
+                    text = stringResource(R.string.pause_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = OrdnanceAmber,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 48.dp),
+                )
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
+                            .testTag("pause_settings_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.settings_title),
+                        tint = OrdnanceAmber,
+                    )
+                }
+            }
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 TacticalSwitchRow(

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
+import com.example.BuildConfig
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.CareerProfileDao
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -54,7 +56,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class GameViewModelTest {
     private class RecordingRepository(
-        private val failOnBootstrap: Boolean = false,
+        var failOnBootstrap: Boolean = false,
         private val failOnWrites: Boolean = false,
     ) : GameRepository(
             database = null,
@@ -65,12 +67,14 @@ class GameViewModelTest {
         val hapticsWriteHistory = mutableListOf<Boolean>()
         val selectedShipHistory = mutableListOf<DefenseShip>()
         val profileFlow = MutableStateFlow(CareerProfile())
+        var profileCollectorCount: Int = 0
         val savedCheckpointFlow = MutableStateFlow<RunCheckpoint?>(null)
         var clearCheckpointCalls = 0
         var recordCompletedRunCalls = 0
 
         override val topScores: Flow<List<HighScoreRecord>> = emptyFlow()
-        override val careerProfile: Flow<CareerProfile> = profileFlow
+        override val careerProfile: Flow<CareerProfile> =
+            profileFlow.onStart { profileCollectorCount += 1 }
         override val savedCheckpoint: Flow<RunCheckpoint?> = savedCheckpointFlow
 
         override suspend fun loadValidCheckpointOnce(): RunCheckpoint? = savedCheckpointFlow.value
@@ -337,6 +341,119 @@ class GameViewModelTest {
 
             assertEquals(listOf(false, true), repo.sfxWriteHistory)
             assertEquals(listOf(false), repo.hapticsWriteHistory)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `openSettings routes modal and keeps paused simulation paused on close`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.openSettings()
+            assertEquals(ActiveModal.SETTINGS, viewModel.activeModal.value)
+            viewModel.closeModal()
+            assertEquals(ActiveModal.NONE, viewModel.activeModal.value)
+
+            viewModel.startGame(playRaidIntro = false)
+            viewModel.simulation.drainPendingCommands()
+            viewModel.togglePause()
+            viewModel.simulation.drainPendingCommands()
+            assertEquals(GamePhase.PAUSED, viewModel.simulation.phase)
+
+            viewModel.openSettings()
+            assertEquals(ActiveModal.SETTINGS, viewModel.activeModal.value)
+            assertEquals(GamePhase.PAUSED, viewModel.simulation.phase)
+
+            viewModel.closeModal()
+            assertEquals(ActiveModal.NONE, viewModel.activeModal.value)
+            assertEquals(GamePhase.PAUSED, viewModel.simulation.phase)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `retryBootstrap recovers after initial failure without duplicating collectors`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository(failOnBootstrap = true)
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            assertNotNull(viewModel.storageBootstrapError.value)
+            assertFalse(viewModel.storageSynced.value)
+            assertEquals(0, repo.profileCollectorCount)
+
+            viewModel.dismissStorageBootstrapError()
+            assertNull(viewModel.storageBootstrapError.value)
+
+            repo.failOnBootstrap = false
+            viewModel.retryBootstrap()
+            advanceUntilIdle()
+
+            assertNull(viewModel.storageBootstrapError.value)
+            assertTrue(viewModel.storageSynced.value)
+            assertEquals(1, repo.profileCollectorCount)
+
+            // Retrying after success must not launch duplicate Flow collectors
+            viewModel.retryBootstrap()
+            advanceUntilIdle()
+            assertEquals(1, repo.profileCollectorCount)
+
+            viewModel.soundEngine.release()
+        }
+
+    @Test
+    fun `graphics safe mode and dismissGraphicsError update recovery state and diagnostics`() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repo = RecordingRepository()
+            val viewModel =
+                GameViewModel(
+                    application = app,
+                    repositoryProvider = { repo },
+                    ioDispatcher = dispatcher,
+                    bootstrapDelayMs = 0L,
+                )
+            advanceUntilIdle()
+
+            viewModel.onCoreShaderFailure()
+            assertTrue(viewModel.graphicsErrorVisible.value)
+
+            viewModel.dismissGraphicsError()
+            assertFalse(viewModel.graphicsErrorVisible.value)
+
+            viewModel.onCoreShaderFailure()
+            assertTrue(viewModel.graphicsErrorVisible.value)
+
+            viewModel.setGraphicsSafeMode(true)
+            assertTrue(viewModel.graphicsSafeMode.value)
+            assertFalse(viewModel.graphicsErrorVisible.value)
+
+            val diagnostics = viewModel.buildDiagnosticsReport()
+            assertTrue(diagnostics.contains("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+            assertTrue(diagnostics.contains("Graphics Safe Mode: true"))
+
+            viewModel.toggleGraphicsSafeMode()
+            assertFalse(viewModel.graphicsSafeMode.value)
 
             viewModel.soundEngine.release()
         }
