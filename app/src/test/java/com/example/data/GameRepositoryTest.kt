@@ -198,8 +198,15 @@ class GameRepositoryTest {
             schemaV12.exists(),
         )
         val contentV12 = schemaV12.readText()
+        assertTrue(contentV12.contains("\"tableName\": \"settlement_progress\""))
+        assertTrue(contentV12.contains("\"columnName\": \"terraformingLevel\""))
+        assertTrue(contentV12.contains("\"columnName\": \"activeSeed\""))
+        assertTrue(contentV12.contains("\"columnName\": \"selectedShipName\""))
         assertTrue(contentV12.contains("\"columnName\": \"storyChapterNumber\""))
         assertTrue(contentV12.contains("\"columnName\": \"storyChapterAwarded\""))
+        assertTrue(contentV12.contains("\"columnName\": \"dailyOpEpochDay\""))
+        assertTrue(contentV12.contains("\"columnName\": \"alloyBalance\""))
+        assertTrue(contentV12.contains("\"columnName\": \"commandCredits\""))
 
         assertEquals(11, AtomStrikeDatabase.MIGRATIONS.size)
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_1_2))

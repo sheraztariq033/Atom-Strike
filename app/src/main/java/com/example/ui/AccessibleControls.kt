@@ -115,6 +115,7 @@ fun TacticalSwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true,
     colors: SwitchColors = SwitchDefaults.colors(),
+    labelStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     testTag: String? = null,
 ) {
     val stateText = stringResource(if (checked) R.string.a11y_state_on else R.string.a11y_state_off)
@@ -143,7 +144,7 @@ fun TacticalSwitchRow(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = labelStyle,
                     color = HudTextPrimary,
                 )
                 Text(
@@ -155,7 +156,7 @@ fun TacticalSwitchRow(
         } else {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = labelStyle,
                 color = HudTextPrimary,
                 modifier =
                     Modifier

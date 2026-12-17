@@ -41,9 +41,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -67,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
+import com.example.data.EnemyRosterCatalog
 import com.example.data.StoryCampaignCatalog
 import com.example.data.StoryChapter
 import com.example.game.TerrainHeightfield
@@ -107,8 +105,8 @@ fun MapsOverlay(
     onClose: () -> Unit,
 ) {
     // 0 = STORY (6), 1 = CITIES (6), 2 = WILDS (4), 3 = ALL (10)
-    val defaultTab = initialTab?.coerceIn(0, 3) ?: if (onLaunchStoryChapter != null) 0 else 3
-    var filterTab by remember(initialTab) { mutableStateOf(defaultTab) }
+    val resolvedInitialTab = initialTab?.coerceIn(0, 3) ?: if (onLaunchStoryChapter != null) 0 else 3
+    var filterTab by remember(resolvedInitialTab) { mutableStateOf(resolvedInitialTab) }
     val defaultStoryChapter =
         remember(highestStoryChapterUnlocked, completedStoryChapters) {
             StoryCampaignCatalog.chapters
@@ -513,7 +511,7 @@ fun MapsOverlay(
                                                 fontWeight = FontWeight.Bold,
                                             )
                                             chapter.weatherSequence.take(3).forEach { w ->
-                                                WeatherVisualIcon(phase = w, modifier = Modifier.size(14.dp))
+                                                WeatherVisualIcon(phase = w, modifier = Modifier.size(13.dp))
                                             }
                                         }
                                     }
@@ -681,6 +679,8 @@ fun MapsOverlay(
                                 formattedSeed = formattedSeed,
                                 selectedAccent = selectedAccent,
                                 autoRandomize = autoRandomize,
+                                expandedFontScale = expandedFontScale,
+                                isPortrait = isPortrait,
                                 onRerollDistrict = onRerollDistrict,
                                 onToggleAutoRandomize = onToggleAutoRandomize,
                             )
@@ -697,6 +697,8 @@ fun MapsOverlay(
                         formattedSeed = formattedSeed,
                         selectedAccent = selectedAccent,
                         autoRandomize = autoRandomize,
+                        expandedFontScale = expandedFontScale,
+                        isPortrait = isPortrait,
                         onRerollDistrict = onRerollDistrict,
                         onToggleAutoRandomize = onToggleAutoRandomize,
                     )
@@ -768,114 +770,132 @@ private fun DistrictSeedControlStrip(
     formattedSeed: String,
     selectedAccent: Color,
     autoRandomize: Boolean,
+    expandedFontScale: Boolean,
+    isPortrait: Boolean,
     onRerollDistrict: () -> Unit,
     onToggleAutoRandomize: (Boolean) -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(CarbonElevated.copy(alpha = 0.90f))
-                .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    val switchColors =
+        SwitchDefaults.colors(
+            checkedThumbColor = selectedAccent,
+            checkedTrackColor = selectedAccent.copy(alpha = 0.30f),
+            checkedBorderColor = selectedAccent,
+            uncheckedThumbColor = HudTextMuted,
+            uncheckedTrackColor = ObsidianBackdrop,
+            uncheckedBorderColor = CarbonBorder,
+        )
+
+    val seedBadge: @Composable () -> Unit = {
+        Box(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(ObsidianBackdrop.copy(alpha = 0.90f))
+                    .border(1.dp, CarbonBorder, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                    .testTag("maps_seed_code"),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = formattedSeed,
+                style = MaterialTheme.typography.labelSmall,
+                color = selectedAccent,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+
+    val rerollButton: @Composable () -> Unit = {
+        ScalableOutlinedActionButton(
+            text = "Reroll District",
+            onClick = onRerollDistrict,
+            modifier = Modifier.testTag("maps_reroll_district_button"),
+            icon = Icons.Filled.Refresh,
+            iconSize = 14.dp,
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(1.dp, selectedAccent.copy(alpha = 0.65f)),
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    containerColor = selectedAccent.copy(alpha = 0.16f),
+                    contentColor = HudTextPrimary,
+                ),
+            textStyle = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            textColor = HudTextPrimary,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+
+    if (expandedFontScale || isPortrait) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CarbonElevated.copy(alpha = 0.90f))
+                    .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = "DISTRICT SEED",
                     style = MaterialTheme.typography.labelSmall,
                     color = HudTextSecondary,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(ObsidianBackdrop.copy(alpha = 0.90f))
-                            .border(1.dp, CarbonBorder, RoundedCornerShape(5.dp))
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                            .testTag("maps_seed_code"),
-                ) {
-                    Text(
-                        text = formattedSeed,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = selectedAccent,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                seedBadge()
             }
-
-            Row(
-                modifier =
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(selectedAccent.copy(alpha = 0.16f))
-                        .border(1.dp, selectedAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                        .clickable(onClick = onRerollDistrict)
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                        .testTag("maps_reroll_district_button"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = null,
-                    tint = selectedAccent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "Reroll District",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = selectedAccent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "Auto-Randomize Each Run",
-                style = MaterialTheme.typography.labelSmall,
-                color = HudTextSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
+            rerollButton()
+            TacticalSwitchRow(
+                label = "Auto-Randomize Each Run",
                 checked = autoRandomize,
-                onCheckedChange = onToggleAutoRandomize,
+                onCheckedChange = { onToggleAutoRandomize(!autoRandomize) },
+                modifier = Modifier.heightIn(min = MinTouchTargetDp),
+                colors = switchColors,
+                labelStyle = MaterialTheme.typography.labelSmall,
+                testTag = "maps_auto_randomize_toggle",
+            )
+        }
+    } else {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CarbonElevated.copy(alpha = 0.90f))
+                    .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "DISTRICT SEED",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudTextSecondary,
+                    fontWeight = FontWeight.Bold,
+                )
+                seedBadge()
+            }
+            rerollButton()
+            TacticalSwitchRow(
+                label = "Auto-Randomize Each Run",
+                checked = autoRandomize,
+                onCheckedChange = { onToggleAutoRandomize(!autoRandomize) },
                 modifier =
                     Modifier
-                        .scale(0.75f)
-                        .height(24.dp)
-                        .testTag("maps_auto_randomize_toggle"),
-                colors =
-                    SwitchDefaults.colors(
-                        checkedThumbColor = selectedAccent,
-                        checkedTrackColor = selectedAccent.copy(alpha = 0.30f),
-                        checkedBorderColor = selectedAccent,
-                        uncheckedThumbColor = HudTextMuted,
-                        uncheckedTrackColor = ObsidianBackdrop,
-                        uncheckedBorderColor = CarbonBorder,
-                    ),
+                        .weight(1f)
+                        .heightIn(min = MinTouchTargetDp),
+                colors = switchColors,
+                labelStyle = MaterialTheme.typography.labelSmall,
+                testTag = "maps_auto_randomize_toggle",
             )
         }
     }
@@ -979,7 +999,7 @@ fun CodexOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TacticalTabPill(
-                            label = stringResource(R.string.codex_tab_hostiles_format, EnemyArchetype.entries.size),
+                            label = stringResource(R.string.codex_tab_hostiles_format, EnemyRosterCatalog.totalEnemyTypes),
                             selected = activeTab == 0,
                             accentColor = SignalCrimson,
                             modifier = Modifier.testTag("codex_tab_hostiles"),
@@ -1035,27 +1055,10 @@ fun CodexOverlay(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                ReplayTrainingOutlinedButton(
                     onClick = onReplayTraining,
-                    modifier =
-                        Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("codex_replay_training_button"),
-                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = AegisCyan,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.replay_training),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AegisCyan,
-                    )
-                }
+                    testTag = "codex_replay_training_button",
+                )
             }
         }
     }

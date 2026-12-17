@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 12,
-    "identityHash": "c18698ad37551f1b8774e20ad7dc362b",
+    "identityHash": "1cf8aec7f762458e2c490014a9059d20",
     "entities": [
       {
         "tableName": "high_scores",
@@ -72,7 +72,7 @@
       },
       {
         "tableName": "career_profile",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `sfxVolume` REAL NOT NULL, `reducedFlashAndShake` INTEGER NOT NULL, `tutorialCompleted` INTEGER NOT NULL, `alloyBalance` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `unlockedShipNames` TEXT NOT NULL, `hullUpgradeRank` INTEGER NOT NULL, `shieldUpgradeRank` INTEGER NOT NULL, `fireRateUpgradeRank` INTEGER NOT NULL, `turretUpgradeRank` INTEGER NOT NULL, `warheadUpgradeRank` INTEGER NOT NULL, `reactorUpgradeRank` INTEGER NOT NULL, `commandCredits` INTEGER NOT NULL, `currentStreak` INTEGER NOT NULL, `bestStreak` INTEGER NOT NULL, `lastStreakEpochDay` INTEGER NOT NULL, `lastStreakRewardClaimedEpochDay` INTEGER NOT NULL, `completedContractsTotal` INTEGER NOT NULL, `completedDailyOpsTotal` INTEGER NOT NULL, `unlockedBadges` TEXT NOT NULL, `highestStoryChapterUnlocked` INTEGER NOT NULL, `completedStoryChaptersCsv` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `totalKills` INTEGER NOT NULL, `totalBossesDefeated` INTEGER NOT NULL, `highestWave` INTEGER NOT NULL, `highestScore` INTEGER NOT NULL, `totalRuns` INTEGER NOT NULL, `selectedSkinName` TEXT NOT NULL, `selectedDifficultyName` TEXT NOT NULL, `selectedMapName` TEXT NOT NULL, `sfxEnabled` INTEGER NOT NULL, `hapticsEnabled` INTEGER NOT NULL, `reducedMotionEnabled` INTEGER NOT NULL, `dailyBountyEpochDay` INTEGER NOT NULL, `dailyBountyProgress` INTEGER NOT NULL, `dailyBountyClaimed` INTEGER NOT NULL, `loginStreakDays` INTEGER NOT NULL, `sfxVolume` REAL NOT NULL, `reducedFlashAndShake` INTEGER NOT NULL, `tutorialCompleted` INTEGER NOT NULL, `alloyBalance` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `unlockedShipNames` TEXT NOT NULL, `hullUpgradeRank` INTEGER NOT NULL, `shieldUpgradeRank` INTEGER NOT NULL, `fireRateUpgradeRank` INTEGER NOT NULL, `turretUpgradeRank` INTEGER NOT NULL, `warheadUpgradeRank` INTEGER NOT NULL, `reactorUpgradeRank` INTEGER NOT NULL, `commandCredits` INTEGER NOT NULL, `currentStreak` INTEGER NOT NULL, `bestStreak` INTEGER NOT NULL, `lastStreakEpochDay` INTEGER NOT NULL, `lastStreakRewardClaimedEpochDay` INTEGER NOT NULL, `completedContractsTotal` INTEGER NOT NULL, `completedDailyOpsTotal` INTEGER NOT NULL, `unlockedBadges` TEXT NOT NULL, `highestStoryChapterUnlocked` INTEGER NOT NULL, `completedStoryChaptersCsv` TEXT NOT NULL, `joystickControlEnabled` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -301,6 +301,12 @@
             "columnName": "completedStoryChaptersCsv",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "joystickControlEnabled",
+            "columnName": "joystickControlEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -312,7 +318,7 @@
       },
       {
         "tableName": "saved_run_checkpoint",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `mapName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `warheadModeName` TEXT NOT NULL, `wave` INTEGER NOT NULL, `score` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `hull` REAL NOT NULL, `maxHull` REAL NOT NULL, `shield` REAL NOT NULL, `maxShield` REAL NOT NULL, `empCharge` REAL NOT NULL, `laserCharge` REAL NOT NULL, `nukeCharge` REAL NOT NULL, `upgradeStacksEncoded` TEXT NOT NULL, `activePhaseName` TEXT NOT NULL, `pendingUpgradeChoicesEncoded` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, `storyChapterNumber` INTEGER, `storyChapterAwarded` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `mapName` TEXT NOT NULL, `skinName` TEXT NOT NULL, `difficultyName` TEXT NOT NULL, `warheadModeName` TEXT NOT NULL, `wave` INTEGER NOT NULL, `score` INTEGER NOT NULL, `kills` INTEGER NOT NULL, `bossesDefeated` INTEGER NOT NULL, `hull` REAL NOT NULL, `maxHull` REAL NOT NULL, `shield` REAL NOT NULL, `maxShield` REAL NOT NULL, `empCharge` REAL NOT NULL, `laserCharge` REAL NOT NULL, `nukeCharge` REAL NOT NULL, `upgradeStacksEncoded` TEXT NOT NULL, `activePhaseName` TEXT NOT NULL, `pendingUpgradeChoicesEncoded` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, `activeSeed` INTEGER NOT NULL, `selectedShipName` TEXT NOT NULL, `storyChapterNumber` INTEGER, `storyChapterAwarded` INTEGER NOT NULL, `dailyOpEpochDay` INTEGER, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -435,6 +441,18 @@
             "notNull": true
           },
           {
+            "fieldPath": "activeSeed",
+            "columnName": "activeSeed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "selectedShipName",
+            "columnName": "selectedShipName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
             "fieldPath": "storyChapterNumber",
             "columnName": "storyChapterNumber",
             "affinity": "INTEGER"
@@ -444,6 +462,11 @@
             "columnName": "storyChapterAwarded",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "dailyOpEpochDay",
+            "columnName": "dailyOpEpochDay",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -697,11 +720,101 @@
             "id"
           ]
         }
+      },
+      {
+        "tableName": "settlement_progress",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mapName` TEXT NOT NULL, `isReclaimed` INTEGER NOT NULL, `missionsCompleted` INTEGER NOT NULL, `bossDefeated` INTEGER NOT NULL, `fortificationLevel` INTEGER NOT NULL, `weaponsLevel` INTEGER NOT NULL, `reactorLevel` INTEGER NOT NULL, `terraformingLevel` INTEGER NOT NULL, `countermeasuresLevel` INTEGER NOT NULL, `orbitalLevel` INTEGER NOT NULL, `terraformingPercent` INTEGER NOT NULL, `strongholdTier` INTEGER NOT NULL, `bioSeedsInvested` INTEGER NOT NULL, PRIMARY KEY(`mapName`))",
+        "fields": [
+          {
+            "fieldPath": "mapName",
+            "columnName": "mapName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isReclaimed",
+            "columnName": "isReclaimed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "missionsCompleted",
+            "columnName": "missionsCompleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bossDefeated",
+            "columnName": "bossDefeated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fortificationLevel",
+            "columnName": "fortificationLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weaponsLevel",
+            "columnName": "weaponsLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reactorLevel",
+            "columnName": "reactorLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "terraformingLevel",
+            "columnName": "terraformingLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "countermeasuresLevel",
+            "columnName": "countermeasuresLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orbitalLevel",
+            "columnName": "orbitalLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "terraformingPercent",
+            "columnName": "terraformingPercent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "strongholdTier",
+            "columnName": "strongholdTier",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bioSeedsInvested",
+            "columnName": "bioSeedsInvested",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mapName"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c18698ad37551f1b8774e20ad7dc362b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1cf8aec7f762458e2c490014a9059d20')"
     ]
   }
 }

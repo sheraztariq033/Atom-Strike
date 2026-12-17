@@ -234,7 +234,7 @@ class OverhaulSystemsTest {
         assertTrue("CYBORG_BERSERKER missing", "CYBORG_BERSERKER" in names)
         assertTrue("CYBORG_SHIELD_GUARD missing", "CYBORG_SHIELD_GUARD" in names)
         assertTrue("HOVER_DRONE missing", "HOVER_DRONE" in names)
-        assertEquals(9, EnemyArchetype.entries.size)
+        assertEquals(21, EnemyArchetype.entries.size)
         assertTrue(EnemyArchetype.CYBORG_TROOPER.isCyborg)
         assertTrue(EnemyArchetype.CYBORG_BERSERKER.isCyborg)
         assertTrue(EnemyArchetype.CYBORG_SHIELD_GUARD.isCyborg)
@@ -388,6 +388,7 @@ class OverhaulSystemsTest {
                                     ),
                             ),
                         sfxEnabled = true,
+                        joystickControlEnabled = true,
                         onPause = {},
                         onToggleSfx = {},
                         onFireSuperweapon = {},
@@ -401,8 +402,58 @@ class OverhaulSystemsTest {
         }
         composeRule.onNodeWithTag("aim_joystick_pad").assertIsDisplayed()
         composeRule.onNodeWithTag("aim_fire_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_weapon_telemetry").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_warhead_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_reload_button").assertIsDisplayed()
         maybeSaveScreenshot("overhaul_combat_hud.png")
+    }
+
+    @Test
+    fun aimFireButtonRemainsClickableDuringReloadAndOverheat_andShowsDeniedFeedback() {
+        var fireTaps = 0
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF14243B), Color(0xFF1D334A)))),
+                ) {
+                    CombatHud(
+                        hud =
+                            GameHudState(
+                                phase = GamePhase.PLAYING,
+                                wave = 1,
+                                score = 450,
+                                waveEnemiesRemaining = 5,
+                                deniedFireSeq = 1,
+                                deniedFireReason = com.example.game.DeniedFireReason.RELOADING,
+                                weaponState =
+                                    WeaponSystemState(
+                                        ammo = 0,
+                                        maxAmmo = 6,
+                                        heat = 0.72f,
+                                        isOverheated = false,
+                                        isReloading = true,
+                                        reloadProgress = 0.45f,
+                                    ),
+                            ),
+                        sfxEnabled = true,
+                        joystickControlEnabled = true,
+                        onPause = {},
+                        onToggleSfx = {},
+                        onFireSuperweapon = {},
+                        onSelectWarhead = {},
+                        onJoystickAim = { _, _, _ -> },
+                        onFireAtCurrentAim = { fireTaps += 1 },
+                        onReloadWeapon = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("LOAD").assertIsDisplayed()
+        composeRule.onNodeWithTag("aim_fire_button").assertIsDisplayed().performClick()
+        assertEquals(1, fireTaps)
+        maybeSaveScreenshot("overhaul_combat_hud_denied_reload.png")
     }
 
     @Test
