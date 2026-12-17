@@ -69,14 +69,15 @@ class StaticSceneryBakingTest {
             assertFalse("Expected non-empty armor mesh for $map", baked.armorBuilder.isEmpty())
             assertFalse("Expected non-empty shadow mesh for $map", baked.shadowBuilder.isEmpty())
 
-            // Verify exact vertex buffer stride alignment and index bounds
+            // Verify exact vertex buffer stride alignment (24 floats = 96 bytes/vertex) and index bounds
+            assertEquals("StaticPbrMeshBuilder.VERTEX_FLOATS must be 24", 24, StaticPbrMeshBuilder.VERTEX_FLOATS)
             assertEquals(
-                "Cliff float array length must be vertexCount * 17 for $map",
+                "Cliff float array length must be vertexCount * 24 for $map",
                 baked.cliffBuilder.vertexCount * StaticPbrMeshBuilder.VERTEX_FLOATS,
                 cliffRaw.vertices.size,
             )
             assertEquals(
-                "Armor float array length must be vertexCount * 17 for $map",
+                "Armor float array length must be vertexCount * 24 for $map",
                 baked.armorBuilder.vertexCount * StaticPbrMeshBuilder.VERTEX_FLOATS,
                 armorRaw.vertices.size,
             )
@@ -193,12 +194,20 @@ class StaticSceneryBakingTest {
                         expectedArmorIdx += hull.indices.size + cyl.indices.size
                     }
 
-                    PropKind.EMPIRE_SPIRE,
-                    PropKind.BIG_BEN_TOWER,
-                    PropKind.TOKYO_TOWER,
-                    PropKind.EIFFEL_TOWER,
-                    -> {
-                        Unit
+                    PropKind.EMPIRE_SPIRE -> {
+                        expectedCliffIdx += 6 * box.indices.size + cone.indices.size
+                    }
+
+                    PropKind.BIG_BEN_TOWER -> {
+                        expectedCliffIdx += 3 * box.indices.size + cone.indices.size
+                    }
+
+                    PropKind.TOKYO_TOWER -> {
+                        expectedArmorIdx += 6 * box.indices.size + cone.indices.size + cyl.indices.size
+                    }
+
+                    PropKind.EIFFEL_TOWER -> {
+                        expectedArmorIdx += 6 * box.indices.size + 2 * cone.indices.size
                     }
                 }
             }
@@ -241,7 +250,12 @@ class StaticSceneryBakingTest {
 
         // Procedural real-world TOKYO (PR #57) has Tokyo Tower, skyline skyscrapers, bridges, and landmarks.
         // Verify baking collapses static scenery + shadows into 3 baked meshes and strictly cuts draw calls.
-        assertEquals("TOKYO procedural default seed dynamic beacon calls", 30, dynamicBeaconCalls)
+        assertEquals("TOKYO procedural default seed dynamic beacon calls", 23, dynamicBeaconCalls)
+        assertEquals(
+            "TOKYO shadow-pass dynamic scenery calls must drop to zero",
+            0,
+            StaticSceneryBaker.countShadowDynamicSceneryDrawCalls(props),
+        )
         assertTrue(
             "TOKYO must bake all prop + silo static shadow discs (was ${baked.shadowBuilder.discCount})",
             baked.shadowBuilder.discCount >= props.size,
@@ -324,6 +338,84 @@ class StaticSceneryBakingTest {
             assertEquals(0.45f, baked.vertices[d + 14], 1e-6f)
             assertEquals(0.14f, baked.vertices[d + 15], 1e-6f)
             assertEquals(0.55f, baked.vertices[d + 16], 1e-6f)
+            // Default facade attributes must be zeroed for non-windowed parts
+            assertEquals(0f, baked.vertices[d + 17], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 18], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 19], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 20], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 21], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 22], 1e-6f)
+            assertEquals(0f, baked.vertices[d + 23], 1e-6f)
+        }
+    }
+
+    @Test
+    fun cityMapsBakePerVertexFacadeAttributes_whileWildernessMapsKeepFacadeDisabled() {
+        val cityMaps = BattleMap.entries.filter { it.isCity }
+        val wildernessMaps = BattleMap.entries.filterNot { it.isCity }
+        assertEquals("Expected 6 city maps", 6, cityMaps.size)
+
+        for (map in cityMaps) {
+            simulation.setMap(map)
+            simulation.drainPendingCommands()
+            val props = simulation.canyonProps.toList()
+            val baked = StaticSceneryBaker.bakeMap(props, map)
+            val cliffVerts = baked.cliffBuilder.toRawMeshData().vertices
+            val armorVerts = baked.armorBuilder.toRawMeshData().vertices
+            val stride = StaticPbrMeshBuilder.VERTEX_FLOATS
+
+            var facadeEnabledVerts = 0
+            var nonFacadeVerts = 0
+            for (v in 0 until baked.cliffBuilder.vertexCount) {
+                val base = v * stride
+                val cols = cliffVerts[base + 17]
+                val rows = cliffVerts[base + 18]
+                val mode = cliffVerts[base + 20]
+                val glowSum = cliffVerts[base + 21] + cliffVerts[base + 22] + cliffVerts[base + 23]
+                if (mode > 0.5f) {
+                    facadeEnabledVerts++
+                    assertTrue("Facade cols must be positive on $map", cols >= 2f)
+                    assertTrue("Facade rows must be positive on $map", rows >= 2f)
+                    assertTrue("Facade glow color must be non-zero on $map", glowSum > 0.1f)
+                } else {
+                    nonFacadeVerts++
+                    assertEquals("Non-windowed vertex facadeMode must be 0f on $map", 0f, mode, 1e-6f)
+                }
+            }
+            assertTrue("Expected windowed skyscraper vertices on city map $map", facadeEnabledVerts > 0)
+            assertTrue("Expected non-windowed trim/podium/spire vertices on city map $map", nonFacadeVerts > 0)
+
+            for (v in 0 until baked.armorBuilder.vertexCount) {
+                val mode = armorVerts[v * stride + 20]
+                assertEquals("Armor bucket (bridges/pylons/stacks) must keep facadeMode == 0f on $map", 0f, mode, 1e-6f)
+            }
+        }
+
+        for (map in wildernessMaps) {
+            simulation.setMap(map)
+            simulation.drainPendingCommands()
+            val props = simulation.canyonProps.toList()
+            val baked = StaticSceneryBaker.bakeMap(props, map)
+            val cliffVerts = baked.cliffBuilder.toRawMeshData().vertices
+            val armorVerts = baked.armorBuilder.toRawMeshData().vertices
+            val stride = StaticPbrMeshBuilder.VERTEX_FLOATS
+
+            for (v in 0 until baked.cliffBuilder.vertexCount) {
+                assertEquals(
+                    "Wilderness cliff props must keep facadeMode == 0f on $map",
+                    0f,
+                    cliffVerts[v * stride + 20],
+                    1e-6f,
+                )
+            }
+            for (v in 0 until baked.armorBuilder.vertexCount) {
+                assertEquals(
+                    "Wilderness armor props must keep facadeMode == 0f on $map",
+                    0f,
+                    armorVerts[v * stride + 20],
+                    1e-6f,
+                )
+            }
         }
     }
 
@@ -469,5 +561,116 @@ class StaticSceneryBakingTest {
             assertEquals("Expected zero per-frame static shadow height queries on $map", 0, afterStaticHeightQueries)
         }
         println(summary.toString())
+    }
+
+    @Test
+    fun heroLandmarkBakedTransforms_matchAndroidOpenGlMatrixAndTokyoShadowDynamicCallsAreZero() {
+        val box = MeshBuilders.unitBoxData()
+        val tokyoTower = CanyonProp(12f, 1.5f, -45f, 8.0f, 38.0f, 8.0f, 15f, PropKind.TOKYO_TOWER)
+        val bakedTokyo = StaticSceneryBaker.bakeMap(listOf(tokyoTower), BattleMap.TOKYO)
+        val armorRaw = bakedTokyo.armorBuilder.toRawMeshData()
+
+        // First 4 baked parts of TOKYO_TOWER are the 4 angled splayed legs (sx in {-1, 1}, sz in {-1, 1})
+        val halfFoot = tokyoTower.scaleX * 0.42f
+        val boxVertCount = box.vertices.size / 8
+        val expectedM = FloatArray(16)
+        val posVec = FloatArray(4)
+        val outPos = FloatArray(4)
+        var legIndex = 0
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                Matrix.setIdentityM(expectedM, 0)
+                Matrix.translateM(
+                    expectedM,
+                    0,
+                    tokyoTower.x + sx * halfFoot * 0.62f,
+                    tokyoTower.y + tokyoTower.scaleY * 0.22f,
+                    tokyoTower.z + sz * halfFoot * 0.62f,
+                )
+                Matrix.rotateM(expectedM, 0, tokyoTower.yawDeg, 0f, 1f, 0f)
+                Matrix.rotateM(expectedM, 0, -sz * 13f, 1f, 0f, 0f)
+                Matrix.rotateM(expectedM, 0, sx * 13f, 0f, 0f, 1f)
+                Matrix.scaleM(expectedM, 0, tokyoTower.scaleX * 0.16f, tokyoTower.scaleY * 0.48f, tokyoTower.scaleX * 0.16f)
+
+                val baseVert = legIndex * boxVertCount
+                for (v in 0 until boxVertCount) {
+                    val s = v * 8
+                    val d = (baseVert + v) * StaticPbrMeshBuilder.VERTEX_FLOATS
+                    posVec[0] = box.vertices[s]
+                    posVec[1] = box.vertices[s + 1]
+                    posVec[2] = box.vertices[s + 2]
+                    posVec[3] = 1f
+                    Matrix.multiplyMV(outPos, 0, expectedM, 0, posVec, 0)
+                    assertEquals("TOKYO_TOWER leg $legIndex vert $v X mismatch", outPos[0], armorRaw.vertices[d], 1e-4f)
+                    assertEquals("TOKYO_TOWER leg $legIndex vert $v Y mismatch", outPos[1], armorRaw.vertices[d + 1], 1e-4f)
+                    assertEquals("TOKYO_TOWER leg $legIndex vert $v Z mismatch", outPos[2], armorRaw.vertices[d + 2], 1e-4f)
+                }
+                legIndex++
+            }
+        }
+
+        // Verify Eiffel Tower angled leg transform parity as well
+        val eiffelTower = CanyonProp(-18f, 0.5f, -52f, 9.0f, 42.0f, 9.0f, -24f, PropKind.EIFFEL_TOWER)
+        val bakedEiffel = StaticSceneryBaker.bakeMap(listOf(eiffelTower), BattleMap.PARIS)
+        val eiffelRaw = bakedEiffel.armorBuilder.toRawMeshData()
+        val eiffelHalfFoot = eiffelTower.scaleX * 0.46f
+        Matrix.setIdentityM(expectedM, 0)
+        Matrix.translateM(
+            expectedM,
+            0,
+            eiffelTower.x - eiffelHalfFoot * 0.66f,
+            eiffelTower.y + eiffelTower.scaleY * 0.14f,
+            eiffelTower.z - eiffelHalfFoot * 0.66f,
+        )
+        Matrix.rotateM(expectedM, 0, eiffelTower.yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(expectedM, 0, 18f, 1f, 0f, 0f)
+        Matrix.rotateM(expectedM, 0, -18f, 0f, 0f, 1f)
+        Matrix.scaleM(expectedM, 0, eiffelTower.scaleX * 0.17f, eiffelTower.scaleY * 0.32f, eiffelTower.scaleX * 0.17f)
+        for (v in 0 until boxVertCount) {
+            val s = v * 8
+            val d = v * StaticPbrMeshBuilder.VERTEX_FLOATS
+            posVec[0] = box.vertices[s]
+            posVec[1] = box.vertices[s + 1]
+            posVec[2] = box.vertices[s + 2]
+            posVec[3] = 1f
+            Matrix.multiplyMV(outPos, 0, expectedM, 0, posVec, 0)
+            assertEquals("EIFFEL_TOWER leg 0 vert $v X mismatch", outPos[0], eiffelRaw.vertices[d], 1e-4f)
+            assertEquals("EIFFEL_TOWER leg 0 vert $v Y mismatch", outPos[1], eiffelRaw.vertices[d + 1], 1e-4f)
+            assertEquals("EIFFEL_TOWER leg 0 vert $v Z mismatch", outPos[2], eiffelRaw.vertices[d + 2], 1e-4f)
+        }
+
+        // Verify shadow-pass dynamic scenery draw calls drop to zero on BattleMap.TOKYO
+        simulation.setMap(BattleMap.TOKYO)
+        simulation.drainPendingCommands()
+        val tokyoProps = simulation.canyonProps.toList()
+        assertEquals(
+            "Shadow-pass dynamic scenery draw calls must be zero on BattleMap.TOKYO",
+            0,
+            StaticSceneryBaker.countShadowDynamicSceneryDrawCalls(tokyoProps),
+        )
+        assertEquals(
+            "Dynamic scenery calls for hero landmarks must match baked counts",
+            5,
+            StaticSceneryBaker.countDynamicSceneryDrawCalls(
+                listOf(
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.EMPIRE_SPIRE),
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.BIG_BEN_TOWER),
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.TOKYO_TOWER),
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.EIFFEL_TOWER),
+                ),
+            ),
+        )
+        assertEquals(
+            "Only BIG_BEN_TOWER retains 1 shadow-pass dynamic draw call (clock chamber)",
+            1,
+            StaticSceneryBaker.countShadowDynamicSceneryDrawCalls(
+                listOf(
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.EMPIRE_SPIRE),
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.BIG_BEN_TOWER),
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.TOKYO_TOWER),
+                    CanyonProp(0f, 0f, 0f, 6f, 30f, 6f, 0f, PropKind.EIFFEL_TOWER),
+                ),
+            ),
+        )
     }
 }

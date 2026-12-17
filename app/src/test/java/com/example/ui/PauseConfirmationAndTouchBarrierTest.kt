@@ -19,7 +19,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.DefenseShip
 import com.example.data.UpgradeCatalog
 import com.example.game.GameHudState
 import com.example.game.GamePhase
@@ -94,9 +96,13 @@ class PauseConfirmationAndTouchBarrierTest {
                 PauseOverlay(
                     sfxEnabled = true,
                     hapticsEnabled = true,
-                    wave = 4,
-                    score = 9_200,
-                    kills = 42,
+                    wave = 18,
+                    score = 142_850,
+                    kills = 412,
+                    selectedMap = BattleMap.NEW_YORK,
+                    selectedShip = DefenseShip.VANGUARD_SILO,
+                    storyChapterNumber = 3,
+                    overclockStacks = 3,
                     onToggleSfx = {},
                     onToggleHaptics = {},
                     onResume = {},
@@ -112,10 +118,19 @@ class PauseConfirmationAndTouchBarrierTest {
         assertEquals(1, restarts)
         assertEquals(0, menuExits)
 
-        // Confirm EXIT TO COMMAND MENU
+        // Confirm SAVE & EXIT TO MENU
         composeRule.onNodeWithTag("pause_menu_button").performClick()
-        composeRule.onNodeWithText("EXIT TO COMMAND MENU?").assertIsDisplayed()
-        composeRule.onNodeWithText("CONFIRM EXIT").assertIsDisplayed()
+        composeRule.onNodeWithText("SAVE & EXIT TO MENU?").assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                "Your upgrades, ship loadout, and mode context are saved. You will resume at the start of Wave 18.",
+            ).assertIsDisplayed()
+        composeRule.onNodeWithText("STORY CH. 3 · NEW YORK").assertIsDisplayed()
+        composeRule.onNodeWithText("VANGUARD SILO · 3 OVERCLOCKS").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Checkpoint saved locally. Career records update when the run finishes.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("SAVE & EXIT").assertIsDisplayed()
         composeRule.onNodeWithTag("pause_confirm_action_button").performClick()
         assertEquals(1, restarts)
         assertEquals(1, menuExits)
@@ -155,7 +170,7 @@ class PauseConfirmationAndTouchBarrierTest {
         }
 
         composeRule.onNodeWithTag("pause_menu_button").performClick()
-        composeRule.onNodeWithText("EXIT TO COMMAND MENU?").assertIsDisplayed()
+        composeRule.onNodeWithText("SAVE & EXIT TO MENU?").assertIsDisplayed()
 
         // First Back press dismisses confirmation, does NOT resume combat
         composeRule.runOnIdle {
