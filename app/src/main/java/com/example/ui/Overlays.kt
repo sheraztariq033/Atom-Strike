@@ -3050,8 +3050,7 @@ fun PauseOverlay(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
+                            .heightIn(min = MinTouchTargetDp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3111,8 +3110,7 @@ fun PauseOverlay(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
+                            .heightIn(min = MinTouchTargetDp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3126,8 +3124,7 @@ fun PauseOverlay(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
+                            .heightIn(min = MinTouchTargetDp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3151,7 +3148,7 @@ fun PauseOverlay(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = MinTouchTargetDp)
-                            .padding(top = 6.dp, bottom = 2.dp),
+                            .padding(vertical = 2.dp),
                 )
 
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
@@ -3662,7 +3659,7 @@ fun PauseOverlay(
                 }
             }
         } else {
-            Box(
+            BoxWithConstraints(
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -3671,50 +3668,119 @@ fun PauseOverlay(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                pauseMainCard {
-                    Column(
+                val useTwoColumnLandscape = maxWidth >= 600.dp
+                if (useTwoColumnLandscape) {
+                    Surface(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(headerScrollState),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                                .widthIn(max = 720.dp)
+                                .fillMaxWidth(0.94f),
+                        color = CarbonSurface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, CarbonBorder),
                     ) {
-                        pauseHeaderAndSettings(Modifier.fillMaxWidth())
-                        OutlinedButton(
-                            onClick = onOpenCodex,
+                        Row(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("pause_codex_button"),
-                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = null,
-                                tint = AegisCyan,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.pause_codex_button),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AegisCyan,
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(1.2f)
+                                        .verticalScroll(headerScrollState),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                            }
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(0.8f)
+                                        .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onOpenCodex,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("pause_codex_button"),
+                                    border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = AegisCyan,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.pause_codex_button),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = AegisCyan,
+                                    )
+                                }
+                                ReplayTrainingOutlinedButton(
+                                    onClick = onReplayTraining,
+                                    testTag = "pause_replay_training_button",
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                pauseActions()
+                            }
+                        }
+                    }
+                } else {
+                    pauseMainCard {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(headerScrollState),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                            OutlinedButton(
+                                onClick = onOpenCodex,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pause_codex_button"),
+                                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.75f)),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = AegisCyan,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.pause_codex_button),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AegisCyan,
+                                )
+                            }
+                            ReplayTrainingOutlinedButton(
+                                onClick = onReplayTraining,
+                                testTag = "pause_replay_training_button",
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        ReplayTrainingOutlinedButton(
-                            onClick = onReplayTraining,
-                            testTag = "pause_replay_training_button",
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        pauseActions()
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pauseActions()
+                        }
                     }
                 }
             }

@@ -208,7 +208,7 @@ class GameRepositoryTest {
         assertTrue(contentV12.contains("\"columnName\": \"alloyBalance\""))
         assertTrue(contentV12.contains("\"columnName\": \"commandCredits\""))
 
-        val schemaV13 = File(schemaDir, "13.json")
+        val schemaV13 = File("schemas/com.example.data.AtomStrikeDatabase/13.json")
         assertTrue(
             "Expected exported Room schema v13 at ${schemaV13.absolutePath}",
             schemaV13.exists(),
@@ -228,6 +228,7 @@ class GameRepositoryTest {
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_9_10))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_10_11))
         assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_11_12))
+        assertTrue(AtomStrikeDatabase.MIGRATIONS.contains(AtomStrikeDatabase.MIGRATION_12_13))
     }
 
     @Test
