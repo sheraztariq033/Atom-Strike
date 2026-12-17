@@ -44,6 +44,7 @@ enum class SoundEffect {
     BOSS_ALARM,
     UPGRADE_CHIME,
     UI_CLICK,
+    DENIED_FIRE,
 }
 
 enum class HapticEvent {
@@ -53,6 +54,7 @@ enum class HapticEvent {
     EMP_PULSE,
     ORBITAL_TICK,
     ATOM_NUKE,
+    DENIED_FIRE,
 }
 
 class ProceduralSoundEngine internal constructor(
@@ -153,6 +155,8 @@ class ProceduralSoundEngine internal constructor(
 
     private var audioFocusRequest: AudioFocusRequest? = null
 
+    private val soundCooldownLock = Any()
+    private val lastSoundTimestampMs = HashMap<SoundEffect, Long>()
     private val lastHapticTimestampMs = HashMap<HapticEvent, Long>()
 
     private val synthesizedCounter = AtomicInteger(0)
@@ -229,6 +233,21 @@ class ProceduralSoundEngine internal constructor(
         val id = soundIds[effect] ?: return
         if (!loadedSoundIds.contains(id)) return
         if (!ensureAudioFocus()) return
+        val soundCooldown = soundCooldownMs(effect)
+        if (soundCooldown > 0L) {
+            val now = clockMs()
+            val allowed =
+                synchronized(soundCooldownLock) {
+                    val last = lastSoundTimestampMs[effect]
+                    if (last != null && now - last < soundCooldown) {
+                        false
+                    } else {
+                        lastSoundTimestampMs[effect] = now
+                        true
+                    }
+                }
+            if (!allowed) return
+        }
         val clampedBaseVolume = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
         val effectiveVolume = if (isDucked) scaledVolume * DUCK_VOLUME_MULTIPLIER else scaledVolume
         val rate = (1.0f + (Random.nextFloat() * 2f - 1f) * pitchVariance).coerceIn(0.6f, 1.5f)
@@ -412,6 +431,10 @@ class ProceduralSoundEngine internal constructor(
                                 -1,
                             )
                         }
+
+                        HapticEvent.DENIED_FIRE -> {
+                            VibrationEffect.createOneShot(18L, 85)
+                        }
                     }
                 vib.vibrate(effect)
             } else {
@@ -419,6 +442,7 @@ class ProceduralSoundEngine internal constructor(
                 vib.vibrate(
                     when (event) {
                         HapticEvent.TAP_FIRE -> 12L
+                        HapticEvent.DENIED_FIRE -> 18L
                         HapticEvent.EXPLOSION -> 30L
                         HapticEvent.ATOM_NUKE -> 220L
                         else -> 35L
@@ -438,6 +462,9 @@ class ProceduralSoundEngine internal constructor(
         abandonAudioFocus()
         soundIds.clear()
         loadedSoundIds.clear()
+        synchronized(soundCooldownLock) {
+            lastSoundTimestampMs.clear()
+        }
         synchronized(hapticLock) {
             lastHapticTimestampMs.clear()
         }
@@ -623,6 +650,7 @@ class ProceduralSoundEngine internal constructor(
         loadOrSynthesize(pool, SoundEffect.SUPPLY_POD, sampleRate) { synthesizeSupplyPod(sampleRate) }
         loadOrSynthesize(pool, SoundEffect.BOSS_ALARM, sampleRate) { synthesizeBossAlarm(sampleRate) }
         loadOrSynthesize(pool, SoundEffect.UPGRADE_CHIME, sampleRate) { synthesizeUpgradeChime(sampleRate) }
+        loadOrSynthesize(pool, SoundEffect.DENIED_FIRE, sampleRate) { synthesizeDeniedFire(sampleRate) }
     }
 
     private fun loadOrSynthesize(
@@ -873,6 +901,21 @@ class ProceduralSoundEngine internal constructor(
         return out
     }
 
+    private fun synthesizeDeniedFire(sr: Int): ShortArray {
+        val n = (sr * 0.09f).toInt()
+        val out = ShortArray(n)
+        for (i in 0 until n) {
+            val t = i.toFloat() / sr
+            val secondClick = if (t >= 0.042f) exp(-(t - 0.042f) * 65f) else 0f
+            val firstClick = exp(-t * 75f)
+            val tone1 = sin(2.0 * PI * 215.0 * t).toFloat() * firstClick
+            val tone2 = sin(2.0 * PI * 155.0 * t).toFloat() * secondClick
+            val sample = (tone1 * 0.65f + tone2 * 0.7f).coerceIn(-1f, 1f)
+            out[i] = (sample * 20000f).toInt().toShort()
+        }
+        return out
+    }
+
     private fun writeWavFile(
         file: File,
         pcm: ShortArray,
@@ -911,6 +954,12 @@ class ProceduralSoundEngine internal constructor(
         internal const val DUCK_VOLUME_MULTIPLIER = 0.25f
         internal const val MAX_TRACKED_STREAMS = 32
 
+        internal fun soundCooldownMs(effect: SoundEffect): Long =
+            when (effect) {
+                SoundEffect.DENIED_FIRE -> 350L
+                else -> 0L
+            }
+
         internal fun hapticCooldownMs(event: HapticEvent): Long =
             when (event) {
                 HapticEvent.TAP_FIRE -> 45L
@@ -919,6 +968,7 @@ class ProceduralSoundEngine internal constructor(
                 HapticEvent.EMP_PULSE -> 200L
                 HapticEvent.ORBITAL_TICK -> 260L
                 HapticEvent.ATOM_NUKE -> 350L
+                HapticEvent.DENIED_FIRE -> 350L
             }
 
         internal fun expectedSampleCount(
@@ -937,6 +987,7 @@ class ProceduralSoundEngine internal constructor(
                 SoundEffect.BOSS_ALARM -> (sampleRate * 0.85f).toInt()
                 SoundEffect.UPGRADE_CHIME -> (sampleRate * 0.38f).toInt()
                 SoundEffect.UI_CLICK -> (sampleRate * 0.04f).toInt()
+                SoundEffect.DENIED_FIRE -> (sampleRate * 0.09f).toInt()
             }
 
         internal fun expectedWavByteSize(
