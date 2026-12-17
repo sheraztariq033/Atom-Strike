@@ -111,6 +111,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
         }
 
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
+        }
+
         fun seedProfile(profile: CareerProfile) {
             this.profile.value = profile
         }
@@ -451,7 +455,8 @@ class GameRepositoryTest {
             val day6Claim = repository.claimDailyStreakReward()!!
             assertEquals(6, day6Claim.dayNumber)
             assertEquals(250, day6Claim.creditsAwarded)
-            assertEquals(0, day6Claim.alloyAwarded)
+            assertEquals(0, day6Claim.bonusAlloyAwarded)
+            assertEquals(250, day6Claim.alloyAwarded)
             assertEquals(6, day6Claim.newStreak)
             assertEquals(6, profileDao.getProfileOnce()!!.currentStreak)
 
@@ -460,7 +465,8 @@ class GameRepositoryTest {
             val day7Claim = repository.claimDailyStreakReward()!!
             assertEquals(7, day7Claim.dayNumber)
             assertEquals(500, day7Claim.creditsAwarded)
-            assertEquals(250, day7Claim.alloyAwarded)
+            assertEquals(250, day7Claim.bonusAlloyAwarded)
+            assertEquals(750, day7Claim.alloyAwarded)
             assertEquals(7, day7Claim.newStreak)
             assertEquals(MilestoneBadge.STREAK_7_SILO, day7Claim.unlockedBadge)
 
@@ -488,5 +494,20 @@ class GameRepositoryTest {
             assertTrue(profileDao.getProfileOnce()!!.joystickControlEnabled)
             repository.setJoystickControlEnabled(false)
             assertFalse(profileDao.getProfileOnce()!!.joystickControlEnabled)
+        }
+
+    @Test
+    fun grantPurchasedAlloy_incrementsAlloyBalance() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
+
+            val updated = repository.grantPurchasedAlloy(500)
+            assertEquals(500, updated.alloyBalance)
+            assertEquals(500, profileDao.getProfileOnce()!!.alloyBalance)
+
+            val ignored = repository.grantPurchasedAlloy(0)
+            assertEquals(500, ignored.alloyBalance)
         }
 }

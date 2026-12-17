@@ -413,7 +413,7 @@ open class GameRepository(
                 val (nextStreak, nextBestStreak) = advanceStreakForDay(current, today)
                 val dayInCycle = ((nextStreak - 1) % 7) + 1
                 val rewardCredits = DailyOpsGenerator.streakRewardCredits(dayInCycle)
-                val rewardAlloy = DailyOpsGenerator.streakRewardAlloy(dayInCycle)
+                val bonusAlloy = DailyOpsGenerator.streakBonusAlloy(dayInCycle)
 
                 val existingBadges = MilestoneBadge.parseSet(current.unlockedBadges)
                 val newlyUnlockedBadge =
@@ -430,7 +430,7 @@ open class GameRepository(
                     }
 
                 careerProfileDao.applyStreakRewardClaim(
-                    alloyDelta = rewardCredits + rewardAlloy,
+                    alloyDelta = rewardCredits + bonusAlloy,
                     currentStreak = nextStreak,
                     bestStreak = nextBestStreak,
                     epochDay = today,
@@ -442,7 +442,7 @@ open class GameRepository(
                     creditsAwarded = rewardCredits,
                     newStreak = nextStreak,
                     unlockedBadge = newlyUnlockedBadge,
-                    alloyAwarded = rewardAlloy,
+                    bonusAlloyAwarded = bonusAlloy,
                 )
             }
         }
@@ -533,6 +533,11 @@ open class GameRepository(
     open suspend fun setJoystickControlEnabled(enabled: Boolean) {
         careerProfileDao.insertProfileIfMissing(CareerProfile())
         careerProfileDao.updateJoystickControlEnabled(enabled)
+    }
+
+    open suspend fun setFastForwardEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateFastForwardEnabled(enabled)
     }
 
     open suspend fun recordStoryChapterCompleted(
@@ -683,6 +688,8 @@ open class GameRepository(
                 block()
             }
         }
+
+    open suspend fun grantPurchasedAlloy(alloyDelta: Int): CareerProfile = grantAlloy(alloyDelta)
 
     open suspend fun recordCompletedRun(
         score: Int,

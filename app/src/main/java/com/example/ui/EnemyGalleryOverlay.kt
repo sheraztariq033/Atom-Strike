@@ -726,20 +726,33 @@ fun EnemyGalleryContent(
                     }
                 }
 
-                // Tactical Counter / Lore strip at bottom of dossier
-                Text(
-                    text = selected.tacticalTip,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFB8CCE0),
-                    maxLines = if (expandedFontScale) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
+                // Tactical Counterplay Advice
+                Column(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color(0x66050B14))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                            .testTag("enemy_gallery_tactical_tip_card")
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x99050B14))
+                            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.codex_tactical_counterplay_label),
+                        color = accent,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Text(
+                        text = selected.tacticalTip,
+                        color = Color(0xFFDDE7F2),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier.testTag("enemy_gallery_tactical_tip_text"),
+                    )
+                }
             }
         }
     }

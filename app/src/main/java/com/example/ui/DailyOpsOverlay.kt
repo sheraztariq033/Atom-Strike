@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,12 +34,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Toll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,8 +97,10 @@ fun DailyOpsOverlay(
     onClaimStreak: () -> Unit,
     onClaimContract: (String) -> Unit,
     onLaunchDailyOp: () -> Unit,
+    onOpenHangar: () -> Unit = {},
     onClose: () -> Unit,
 ) {
+    val isPortrait = isPortraitLayout()
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val streakDays =
         remember(profile, todayEpochDay) {
@@ -129,6 +134,7 @@ fun DailyOpsOverlay(
 
     val readyDay = streakDays.firstOrNull { it.status == StreakDayStatus.READY_TO_CLAIM }
     val completedStreakCount = streakDays.count { it.status == StreakDayStatus.COMPLETED }
+    val readyRewardsCount = (if (readyDay != null) 1 else 0) + contracts.count { it.isClaimable }
     val streakStatusText =
         if (readyDay != null) {
             "STREAK ACTIVE • DAY ${readyDay.dayNumber} READY"
@@ -226,10 +232,40 @@ fun DailyOpsOverlay(
                         }
                     }
 
+                    val readyLabel =
+                        when (readyRewardsCount) {
+                            0 -> "ALL REWARDS CLAIMED"
+                            1 -> "1 REWARD READY"
+                            else -> "$readyRewardsCount REWARDS READY"
+                        }
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (!isPortrait) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.testTag("daily_ops_rewards_ready"),
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (readyRewardsCount > 0) SupplyEmerald else HudTextMuted),
+                                )
+                                Text(
+                                    text = readyLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (readyRewardsCount > 0) SupplyEmerald else HudTextSecondary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
                         Surface(
                             color = ObsidianBackdrop.copy(alpha = 0.88f),
                             shape = RoundedCornerShape(24.dp),
@@ -254,6 +290,37 @@ fun DailyOpsOverlay(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = PrototypeGold,
                                     fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
+
+                        if (!isPortrait) {
+                            OutlinedButton(
+                                onClick = onOpenHangar,
+                                modifier =
+                                    Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("daily_ops_open_hangar_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.8f)),
+                                colors =
+                                    ButtonDefaults.outlinedButtonColors(
+                                        containerColor = AegisCyan.copy(alpha = 0.10f),
+                                        contentColor = AegisCyan,
+                                    ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Shield,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.open_hangar),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -287,6 +354,82 @@ fun DailyOpsOverlay(
                             .height(1.dp)
                             .background(CarbonBorder),
                 )
+
+                // ==================== SECONDARY ACTION BAR (PORTRAIT: REWARDS READY + OPEN HANGAR) ====================
+                if (isPortrait) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(ObsidianBackdrop.copy(alpha = 0.42f))
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val readyLabel =
+                            when (readyRewardsCount) {
+                                0 -> "ALL REWARDS CLAIMED"
+                                1 -> "1 REWARD READY"
+                                else -> "$readyRewardsCount REWARDS READY"
+                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.testTag("daily_ops_rewards_ready"),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (readyRewardsCount > 0) SupplyEmerald else HudTextMuted),
+                            )
+                            Text(
+                                text = readyLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (readyRewardsCount > 0) SupplyEmerald else HudTextSecondary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenHangar,
+                            modifier =
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("daily_ops_open_hangar_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.8f)),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = AegisCyan.copy(alpha = 0.10f),
+                                    contentColor = AegisCyan,
+                                ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.open_hangar),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(CarbonBorder.copy(alpha = 0.7f)),
+                    )
+                }
 
                 // ==================== SCROLLABLE MODAL BODY ====================
                 Column(
@@ -343,33 +486,43 @@ fun DailyOpsOverlay(
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                streakDays.forEach { dayState ->
-                                    StreakDayCard(
-                                        state = dayState,
-                                        onClaim = onClaimStreak,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                            if (isPortrait) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    streakDays.forEach { dayState ->
+                                        StreakDayCard(
+                                            state = dayState,
+                                            onClaim = onClaimStreak,
+                                            modifier = Modifier.width(96.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    streakDays.forEach { dayState ->
+                                        StreakDayCard(
+                                            state = dayState,
+                                            onClaim = onClaimStreak,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // ==================== TWO-COLUMN BODY (60% / 40%) ====================
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        // LEFT COLUMN: DAILY CONTRACTS
+                    // ==================== CONTRACTS & OPERATION BODY ====================
+                    val contractsSection: @Composable (Modifier) -> Unit = { sectionModifier ->
                         Column(
-                            modifier =
-                                Modifier
-                                    .weight(1.38f)
-                                    .testTag("daily_ops_contracts_section"),
+                            modifier = sectionModifier.testTag("daily_ops_contracts_section"),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Row(
@@ -408,13 +561,11 @@ fun DailyOpsOverlay(
                                 )
                             }
                         }
+                    }
 
-                        // RIGHT COLUMN: SEEDED DAILY OPERATION
+                    val operationSection: @Composable (Modifier) -> Unit = { sectionModifier ->
                         Surface(
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("daily_ops_operation_card"),
+                            modifier = sectionModifier.testTag("daily_ops_operation_card"),
                             color = ObsidianBackdrop.copy(alpha = 0.62f),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, CarbonBorder),
@@ -439,7 +590,7 @@ fun DailyOpsOverlay(
                                             if (resolvedOperation.bestScore > 0) {
                                                 "BEST: ${fmt.format(resolvedOperation.bestScore)}"
                                             } else {
-                                                "BONUS +${resolvedOperation.rewardCredits} ALLOY"
+                                                "BONUS +${resolvedOperation.rewardAlloy} ALLOY"
                                             },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (resolvedOperation.bestScore > 0) PrototypeGold else OrdnanceAmber,
@@ -605,6 +756,25 @@ fun DailyOpsOverlay(
                             }
                         }
                     }
+
+                    if (isPortrait) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            contractsSection(Modifier.fillMaxWidth())
+                            operationSection(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            contractsSection(Modifier.weight(1.38f))
+                            operationSection(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -651,7 +821,7 @@ private fun StreakDayCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = if (isReady) "TODAY • +${state.rewardCredits} ALLOY" else "DAY ${state.dayNumber}",
+                text = if (isReady) "TODAY • +${state.rewardAlloy} ALLOY" else "DAY ${state.dayNumber}",
                 style = MaterialTheme.typography.labelSmall,
                 color =
                     when {
@@ -705,7 +875,7 @@ private fun StreakDayCard(
                     )
                 }
                 Text(
-                    text = if (state.isMilestoneDay) "BADGE +${state.rewardCredits} ALLOY" else "+${state.rewardCredits} ALLOY",
+                    text = if (state.isMilestoneDay) "BADGE +${state.rewardAlloy} ALLOY" else "+${state.rewardAlloy} ALLOY",
                     style = MaterialTheme.typography.labelSmall,
                     color = SupplyEmerald,
                     fontWeight = FontWeight.Bold,
@@ -730,7 +900,7 @@ private fun StreakDayCard(
                         )
                     }
                     Text(
-                        text = "BADGE +${state.rewardCredits} ALLOY",
+                        text = "BADGE +${state.rewardAlloy} ALLOY",
                         style = MaterialTheme.typography.labelSmall,
                         color = PrototypeGold,
                         fontWeight = FontWeight.Bold,
@@ -744,7 +914,7 @@ private fun StreakDayCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "+${state.rewardCredits} ALLOY",
+                        text = "+${state.rewardAlloy} ALLOY",
                         style = MaterialTheme.typography.labelSmall,
                         color = HudTextMuted,
                         fontWeight = FontWeight.Bold,
@@ -851,7 +1021,7 @@ private fun DailyContractCard(
                             ),
                     ) {
                         Text(
-                            text = "CLAIM +${contract.rewardCredits} ALLOY",
+                            text = "CLAIM +${contract.rewardAlloy} ALLOY",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
@@ -891,7 +1061,7 @@ private fun DailyContractCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "+${contract.rewardCredits} ALLOY",
+                            text = "+${contract.rewardAlloy} ALLOY",
                             style = MaterialTheme.typography.labelMedium,
                             color = PrototypeGold,
                             fontWeight = FontWeight.Bold,

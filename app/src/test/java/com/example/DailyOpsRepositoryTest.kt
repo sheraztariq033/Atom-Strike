@@ -106,6 +106,10 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
         }
 
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
+        }
+
         override suspend fun updateSelectedShip(shipName: String) {
             profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
         }
@@ -401,23 +405,27 @@ class DailyOpsRepositoryTest {
 
             // Consecutive days 2..7
             var unlockedDay7Badge = false
-            var day7AlloyAwarded = 0
+            var day7BonusAlloyAwarded = 0
             for (day in 2..7) {
                 currentDay += 1L
                 val claim = repo.claimDailyStreakReward()
                 assertNotNull(claim)
                 assertEquals(day, claim!!.dayNumber)
                 assertEquals(DailyOpsGenerator.streakRewardCredits(day), claim.creditsAwarded)
-                assertEquals(DailyOpsGenerator.streakRewardAlloy(day), claim.alloyAwarded)
+                assertEquals(DailyOpsGenerator.streakBonusAlloy(day), claim.bonusAlloyAwarded)
+                assertEquals(
+                    DailyOpsGenerator.streakRewardAlloy(day) + DailyOpsGenerator.streakBonusAlloy(day),
+                    claim.alloyAwarded,
+                )
                 if (day == 7) {
-                    day7AlloyAwarded = claim.alloyAwarded
+                    day7BonusAlloyAwarded = claim.bonusAlloyAwarded
                 }
                 if (claim.unlockedBadge == MilestoneBadge.STREAK_7_SILO) {
                     unlockedDay7Badge = true
                 }
             }
             assertTrue(unlockedDay7Badge)
-            assertEquals(250, day7AlloyAwarded)
+            assertEquals(250, day7BonusAlloyAwarded)
             val day7Profile = repo.careerProfile.first()
             assertEquals(7, day7Profile.currentStreak)
             assertEquals(7, day7Profile.bestStreak)

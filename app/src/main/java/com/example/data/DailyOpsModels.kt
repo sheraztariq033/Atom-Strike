@@ -104,21 +104,30 @@ data class StreakDayState(
     val rewardCredits: Int,
     val isMilestoneDay: Boolean,
     val status: StreakDayStatus,
-)
+) {
+    val rewardAlloy: Int
+        get() = rewardCredits
+}
 
 data class StreakClaimResult(
     val dayNumber: Int,
     val creditsAwarded: Int,
     val newStreak: Int,
     val unlockedBadge: MilestoneBadge?,
-    val alloyAwarded: Int = 0,
-)
+    val bonusAlloyAwarded: Int = 0,
+) {
+    val alloyAwarded: Int
+        get() = creditsAwarded + bonusAlloyAwarded
+}
 
 data class ContractClaimResult(
     val contractId: String,
     val creditsAwarded: Int,
     val unlockedBadge: MilestoneBadge?,
-)
+) {
+    val alloyAwarded: Int
+        get() = creditsAwarded
+}
 
 object DailyOpsGenerator {
     const val MILLIS_PER_DAY: Long = 86_400_000L
@@ -183,12 +192,14 @@ object DailyOpsGenerator {
         return String.format(Locale.US, "%04d%02d%02d", year, month, day)
     }
 
-    fun streakRewardCredits(dayNumber: Int): Int {
+    fun streakRewardAlloy(dayNumber: Int): Int {
         val index = (dayNumber - 1).coerceIn(0, streakRewards.lastIndex)
         return streakRewards[index]
     }
 
-    fun streakRewardAlloy(dayNumber: Int): Int = if (dayNumber == 7) DAY_7_BONUS_ALLOY else 0
+    fun streakBonusAlloy(dayNumber: Int): Int = if (dayNumber == 7) DAY_7_BONUS_ALLOY else 0
+
+    fun streakRewardCredits(dayNumber: Int): Int = streakRewardAlloy(dayNumber)
 
     fun computeStreakDayStates(
         profile: CareerProfile,
