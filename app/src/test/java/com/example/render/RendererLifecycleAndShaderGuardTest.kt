@@ -315,6 +315,77 @@ class RendererLifecycleAndShaderGuardTest {
     }
 
     @Test
+    fun instancedEntityShaderFailure_fallsBackCleanlyToUnbatchedPathWithoutCoreFailure() {
+        val instancedShaderMarkers = listOf("aInstAlbedo", "in mat4 aInstModel")
+        for (marker in instancedShaderMarkers) {
+            ShadowGLES30.reset()
+            ShadowGLES30.failLinkWhenSourceContains = marker
+
+            var failureCallbacks = 0
+            val renderer =
+                AtomStrikeRenderer(appContext, simulation) {
+                    failureCallbacks += 1
+                }
+            try {
+                initializeRendererToStage6(renderer)
+                assertFalse(
+                    "Instanced dynamic entity path must be disabled when $marker fails to link",
+                    renderer.isDynamicEntityInstancingAvailable(),
+                )
+                repeat(2) { renderer.onDrawFrame(null) }
+
+                assertEquals(
+                    "Optional instanced shader failure must not trigger core shader recovery banner",
+                    0,
+                    failureCallbacks,
+                )
+                assertFalse(
+                    "Fallback path must never call glUseProgram(0)",
+                    ShadowGLES30.useProgramCalls.contains(0),
+                )
+            } finally {
+                renderer.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun dynamicEntityInstancing_releasesAllVaosAndVbosOnTeardownAndRecreatesOnSurfaceReset() {
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            initializeRendererToStage6(renderer)
+            assertTrue("Instanced dynamic entity path should be active", renderer.isDynamicEntityInstancingAvailable())
+
+            val vaosBeforeRelease = ShadowGLES30.liveVaos.size
+            val buffersBeforeRelease = ShadowGLES30.liveBuffers.size
+
+            renderer.releaseDynamicEntityInstancing()
+
+            assertFalse("Instanced path should be inactive after teardown", renderer.isDynamicEntityInstancingAvailable())
+            assertEquals(
+                "Teardown must delete all 12 instanced VAOs",
+                vaosBeforeRelease - DynamicEntityBatchBuilder.BUCKET_COUNT,
+                ShadowGLES30.liveVaos.size,
+            )
+            assertEquals(
+                "Teardown must delete all 12 instance VBOs",
+                buffersBeforeRelease - DynamicEntityBatchBuilder.BUCKET_COUNT,
+                ShadowGLES30.liveBuffers.size,
+            )
+
+            // Surface recreation cleanly rebuilds instanced VAOs and VBOs
+            initializeRendererToStage6(renderer)
+            assertTrue(
+                "Instanced dynamic entity path should be restored after surface recreation",
+                renderer.isDynamicEntityInstancingAvailable(),
+            )
+            renderer.onDrawFrame(null)
+        } finally {
+            renderer.dispose()
+        }
+    }
+
+    @Test
     fun hdrAndBloomPasses_invalidateUnusedAttachmentsInExactOrder() {
         val renderer = AtomStrikeRenderer(appContext, simulation)
         try {
@@ -423,6 +494,172 @@ class RendererLifecycleAndShaderGuardTest {
         }
     }
 
+    @Test
+    fun startupFrames_bindInlineToneMapOnDirectFramebufferZero() {
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            renderer.onSurfaceCreated(null, null)
+            renderer.onSurfaceChanged(null, 1080, 1920)
+
+            // Frame 0: initStage 0 -> 1 (clear only, no sky/terrain draw)
+            ShadowGLES30.uniform1fHistory.clear()
+            renderer.onDrawFrame(null)
+            assertTrue(
+                "No uApplyToneMap uniform should be bound on Stage 0",
+                ShadowGLES30.uniform1fHistory.none { it.second == "uApplyToneMap" },
+            )
+
+            // Frame 1: initStage 1 -> 2 (compiles skyProg, draws sky to framebuffer 0)
+            ShadowGLES30.uniform1fHistory.clear()
+            renderer.onDrawFrame(null)
+            val skyProg = getIntField(renderer, "skyProg")
+            assertTrue("Expected skyProg to be created in Stage 1", skyProg != 0)
+            assertEquals(
+                "Startup sky pass must enable inline tone mapping",
+                listOf(1.0f),
+                toneMapValuesForProgram(skyProg),
+            )
+
+            // Frame 2: initStage 2 -> 3 (draws sky)
+            ShadowGLES30.uniform1fHistory.clear()
+            renderer.onDrawFrame(null)
+            assertEquals(
+                "Stage 2 startup sky pass must enable inline tone mapping",
+                listOf(1.0f),
+                toneMapValuesForProgram(skyProg),
+            )
+
+            // Frame 3: initStage 3 -> 4 (compiles terrainProg, draws sky and terrain to framebuffer 0)
+            ShadowGLES30.uniform1fHistory.clear()
+            renderer.onDrawFrame(null)
+            val terrainProg = getIntField(renderer, "terrainProg")
+            assertTrue("Expected terrainProg to be created in Stage 3", terrainProg != 0)
+            assertEquals(
+                "Stage 3 startup sky pass must enable inline tone mapping",
+                listOf(1.0f),
+                toneMapValuesForProgram(skyProg),
+            )
+            assertEquals(
+                "Stage 3 startup terrain pass must enable inline tone mapping",
+                listOf(1.0f),
+                toneMapValuesForProgram(terrainProg),
+            )
+        } finally {
+            renderer.dispose()
+        }
+    }
+
+    @Test
+    fun hdrFallbackFrame_bindsInlineToneMapOneForAllScenePrograms() {
+        ShadowGLES30.framebufferComplete = false
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            initializeRendererToStage6(renderer)
+            assertFalse("hdrReady must be false when float FBOs are incomplete", getBooleanField(renderer, "hdrReady"))
+
+            val skyProg = getIntField(renderer, "skyProg")
+            val terrainProg = getIntField(renderer, "terrainProg")
+            val staticEntityProg = getIntField(renderer, "staticEntityProg")
+            val entityProg = getIntField(renderer, "entityProg")
+            val compositeProg = getIntField(renderer, "compositeProg")
+
+            ShadowGLES30.uniform1fHistory.clear()
+            ShadowGLES30.useProgramCalls.clear()
+            renderer.onDrawFrame(null)
+
+            assertEquals("Sky must apply inline tone mapping on HDR fallback", listOf(1.0f), toneMapValuesForProgram(skyProg))
+            assertEquals("Terrain must apply inline tone mapping on HDR fallback", listOf(1.0f), toneMapValuesForProgram(terrainProg))
+            assertEquals("Entities must apply inline tone mapping on HDR fallback", listOf(1.0f), toneMapValuesForProgram(entityProg))
+            if (ShadowGLES30.useProgramCalls.contains(staticEntityProg)) {
+                assertEquals(
+                    "Static entities must apply inline tone mapping on HDR fallback",
+                    listOf(1.0f),
+                    toneMapValuesForProgram(staticEntityProg),
+                )
+            }
+            assertFalse(
+                "Composite pass must be skipped when hdrReady is false",
+                ShadowGLES30.useProgramCalls.contains(compositeProg),
+            )
+        } finally {
+            renderer.dispose()
+        }
+    }
+
+    @Test
+    fun activeHdrFrame_bindsInlineToneMapZeroAndTracksSurfaceResizeFallback() {
+        ShadowGLES30.framebufferComplete = true
+        val renderer = AtomStrikeRenderer(appContext, simulation)
+        try {
+            initializeRendererToStage6(renderer)
+            assertTrue("hdrReady must be true when float FBOs are complete", getBooleanField(renderer, "hdrReady"))
+
+            val skyProg = getIntField(renderer, "skyProg")
+            val terrainProg = getIntField(renderer, "terrainProg")
+            val staticEntityProg = getIntField(renderer, "staticEntityProg")
+            val entityProg = getIntField(renderer, "entityProg")
+            val compositeProg = getIntField(renderer, "compositeProg")
+
+            ShadowGLES30.uniform1fHistory.clear()
+            ShadowGLES30.useProgramCalls.clear()
+            renderer.onDrawFrame(null)
+
+            assertEquals("Sky must output linear HDR when HDR pipeline is active", listOf(0.0f), toneMapValuesForProgram(skyProg))
+            assertEquals("Terrain must output linear HDR when HDR pipeline is active", listOf(0.0f), toneMapValuesForProgram(terrainProg))
+            assertEquals("Entities must output linear HDR when HDR pipeline is active", listOf(0.0f), toneMapValuesForProgram(entityProg))
+            if (ShadowGLES30.useProgramCalls.contains(staticEntityProg)) {
+                assertEquals(
+                    "Static entities must output linear HDR when HDR pipeline is active",
+                    listOf(0.0f),
+                    toneMapValuesForProgram(staticEntityProg),
+                )
+            }
+            assertTrue(
+                "Composite pass must run when HDR pipeline is active",
+                ShadowGLES30.useProgramCalls.contains(compositeProg),
+            )
+
+            // Simulate surface resize where float FBO allocation fails and flips hdrReady to false
+            ShadowGLES30.framebufferComplete = false
+            renderer.onSurfaceChanged(null, 720, 1280)
+            assertFalse("hdrReady must flip to false after incomplete FBO resize", getBooleanField(renderer, "hdrReady"))
+
+            ShadowGLES30.uniform1fHistory.clear()
+            ShadowGLES30.useProgramCalls.clear()
+            renderer.onDrawFrame(null)
+
+            assertEquals("Sky must switch to inline tone mapping after fallback resize", listOf(1.0f), toneMapValuesForProgram(skyProg))
+            assertEquals(
+                "Terrain must switch to inline tone mapping after fallback resize",
+                listOf(1.0f),
+                toneMapValuesForProgram(terrainProg),
+            )
+            assertEquals(
+                "Entities must switch to inline tone mapping after fallback resize",
+                listOf(1.0f),
+                toneMapValuesForProgram(entityProg),
+            )
+            if (ShadowGLES30.useProgramCalls.contains(staticEntityProg)) {
+                assertEquals(
+                    "Static entities must switch to inline tone mapping after fallback resize",
+                    listOf(1.0f),
+                    toneMapValuesForProgram(staticEntityProg),
+                )
+            }
+            assertFalse(
+                "Composite pass must be skipped after fallback resize",
+                ShadowGLES30.useProgramCalls.contains(compositeProg),
+            )
+        } finally {
+            renderer.dispose()
+        }
+    }
+
+    private fun toneMapValuesForProgram(program: Int): List<Float> =
+        ShadowGLES30.uniform1fHistory
+            .filter { it.first == program && it.second == "uApplyToneMap" }
+            .map { it.third }
+
     private fun getIntField(
         renderer: AtomStrikeRenderer,
         name: String,
@@ -505,6 +742,8 @@ class ShadowGLES30 {
         val getUniformLocationProgramCalls = mutableListOf<Int>()
         val invalidateFramebufferCalls = mutableListOf<InvalidateFramebufferCall>()
         val framebufferEvents = mutableListOf<String>()
+        val uniformLocations = mutableMapOf<Int, Pair<Int, String>>()
+        val uniform1fHistory = mutableListOf<Triple<Int, String, Float>>()
 
         var deletedBuffersCount = 0
         var deletedVaosCount = 0
@@ -512,6 +751,16 @@ class ShadowGLES30 {
         var lastBoundTextureId = 0
         var boundFramebuffer = 0
         var framebufferStatus = GLES30.GL_FRAMEBUFFER_COMPLETE
+        var framebufferComplete: Boolean
+            get() = framebufferStatus == GLES30.GL_FRAMEBUFFER_COMPLETE
+            set(value) {
+                framebufferStatus =
+                    if (value) {
+                        GLES30.GL_FRAMEBUFFER_COMPLETE
+                    } else {
+                        GLES30.GL_FRAMEBUFFER_UNSUPPORTED
+                    }
+            }
 
         var failVertexCompile = false
         var failFragmentCompile = false
@@ -521,11 +770,22 @@ class ShadowGLES30 {
         internal val shaderTypes = mutableMapOf<Int, Int>()
         internal val shaderCompileOk = mutableMapOf<Int, Boolean>()
         internal val programLinkOk = mutableMapOf<Int, Boolean>()
+        private var nextUniformLocation = 1
 
         internal fun allocId(): Int = nextId++
 
+        internal fun allocUniformLocation(
+            program: Int,
+            name: String,
+        ): Int {
+            val location = nextUniformLocation++
+            uniformLocations[location] = program to name
+            return location
+        }
+
         fun reset() {
             nextId = 1
+            nextUniformLocation = 1
             liveBuffers.clear()
             liveVaos.clear()
             liveShaders.clear()
@@ -536,6 +796,8 @@ class ShadowGLES30 {
             getUniformLocationProgramCalls.clear()
             invalidateFramebufferCalls.clear()
             framebufferEvents.clear()
+            uniformLocations.clear()
+            uniform1fHistory.clear()
             shaderTypes.clear()
             shaderCompileOk.clear()
             programLinkOk.clear()
@@ -835,7 +1097,7 @@ class ShadowGLES20 {
             name: String,
         ): Int {
             ShadowGLES30.getUniformLocationProgramCalls.add(program)
-            return if (program == 0) -1 else 1
+            return if (program == 0) -1 else ShadowGLES30.allocUniformLocation(program, name)
         }
 
         @JvmStatic
@@ -1007,7 +1269,12 @@ class ShadowGLES20 {
         fun glUniform1f(
             location: Int,
             x: Float,
-        ) {}
+        ) {
+            val entry = ShadowGLES30.uniformLocations[location]
+            if (entry != null) {
+                ShadowGLES30.uniform1fHistory.add(Triple(entry.first, entry.second, x))
+            }
+        }
 
         @JvmStatic
         @Implementation
