@@ -2,6 +2,7 @@ package com.example.monetization
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -26,9 +27,17 @@ interface RewardedAdGateway {
         placement: RewardedPlacement,
         userId: String,
         runId: String,
-        baseDebriefCores: Int,
     ): RewardOutcome
 }
+
+internal fun buildSsvCustomDataJson(
+    placement: RewardedPlacement,
+    runId: String,
+): String =
+    JSONObject()
+        .put("placement", placement.id)
+        .put("runId", runId)
+        .toString()
 
 /**
  * Manages AdMob multi-network mediation initialization (AdMob + AppLovin + Unity adapters)
@@ -70,7 +79,7 @@ class AdMediationManager(
             val request = AdRequest.Builder().build()
             RewardedAd.load(
                 context,
-                placement.adUnitIdDebug,
+                placement.resolveAdUnitId(),
                 request,
                 object : RewardedAdLoadCallback() {
                     override fun onAdLoaded(ad: RewardedAd) {
@@ -78,6 +87,7 @@ class AdMediationManager(
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
+                        Log.w(TAG, "Failed to preload rewarded ad ${placement.id} (code=${error.code}): ${error.message}")
                         cachedAds.remove(placement)
                     }
                 },
@@ -90,12 +100,11 @@ class AdMediationManager(
         placement: RewardedPlacement,
         userId: String,
         runId: String,
-        baseDebriefCores: Int,
     ): RewardOutcome {
         if (activity == null) {
             return RewardOutcome.FailedClosed(
                 placement = placement,
-                reason = "Rewarded ad unavailable right now. Please try again.",
+                reason = MonetizationErrorMapper.mapAdUnavailable(placement).message,
             )
         }
 
@@ -103,16 +112,11 @@ class AdMediationManager(
         if (ad == null) {
             return RewardOutcome.FailedClosed(
                 placement = placement,
-                reason = "No mediated ad available. Check your connection and tap to retry.",
+                reason = MonetizationErrorMapper.mapAdUnavailable(placement).message,
             )
         }
 
-        val customDataJson =
-            JSONObject()
-                .put("placement", placement.id)
-                .put("runId", runId)
-                .put("baseDebriefCores", baseDebriefCores)
-                .toString()
+        val customDataJson = buildSsvCustomDataJson(placement = placement, runId = runId)
 
         return withContext(Dispatchers.Main) {
             val ssvOptions =
@@ -129,11 +133,12 @@ class AdMediationManager(
             ad.fullScreenContentCallback =
                 object : FullScreenContentCallback() {
                     override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                        Log.w(TAG, "Failed to show rewarded ad ${placement.id} (code=${adError.code}): ${adError.message}")
                         if (!resultDeferred.isCompleted) {
                             resultDeferred.complete(
                                 RewardOutcome.FailedClosed(
                                     placement = placement,
-                                    reason = "Ad playback interrupted (${adError.message}). Please retry.",
+                                    reason = MonetizationErrorMapper.mapAdError(adError.code, placement).message,
                                 ),
                             )
                         }
@@ -146,21 +151,21 @@ class AdMediationManager(
                                 resultDeferred.complete(
                                     RewardOutcome.Granted(
                                         placement = placement,
-                                        atomCoresAwarded =
-                                            if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
-                                                baseDebriefCores
-                                            } else {
-                                                0
-                                            },
+                                        atomCoresAwarded = 0,
                                         instantClaim = false,
-                                        message = "${placement.displayTitle} verified via AdMob SSV.",
+                                        message =
+                                            if (placement == RewardedPlacement.DOUBLE_DEBRIEF_CORES) {
+                                                "${placement.displayTitle} verified via AdMob SSV — syncing wallet from server."
+                                            } else {
+                                                MonetizationErrorMapper.rewardGrantedMessage(placement)
+                                            },
                                     ),
                                 )
                             } else {
                                 resultDeferred.complete(
                                     RewardOutcome.FailedClosed(
                                         placement = placement,
-                                        reason = "Watch the full video to verify and claim ${placement.displayTitle}.",
+                                        reason = MonetizationErrorMapper.mapIncompleteRewardVideo(placement).message,
                                     ),
                                 )
                             }
@@ -184,7 +189,7 @@ class AdMediationManager(
                     val request = AdRequest.Builder().build()
                     RewardedAd.load(
                         context,
-                        placement.adUnitIdDebug,
+                        placement.resolveAdUnitId(),
                         request,
                         object : RewardedAdLoadCallback() {
                             override fun onAdLoaded(ad: RewardedAd) {
@@ -192,6 +197,7 @@ class AdMediationManager(
                             }
 
                             override fun onAdFailedToLoad(error: LoadAdError) {
+                                Log.w(TAG, "On-demand load failed for ${placement.id} (code=${error.code}): ${error.message}")
                                 if (cont.isActive) cont.resume(null)
                             }
                         },
@@ -199,4 +205,8 @@ class AdMediationManager(
                 }
             }.getOrNull()
         }
+
+    companion object {
+        private const val TAG = "AdMediationManager"
+    }
 }
