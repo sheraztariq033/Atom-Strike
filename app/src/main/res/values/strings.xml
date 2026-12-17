@@ -40,7 +40,7 @@
     <string name="upgrade_short_oc_fusion">OC FUSION</string>
     <string name="upgrade_short_oc_ciws">OC CIWS</string>
     <string name="meteor_warning">METEOR STORM DETECTED</string>
-    <string name="orbital_laser_hint">TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
+    <string name="orbital_laser_hint">DRAG BATTLEFIELD, JOYSTICK, KEYS, OR AUTO-SWEEP TO GUIDE ORBITAL BEAM</string>
     <string name="orbital_auto_sweep_on">AUTO-SWEEP: ON</string>
     <string name="orbital_auto_sweep_off">AUTO-SWEEP: OFF</string>
     <string name="battlefield_content_description">Battlefield tactical targeting area</string>
@@ -48,7 +48,8 @@
     <string name="action_cycle_previous_target">Cycle previous target</string>
     <string name="action_fire_salvo">Fire salvo</string>
     <string name="action_redirect_orbital_beam">Redirect orbital beam</string>
-    <string name="wave1_aim_hint">TAP OR DRAG BATTLEFIELD TO LAUNCH</string>
+    <string name="action_reload_weapon">Reload weapon</string>
+    <string name="wave1_aim_hint">TAP, DRAG BATTLEFIELD, OR USE JOYSTICK TO LAUNCH</string>
     <string name="warhead_role_thermobaric">HE • Wide blast for swarms</string>
     <string name="warhead_role_cryo">CRYO • Slows advancing walkers</string>
     <string name="warhead_role_rail">RAIL • Pierces armored hulls</string>
@@ -87,6 +88,11 @@
     <string name="resume_wave_format">RESUME WAVE %1$d</string>
     <string name="overwrite_checkpoint_title">OVERWRITE SAVED RUN?</string>
     <string name="overwrite_checkpoint_body">Wave %1$d on %2$s (%3$s pts) will be erased and replaced with a fresh Wave 1 deployment.</string>
+    <string name="overwrite_checkpoint_queued_format">QUEUED: %1$s</string>
+    <string name="overwrite_checkpoint_queued_standard_format">%1$s · STANDARD DEPLOYMENT</string>
+    <string name="overwrite_checkpoint_queued_story_format">CHAPTER %1$d · %2$s</string>
+    <string name="overwrite_checkpoint_queued_daily_op_format">DAILY OP · %1$s</string>
+    <string name="overwrite_checkpoint_queued_ship_format">%1$s · %2$s</string>
     <string name="overwrite_checkpoint_confirm">START NEW RUN</string>
     <string name="cancel">CANCEL</string>
     <string name="haptics_short">HAPTICS</string>
@@ -124,16 +130,20 @@
     <string name="modal_pane_pause">Command paused</string>
     <string name="modal_pane_upgrade_draft">Silo upgrade protocol</string>
     <string name="modal_pane_game_over">Mission debrief</string>
+    <string name="modal_pane_shop">Live supply shop</string>
+    <string name="modal_pane_daily_ops">Daily operations</string>
+    <string name="modal_pane_overwrite_checkpoint">Overwrite saved run confirmation</string>
     <string name="pause_confirm_redeploy_title">REDEPLOY MISSION?</string>
     <string name="pause_confirm_redeploy_subtitle">Current wave progress will reset to Wave 1.</string>
     <string name="pause_confirm_redeploy_action">CONFIRM REDEPLOY</string>
-    <string name="pause_confirm_menu_title">EXIT TO COMMAND MENU?</string>
-    <string name="pause_confirm_menu_subtitle">Current run will end and return to Command Menu.</string>
-    <string name="pause_confirm_menu_action">CONFIRM EXIT</string>
+    <string name="pause_confirm_menu_title">SAVE &amp; EXIT TO MENU?</string>
+    <string name="pause_confirm_menu_subtitle">Your upgrades, ship loadout, and mode context are saved. You will resume at the start of Wave %1$d.</string>
+    <string name="pause_confirm_menu_action">SAVE &amp; EXIT</string>
     <string name="pause_confirm_wave_label">WAVE</string>
     <string name="pause_confirm_score_label">SCORE</string>
     <string name="pause_confirm_kills_label">KILLS</string>
     <string name="pause_confirm_save_notice">Earned kills, wave record, and score will be saved to your career profile.</string>
+    <string name="pause_confirm_checkpoint_notice">Checkpoint saved locally. Career records update when the run finishes.</string>
 
     <!-- Daily Ops, Daily Bounty & Career Milestones -->
     <string name="daily_ops">DAILY OPS</string>
@@ -145,24 +155,37 @@
     <!-- Live Supply Shop & Rewarded Ads -->
     <string name="shop">SHOP</string>
     <string name="shop_title">LIVE SUPPLY SHOP</string>
+    <string name="shop_restore">RESTORE</string>
+    <string name="shop_rerolls_format">%1$d REROLLS</string>
     <string name="shop_sign_in_sync">SIGN IN / SYNC</string>
     <string name="shop_server_verified">SERVER VERIFIED</string>
+    <string name="shop_trust_syncing">SYNCING…</string>
+    <string name="shop_trust_offline_cached">OFFLINE · CACHED</string>
+    <string name="shop_trust_local_guest">LOCAL GUEST</string>
+    <string name="shop_featured_bundle">FEATURED BUNDLE</string>
+    <string name="shop_entitlement_rerolls_label">STARTER REROLLS:</string>
+    <string name="shop_entitlement_rerolls_value">%1$d READY</string>
+    <string name="shop_entitlement_remove_ads_label">REMOVE ADS:</string>
+    <string name="shop_entitlement_remove_ads_verified">VERIFIED</string>
+    <string name="shop_entitlement_remove_ads_inactive">NOT OWNED</string>
+    <string name="shop_entitlement_skins_label">HANGAR SKINS:</string>
+    <string name="shop_entitlement_skins_value">%1$d UNLOCKED</string>
+    <string name="draft_bonus_reroll_format">STARTER REROLL (%1$d LEFT)</string>
+    <string name="action_retry">RETRY</string>
+    <string name="action_sign_in">SIGN IN</string>
+    <string name="dismiss_alert">Dismiss alert</string>
     <string name="draft_rewarded_reroll">WATCH AD · +1 REROLL</string>
     <string name="draft_instant_reroll">INSTANT REROLL (AD-FREE)</string>
     <string name="gameover_second_wind">SECOND WIND REVIVE</string>
     <string name="gameover_double_cores">2X ATOM CORES</string>
     <string name="gameover_cores_doubled">2X CORES CLAIMED</string>
-    <string name="daily_bounty_prefix">DAILY BOUNTY:</string>
-    <string name="daily_bounty_claim">CLAIM</string>
-    <string name="daily_bounty_claimed">CLAIMED</string>
-    <string name="daily_bounty_streak_format">DAY %1$d STREAK</string>
+    <string name="debrief_owned_skins_label">SHOP SKINS READY</string>
     <string name="leaderboard_tab_scores">TOP SCORES</string>
     <string name="leaderboard_tab_milestones">MILESTONES</string>
     <string name="milestones_unlocked_format">%1$d / %2$d UNLOCKED</string>
     <string name="milestones_max_tier">MAX TIER REACHED</string>
 
     <!-- Title Overlay -->
-    <string name="telemetry_best">BEST</string>
     <string name="telemetry_wave">WAVE</string>
     <string name="telemetry_kills">KILLS</string>
     <string name="theater_preview_cd">%1$s theater preview</string>
@@ -200,6 +223,13 @@
     <string name="map_preview_cd">%1$s battlefield preview</string>
     <string name="selected_badge">SELECTED</string>
     <string name="deploy_to_format">DEPLOY TO %1$s</string>
+    <string name="story_launch_chapter_format">LAUNCH CH %1$d · %2$s</string>
+    <string name="story_chapter_locked_cta_format">COMPLETE CH %1$d TO UNLOCK</string>
+    <string name="story_chapter_unlock_requirement_format">Complete Chapter %1$d to unlock</string>
+    <string name="story_chapter_waves_format">%1$d WAVES</string>
+    <string name="story_chapter_alloy_format">+%1$s ALLOY</string>
+    <string name="story_chapter_cleared_badge">CLEARED</string>
+    <string name="story_chapter_preview_badge">PREVIEW</string>
 
     <string name="codex_title">TACTICAL FIELD INTEL</string>
     <string name="codex_tab_hostiles_format">HOSTILES (%1$d)</string>
@@ -233,6 +263,27 @@
     <string name="arsenal_nuke_badge">SUPERWEAPON • 220 CHARGE</string>
     <string name="arsenal_nuke_summary">Launches a high-arc strategic nuclear warhead that detonates in cinematic slow-motion, obliterating meteors, triggering every fuel depot, and dealing 640 area damage.</string>
     <string name="arsenal_nuke_stats">DAMAGE: 640 MASSIVE AOE • CLEARS METEOR STORMS</string>
+
+    <!-- Combat HUD Weapon Reload & Opt-in Joystick Controls -->
+    <string name="joystick_controls_label">Joystick Controls</string>
+    <string name="joystick_controls_short">JOYSTICK</string>
+    <string name="hud_weapon_reload">RELOAD</string>
+    <string name="hud_weapon_venting">VENTING</string>
+    <string name="hud_weapon_reload_percent_format">RELOAD %1$d%%</string>
+    <string name="hud_fire_action">FIRE</string>
+    <string name="hud_fire_cool">COOL</string>
+    <string name="hud_fire_load">LOAD</string>
+    <string name="a11y_reload_weapon">Reload weapon</string>
+    <string name="a11y_weapon_ammo_format">%1$d of %2$d rounds</string>
+    <string name="a11y_weapon_venting_state">Overheated, venting %1$d%%</string>
+    <string name="a11y_weapon_reloading_state">Reloading %1$d%%</string>
+    <string name="a11y_joystick_pad">Aim joystick</string>
+    <string name="a11y_joystick_state_aiming">Aiming</string>
+    <string name="a11y_joystick_state_ready">Ready</string>
+    <string name="a11y_fire_button">Fire weapon</string>
+    <string name="a11y_fire_state_ready">Ready</string>
+    <string name="a11y_fire_state_venting">Cooling down</string>
+    <string name="a11y_fire_state_reloading">Reloading</string>
 
     <!-- Plurals -->
     <plurals name="kills_count">
