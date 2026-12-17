@@ -50,6 +50,7 @@ fun TacticalStatusBanner(
     messageColor: Color = HudTextPrimary,
     messageMaxLines: Int = Int.MAX_VALUE,
     messageOverflow: TextOverflow = TextOverflow.Clip,
+    leadingContent: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
@@ -61,15 +62,16 @@ fun TacticalStatusBanner(
         border = border,
         tonalElevation = tonalElevation,
     ) {
-        if (trailingAction != null) {
+        if (leadingContent != null || trailingAction != null) {
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(contentPadding),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                leadingContent?.invoke()
                 StatusBannerTextContent(
                     title = title,
                     message = message,
@@ -81,7 +83,7 @@ fun TacticalStatusBanner(
                     messageOverflow = messageOverflow,
                     modifier = Modifier.weight(1f),
                 )
-                trailingAction()
+                trailingAction?.invoke()
             }
         } else {
             StatusBannerTextContent(

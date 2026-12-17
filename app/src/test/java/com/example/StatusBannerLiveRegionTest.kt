@@ -14,9 +14,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasParent
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -26,6 +23,7 @@ import com.example.data.UpgradeCatalog
 import com.example.game.GameHudState
 import com.example.game.GamePhase
 import com.example.monetization.CloudSyncStatus
+import com.example.monetization.MonetizationFeedback
 import com.example.monetization.MonetizationUiState
 import com.example.ui.GameOverOverlay
 import com.example.ui.RaidIntroOverlay
@@ -62,8 +60,7 @@ class StatusBannerLiveRegionTest {
             pilotDisplayName = "PILOT ACCOUNT",
             syncStatus = CloudSyncStatus.CLOUD_SYNCED,
             atomCores = 3400,
-            statusMessage = statusMessage,
-            isErrorMessage = isErrorMessage,
+            shopFeedback = MonetizationFeedback(message = statusMessage, isError = isErrorMessage),
         )
 
     @Test
@@ -134,7 +131,7 @@ class StatusBannerLiveRegionTest {
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
 
         composeRule
-            .onNode(hasContentDescription("CLOSE") and hasParent(hasTestTag("shop_status_banner")))
+            .onNodeWithTag("shop_status_dismiss_button")
             .assertIsDisplayed()
             .assertHasClickAction()
             .assert(hasNoLiveRegion())
