@@ -188,20 +188,23 @@ class DynamicEntityBatchBuilder(
         missiles: List<MissileProjectile>,
         meteors: List<MeteorStrike>,
         settlementBonuses: SettlementCombatBonuses = SettlementCombatBonuses(),
+        includeSilo: Boolean = true,
     ) {
         reset()
 
-        collectNuclearSilo(
-            selectedShip = selectedShip,
-            skin = selectedSkin,
-            modularBaseState = modularBaseState,
-            recoil = siloRecoil,
-            leftTurretYaw = leftTurretYaw,
-            rightTurretYaw = rightTurretYaw,
-            worldTime = worldTime,
-            reducedMotionEnabled = reducedMotionEnabled,
-            settlementBonuses = settlementBonuses,
-        )
+        if (includeSilo) {
+            collectNuclearSilo(
+                selectedShip = selectedShip,
+                skin = selectedSkin,
+                modularBaseState = modularBaseState,
+                recoil = siloRecoil,
+                leftTurretYaw = leftTurretYaw,
+                rightTurretYaw = rightTurretYaw,
+                worldTime = worldTime,
+                reducedMotionEnabled = reducedMotionEnabled,
+                settlementBonuses = settlementBonuses,
+            )
+        }
 
         val enemyCount = enemies.size
         for (i in 0 until enemyCount) {

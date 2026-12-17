@@ -1,0 +1,176 @@
+package com.example.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import com.example.data.BattleMap
+import com.example.data.CareerProfile
+import com.example.data.DifficultyMode
+import com.example.data.WarheadMode
+import com.example.game.GameHudState
+import com.example.game.GamePhase
+import com.example.game.RadarBlip
+import com.example.game.WeaponSystemState
+import com.example.ui.theme.AtomStrikeTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w844dp-h390dp-land-xxhdpi")
+class GameEngineHudVisualTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun maybeCaptureLandscapeScreenshot(fileName: String) {
+        val dir = System.getenv("CAPTURE_GAME_ENGINE_UI_DIR")
+        if (dir.isNullOrBlank()) return
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val root = composeRule.activity.window.decorView
+            if (root.width > 0 && root.height > 0) {
+                val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                root.draw(canvas)
+                val outDir = File(dir)
+                outDir.mkdirs()
+                FileOutputStream(File(outDir, fileName)).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun combatHud_rendersGameEngineGaugesRadarHitmarkerAndDiegeticHeatBarInLandscape() {
+        val hud =
+            GameHudState(
+                phase = GamePhase.PLAYING,
+                wave = 4,
+                score = 24_850,
+                kills = 42,
+                combo = 6,
+                overdriveActive = false,
+                warheadMode = WarheadMode.THERMOBARIC,
+                hull = 82f,
+                maxHull = 100f,
+                shield = 68f,
+                maxShield = 100f,
+                empCharge = 0.85f,
+                laserCharge = 1.0f,
+                nukeCharge = 0.55f,
+                reticleActive = true,
+                reticleX = 2.5f,
+                reticleZ = -18f,
+                activeBossName = "COLOSSUS DREADNOUGHT",
+                activeBossHpFraction = 0.64f,
+                waveEnemiesRemaining = 9,
+                selectedMap = BattleMap.TOKYO,
+                weaponState =
+                    WeaponSystemState(
+                        ammo = 14,
+                        maxAmmo = 20,
+                        heat = 0.68f,
+                        isOverheated = false,
+                        isReloading = false,
+                    ),
+                radarBlips =
+                    listOf(
+                        RadarBlip(normX = 0.25f, normZ = 0.22f, isBoss = true),
+                        RadarBlip(normX = 0.62f, normZ = 0.35f, isAerial = true),
+                        RadarBlip(normX = 0.44f, normZ = 0.52f, isElite = true),
+                        RadarBlip(normX = 0.72f, normZ = 0.60f),
+                        RadarBlip(normX = 0.31f, normZ = 0.66f),
+                    ),
+                hitmarkerAlpha = 0.92f,
+                hitmarkerCrit = true,
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF101826), Color(0xFF1A2232), Color(0xFF0E131D)),
+                                ),
+                            ),
+                ) {
+                    CombatHud(
+                        hud = hud,
+                        sfxEnabled = true,
+                        onPause = {},
+                        onToggleSfx = {},
+                        onFireSuperweapon = {},
+                        onSelectWarhead = {},
+                        isPaused = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("hud_vitals_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_shield_radial_gauge").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_hull_radial_gauge").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_tactical_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_diegetic_heat_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_hitmarker").assertIsDisplayed()
+
+        maybeCaptureLandscapeScreenshot("hud_combat_landscape.png")
+    }
+
+    @Test
+    fun titleOverlay_rendersChamferedGameEngineLobbyInLandscape() {
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF0D1522), Color(0xFF1B273A), Color(0xFF0B1018)),
+                                ),
+                            ),
+                ) {
+                    TitleOverlay(
+                        profile = CareerProfile(alloyBalance = 14_500, highestWave = 12, highestScore = 88_400),
+                        selectedMap = BattleMap.TOKYO,
+                        selectedDifficulty = DifficultyMode.HARDCORE,
+                        atomCores = 420,
+                        reducedMotionEnabled = true,
+                        onSelectDifficulty = {},
+                        onPlayNow = {},
+                        onOpenMaps = {},
+                        onOpenArmory = {},
+                        onOpenCodex = {},
+                        onOpenLeaderboard = {},
+                        onToggleSfx = {},
+                        onToggleHaptics = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed()
+        maybeCaptureLandscapeScreenshot("title_lobby_landscape.png")
+    }
+}

@@ -170,6 +170,11 @@ fun CombatHud(
                 freezePulses = freezePulses,
             )
         }
+        DynamicHitmarkerOverlay(
+            hitmarkerAlpha = hud.hitmarkerAlpha,
+            isCrit = hud.hitmarkerCrit,
+            lockedTargetLabel = hud.lockedTargetLabel,
+        )
         val worldCallout = hud.onboarding?.worldCallout
         if (worldCallout != null) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -204,16 +209,16 @@ fun CombatHud(
             val ultraNarrowTopBar = maxWidth < 420.dp
 
             val vitalsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
-                // === TOP-LEFT: Silo Hull, Geodesic Shield, Wave & Weather ===
-                Surface(
+                // === TOP-LEFT: Game-Engine Chamfered Vitals Cluster (Radial Arc Gauges + Wave & Bars) ===
+                val shieldFrac = (hud.shield / hud.maxShield.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val hullFrac = (hud.hull / hud.maxHull.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val shieldColor = if (hud.overdriveActive) PrototypeGold else AegisCyan
+                val hullColor = if (hullFrac < 0.35f) SignalCrimson else OrdnanceAmber
+                ChamferedHudFrame(
                     modifier = panelModifier.testTag("hud_vitals_panel"),
-                    color = CarbonGlass,
-                    shape = RoundedCornerShape(10.dp),
-                    border =
-                        BorderStroke(
-                            width = 1.dp,
-                            color = if (hud.overdriveActive) PrototypeGold.copy(alpha = 0.85f) else CarbonBorder.copy(alpha = 0.8f),
-                        ),
+                    accentColor = if (hud.overdriveActive) PrototypeGold else AegisCyan,
+                    chamferSize = 9.dp,
+                    bracketLength = 11.dp,
                 ) {
                     val isStoryWaveProgress = hud.storyChapterNumber != null && hud.storyChapterTargetWaves != null
                     val waveLabel =
@@ -229,16 +234,16 @@ fun CombatHud(
                                     if (expandedFontScale) {
                                         Modifier
                                             .width(IntrinsicSize.Max)
-                                            .widthIn(min = 164.dp, max = 340.dp)
+                                            .widthIn(min = 180.dp, max = 350.dp)
                                     } else if (ultraNarrowTopBar) {
                                         Modifier.fillMaxWidth()
                                     } else {
                                         Modifier
-                                            .width(if (isStoryWaveProgress) (vitalsWidth + 32.dp) else vitalsWidth)
-                                            .widthIn(min = 164.dp, max = if (isStoryWaveProgress) 252.dp else 214.dp)
+                                            .width(if (isStoryWaveProgress) (vitalsWidth + 24.dp) else vitalsWidth)
+                                            .widthIn(min = 160.dp, max = if (isStoryWaveProgress) 238.dp else 214.dp)
                                     },
-                                ).padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ).padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -269,20 +274,58 @@ fun CombatHud(
                             )
                         }
 
-                        TacticalStatusBar(
-                            label = stringResource(R.string.shield_label),
-                            value = hud.shield,
-                            maxValue = hud.maxShield,
-                            barColor = if (hud.overdriveActive) PrototypeGold else AegisCyan,
-                            modifier = Modifier.testTag("hud_shield_meter"),
-                        )
-                        TacticalStatusBar(
-                            label = stringResource(R.string.hull_label),
-                            value = hud.hull,
-                            maxValue = hud.maxHull,
-                            barColor = if (hud.hull / hud.maxHull.coerceAtLeast(1f) < 0.35f) SignalCrimson else OrdnanceAmber,
-                            modifier = Modifier.testTag("hud_hull_meter"),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!ultraNarrowTopBar) {
+                                AnimatedRadialArcGauge(
+                                    label = "SHLD",
+                                    fraction = shieldFrac,
+                                    accentColor = shieldColor,
+                                    size = 34.dp,
+                                    animateValue = !freezePulses,
+                                    modifier = Modifier.testTag("hud_shield_radial_gauge"),
+                                )
+                            }
+                            TacticalStatusBar(
+                                label = stringResource(R.string.shield_label),
+                                value = hud.shield,
+                                maxValue = hud.maxShield,
+                                barColor = shieldColor,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .testTag("hud_shield_meter"),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!ultraNarrowTopBar) {
+                                AnimatedRadialArcGauge(
+                                    label = "HULL",
+                                    fraction = hullFrac,
+                                    accentColor = hullColor,
+                                    size = 34.dp,
+                                    animateValue = !freezePulses,
+                                    modifier = Modifier.testTag("hud_hull_radial_gauge"),
+                                )
+                            }
+                            TacticalStatusBar(
+                                label = stringResource(R.string.hull_label),
+                                value = hud.hull,
+                                maxValue = hud.maxHull,
+                                barColor = hullColor,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .testTag("hud_hull_meter"),
+                            )
+                        }
                     }
                 }
             }
@@ -298,14 +341,10 @@ fun CombatHud(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Surface(
-                            color = CarbonGlass,
-                            shape = RoundedCornerShape(10.dp),
-                            border =
-                                BorderStroke(
-                                    width = if (hud.overdriveActive) 1.5.dp else 1.dp,
-                                    color = if (hud.overdriveActive) PrototypeGold else CarbonBorder.copy(alpha = 0.8f),
-                                ),
+                        ChamferedHudFrame(
+                            accentColor = if (hud.overdriveActive) PrototypeGold else OrdnanceAmber,
+                            chamferSize = 8.dp,
+                            bracketLength = 9.dp,
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -801,6 +840,22 @@ fun CombatHud(
                 }
             }
 
+            // === LIVE TACTICAL MINIMAP RADAR (RIGHT-EDGE LANDSCAPE ANCHOR) ===
+            if (!ultraNarrowTopBar && maxHeight >= 300.dp) {
+                TacticalMinimapRadar(
+                    blips = hud.radarBlips,
+                    reticleX = hud.reticleX,
+                    reticleZ = hud.reticleZ,
+                    reticleActive = hud.reticleActive,
+                    freezeSweep = freezePulses,
+                    size = if (maxWidth >= 740.dp) 82.dp else 68.dp,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 56.dp),
+                )
+            }
+
             if (ultraNarrowTopBar) {
                 Column(
                     modifier =
@@ -947,11 +1002,11 @@ fun CombatHud(
                         )
                     }
 
-                    Surface(
+                    ChamferedHudFrame(
                         modifier = Modifier.testTag("hud_warhead_dock"),
-                        color = CarbonGlass,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.85f)),
+                        accentColor = activeAccent,
+                        chamferSize = 9.dp,
+                        bracketLength = 10.dp,
                     ) {
                         Column(
                             modifier =
@@ -960,6 +1015,16 @@ fun CombatHud(
                                     .padding(horizontal = 8.dp, vertical = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            DiegeticWeaponHeatBar(
+                                label =
+                                    when {
+                                        weapon.isOverheated -> "OVERHEAT"
+                                        weapon.isReloading -> "RELOAD ${(weapon.reloadProgress * 100).roundToInt()}%"
+                                        else -> "THERMAL ${(weapon.heat * 100).roundToInt()}% · AMMO ${weapon.ammo}/${weapon.maxAmmo}"
+                                    },
+                                fraction = if (weapon.isReloading) weapon.reloadProgress else weapon.heat,
+                                isWarning = weapon.isOverheated || weapon.heat >= 0.85f,
+                            )
                             val warheadButtons: @Composable () -> Unit = {
                                 WarheadModeButton(
                                     mode = WarheadMode.THERMOBARIC,

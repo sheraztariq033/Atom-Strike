@@ -37,6 +37,7 @@ import org.robolectric.annotation.Implements
 import java.nio.Buffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -111,6 +112,14 @@ class RendererLifecycleAndShaderGuardTest {
 
             val currentCtxGen = getAtomicIntField(renderer, "contextGeneration").get()
             val currentMapGen = getAtomicIntField(renderer, "mapGeneration").get()
+            // Wait for any async texture decodes submitted during stage initialization to finish
+            // before draining the queue so a late decode cannot race with our controlled uploads.
+            val decodeExecutor =
+                AtomStrikeRenderer::class.java
+                    .getDeclaredField("texDecodeExecutor")
+                    .apply { isAccessible = true }
+                    .get(renderer) as ExecutorService
+            decodeExecutor.submit {}.get(5, TimeUnit.SECONDS)
             val queue = getPendingUploadQueue(renderer)
             // Clear any uploads that may have been queued by async decode
             while (true) {
@@ -362,14 +371,18 @@ class RendererLifecycleAndShaderGuardTest {
             renderer.releaseDynamicEntityInstancing()
 
             assertFalse("Instanced path should be inactive after teardown", renderer.isDynamicEntityInstancingAvailable())
+            val expectedDeletedVaos =
+                DynamicEntityBatchBuilder.BUCKET_COUNT + Model3dBatchBuilder.MODEL_COUNT * 2
+            val expectedDeletedBuffers =
+                DynamicEntityBatchBuilder.BUCKET_COUNT + Model3dBatchBuilder.MODEL_COUNT * 3
             assertEquals(
-                "Teardown must delete all 12 instanced VAOs",
-                vaosBeforeRelease - DynamicEntityBatchBuilder.BUCKET_COUNT,
+                "Teardown must delete all dynamic entity and 3D model instanced VAOs and mesh VAOs",
+                vaosBeforeRelease - expectedDeletedVaos,
                 ShadowGLES30.liveVaos.size,
             )
             assertEquals(
-                "Teardown must delete all 12 instance VBOs",
-                buffersBeforeRelease - DynamicEntityBatchBuilder.BUCKET_COUNT,
+                "Teardown must delete all dynamic entity and 3D model instance VBOs and mesh VBOs/IBOs",
+                buffersBeforeRelease - expectedDeletedBuffers,
                 ShadowGLES30.liveBuffers.size,
             )
 

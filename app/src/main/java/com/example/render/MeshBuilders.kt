@@ -1812,6 +1812,8 @@ object MeshBuilders {
         indices: IntArray,
     ): GlMesh = uploadIndexedMesh(vertices, indices, 8, 3, 3, 2)
 
+    internal fun uploadRawMesh(raw: RawMeshData): GlMesh = uploadMesh(raw.vertices, raw.indices)
+
     internal fun uploadStaticPbrMesh(
         vertices: FloatArray,
         indices: IntArray,

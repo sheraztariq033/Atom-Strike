@@ -349,6 +349,17 @@ data class GameHudState(
     val terraformingPercent: Int = 0,
     val settlementTotalUpgrades: Int = 0,
     val combatSpeedMultiplier: Float = 1.0f,
+    val radarBlips: List<RadarBlip> = emptyList(),
+    val hitmarkerAlpha: Float = 0f,
+    val hitmarkerCrit: Boolean = false,
+)
+
+data class RadarBlip(
+    val normX: Float,
+    val normZ: Float,
+    val isBoss: Boolean = false,
+    val isAerial: Boolean = false,
+    val isElite: Boolean = false,
 )
 
 class EnemyUnit(
@@ -370,6 +381,19 @@ class EnemyUnit(
     var telegraphTimer: Float = 0f,
     val eliteTrait: EliteTrait? = null,
     val isBoss: Boolean = archetype.isBoss,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var pitchDeg: Float = 0f,
+    var rollDeg: Float = 0f,
+    var knockbackMass: Float =
+        if (archetype.isBoss) {
+            8.5f
+        } else if (archetype.isAerial) {
+            1.4f
+        } else {
+            2.2f
+        },
 ) {
     val isElite: Boolean
         get() = eliteTrait != null
@@ -403,6 +427,10 @@ class MissileProjectile(
     var dirX: Float = 0f,
     var dirY: Float = 1f,
     var dirZ: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var useBallisticPhysics: Boolean = false,
 )
 
 class EnemyShot(

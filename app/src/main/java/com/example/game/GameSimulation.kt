@@ -29,6 +29,7 @@ import com.example.data.WarheadMode
 import com.example.data.WaveMutator
 import com.example.data.WeatherPhase
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -504,11 +505,14 @@ class GameSimulation(
     val explosions = mutableListOf<ExplosionVfx>()
     val shockwaves = mutableListOf<ShockwaveRing>()
     val particles = mutableListOf<DebrisParticle>()
+    val debrisFragments = mutableListOf<PhysicsDebrisFragment>()
     val tracers = mutableListOf<BeamTracer>()
     val craters = mutableListOf<ScorchCrater>()
     val shieldRipples = mutableListOf<ShieldRipple>()
     val reticles = mutableListOf<TargetReticle>()
     private val floatingTexts = mutableListOf<FloatingTextEvent>()
+    private var hitmarkerTimer: Float = 0f
+    private var hitmarkerCrit: Boolean = false
 
     // GPU-instanced weather particle system (up to 320 biome/weather-driven particles)
     val weatherParticles = WeatherParticleSystem()
@@ -3913,8 +3917,11 @@ class GameSimulation(
         val prevX = m.x
         val prevY = m.y
         val prevZ = m.z
-        val nx = m.startX + (m.targetX - m.startX) * t
-        val nz = m.startZ + (m.targetZ - m.startZ) * t
+        val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+        // Subtle aerodynamic wind drift mid-flight (zero at launch t=0 and target impact t=1)
+        val windArcEnvelope = 4f * t * (1f - t) * 0.12f * m.duration
+        val nx = m.startX + (m.targetX - m.startX) * t + wind.x * windArcEnvelope
+        val nz = m.startZ + (m.targetZ - m.startZ) * t + wind.z * windArcEnvelope
         val baseLineY = m.startY + (m.targetY - m.startY) * t
         val arc = 4f * m.apexHeight * t * (1f - t)
         val ny = baseLineY + arc
@@ -4098,6 +4105,29 @@ class GameSimulation(
                 finalDmg *= settlementBonuses.antiCyborgMultiplier
                 e.hp -= finalDmg
                 e.hitFlash = 1f
+                hitmarkerTimer = 0.28f
+                hitmarkerCrit = isShatterCrit || isRailCrit || kind == WarheadKind.NUKE
+
+                // Apply distance-attenuated 3D radial shockwave knockback impulse
+                val blastImpulse =
+                    when (kind) {
+                        WarheadKind.NUKE -> 28f
+                        WarheadKind.RAIL -> 15f
+                        WarheadKind.STANDARD -> 12f
+                        WarheadKind.CLUSTER_CHILD -> 8f
+                        WarheadKind.CRYO -> 5f
+                    }
+                val rdx = e.x - cx
+                val rdz = e.z - cz
+                val rDist = sqrt(rdx * rdx + rdz * rdz).coerceAtLeast(0.05f)
+                val radialFalloff = (1f - (d / effectiveR)).coerceIn(0.15f, 1f)
+                val invMass = 1f / e.knockbackMass.coerceAtLeast(0.5f)
+                val pushSpeed = blastImpulse * radialFalloff * invMass
+                e.vx += (rdx / rDist) * pushSpeed
+                e.vz += (rdz / rDist) * pushSpeed
+                if (!e.archetype.isAerial) {
+                    e.vy += pushSpeed * 0.35f
+                }
 
                 if (isShatterCrit) {
                     spawnFloatingText("SHATTER ${finalDmg.toInt()}!", e.x, e.y + 2.4f, e.z, 0xFF2CE6FF, isLarge = true)
@@ -4471,9 +4501,56 @@ class GameSimulation(
                 e.z += (dz / dist) * speed * dt
                 val gY = TerrainHeightfield.getHeight(e.x, e.z)
                 e.groundY = gY
-                e.y = gY
+                if (e.vy != 0f || e.y > gY + 0.02f) {
+                    e.vy += PhysicsEngine3D.DEFAULT_GRAVITY * dt
+                    e.y += e.vy * dt
+                    if (e.y <= gY) {
+                        e.y = gY
+                        e.vy = 0f
+                    }
+                } else {
+                    e.y = gY
+                }
             } else {
-                e.y = e.groundY
+                val gY = TerrainHeightfield.getHeight(e.x, e.z)
+                e.groundY = gY
+                if (e.vy != 0f || e.y > gY + 0.02f) {
+                    e.vy += PhysicsEngine3D.DEFAULT_GRAVITY * dt
+                    e.y += e.vy * dt
+                    if (e.y <= gY) {
+                        e.y = gY
+                        e.vy = 0f
+                    }
+                } else {
+                    e.y = gY
+                }
+            }
+
+            // Integrate impulse knockback velocity with ground/air damping
+            if (e.vx != 0f || e.vz != 0f) {
+                e.x =
+                    (e.x + e.vx * dt).coerceIn(
+                        TerrainHeightfield.PLAYABLE_MIN_X,
+                        TerrainHeightfield.PLAYABLE_MAX_X,
+                    )
+                e.z =
+                    (e.z + e.vz * dt).coerceIn(
+                        TerrainHeightfield.PLAYABLE_MIN_Z,
+                        TerrainHeightfield.PLAYABLE_MAX_Z,
+                    )
+                val damp = (1f - 5.5f * dt).coerceIn(0.1f, 0.96f)
+                e.vx *= damp
+                e.vz *= damp
+                if (abs(e.vx) < 0.04f) e.vx = 0f
+                if (abs(e.vz) < 0.04f) e.vz = 0f
+            }
+
+            // Terrain-normal slope alignment for ground enemies
+            if (!isHoverUnit && !e.archetype.isAerial) {
+                val slope = PhysicsEngine3D.computeSlopeAlignment(e.x, e.z, e.yaw)
+                val blend = (dt * 10f).coerceIn(0f, 1f)
+                e.pitchDeg += (slope.pitchDeg - e.pitchDeg) * blend
+                e.rollDeg += (slope.rollDeg - e.rollDeg) * blend
             }
 
             if (dist <= e.archetype.attackRange + 1.2f) {
@@ -4928,6 +5005,51 @@ class GameSimulation(
                 ),
             )
         }
+
+        // Spawn real 3D tumbling rigid-body debris fragments
+        val fragCount = (count / 3).coerceIn(2, 10)
+        repeat(fragCount) {
+            if (debrisFragments.size >= 48) debrisFragments.removeAt(0)
+            val ang = Random.nextFloat() * 6.283f
+            val spd = (0.4f + Random.nextFloat() * 0.9f) * speed * 0.85f
+            val hot = Random.nextFloat() < 0.5f
+            val sz = 0.24f + Random.nextFloat() * 0.34f
+            val body =
+                PhysicsBody3D(
+                    x = x + (Random.nextFloat() - 0.5f) * 0.6f,
+                    y = y + 0.45f,
+                    z = z + (Random.nextFloat() - 0.5f) * 0.6f,
+                    vx = cos(ang) * spd,
+                    vy = (0.65f + Random.nextFloat() * 0.85f) * speed * 0.8f,
+                    vz = sin(ang) * spd,
+                    pitchDeg = Random.nextFloat() * 360f,
+                    yawDeg = Random.nextFloat() * 360f,
+                    rollDeg = Random.nextFloat() * 360f,
+                    angVelX = (Random.nextFloat() - 0.5f) * 540f,
+                    angVelY = (Random.nextFloat() - 0.5f) * 540f,
+                    angVelZ = (Random.nextFloat() - 0.5f) * 540f,
+                    mass = 0.8f + sz,
+                    radius = sz * 0.45f,
+                    airDrag = 0.18f,
+                    restitution = 0.38f,
+                    groundFriction = 0.62f,
+                )
+            debrisFragments.add(
+                PhysicsDebrisFragment(
+                    body = body,
+                    scaleX = sz * (0.8f + Random.nextFloat() * 0.5f),
+                    scaleY = sz * (0.6f + Random.nextFloat() * 0.5f),
+                    scaleZ = sz * (0.8f + Random.nextFloat() * 0.5f),
+                    r = if (hot) 0.42f else 0.26f,
+                    g = if (hot) 0.30f else 0.28f,
+                    b = if (hot) 0.24f else 0.32f,
+                    emissiveR = if (hot) 1.6f else 0.05f,
+                    emissiveG = if (hot) 0.55f else 0.04f,
+                    emissiveB = if (hot) 0.12f else 0.04f,
+                    maxLifetime = 2.4f + Random.nextFloat() * 1.4f,
+                ),
+            )
+        }
     }
 
     private fun spawnFloatingText(
@@ -4974,6 +5096,49 @@ class GameSimulation(
             p.x += p.vx * dt
             p.y += p.vy * dt
             p.z += p.vz * dt
+        }
+
+        if (dt > 0f) {
+            // Step 3D rigid-body debris fragments with gravity, wind, bounce restitution, and ground friction
+            if (debrisFragments.isNotEmpty()) {
+                val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+                val fragIt = debrisFragments.iterator()
+                while (fragIt.hasNext()) {
+                    val frag = fragIt.next()
+                    PhysicsEngine3D.stepDebrisFragment(frag, dt, wind = wind)
+                    if (frag.isExpired) fragIt.remove()
+                }
+            }
+
+            // Pairwise ground-enemy separation to prevent clipping/stacking
+            val enemyCount = enemies.size
+            val sepScale = (dt * 12f).coerceIn(0f, 0.35f)
+            for (i in 0 until enemyCount) {
+                val a = enemies[i]
+                if (a.archetype.isAerial) continue
+                for (j in i + 1 until enemyCount) {
+                    val b = enemies[j]
+                    if (b.archetype.isAerial) continue
+                    val sepDx = b.x - a.x
+                    val sepDz = b.z - a.z
+                    val minSep = (a.archetype.hitRadius + b.archetype.hitRadius) * 0.72f
+                    val dSq = sepDx * sepDx + sepDz * sepDz
+                    if (dSq > 1e-4f && dSq < minSep * minSep) {
+                        val d = sqrt(dSq)
+                        val push = (minSep - d) * sepScale
+                        val nx = sepDx / d
+                        val nz = sepDz / d
+                        a.x = (a.x - nx * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                        a.z = (a.z - nz * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
+                        b.x = (b.x + nx * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                        b.z = (b.z + nz * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
+                    }
+                }
+            }
+        }
+
+        if (hitmarkerTimer > 0f) {
+            hitmarkerTimer = (hitmarkerTimer - dt).coerceAtLeast(0f)
         }
 
         advanceAndExpire(tracers, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
@@ -5642,6 +5807,26 @@ class GameSimulation(
                 terraformingPercent = settlementBonuses.terraformingPercent,
                 settlementTotalUpgrades = settlementBonuses.totalUpgrades,
                 combatSpeedMultiplier = if (fastForwardEnabled) 2.0f else 1.0f,
+                radarBlips =
+                    enemies.map { enemy ->
+                        RadarBlip(
+                            normX =
+                                (
+                                    (enemy.x - TerrainHeightfield.PLAYABLE_MIN_X) /
+                                        (TerrainHeightfield.PLAYABLE_MAX_X - TerrainHeightfield.PLAYABLE_MIN_X)
+                                ).coerceIn(0f, 1f),
+                            normZ =
+                                (
+                                    (enemy.z - TerrainHeightfield.PLAYABLE_MIN_Z) /
+                                        (TerrainHeightfield.PLAYABLE_MAX_Z - TerrainHeightfield.PLAYABLE_MIN_Z)
+                                ).coerceIn(0f, 1f),
+                            isBoss = enemy.isBoss,
+                            isAerial = enemy.archetype.isAerial,
+                            isElite = enemy.isElite,
+                        )
+                    },
+                hitmarkerAlpha = (hitmarkerTimer / 0.28f).coerceIn(0f, 1f),
+                hitmarkerCrit = hitmarkerCrit,
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)
