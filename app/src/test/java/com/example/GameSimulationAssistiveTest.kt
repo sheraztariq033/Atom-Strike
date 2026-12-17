@@ -463,8 +463,8 @@ class GameSimulationAssistiveTest {
                     x = x,
                     y = TerrainHeightfield.getHeight(x, z),
                     z = z,
-                    hp = 100f,
-                    maxHp = 100f,
+                    hp = 100_000f,
+                    maxHp = 100_000f,
                     stunTimer = 999f,
                 ),
             )
