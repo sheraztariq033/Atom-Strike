@@ -1207,27 +1207,25 @@ private fun ShopCatalogCard(
                 }
 
             if (item.currency == ShopPurchaseCurrency.ATOM_CORES && !isEquipped) {
+                val accentColor = if (isOwned) SupplyEmerald else AegisCyan
                 OutlinedButton(
                     onClick = onAction,
-                    enabled = !isBusy,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
                             .testTag("shop_buy_${item.id}"),
+                    enabled = !isBusy,
                     shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, if (isOwned) SupplyEmerald else AegisCyan),
-                    colors =
-                        ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (isOwned) SupplyEmerald else AegisCyan,
-                        ),
+                    border = BorderStroke(1.dp, accentColor),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accentColor),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     if (isBusy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(15.dp),
                             strokeWidth = 2.dp,
-                            color = if (isOwned) SupplyEmerald else AegisCyan,
+                            color = accentColor,
                         )
                     } else {
                         Text(
@@ -1252,12 +1250,12 @@ private fun ShopCatalogCard(
                     }
                 Button(
                     onClick = onAction,
-                    enabled = !isBusy && !isOwned && !isEquipped,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
                             .testTag("shop_buy_${item.id}"),
+                    enabled = !isBusy && !isOwned && !isEquipped,
                     shape = RoundedCornerShape(6.dp),
                     colors =
                         ButtonDefaults.buttonColors(

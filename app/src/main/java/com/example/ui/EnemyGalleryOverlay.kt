@@ -894,23 +894,16 @@ private fun GalleryBadge(
     text: String,
     color: Color,
 ) {
-    Box(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(5.dp))
-                .background(color.copy(alpha = 0.18f))
-                .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                .padding(horizontal = 5.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = text,
-            color = color,
-            fontSize = 7.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.6.sp,
-            maxLines = 1,
-        )
-    }
+    ScalableHudBadge(
+        text = text,
+        textColor = color,
+        backgroundColor = color.copy(alpha = 0.18f),
+        borderColor = color.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(5.dp),
+        horizontalPadding = 6.dp,
+        verticalPadding = 2.dp,
+        fontWeight = FontWeight.ExtraBold,
+    )
 }
 
 @Composable
