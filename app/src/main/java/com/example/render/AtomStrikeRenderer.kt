@@ -1643,6 +1643,7 @@ class AtomStrikeRenderer(
             dynamicEntityVboCapacities[i] = 0
         }
         instancedDynamicReady = false
+        releaseModel3dInstancing()
     }
 
     private fun collectAndUploadDynamicEntityBatches() {
@@ -1662,6 +1663,7 @@ class AtomStrikeRenderer(
             missiles = if (useDetailedModels) emptyList() else simulation.missiles,
             meteors = simulation.meteors,
             settlementBonuses = simulation.settlementBonuses,
+            includeSilo = !useDetailedModels,
         )
 
         val instStride = DynamicEntityBatchBuilder.INSTANCE_STRIDE_BYTES

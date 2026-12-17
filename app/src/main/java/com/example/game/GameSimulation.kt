@@ -5098,36 +5098,41 @@ class GameSimulation(
             p.z += p.vz * dt
         }
 
-        // Step 3D rigid-body debris fragments with gravity, wind, bounce restitution, and ground friction
-        val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
-        val fragIt = debrisFragments.iterator()
-        while (fragIt.hasNext()) {
-            val frag = fragIt.next()
-            PhysicsEngine3D.stepDebrisFragment(frag, dt, wind = wind)
-            if (frag.isExpired) fragIt.remove()
-        }
+        if (dt > 0f) {
+            // Step 3D rigid-body debris fragments with gravity, wind, bounce restitution, and ground friction
+            if (debrisFragments.isNotEmpty()) {
+                val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+                val fragIt = debrisFragments.iterator()
+                while (fragIt.hasNext()) {
+                    val frag = fragIt.next()
+                    PhysicsEngine3D.stepDebrisFragment(frag, dt, wind = wind)
+                    if (frag.isExpired) fragIt.remove()
+                }
+            }
 
-        // Pairwise ground-enemy separation to prevent clipping/stacking
-        val enemyCount = enemies.size
-        for (i in 0 until enemyCount) {
-            val a = enemies[i]
-            if (a.archetype.isAerial) continue
-            for (j in i + 1 until enemyCount) {
-                val b = enemies[j]
-                if (b.archetype.isAerial) continue
-                val sepDx = b.x - a.x
-                val sepDz = b.z - a.z
-                val minSep = (a.archetype.hitRadius + b.archetype.hitRadius) * 0.72f
-                val dSq = sepDx * sepDx + sepDz * sepDz
-                if (dSq > 1e-4f && dSq < minSep * minSep) {
-                    val d = sqrt(dSq)
-                    val push = (minSep - d) * 0.35f
-                    val nx = sepDx / d
-                    val nz = sepDz / d
-                    a.x = (a.x - nx * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
-                    a.z = (a.z - nz * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
-                    b.x = (b.x + nx * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
-                    b.z = (b.z + nz * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
+            // Pairwise ground-enemy separation to prevent clipping/stacking
+            val enemyCount = enemies.size
+            val sepScale = (dt * 12f).coerceIn(0f, 0.35f)
+            for (i in 0 until enemyCount) {
+                val a = enemies[i]
+                if (a.archetype.isAerial) continue
+                for (j in i + 1 until enemyCount) {
+                    val b = enemies[j]
+                    if (b.archetype.isAerial) continue
+                    val sepDx = b.x - a.x
+                    val sepDz = b.z - a.z
+                    val minSep = (a.archetype.hitRadius + b.archetype.hitRadius) * 0.72f
+                    val dSq = sepDx * sepDx + sepDz * sepDz
+                    if (dSq > 1e-4f && dSq < minSep * minSep) {
+                        val d = sqrt(dSq)
+                        val push = (minSep - d) * sepScale
+                        val nx = sepDx / d
+                        val nz = sepDz / d
+                        a.x = (a.x - nx * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                        a.z = (a.z - nz * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
+                        b.x = (b.x + nx * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                        b.z = (b.z + nz * push).coerceIn(TerrainHeightfield.PLAYABLE_MIN_Z, TerrainHeightfield.PLAYABLE_MAX_Z)
+                    }
                 }
             }
         }
