@@ -67,8 +67,6 @@ data class CareerProfile(
             .mapNotNull { it.trim().toIntOrNull() }
             .toSet()
 
-    fun isStoryChapterUnlocked(chapterNumber: Int): Boolean = chapterNumber <= highestStoryChapterUnlocked.coerceAtLeast(1)
-
     fun unlockedShips(): Set<DefenseShip> {
         val parsed =
             unlockedShipNames

@@ -73,9 +73,7 @@ import com.example.monetization.ShopOfferItem
 import com.example.monetization.ShopPurchaseCurrency
 import com.example.monetization.ShopTab
 import com.example.ui.theme.AegisCyan
-import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.HudTextMuted
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary

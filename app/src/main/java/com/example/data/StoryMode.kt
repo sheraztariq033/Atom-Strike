@@ -117,8 +117,4 @@ object StoryCampaignCatalog {
                 architectureBadge = "FORTRESS DOME",
             ),
         )
-
-    fun chapterForNumber(number: Int): StoryChapter? = chapters.firstOrNull { it.chapterNumber == number }
-
-    fun chapterForMap(map: BattleMap): StoryChapter? = chapters.firstOrNull { it.map == map }
 }
