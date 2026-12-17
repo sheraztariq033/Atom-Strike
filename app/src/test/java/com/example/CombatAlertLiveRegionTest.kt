@@ -82,7 +82,7 @@ class CombatAlertLiveRegionTest {
         )
 
         composeRule
-            .onNodeWithText("TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM")
+            .onNodeWithText("DRAG BATTLEFIELD, JOYSTICK, KEYS, OR AUTO-SWEEP TO GUIDE ORBITAL BEAM")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
     }

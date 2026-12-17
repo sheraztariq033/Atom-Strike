@@ -90,7 +90,7 @@ class StoryVictorySimulationTest {
         simulation.drainPendingCommands()
         assertEquals(GamePhase.PLAYING, simulation.phase)
 
-        // Inject active hazards that must be cleared upon entering STORY_VICTORY
+        // Inject active hazards that must be cleared upon entering CHAPTER_VICTORY
         simulation.enemyShots.add(
             EnemyShot(
                 x = 0f,
@@ -126,14 +126,14 @@ class StoryVictorySimulationTest {
         setWave(chapter1.targetWaves)
         clearCurrentWave()
 
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
         assertTrue(simulation.enemyShots.isEmpty())
         assertTrue(simulation.meteors.isEmpty())
         assertFalse(simulation.orbitalLaserActive)
         assertEquals(listOf(1 to chapter1.rewardAlloy), completedEvents)
 
         val hud = latestHud!!
-        assertEquals(GamePhase.STORY_VICTORY, hud.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, hud.phase)
         assertEquals(1, hud.storyChapterNumber)
         assertEquals(chapter1.codeName, hud.storyChapterCodeName)
         assertEquals(chapter1.targetWaves, hud.storyChapterTargetWaves)
@@ -141,10 +141,10 @@ class StoryVictorySimulationTest {
         assertTrue(hud.storyChapterFirstClear)
         assertEquals(2, hud.nextStoryChapterNumber)
 
-        // Stepping while in STORY_VICTORY pauses gameplay
+        // Stepping while in CHAPTER_VICTORY pauses gameplay
         val worldTimeBefore = simulation.worldTime
         simulation.step(0.032f)
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
         assertEquals(worldTimeBefore, simulation.worldTime, 0.0001f)
     }
 
@@ -158,7 +158,7 @@ class StoryVictorySimulationTest {
         setWave(chapter1.targetWaves)
         clearCurrentWave()
 
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
         assertFalse(latestHud!!.storyChapterFirstClear)
     }
 
@@ -170,7 +170,7 @@ class StoryVictorySimulationTest {
 
         setWave(chapter1.targetWaves)
         clearCurrentWave()
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
         assertEquals(1, completedEvents.size)
 
         simulation.continueEndlessFromVictory()
@@ -183,7 +183,7 @@ class StoryVictorySimulationTest {
         assertEquals(GamePhase.PLAYING, simulation.phase)
         assertEquals(chapter1.targetWaves + 1, latestHud!!.wave)
 
-        // Clearing wave 4 goes directly to UPGRADE_DRAFT without re-triggering STORY_VICTORY
+        // Clearing wave 4 goes directly to UPGRADE_DRAFT without re-triggering CHAPTER_VICTORY
         clearCurrentWave()
         assertEquals(GamePhase.UPGRADE_DRAFT, simulation.phase)
         assertEquals(1, completedEvents.size)
@@ -197,7 +197,7 @@ class StoryVictorySimulationTest {
 
         setWave(chapter1.targetWaves)
         clearCurrentWave()
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
 
         simulation.startNextStoryChapter(playRaidIntro = false)
         simulation.drainPendingCommands()
@@ -212,12 +212,12 @@ class StoryVictorySimulationTest {
         simulation.drainPendingCommands()
         setWave(chapter6.targetWaves)
         clearCurrentWave()
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
         assertNull(latestHud!!.nextStoryChapterNumber)
 
         simulation.startNextStoryChapter(playRaidIntro = false)
         simulation.drainPendingCommands()
-        assertEquals(GamePhase.STORY_VICTORY, simulation.phase)
+        assertEquals(GamePhase.CHAPTER_VICTORY, simulation.phase)
         assertEquals(6, simulation.activeStoryChapter?.chapterNumber)
     }
 }

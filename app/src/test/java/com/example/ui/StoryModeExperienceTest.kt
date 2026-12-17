@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
@@ -93,7 +92,7 @@ class StoryModeExperienceTest {
 
         val hud =
             GameHudState(
-                phase = GamePhase.STORY_VICTORY,
+                phase = GamePhase.CHAPTER_VICTORY,
                 wave = 3,
                 score = 18450,
                 kills = 64,
@@ -110,17 +109,19 @@ class StoryModeExperienceTest {
 
         composeRule.setContent {
             AtomStrikeTheme {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .testTag("underlying_battlefield")
-                            .clickable { leakedBackdropClick = true },
-                ) {
-                    StoryVictoryOverlay(
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .testTag("underlying_battlefield")
+                                .clickable { leakedBackdropClick = true },
+                    )
+                    StoryChapterVictoryOverlay(
                         hud = hud,
                         onNextChapter = { nextClicks++ },
                         onContinueEndless = { endlessClicks++ },
+                        onReplayChapter = {},
                         onReturnMenu = { menuClicks++ },
                     )
                 }
@@ -130,16 +131,12 @@ class StoryModeExperienceTest {
         maybeCaptureScreenshot("captureStoryVictoryCh1Screenshot")
 
         composeRule.onNodeWithText("CHAPTER 1 CLEARED").assertIsDisplayed()
-        composeRule.onNodeWithText("MIDTOWN BREACH").assertIsDisplayed()
-        composeRule.onNodeWithText("WAVE 3 / 3 COMPLETE").assertIsDisplayed()
-        composeRule.onNodeWithText("FIRST CLEAR BONUS").assertIsDisplayed()
-        composeRule.onNodeWithText("+250 ALLOY").assertIsDisplayed()
-        composeRule.onNodeWithText("NEXT: CH 2 · NEON MONORAIL (TOKYO)").assertIsDisplayed()
-        composeRule.onNodeWithText("3 WAVES · +350 ALLOY").assertIsDisplayed()
+        composeRule.onNodeWithText("+250 ALLOY · FIRST CLEAR BONUS").assertIsDisplayed()
+        composeRule.onNodeWithText("CH 2 NEON MONORAIL").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("story_victory_next_chapter_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("story_victory_continue_endless_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("story_victory_command_menu_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("victory_next_chapter_button").performClick()
+        composeRule.onNodeWithTag("victory_continue_endless_button").performClick()
+        composeRule.onNodeWithTag("victory_command_menu_button").performClick()
 
         assertEquals(1, nextClicks)
         assertEquals(1, endlessClicks)
@@ -151,7 +148,7 @@ class StoryModeExperienceTest {
     fun storyVictoryOverlay_chapter6Replay_showsReplayClearedAndCampaignCompleteWithoutNextButton() {
         val hud =
             GameHudState(
-                phase = GamePhase.STORY_VICTORY,
+                phase = GamePhase.CHAPTER_VICTORY,
                 wave = 5,
                 score = 62400,
                 kills = 198,
@@ -161,17 +158,18 @@ class StoryModeExperienceTest {
                 storyChapterNumber = 6,
                 storyChapterCodeName = "IRON WINTER",
                 storyChapterTargetWaves = 5,
-                storyChapterRewardAlloy = 900,
+                storyChapterRewardAlloy = 0,
                 storyChapterFirstClear = false,
                 nextStoryChapterNumber = null,
             )
 
         composeRule.setContent {
             AtomStrikeTheme {
-                StoryVictoryOverlay(
+                StoryChapterVictoryOverlay(
                     hud = hud,
                     onNextChapter = {},
                     onContinueEndless = {},
+                    onReplayChapter = {},
                     onReturnMenu = {},
                 )
             }
@@ -180,12 +178,11 @@ class StoryModeExperienceTest {
         maybeCaptureScreenshot("captureStoryVictoryCh6Screenshot")
 
         composeRule.onNodeWithText("CHAPTER 6 CLEARED").assertIsDisplayed()
-        composeRule.onNodeWithText("IRON WINTER").assertIsDisplayed()
-        composeRule.onNodeWithText("REPLAY CLEARED").assertIsDisplayed()
+        composeRule.onNodeWithText("+0 ALLOY · ALREADY CLAIMED").assertIsDisplayed()
         composeRule.onNodeWithText("CAMPAIGN COMPLETE").assertIsDisplayed()
-        composeRule.onNodeWithTag("story_victory_next_chapter_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("story_victory_continue_endless_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("story_victory_command_menu_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("victory_next_chapter_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("victory_continue_endless_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("victory_command_menu_button").assertIsDisplayed()
     }
 
     @Test
@@ -215,7 +212,7 @@ class StoryModeExperienceTest {
             }
         }
 
-        composeRule.onNodeWithText("WAVE 2 / 3").assertIsDisplayed()
+        composeRule.onNodeWithText("CH 1 · WAVE 2/3").assertIsDisplayed()
     }
 
     @Test
@@ -228,9 +225,9 @@ class StoryModeExperienceTest {
                     selectedMap = BattleMap.NEW_YORK,
                     highestStoryChapterUnlocked = 2,
                     completedStoryChapters = setOf(1),
+                    initialTab = 0,
                     onSelectMap = {},
                     onLaunchStoryChapter = { launchedChapter = it },
-                    initialFilterTab = 0,
                     onDeployNow = {},
                     onClose = {},
                 )
@@ -239,13 +236,23 @@ class StoryModeExperienceTest {
 
         maybeCaptureScreenshot("captureMapsStoryTabScreenshot")
 
-        composeRule.onNodeWithText("CH 1 · MIDTOWN BREACH").assertIsDisplayed()
-        composeRule.onNodeWithText("New York · Manhattan · Art Deco Skyline · Suspension Bridge").assertIsDisplayed()
-        composeRule.onAllNodesWithText("3 WAVES").onFirst().assertIsDisplayed()
-        composeRule.onNodeWithText("Cyborg Vanguard").assertIsDisplayed()
-        composeRule.onNodeWithText("+250 ALLOY").assertIsDisplayed()
+        val ch1 =
+            com.example.data.StoryCampaignCatalog.chapters
+                .first()
+        composeRule.onNodeWithText("CH 1 · ${ch1.codeName}", useUnmergedTree = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                "${ch1.map.shortName.uppercase(java.util.Locale.getDefault())} · ${ch1.subtitle}",
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        composeRule.onAllNodesWithText("${ch1.targetWaves} WAVES", useUnmergedTree = true).onFirst().assertIsDisplayed()
+        composeRule
+            .onNodeWithText(ch1.featuredEnemy.label.uppercase(java.util.Locale.getDefault()), useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("+${ch1.rewardAlloy} ALLOY", useUnmergedTree = true).assertExists()
 
         composeRule.onNodeWithTag("story_chapter_card_1").performClick()
+        composeRule.onNodeWithTag("maps_deploy_button").performClick()
         assertEquals(1, launchedChapter)
     }
 
