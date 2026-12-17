@@ -658,7 +658,7 @@ class ScalableUiFontScaleTest {
 
         composeRule.onNodeWithTag("shop_close_button").performClick()
         assertEquals(1, closeClicks)
-        assertEquals(4, purchasedIds.size)
+        assertEquals(1 + ShopTab.entries.size, purchasedIds.size)
     }
 
     @Test

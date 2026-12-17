@@ -62,6 +62,9 @@ interface CareerProfileDao {
     @Query("UPDATE career_profile SET tutorialCompleted = :completed WHERE id = 1")
     suspend fun updateTutorialCompleted(completed: Boolean)
 
+    @Query("UPDATE career_profile SET fastForwardEnabled = :enabled WHERE id = 1")
+    suspend fun updateFastForwardEnabled(enabled: Boolean)
+
     @Query(
         """
         UPDATE career_profile
