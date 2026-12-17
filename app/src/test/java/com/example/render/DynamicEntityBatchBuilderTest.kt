@@ -250,18 +250,8 @@ class DynamicEntityBatchBuilderTest {
         val drawsPerPass = builder.nonEmptyBucketCount()
         assertTrue("Expected at most 12 instanced draw calls per pass, got $drawsPerPass", drawsPerPass <= 12)
         assertTrue("Expected at most 24 instanced draw calls per frame, got ${drawsPerPass * 2}", drawsPerPass * 2 <= 24)
-
-        // Exact instance count check:
-        // - VALKYRIE_GUNSHIP: 21 parts + max-tier modular attachments (8 armor + 6 turret + 4 VLS + 5 pylons + 1 core = 24) = 45 ARMOR parts
-        // - 32 ARACHNID * 15 parts = 480 MECH parts
-        // - 2 fuel depots * 5 parts = 10 MECH parts
-        // - 2 supply pods (landed=2 + descending=3) = 5 MECH parts
-        // - 4 missiles * 2 parts = 8 MECH parts
-        // - 2 meteors * 1 part = 2 MECH parts
-        // Total = 45 + 480 + 10 + 5 + 8 + 2 = 550 dynamic instances per pass (1,100 unbatched draws/frame)
         assertEquals(550, builder.totalInstanceCount())
 
-        // Verify VALKYRIE_GUNSHIP landing pad cradle (first ARMOR + ARMORED_HULL instance) matches drawNuclearSilo
         val sx = TerrainHeightfield.SILO_X
         val sz = TerrainHeightfield.SILO_Z
         val armorHullBucket =
@@ -285,7 +275,6 @@ class DynamicEntityBatchBuilderTest {
             texMix = 0.9f,
         )
 
-        // Verify VALKYRIE_GUNSHIP dorsal reactor core spire (only ARMOR + SPHERE instance)
         val armorSphereBucket =
             builder.bucketFor(
                 DynamicEntityBatchBuilder.TextureGroup.ARMOR,
@@ -310,7 +299,6 @@ class DynamicEntityBatchBuilderTest {
             texMix = 0f,
         )
 
-        // Verify first ARACHNID carapace (first MECH + ARMORED_HULL instance) matches drawEnemy
         val e0 = enemies[0]
         val yawDeg0 = Math.toDegrees(e0.yaw.toDouble()).toFloat()
         val bob0 = sin(e0.animPhase) * 0.10f
@@ -335,7 +323,6 @@ class DynamicEntityBatchBuilderTest {
             texMix = 0.96f,
         )
 
-        // Verify first ARACHNID upper femur leg segment (first MECH + BOX instance) matches drawEnemy
         val mechBoxBucket =
             builder.bucketFor(
                 DynamicEntityBatchBuilder.TextureGroup.MECH,
@@ -377,7 +364,6 @@ class DynamicEntityBatchBuilderTest {
             texMix = 0.6f,
         )
 
-        // Verify meteor arbitrary-axis rotation matrix in MECH + BOULDER bucket
         val meteorBucket =
             builder.bucketFor(
                 DynamicEntityBatchBuilder.TextureGroup.MECH,
@@ -443,6 +429,18 @@ class DynamicEntityBatchBuilderTest {
                 EnemyArchetype.CYBORG_BERSERKER to 6,
                 EnemyArchetype.CYBORG_SHIELD_GUARD to 4,
                 EnemyArchetype.HOVER_DRONE to 4,
+                EnemyArchetype.JUGGERNAUT_EXCAVATOR to 5,
+                EnemyArchetype.GESTALT_SWARM_HIVE to 7,
+                EnemyArchetype.CYBER_SERPENT to 5,
+                EnemyArchetype.GRAVITY_ARCHITECT to 5,
+                EnemyArchetype.PLASMA_FORGE_TITAN to 4,
+                EnemyArchetype.MECHA_CENTAUR to 7,
+                EnemyArchetype.VALKYRIE_DREADNOUGHT to 6,
+                EnemyArchetype.TESLA_STORM_RIG to 5,
+                EnemyArchetype.CHRONO_WEAVER to 2,
+                EnemyArchetype.SKY_FORTRESS_CARRIER to 6,
+                EnemyArchetype.MUTANT_STALKER_HOUND to 6,
+                EnemyArchetype.RADIATION_LEVIATHAN to 4,
             )
         assertEquals(EnemyArchetype.entries.size, expectedEnemyParts.size)
 
@@ -551,7 +549,6 @@ class DynamicEntityBatchBuilderTest {
                 MeteorStrike(2, 4f, 0f, -15f, 12f, 30f, -32f, 2f, x = 8f, y = 11f, z = -22f),
             )
 
-        // Warmup (also expands MECH+BOX bucket capacity once so steady-state loop has zero allocations)
         repeat(100) {
             builder.collectFrame(
                 DefenseShip.VALKYRIE_GUNSHIP,
@@ -571,8 +568,8 @@ class DynamicEntityBatchBuilderTest {
         }
 
         val unbatchedDrawsPerPass = builder.totalInstanceCount()
-        val unbatchedDrawsPerFrame = unbatchedDrawsPerPass * 2 // Shadow + main pass
-        val unbatchedVaoBindsPerFrame = unbatchedDrawsPerFrame * 2 // bind + unbind per GlMesh.draw()
+        val unbatchedDrawsPerFrame = unbatchedDrawsPerPass * 2
+        val unbatchedVaoBindsPerFrame = unbatchedDrawsPerFrame * 2
 
         val instancedDrawsPerPass = builder.nonEmptyBucketCount()
         val instancedDrawsPerFrame = instancedDrawsPerPass * 2

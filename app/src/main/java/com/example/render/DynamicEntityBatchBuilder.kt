@@ -2,6 +2,7 @@ package com.example.render
 
 import com.example.data.DefenseShip
 import com.example.data.EnemyArchetype
+import com.example.data.SettlementCombatBonuses
 import com.example.data.SiloSkin
 import com.example.game.EnemyUnit
 import com.example.game.FuelDepot
@@ -22,8 +23,8 @@ import kotlin.math.sqrt
 
 /**
  * Zero-allocation CPU-side instance collector for all dynamic PBR entities
- * (player defense base & modular attachments, enemies, fuel depots, supply pods,
- * missiles, and meteors).
+ * (player defense base, modular attachments, stronghold evolution tiers & terraforming trees,
+ * all 21 enemy archetypes, fuel depots, supply pods, missiles, and meteors).
  *
  * Groups sub-parts into direct native [FloatBuffer] buckets keyed by ([TextureGroup], [MeshKind]).
  * Each instance stores 25 floats:
@@ -186,6 +187,7 @@ class DynamicEntityBatchBuilder(
         supplyPods: List<SupplyPod>,
         missiles: List<MissileProjectile>,
         meteors: List<MeteorStrike>,
+        settlementBonuses: SettlementCombatBonuses = SettlementCombatBonuses(),
     ) {
         reset()
 
@@ -198,6 +200,7 @@ class DynamicEntityBatchBuilder(
             rightTurretYaw = rightTurretYaw,
             worldTime = worldTime,
             reducedMotionEnabled = reducedMotionEnabled,
+            settlementBonuses = settlementBonuses,
         )
 
         val enemyCount = enemies.size
@@ -240,6 +243,7 @@ class DynamicEntityBatchBuilder(
         rightTurretYaw: Float,
         worldTime: Float,
         reducedMotionEnabled: Boolean,
+        settlementBonuses: SettlementCombatBonuses = SettlementCombatBonuses(),
     ) {
         val sx = TerrainHeightfield.SILO_X
         val sz = TerrainHeightfield.SILO_Z
@@ -260,6 +264,106 @@ class DynamicEntityBatchBuilder(
             worldTime = worldTime,
             reducedMotionEnabled = reducedMotionEnabled,
         )
+        collectStrongholdEvolutionAndTerraforming(
+            sx = sx,
+            sz = sz,
+            skin = skin,
+            bonuses = settlementBonuses,
+            worldTime = worldTime,
+        )
+    }
+
+    private fun collectStrongholdEvolutionAndTerraforming(
+        sx: Float,
+        sz: Float,
+        skin: SiloSkin,
+        bonuses: SettlementCombatBonuses,
+        worldTime: Float,
+    ) {
+        val tier = bonuses.strongholdTier.tierNumber
+        val terraform = bonuses.terraformingPercent.coerceIn(0, 100)
+        if (tier < 2 && terraform <= 0) return
+
+        // Stronghold Evolution Tiers (Tier 2..6 architectural progression)
+        if (tier >= 2) {
+            for (sIdx in 0..1) {
+                val side = STRONGHOLD_BASTION_SIDES[sIdx]
+                setTransform(sx + side, 1.85f, sz + 1.8f, 0f, 1.35f, 3.6f, 1.35f)
+                emitArmor(
+                    MeshKind.ARMORED_HULL,
+                    skin.armorR * 0.85f,
+                    skin.armorG * 0.85f,
+                    skin.armorB * 0.92f,
+                    0f,
+                    0f,
+                    0f,
+                    0.88f,
+                    0.28f,
+                    0.92f,
+                )
+                setTransform(sx + side, 4.0f, sz + 1.8f, worldTime * 45f, 0.48f, 0.48f, 0.48f)
+                emitArmor(MeshKind.SPHERE, 0.28f, 0.88f, 1.0f, 0.4f, 1.8f, 2.4f, 0.3f, 0.15f, 0.2f)
+            }
+        }
+        if (tier >= 3) {
+            for (sIdx in 0..1) {
+                val side = STRONGHOLD_BIODOME_SIDES[sIdx]
+                setTransform(sx + side, 1.15f, sz - 0.8f, 0f, 1.65f, 1.25f, 1.65f)
+                emitArmor(MeshKind.SPHERE, 0.18f, 0.86f, 0.56f, 0.18f, 1.15f, 0.65f, 0.35f, 0.18f, 0.4f)
+            }
+            setTransform(sx, 5.2f, sz + 2.4f, worldTime * 18f, 2.2f, 1.35f, 2.2f)
+            emitArmor(MeshKind.CONE, 0.14f, 0.78f, 0.42f, 0.12f, 0.85f, 0.45f, 0.2f, 0.55f, 0.4f)
+        }
+        if (tier >= 4) {
+            for (i in 0 until 6) {
+                val ang = i * 1.0472f + 0.52f
+                val lx = sx + cos(ang) * 4.9f
+                val lz = sz + sin(ang) * 4.9f
+                val yaw = Math.toDegrees((-ang).toDouble()).toFloat()
+                setTransform(lx, 1.1f, lz, yaw, 0.62f, 2.3f, 0.68f)
+                emitArmor(MeshKind.ARMORED_HULL, 0.30f, 0.34f, 0.40f, 0.25f, 0.45f, 0.6f, 0.90f, 0.26f, 0.94f)
+            }
+        }
+        if (tier >= 5) {
+            val hoverPulse = 0.75f + 0.25f * sin(worldTime * 5.0f)
+            for (i in 0 until 4) {
+                val ang = i * 1.5708f + worldTime * 0.45f
+                val px = sx + cos(ang) * 5.8f
+                val pz = sz + sin(ang) * 5.8f
+                setTransform(px, 3.4f + sin(worldTime * 2.5f + i) * 0.25f, pz, worldTime * 40f, 0.78f, 1.35f, 0.78f)
+                emitArmor(
+                    MeshKind.CYL,
+                    0.26f,
+                    0.86f,
+                    1.0f,
+                    0.35f * hoverPulse,
+                    1.85f * hoverPulse,
+                    2.6f * hoverPulse,
+                    0.75f,
+                    0.18f,
+                    0.5f,
+                )
+            }
+        }
+
+        // Terraforming Greenery: lush trees & biosphere vegetation grow around the stronghold
+        if (terraform > 0) {
+            val treeCount = (2 + (terraform / 12)).coerceAtMost(10)
+            for (i in 0 until treeCount) {
+                val ang = (i.toFloat() / treeCount) * 6.28318f + 0.35f
+                val radius = 6.2f + (i % 3) * 1.45f
+                val tx = sx + cos(ang) * radius
+                val tz = sz + sin(ang) * radius
+                val gy = TerrainHeightfield.getHeight(tx, tz)
+                val growth = 0.55f + (terraform / 100f) * 0.85f
+                setTransform(tx, gy + 0.75f * growth, tz, 0f, 0.28f * growth, 1.5f * growth, 0.28f * growth)
+                emitArmor(MeshKind.CYL, 0.36f, 0.24f, 0.14f, 0f, 0f, 0f, 0.08f, 0.82f, 0.6f)
+                setTransform(tx, gy + 1.85f * growth, tz, i * 32f, 1.15f * growth, 1.45f * growth, 1.15f * growth)
+                emitArmor(MeshKind.CONE, 0.14f, 0.72f, 0.32f, 0.06f, 0.38f, 0.16f, 0.05f, 0.68f, 0.35f)
+                setTransform(tx, gy + 2.55f * growth, tz, i * 48f, 0.82f * growth, 1.1f * growth, 0.82f * growth)
+                emitArmor(MeshKind.CONE, 0.20f, 0.86f, 0.40f, 0.08f, 0.48f, 0.22f, 0.05f, 0.62f, 0.35f)
+            }
+        }
     }
 
     private fun collectModularBaseAttachments(
@@ -943,7 +1047,7 @@ class DynamicEntityBatchBuilder(
         val stunned = e.stunTimer > 0f
         val yawDeg = Math.toDegrees(e.yaw.toDouble()).toFloat()
         val trait = e.eliteTrait
-        val eliteScale = if (trait != null && !e.archetype.isBoss) 1.18f else 1.0f
+        val eliteScale = if (trait != null && !e.isBoss) 1.18f else 1.0f
 
         val emR =
             when {
@@ -995,11 +1099,9 @@ class DynamicEntityBatchBuilder(
                     for (legIdx in -1..1) {
                         val stride = sin(e.animPhase + legIdx * 1.5f + side * 1.6f) * 0.26f
                         val lift = maxOf(0f, cos(e.animPhase + legIdx * 1.5f + side * 1.6f)) * 0.22f
-                        // Knee joint outward from carapace
                         val kx = e.x + c * side * 0.82f * eliteScale + s * (legIdx * 0.38f + stride * 0.6f) * eliteScale
                         val kz = e.z - s * side * 0.82f * eliteScale + c * (legIdx * 0.38f + stride * 0.6f) * eliteScale
                         val ky = e.y + 0.96f * eliteScale + lift
-                        // Upper femur
                         setTransform(
                             (e.x + kx) * 0.5f,
                             (e.y + 0.82f * eliteScale + ky) * 0.5f,
@@ -1011,7 +1113,6 @@ class DynamicEntityBatchBuilder(
                             rollDeg = side * -58f,
                         )
                         emitMech(MeshKind.BOX, 0.20f, 0.22f, 0.26f, emR * 0.35f, emG * 0.35f, emB * 0.35f, 0.85f, 0.36f, 0.6f)
-                        // Lower tibia down to ground
                         val fx = e.x + c * side * 1.24f * eliteScale + s * (legIdx * 0.52f + stride) * eliteScale
                         val fz = e.z - s * side * 1.24f * eliteScale + c * (legIdx * 0.52f + stride) * eliteScale
                         setTransform(
@@ -1033,7 +1134,6 @@ class DynamicEntityBatchBuilder(
                 val stride = sin(e.animPhase) * 0.35f
                 val c = cos(e.yaw)
                 val s = sin(e.yaw)
-                // Tapered armored mech torso
                 setTransform(
                     e.x,
                     e.y + (1.62f + abs(stride) * 0.2f) * eliteScale,
@@ -1044,7 +1144,6 @@ class DynamicEntityBatchBuilder(
                     1.75f * eliteScale,
                 )
                 emitMech(MeshKind.ARMORED_HULL, 0.34f, 0.36f, 0.42f, emR, emG, emB, 0.86f, 0.30f, 0.96f)
-                // Shoulder armor cap
                 setTransform(
                     e.x,
                     e.y + (2.48f + abs(stride) * 0.2f) * eliteScale,
@@ -1055,7 +1154,6 @@ class DynamicEntityBatchBuilder(
                     1.25f * eliteScale,
                 )
                 emitMech(MeshKind.ARMORED_HULL, 0.26f, 0.29f, 0.34f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.26f, 0.92f)
-                // Blazing crimson front chest core
                 setTransform(
                     e.x + s * 0.85f * eliteScale,
                     e.y + 1.72f * eliteScale,
@@ -1066,7 +1164,6 @@ class DynamicEntityBatchBuilder(
                     0.26f * eliteScale,
                 )
                 emitMech(MeshKind.SPHERE, 1.0f, 0.15f, 0.2f, 3.0f, 0.25f, 0.28f, 0.1f, 0.2f, 0f)
-                // Twin arm autocannons & heavy legs
                 for (sIdx in 0..1) {
                     val side = IRONCLAD_ARM_SIDES[sIdx]
                     setTransform(
@@ -1099,10 +1196,8 @@ class DynamicEntityBatchBuilder(
 
             EnemyArchetype.VIPER -> {
                 val bank = sin(worldTime * 2.2f + e.id) * 24f
-                // Sleek fighter fuselage
                 setTransform(e.x, e.y, e.z, yawDeg, 0.75f * eliteScale, 0.42f * eliteScale, 2.45f * eliteScale, rollDeg = bank)
                 emitMech(MeshKind.ARMORED_HULL, 0.24f, 0.26f, 0.35f, emR, emG, emB, 0.90f, 0.22f, 0.95f)
-                // Swept forward nose cone
                 setTransform(
                     e.x + sin(e.yaw) * 1.45f * eliteScale,
                     e.y,
@@ -1114,10 +1209,8 @@ class DynamicEntityBatchBuilder(
                     pitchDeg = 90f,
                 )
                 emitMech(MeshKind.CONE, 0.30f, 0.32f, 0.42f, emR * 0.5f, emG * 0.5f, emB * 0.5f, 0.9f, 0.22f, 0.8f)
-                // Wide delta wings
                 setTransform(e.x, e.y, e.z, yawDeg, 3.15f * eliteScale, 0.12f * eliteScale, 1.05f * eliteScale, rollDeg = bank)
                 emitMech(MeshKind.ARMORED_HULL, 0.28f, 0.30f, 0.40f, emR * 0.6f, emG * 0.6f, emB * 0.6f, 0.88f, 0.24f, 0.9f)
-                // Twin glowing magenta thruster nacelles
                 val c = cos(e.yaw)
                 val s = sin(e.yaw)
                 for (sIdx in 0..1) {
@@ -1157,11 +1250,9 @@ class DynamicEntityBatchBuilder(
                 val c = cos(e.yaw)
                 val s = sin(e.yaw)
 
-                // Sculpted octagonal dreadnought chest armor
                 setTransform(e.x, e.y + 3.45f, e.z, yawDeg, 4.0f, 2.75f, 3.3f)
                 emitMech(MeshKind.ARMORED_HULL, 0.28f, 0.30f, 0.36f, emR, emG, emB, 0.90f, 0.26f, 0.98f)
 
-                // Armored dreadnought helmet head with twin blazing red eyes
                 setTransform(e.x + s * 0.35f, e.y + 5.15f, e.z + c * 0.35f, yawDeg, 1.65f, 1.15f, 1.55f)
                 emitMech(MeshKind.ARMORED_HULL, 0.22f, 0.24f, 0.28f, emR * 0.7f, emG * 0.5f, emB * 0.5f, 0.92f, 0.24f, 0.95f)
                 for (eIdx in 0..1) {
@@ -1170,7 +1261,6 @@ class DynamicEntityBatchBuilder(
                     emitMech(MeshKind.SPHERE, 1.0f, 0.12f, 0.12f, 3.8f, 0.25f, 0.22f, 0.1f, 0.15f, 0f)
                 }
 
-                // Broad armored shoulder pauldrons & twin siege cannons
                 for (sIdx in 0..1) {
                     val side = COLOSSUS_SHOULDER_SIDES[sIdx]
                     setTransform(e.x + c * side, e.y + 4.15f, e.z - s * side, yawDeg, 1.65f, 1.95f, 2.35f)
@@ -1188,11 +1278,9 @@ class DynamicEntityBatchBuilder(
                     emitMech(MeshKind.CYL, 0.18f, 0.18f, 0.22f, 1.5f * pulse, 0.18f, 0.18f, 0.92f, 0.22f, 0.7f)
                 }
 
-                // Giant glowing incandescent chest reactor core
                 setTransform(e.x + s * 1.65f, e.y + 3.45f, e.z + c * 1.65f, yawDeg, 1.05f, 1.05f, 0.60f)
                 emitMech(MeshKind.SPHERE, 1.0f, 0.15f, 0.15f, 3.8f * pulse, 0.35f * pulse, 0.25f, 0.1f, 0.15f, 0f)
 
-                // Heavy hydraulic titan legs
                 for (sIdx in 0..1) {
                     val side = COLOSSUS_LEG_SIDES[sIdx]
                     val off = if (side < 0f) stride else -stride
@@ -1206,7 +1294,6 @@ class DynamicEntityBatchBuilder(
                 val s = sin(e.yaw)
                 val stride = sin(e.animPhase * 1.4f) * 0.34f * eliteScale
                 val bob = abs(cos(e.animPhase * 1.4f)) * 0.14f * eliteScale
-                // Articulated cybernetic legs
                 for (sIdx in 0..1) {
                     val side = TROOPER_LEG_SIDES[sIdx]
                     val legOff = if (side < 0f) stride else -stride
@@ -1221,10 +1308,8 @@ class DynamicEntityBatchBuilder(
                     )
                     emitMech(MeshKind.BOX, 0.22f, 0.28f, 0.36f, emR * 0.3f, emG * 0.3f, emB * 0.3f, 0.85f, 0.30f, 0.9f)
                 }
-                // Armored cyber-torso + glowing cyan core
                 setTransform(e.x, e.y + 1.45f * eliteScale + bob, e.z, yawDeg, 0.96f * eliteScale, 0.98f * eliteScale, 0.62f * eliteScale)
                 emitMech(MeshKind.ARMORED_HULL, 0.20f, 0.30f, 0.40f, emR, emG, emB, 0.88f, 0.24f, 0.94f)
-                // Helmet & glowing cyan optic visor
                 setTransform(e.x, e.y + 2.18f * eliteScale + bob, e.z, yawDeg, 0.56f * eliteScale, 0.52f * eliteScale, 0.58f * eliteScale)
                 emitMech(MeshKind.SPHERE, 0.24f, 0.30f, 0.38f, emR * 0.4f, emG * 0.4f, emB * 0.4f, 0.9f, 0.22f, 0.8f)
                 setTransform(
@@ -1237,7 +1322,6 @@ class DynamicEntityBatchBuilder(
                     0.22f * eliteScale,
                 )
                 emitMech(MeshKind.BOX, 0.22f, 0.95f, 1.0f, 0.35f, 2.4f, 2.8f, 0.1f, 0.15f, 0f)
-                // Plasma rifle held forward
                 setTransform(
                     e.x + c * 0.58f * eliteScale + s * 0.52f * eliteScale,
                     e.y + 1.42f * eliteScale + bob,
@@ -1255,7 +1339,6 @@ class DynamicEntityBatchBuilder(
                 val s = sin(e.yaw)
                 val stride = sin(e.animPhase * 2.1f) * 0.46f * eliteScale
                 val swing = cos(e.animPhase * 2.1f) * 0.35f * eliteScale
-                // Sprinting cyber-legs
                 for (sIdx in 0..1) {
                     val side = BERSERKER_LEG_SIDES[sIdx]
                     val legOff = if (side < 0f) stride else -stride
@@ -1270,12 +1353,10 @@ class DynamicEntityBatchBuilder(
                     )
                     emitMech(MeshKind.BOX, 0.34f, 0.14f, 0.24f, emR * 0.4f, emG * 0.4f, emB * 0.4f, 0.88f, 0.26f, 0.92f)
                 }
-                // Aggressive spiked torso & crimson visor
                 setTransform(e.x, e.y + 1.52f * eliteScale, e.z, yawDeg, 1.08f * eliteScale, 1.02f * eliteScale, 0.72f * eliteScale)
                 emitMech(MeshKind.ARMORED_HULL, 0.38f, 0.12f, 0.22f, emR + 0.35f, emG, emB + 0.15f, 0.90f, 0.22f, 0.95f)
                 setTransform(e.x, e.y + 2.24f * eliteScale, e.z, yawDeg, 0.58f * eliteScale, 0.54f * eliteScale, 0.60f * eliteScale)
                 emitMech(MeshKind.SPHERE, 0.95f, 0.16f, 0.48f, 2.5f, 0.3f, 1.2f, 0.2f, 0.2f, 0f)
-                // Twin glowing plasma energy blades swinging on both arms
                 for (sIdx in 0..1) {
                     val side = BERSERKER_BLADE_SIDES[sIdx]
                     val armSwing = if (side < 0f) swing else -swing
@@ -1296,7 +1377,6 @@ class DynamicEntityBatchBuilder(
                 val c = cos(e.yaw)
                 val s = sin(e.yaw)
                 val stride = sin(e.animPhase * 0.9f) * 0.24f * eliteScale
-                // Heavy armored legs
                 for (sIdx in 0..1) {
                     val side = SHIELD_GUARD_LEG_SIDES[sIdx]
                     val legOff = if (side < 0f) stride else -stride
@@ -1311,10 +1391,8 @@ class DynamicEntityBatchBuilder(
                     )
                     emitMech(MeshKind.ARMORED_HULL, 0.24f, 0.30f, 0.36f, emR * 0.3f, emG * 0.3f, emB * 0.3f, 0.92f, 0.28f, 0.96f)
                 }
-                // Heavy exo-torso
                 setTransform(e.x, e.y + 1.78f * eliteScale, e.z, yawDeg, 1.42f * eliteScale, 1.25f * eliteScale, 0.96f * eliteScale)
                 emitMech(MeshKind.ARMORED_HULL, 0.28f, 0.34f, 0.42f, emR, emG, emB, 0.92f, 0.24f, 0.96f)
-                // Large glowing frontal Aegis energy riot shield
                 setTransform(
                     e.x + s * 0.95f * eliteScale,
                     e.y + 1.55f * eliteScale,
@@ -1331,10 +1409,8 @@ class DynamicEntityBatchBuilder(
                 val c = cos(e.yaw)
                 val s = sin(e.yaw)
                 val pulse = 0.75f + 0.25f * sin(worldTime * 6.0f + e.id)
-                // Sleek floating Wraith Hover-Tank hull
                 setTransform(e.x, e.y, e.z, yawDeg, 1.95f * eliteScale, 0.65f * eliteScale, 2.35f * eliteScale)
                 emitMech(MeshKind.ARMORED_HULL, 0.24f, 0.26f, 0.34f, emR, emG, emB, 0.90f, 0.22f, 0.94f)
-                // Twin side anti-gravity thruster nacelles with glowing cyan underside pods
                 for (sIdx in 0..1) {
                     val side = HOVER_DRONE_NACELLE_SIDES[sIdx]
                     setTransform(
@@ -1348,9 +1424,344 @@ class DynamicEntityBatchBuilder(
                     )
                     emitMech(MeshKind.CYL, 0.22f, 0.85f, 1.0f, 0.25f * pulse, 1.9f * pulse, 2.6f * pulse, 0.6f, 0.2f, 0.4f)
                 }
-                // Dorsal rotating rail turret
                 setTransform(e.x, e.y + 0.56f * eliteScale, e.z, yawDeg, 0.75f * eliteScale, 0.42f * eliteScale, 1.45f * eliteScale)
                 emitMech(MeshKind.BOX, 0.75f, 0.78f, 0.85f, 1.4f * pulse, 0.45f * pulse, 2.2f * pulse, 0.92f, 0.18f, 0.7f)
+            }
+
+            EnemyArchetype.JUGGERNAUT_EXCAVATOR -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val spin = worldTime * 360f
+                setTransform(e.x, e.y + 1.1f * eliteScale, e.z, yawDeg, 2.8f * eliteScale, 1.7f * eliteScale, 3.6f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.32f, 0.26f, 0.22f, emR, emG, emB, 0.88f, 0.32f, 0.95f)
+                for (sIdx in 0..1) {
+                    val side = EXCAVATOR_TREAD_SIDES[sIdx]
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y + 0.55f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.68f * eliteScale,
+                        1.05f * eliteScale,
+                        3.9f * eliteScale,
+                    )
+                    emitMech(MeshKind.BOX, 0.16f, 0.18f, 0.22f, 0f, 0f, 0f, 0.78f, 0.45f, 0.9f)
+                }
+                setTransform(
+                    e.x + s * 2.35f * eliteScale,
+                    e.y + 1.05f * eliteScale,
+                    e.z + c * 2.35f * eliteScale,
+                    yawDeg + spin,
+                    1.35f * eliteScale,
+                    1.35f * eliteScale,
+                    2.1f * eliteScale,
+                )
+                emitMech(MeshKind.CONE, 0.88f, 0.64f, 0.20f, 1.8f, 0.75f, 0.18f, 0.92f, 0.20f, 0.8f)
+                setTransform(e.x, e.y + 2.3f * eliteScale, e.z, yawDeg, 1.25f * eliteScale, 0.85f * eliteScale, 1.55f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.24f, 0.28f, 0.34f, 1.6f, 0.55f, 0.15f, 0.90f, 0.24f, 0.9f)
+            }
+
+            EnemyArchetype.GESTALT_SWARM_HIVE -> {
+                val pulse = 0.75f + 0.25f * sin(worldTime * 5.2f + e.id)
+                setTransform(
+                    e.x,
+                    e.y + 0.8f * eliteScale,
+                    e.z,
+                    worldTime * 35f,
+                    1.95f * eliteScale,
+                    2.2f * eliteScale,
+                    1.95f * eliteScale,
+                )
+                emitMech(MeshKind.ARMORED_HULL, 0.18f, 0.24f, 0.30f, 0.25f * pulse, 1.8f * pulse, 1.25f * pulse, 0.85f, 0.22f, 0.9f)
+                for (i in 0 until 6) {
+                    val ang = worldTime * 2.6f + i * 1.0472f
+                    val ox = e.x + cos(ang) * 2.3f * eliteScale
+                    val oy = e.y + 0.8f * eliteScale + sin(worldTime * 4f + i) * 0.55f
+                    val oz = e.z + sin(ang) * 2.3f * eliteScale
+                    setTransform(ox, oy, oz, yawDeg, 0.42f * eliteScale, 0.32f * eliteScale, 0.58f * eliteScale)
+                    emitMech(MeshKind.SPHERE, 0.25f, 0.95f, 0.72f, 0.3f, 2.0f, 1.4f, 0.5f, 0.2f, 0.4f)
+                }
+            }
+
+            EnemyArchetype.CYBER_SERPENT -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                for (seg in 0 until 5) {
+                    val wave = sin(e.animPhase * 1.4f - seg * 0.85f) * 0.85f * eliteScale
+                    val back = -seg * 1.05f * eliteScale
+                    val sx = e.x + s * back + c * wave
+                    val sz = e.z + c * back - s * wave
+                    val scale = (1.15f - seg * 0.14f) * eliteScale
+                    setTransform(sx, e.y + 0.75f * scale, sz, yawDeg, scale, scale * 0.85f, scale * 1.2f)
+                    val isHead = seg == 0
+                    emitMech(
+                        if (isHead) MeshKind.CONE else MeshKind.SPHERE,
+                        if (isHead) 0.20f else 0.26f,
+                        if (isHead) 0.85f else 0.32f,
+                        if (isHead) 0.72f else 0.38f,
+                        if (isHead) 0.3f else emR,
+                        if (isHead) 2.2f else emG,
+                        if (isHead) 1.6f else emB,
+                        0.90f,
+                        0.22f,
+                        0.85f,
+                    )
+                }
+            }
+
+            EnemyArchetype.GRAVITY_ARCHITECT -> {
+                val pulse = 0.75f + 0.25f * sin(worldTime * 4.5f + e.id)
+                setTransform(
+                    e.x,
+                    e.y + 1.2f * eliteScale,
+                    e.z,
+                    worldTime * 28f,
+                    1.15f * eliteScale,
+                    2.6f * eliteScale,
+                    1.15f * eliteScale,
+                )
+                emitMech(MeshKind.ARMORED_HULL, 0.28f, 0.24f, 0.42f, 0.9f * pulse, 0.35f * pulse, 2.4f * pulse, 0.94f, 0.16f, 0.9f)
+                for (i in 0 until 4) {
+                    val ang = worldTime * 3.1f + i * 1.5708f
+                    setTransform(
+                        e.x + cos(ang) * 2.1f * eliteScale,
+                        e.y + 1.4f * eliteScale + sin(ang * 2f) * 0.45f,
+                        e.z + sin(ang) * 2.1f * eliteScale,
+                        yawDeg,
+                        0.45f * eliteScale,
+                        0.45f * eliteScale,
+                        0.45f * eliteScale,
+                    )
+                    emitMech(MeshKind.SPHERE, 0.65f, 0.35f, 1.0f, 1.4f, 0.6f, 2.8f, 0.3f, 0.12f, 0.3f)
+                }
+            }
+
+            EnemyArchetype.PLASMA_FORGE_TITAN -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val stride = sin(e.animPhase * 0.75f) * 0.45f * eliteScale
+                for (sIdx in 0..1) {
+                    val side = PLASMA_TITAN_LEG_SIDES[sIdx]
+                    val legOff = if (side < 0f) stride else -stride
+                    setTransform(
+                        e.x + c * side * eliteScale + s * legOff,
+                        e.y + 1.35f * eliteScale,
+                        e.z - s * side * eliteScale + c * legOff,
+                        yawDeg,
+                        0.85f * eliteScale,
+                        2.6f * eliteScale,
+                        0.95f * eliteScale,
+                    )
+                    emitMech(MeshKind.ARMORED_HULL, 0.28f, 0.22f, 0.20f, 0.4f, 0.15f, 0.05f, 0.90f, 0.30f, 0.95f)
+                }
+                setTransform(e.x, e.y + 3.1f * eliteScale, e.z, yawDeg, 2.85f * eliteScale, 2.25f * eliteScale, 2.4f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.32f, 0.22f, 0.18f, emR, emG, emB, 0.88f, 0.28f, 0.95f)
+                setTransform(
+                    e.x,
+                    e.y + 3.4f * eliteScale,
+                    e.z,
+                    worldTime * 40f,
+                    1.35f * eliteScale,
+                    1.35f * eliteScale,
+                    1.35f * eliteScale,
+                )
+                emitMech(MeshKind.SPHERE, 1.0f, 0.45f, 0.10f, 3.0f, 1.15f, 0.18f, 0.2f, 0.15f, 0.1f)
+            }
+
+            EnemyArchetype.MECHA_CENTAUR -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val gallop = sin(e.animPhase * 1.6f) * 0.45f * eliteScale
+                for (sIdx in 0..1) {
+                    val side = CENTAUR_LEG_SIDES[sIdx]
+                    for (fbIdx in 0..1) {
+                        val fb = CENTAUR_LEG_FB[fbIdx]
+                        val legOff = if (side * fb > 0f) gallop else -gallop
+                        setTransform(
+                            e.x + c * side * eliteScale + s * (fb * eliteScale + legOff),
+                            e.y + 0.72f * eliteScale,
+                            e.z - s * side * eliteScale + c * (fb * eliteScale + legOff),
+                            yawDeg,
+                            0.36f * eliteScale,
+                            1.42f * eliteScale,
+                            0.38f * eliteScale,
+                        )
+                        emitMech(MeshKind.ARMORED_HULL, 0.26f, 0.30f, 0.36f, 0f, 0f, 0f, 0.90f, 0.26f, 0.9f)
+                    }
+                }
+                setTransform(e.x, e.y + 1.55f * eliteScale, e.z, yawDeg, 1.45f * eliteScale, 0.85f * eliteScale, 2.35f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.30f, 0.34f, 0.40f, emR, emG, emB, 0.90f, 0.24f, 0.92f)
+                setTransform(
+                    e.x + s * 0.55f * eliteScale,
+                    e.y + 2.45f * eliteScale,
+                    e.z + c * 0.55f * eliteScale,
+                    yawDeg,
+                    1.15f * eliteScale,
+                    1.15f * eliteScale,
+                    0.92f * eliteScale,
+                )
+                emitMech(MeshKind.ARMORED_HULL, 0.34f, 0.38f, 0.45f, 0.4f, 0.8f, 1.2f, 0.92f, 0.22f, 0.9f)
+                setTransform(
+                    e.x + c * 0.85f * eliteScale + s * 1.4f * eliteScale,
+                    e.y + 2.35f * eliteScale,
+                    e.z - s * 0.85f * eliteScale + c * 1.4f * eliteScale,
+                    yawDeg,
+                    0.22f * eliteScale,
+                    0.22f * eliteScale,
+                    2.65f * eliteScale,
+                )
+                emitMech(MeshKind.CONE, 0.30f, 0.92f, 1.0f, 0.6f, 2.2f, 2.8f, 0.5f, 0.15f, 0.3f)
+            }
+
+            EnemyArchetype.VALKYRIE_DREADNOUGHT -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val pulse = 0.75f + 0.25f * sin(worldTime * 7f + e.id)
+                setTransform(e.x, e.y, e.z, yawDeg, 1.85f * eliteScale, 0.78f * eliteScale, 3.35f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.24f, 0.28f, 0.34f, emR, emG, emB, 0.92f, 0.22f, 0.94f)
+                setTransform(e.x, e.y + 0.1f * eliteScale, e.z, yawDeg, 5.2f * eliteScale, 0.24f * eliteScale, 1.55f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.20f, 0.24f, 0.30f, 0.2f, 0.4f, 0.6f, 0.90f, 0.25f, 0.92f)
+                for (i in 0 until 4) {
+                    val side = VALKYRIE_DREAD_ENGINE_SIDES[i]
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y - 0.15f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.45f * eliteScale,
+                        0.45f * eliteScale,
+                        1.45f * eliteScale,
+                    )
+                    emitMech(MeshKind.CYL, 0.95f, 0.52f, 0.18f, 2.2f * pulse, 1.0f * pulse, 0.25f * pulse, 0.7f, 0.2f, 0.5f)
+                }
+            }
+
+            EnemyArchetype.TESLA_STORM_RIG -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val arc = 0.65f + 0.35f * sin(worldTime * 11f + e.id)
+                setTransform(e.x, e.y + 0.85f * eliteScale, e.z, yawDeg, 2.25f * eliteScale, 1.25f * eliteScale, 2.65f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.22f, 0.28f, 0.36f, emR, emG, emB, 0.88f, 0.28f, 0.94f)
+                for (sIdx in 0..1) {
+                    val side = TESLA_COIL_SIDES[sIdx]
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y + 2.25f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.42f * eliteScale,
+                        1.95f * eliteScale,
+                        0.42f * eliteScale,
+                    )
+                    emitMech(MeshKind.CYL, 0.65f, 0.82f, 0.95f, 0.25f * arc, 1.4f * arc, 2.6f * arc, 0.92f, 0.18f, 0.7f)
+                    setTransform(
+                        e.x + c * side * eliteScale,
+                        e.y + 3.35f * eliteScale,
+                        e.z - s * side * eliteScale,
+                        yawDeg,
+                        0.58f * eliteScale,
+                        0.58f * eliteScale,
+                        0.58f * eliteScale,
+                    )
+                    emitMech(MeshKind.SPHERE, 0.32f, 0.92f, 1.0f, 0.5f * arc, 2.2f * arc, 3.0f * arc, 0.2f, 0.15f, 0.2f)
+                }
+            }
+
+            EnemyArchetype.CHRONO_WEAVER -> {
+                val tSpin = worldTime * 55f
+                setTransform(e.x, e.y + 1.0f * eliteScale, e.z, tSpin, 1.25f * eliteScale, 2.1f * eliteScale, 1.25f * eliteScale)
+                emitMech(MeshKind.CONE, 0.92f, 0.74f, 0.24f, 1.8f, 1.35f, 0.30f, 0.92f, 0.18f, 0.8f)
+                setTransform(e.x, e.y + 1.0f * eliteScale, e.z, -tSpin, 2.25f * eliteScale, 0.22f * eliteScale, 2.25f * eliteScale)
+                emitMech(MeshKind.CYL, 0.30f, 0.88f, 1.0f, 0.45f, 1.8f, 2.6f, 0.8f, 0.15f, 0.4f)
+            }
+
+            EnemyArchetype.SKY_FORTRESS_CARRIER -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val pulse = 0.75f + 0.25f * sin(worldTime * 5.5f + e.id)
+                setTransform(e.x, e.y, e.z, yawDeg, 4.4f * eliteScale, 1.25f * eliteScale, 5.8f * eliteScale)
+                emitMech(MeshKind.ARMORED_HULL, 0.24f, 0.28f, 0.34f, emR, emG, emB, 0.90f, 0.25f, 0.95f)
+                setTransform(
+                    e.x + c * 1.1f * eliteScale,
+                    e.y + 1.15f * eliteScale,
+                    e.z - s * 1.1f * eliteScale,
+                    yawDeg,
+                    1.25f * eliteScale,
+                    1.45f * eliteScale,
+                    2.25f * eliteScale,
+                )
+                emitMech(MeshKind.ARMORED_HULL, 0.30f, 0.34f, 0.40f, 0.5f, 0.9f, 1.4f, 0.92f, 0.22f, 0.9f)
+                for (sIdx in 0..1) {
+                    val side = CARRIER_ROTOR_SIDES[sIdx]
+                    for (fbIdx in 0..1) {
+                        val fb = CARRIER_ROTOR_FB[fbIdx]
+                        setTransform(
+                            e.x + c * side * eliteScale + s * fb * eliteScale,
+                            e.y - 0.15f * eliteScale,
+                            e.z - s * side * eliteScale + c * fb * eliteScale,
+                            worldTime * 220f,
+                            1.35f * eliteScale,
+                            0.35f * eliteScale,
+                            1.35f * eliteScale,
+                        )
+                        emitMech(MeshKind.CYL, 0.28f, 0.88f, 1.0f, 0.4f * pulse, 2.0f * pulse, 2.8f * pulse, 0.7f, 0.2f, 0.4f)
+                    }
+                }
+            }
+
+            EnemyArchetype.MUTANT_STALKER_HOUND -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val bound = sin(e.animPhase * 2.1f) * 0.42f * eliteScale
+                setTransform(e.x, e.y + 0.85f * eliteScale, e.z, yawDeg, 0.88f * eliteScale, 0.72f * eliteScale, 1.75f * eliteScale)
+                emitMech(MeshKind.SPHERE, 0.24f, 0.42f, 0.22f, 0.25f, 1.15f, 0.28f, 0.18f, 0.65f, 0.45f)
+                for (sIdx in 0..1) {
+                    val side = HOUND_LEG_SIDES[sIdx]
+                    for (fbIdx in 0..1) {
+                        val fb = HOUND_LEG_FB[fbIdx]
+                        val legOff = if (fb > 0f) bound else -bound
+                        setTransform(
+                            e.x + c * side * eliteScale + s * (fb * eliteScale + legOff),
+                            e.y + 0.42f * eliteScale,
+                            e.z - s * side * eliteScale + c * (fb * eliteScale + legOff),
+                            yawDeg,
+                            0.22f * eliteScale,
+                            0.82f * eliteScale,
+                            0.24f * eliteScale,
+                        )
+                        emitMech(MeshKind.BOX, 0.18f, 0.30f, 0.18f, 0.1f, 0.45f, 0.12f, 0.15f, 0.7f, 0.4f)
+                    }
+                }
+                setTransform(
+                    e.x + s * 0.95f * eliteScale,
+                    e.y + 1.05f * eliteScale,
+                    e.z + c * 0.95f * eliteScale,
+                    yawDeg,
+                    0.52f * eliteScale,
+                    0.45f * eliteScale,
+                    0.62f * eliteScale,
+                )
+                emitMech(MeshKind.CONE, 0.40f, 1.0f, 0.32f, 0.6f, 2.4f, 0.35f, 0.2f, 0.4f, 0.3f)
+            }
+
+            EnemyArchetype.RADIATION_LEVIATHAN -> {
+                val c = cos(e.yaw)
+                val s = sin(e.yaw)
+                val pulse = 0.70f + 0.30f * sin(worldTime * 4.2f + e.id)
+                setTransform(e.x, e.y + 1.65f * eliteScale, e.z, yawDeg, 3.1f * eliteScale, 2.4f * eliteScale, 4.2f * eliteScale)
+                emitMech(MeshKind.SPHERE, 0.22f, 0.34f, 0.20f, 0.22f * pulse, 1.25f * pulse, 0.24f * pulse, 0.25f, 0.60f, 0.55f)
+                for (k in -1..1) {
+                    setTransform(
+                        e.x + s * (k * 1.15f) * eliteScale,
+                        e.y + 3.15f * eliteScale,
+                        e.z + c * (k * 1.15f) * eliteScale,
+                        yawDeg,
+                        0.68f * eliteScale,
+                        1.45f * eliteScale,
+                        0.68f * eliteScale,
+                    )
+                    emitMech(MeshKind.CONE, 0.48f, 1.0f, 0.24f, 0.9f * pulse, 2.8f * pulse, 0.35f * pulse, 0.35f, 0.20f, 0.3f)
+                }
             }
         }
     }
@@ -1540,7 +1951,6 @@ class DynamicEntityBatchBuilder(
         z: Float,
         worldTime: Float,
     ) {
-        // Matches: setIdentityM -> translateM(x, y, z) -> rotateM(worldTime * 180f, 1f, 0.7f, 0.4f) -> scaleM(1.05f, 0.88f, 1.15f)
         val rad = (worldTime * 180f) * (PI / 180.0)
         val s = sin(rad).toFloat()
         val c = cos(rad).toFloat()
@@ -1595,6 +2005,8 @@ class DynamicEntityBatchBuilder(
                 .asFloatBuffer()
 
         private val SIGNS = floatArrayOf(-1f, 1f)
+        private val STRONGHOLD_BASTION_SIDES = floatArrayOf(-3.8f, 3.8f)
+        private val STRONGHOLD_BIODOME_SIDES = floatArrayOf(-5.2f, 5.2f)
         private val TURRET_BARREL_OFFSETS_DUAL = floatArrayOf(-0.26f, 0.26f)
         private val TURRET_BARREL_OFFSETS_SINGLE = floatArrayOf(0f)
         private val VALKYRIE_POD_SIDES = floatArrayOf(-0.85f, 0.85f)
@@ -1617,6 +2029,16 @@ class DynamicEntityBatchBuilder(
         private val BERSERKER_BLADE_SIDES = floatArrayOf(-0.78f, 0.78f)
         private val SHIELD_GUARD_LEG_SIDES = floatArrayOf(-0.46f, 0.46f)
         private val HOVER_DRONE_NACELLE_SIDES = floatArrayOf(-1.18f, 1.18f)
+        private val EXCAVATOR_TREAD_SIDES = floatArrayOf(-1.55f, 1.55f)
+        private val PLASMA_TITAN_LEG_SIDES = floatArrayOf(-1.15f, 1.15f)
+        private val CENTAUR_LEG_SIDES = floatArrayOf(-0.68f, 0.68f)
+        private val CENTAUR_LEG_FB = floatArrayOf(-0.85f, 0.85f)
+        private val VALKYRIE_DREAD_ENGINE_SIDES = floatArrayOf(-2.0f, -1.1f, 1.1f, 2.0f)
+        private val TESLA_COIL_SIDES = floatArrayOf(-0.75f, 0.75f)
+        private val CARRIER_ROTOR_SIDES = floatArrayOf(-2.55f, 2.55f)
+        private val CARRIER_ROTOR_FB = floatArrayOf(-1.85f, 1.85f)
+        private val HOUND_LEG_SIDES = floatArrayOf(-0.42f, 0.42f)
+        private val HOUND_LEG_FB = floatArrayOf(-0.65f, 0.65f)
 
         private val METEOR_AXIS_LEN = sqrt(1f * 1f + 0.7f * 0.7f + 0.4f * 0.4f)
         private val METEOR_AXIS_X = 1f / METEOR_AXIS_LEN
