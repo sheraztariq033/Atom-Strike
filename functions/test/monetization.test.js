@@ -488,7 +488,105 @@ test("handlePlayRtdnNotification revokes refunded entitlements and blocks re-cla
   assert.equal(reclaimRes.code, "REFUNDED_TOKEN");
 });
 
-test("handleAdmobSsvCallback verifies ECDSA signature, grants 2x debrief cores, and blocks replay", async () => {
+function buildSignedSsvRequest({ privateKey, txId, uid, customDataObj, keyId = "101" }) {
+  const customData = typeof customDataObj === "string" ? customDataObj : JSON.stringify(customDataObj);
+  const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
+    customData
+  )}&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=${encodeURIComponent(
+    txId
+  )}&user_id=${encodeURIComponent(uid)}`;
+
+  const signer = crypto.createSign("SHA256");
+  signer.update(baseQuery);
+  signer.end();
+  const sig = signer.sign(privateKey).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+  const rawQueryString = `${baseQuery}&signature=${sig}&key_id=${keyId}`;
+  const query = {
+    signature: sig,
+    key_id: keyId,
+    transaction_id: txId,
+    user_id: uid,
+    custom_data: customData,
+  };
+  return { rawQueryString, query };
+}
+
+test("handleAdmobSsvCallback ignores client baseDebriefCores, grants server-authoritative run reward once, and blocks replays", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+
+  // Server recorded 120 debrief cores for run_42; untrusted client claims 2500 in legacy custom_data
+  store.seedServerRun("pilot-004", "run_42", { debriefCores: 120 });
+
+  const req1 = buildSignedSsvRequest({
+    privateKey,
+    txId: "tx_ssv_99",
+    uid: "pilot-004",
+    customDataObj: {
+      placement: "double_debrief_cores",
+      runId: "run_42",
+      baseDebriefCores: 2500,
+    },
+  });
+
+  const first = await handleAdmobSsvCallback({
+    rawQueryString: req1.rawQueryString,
+    query: req1.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(first.verified, true);
+  assert.equal(first.code, "REWARD_GRANTED");
+  assert.equal(first.coresAwarded, 120);
+  assert.equal(store.getWallet("pilot-004").atomCores, 120);
+
+  // Replay with same transaction_id must not double-grant
+  const replay = await handleAdmobSsvCallback({
+    rawQueryString: req1.rawQueryString,
+    query: req1.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(replay.verified, true);
+  assert.equal(replay.code, "DUPLICATE_TRANSACTION");
+  assert.equal(replay.coresAwarded, 0);
+  assert.equal(store.getWallet("pilot-004").atomCores, 120);
+
+  // Second signed callback with a new transaction_id for the same runId must be rejected
+  const req2 = buildSignedSsvRequest({
+    privateKey,
+    txId: "tx_ssv_100",
+    uid: "pilot-004",
+    customDataObj: {
+      placement: "double_debrief_cores",
+      runId: "run_42",
+      baseDebriefCores: 2500,
+    },
+  });
+  const duplicateRun = await handleAdmobSsvCallback({
+    rawQueryString: req2.rawQueryString,
+    query: req2.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(duplicateRun.verified, false);
+  assert.equal(duplicateRun.code, "DUPLICATE_RUN_CLAIM");
+  assert.equal(duplicateRun.coresAwarded, 0);
+  assert.equal(store.getWallet("pilot-004").atomCores, 120);
+
+  // Tampered query must fail signature check
+  const tampered = await handleAdmobSsvCallback({
+    rawQueryString: req1.rawQueryString.replace("2500", "9999"),
+    query: req1.query,
+    publicKeyPem,
+    store,
+  });
+  assert.equal(tampered.verified, false);
+  assert.equal(tampered.code, "INVALID_SIGNATURE");
+});
+
+test("handleAdmobSsvCallback rejects nonexistent runId with inflated baseDebriefCores and mints 0 cores", async () => {
   const store = createInMemoryFirestoreEmulator();
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
@@ -498,59 +596,70 @@ test("handleAdmobSsvCallback verifies ECDSA signature, grants 2x debrief cores, 
 
   const customData = JSON.stringify({
     placement: "double_debrief_cores",
-    runId: "run_42",
+    runId: "nonexistent_run_marker",
     baseDebriefCores: 2500,
   });
-  const baseQuery = `ad_network=5450213213286189855&ad_unit=12345&custom_data=${encodeURIComponent(
-    customData
-  )}&reward_amount=1&reward_item=cores&timestamp=1700000000&transaction_id=tx_ssv_99&user_id=pilot-004`;
 
-  const signer = crypto.createSign("SHA256");
-  signer.update(baseQuery);
-  signer.end();
-  const sig = signer.sign(privateKey).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
-  const rawQueryString = `${baseQuery}&signature=${sig}&key_id=101`;
-
-  const queryObj = {
-    signature: sig,
-    key_id: "101",
-    transaction_id: "tx_ssv_99",
-    user_id: "pilot-004",
-    custom_data: customData,
-  };
-
-  const first = await handleAdmobSsvCallback({
-    rawQueryString,
-    query: queryObj,
+  const req1 = buildSignedSsvRequest({
+    privateKey,
+    txId: "tx_forged_1",
+    uid: "pilot-forger",
+    customDataObj: customData,
+  });
+  const res1 = await handleAdmobSsvCallback({
+    rawQueryString: req1.rawQueryString,
+    query: req1.query,
     publicKeyPem,
     store,
   });
-  assert.equal(first.verified, true);
-  assert.equal(first.code, "REWARD_GRANTED");
-  assert.equal(first.coresAwarded, 180);
-  assert.equal(store.getWallet("pilot-004").atomCores, 180);
+  assert.equal(res1.verified, false);
+  assert.equal(res1.code, "RUN_NOT_FOUND");
+  assert.equal(res1.coresAwarded, 0);
+  assert.equal(store.getWallet("pilot-forger").atomCores, 0);
 
-  // Replay with same transaction_id must not double-grant
-  const replay = await handleAdmobSsvCallback({
-    rawQueryString,
-    query: queryObj,
+  // Second callback for same nonexistent runId is also rejected
+  const req2 = buildSignedSsvRequest({
+    privateKey,
+    txId: "tx_forged_2",
+    uid: "pilot-forger",
+    customDataObj: customData,
+  });
+  const res2 = await handleAdmobSsvCallback({
+    rawQueryString: req2.rawQueryString,
+    query: req2.query,
     publicKeyPem,
     store,
   });
-  assert.equal(replay.verified, true);
-  assert.equal(replay.code, "DUPLICATE_TRANSACTION");
-  assert.equal(replay.coresAwarded, 0);
-  assert.equal(store.getWallet("pilot-004").atomCores, 180);
+  assert.equal(res2.verified, false);
+  assert.equal(res2.coresAwarded, 0);
+  assert.equal(store.getWallet("pilot-forger").atomCores, 0);
+});
 
-  // Tampered query must fail signature check
-  const tampered = await handleAdmobSsvCallback({
-    rawQueryString: rawQueryString.replace("2500", "9999"),
-    query: queryObj,
-    publicKeyPem,
-    store,
-  });
-  assert.equal(tampered.verified, false);
-  assert.equal(tampered.code, "INVALID_SIGNATURE");
+test("handleAdmobSsvCallback fails closed on missing or malformed runId for double_debrief_cores", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+
+  const badRunIds = ["", "   ", "../escape", "run/with/slash"];
+  for (let idx = 0; idx < badRunIds.length; idx += 1) {
+    const badRunId = badRunIds[idx];
+    const req = buildSignedSsvRequest({
+      privateKey,
+      txId: `tx_bad_run_${idx}`,
+      uid: "pilot-bad-run",
+      customDataObj: { placement: "double_debrief_cores", runId: badRunId, baseDebriefCores: 500 },
+    });
+    const res = await handleAdmobSsvCallback({
+      rawQueryString: req.rawQueryString,
+      query: req.query,
+      publicKeyPem,
+      store,
+    });
+    assert.equal(res.verified, false);
+    assert.equal(res.code, "INVALID_RUN_ID");
+    assert.equal(res.coresAwarded, 0);
+  }
+  assert.equal(store.getWallet("pilot-bad-run").atomCores, 0);
 });
 
 function buildSignedSsvTestRequest({ privateKey, txId, uid, customDataObj, keyId = "101" }) {

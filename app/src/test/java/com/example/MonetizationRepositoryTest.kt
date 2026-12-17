@@ -1213,6 +1213,7 @@ class MonetizationRepositoryTest {
                     atomCores = 500,
                 ),
             )
+            // Server-side SSV callback credited +120 authoritative cores (ignoring client's local 2500 figure)
             backend.cloudWallets["pilot-ssv-1"] =
                 CloudWalletSnapshot(
                     uid = "pilot-ssv-1",

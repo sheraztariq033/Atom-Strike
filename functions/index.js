@@ -243,6 +243,7 @@ function createFirestoreStore() {
           bonusDraftRerolls: wallet.bonusDraftRerolls || 0,
           updatedAtMs: nowMs,
         };
+
         tx.set(rewardRef, { txId, placement, runId, coresAwarded: coresToGrant, verifiedAtMs: nowMs });
         if (config.requiresRunId && runClaimRef) {
           tx.set(runClaimRef, { runId, txId, placement, coresAwarded: coresToGrant, claimedAtMs: nowMs });
