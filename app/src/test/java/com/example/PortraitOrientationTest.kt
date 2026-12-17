@@ -168,6 +168,7 @@ class PortraitOrientationTest {
                 highestWave = 14,
                 highestScore = 148_250,
                 totalRuns = 12,
+                alloyBalance = 1_250,
                 selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
                 selectedDifficultyName = DifficultyMode.STANDARD.name,
                 selectedMapName = BattleMap.LONDON.name,
@@ -188,6 +189,7 @@ class PortraitOrientationTest {
                         profile = profile,
                         selectedDifficulty = selectedDiff,
                         selectedMap = BattleMap.LONDON,
+                        atomCores = 45,
                         onSelectDifficulty = { selectedDiff = it },
                         onPlayNow = { playClicks++ },
                         onOpenMaps = { mapsClicks++ },
@@ -205,9 +207,8 @@ class PortraitOrientationTest {
         maybeCaptureScreenshot("portrait_title.png")
 
         composeRule.onNodeWithText("ATOM STRIKE").assertIsDisplayed()
-        composeRule.onNodeWithText("148,250").assertIsDisplayed()
-        composeRule.onNodeWithText("420").assertIsDisplayed()
-        composeRule.onNodeWithText("14").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
+        composeRule.onNodeWithText("45 CORES").assertIsDisplayed()
         composeRule.onNodeWithText("3D CITY").assertIsDisplayed()
         composeRule.onNodeWithText("LONDON · THAMES").assertIsDisplayed()
 
