@@ -149,4 +149,58 @@ class DailyOperationDeterminismTest {
             hudB.upgradeChoices.map { it.id },
         )
     }
+
+    @Test
+    fun cityDailyOperation_startedTwiceWithAutoRandomizeEnabled_keepsIdenticalSeedTerrainAndProps() {
+        // Find a deterministic UTC epochDay whose generated Daily Operation targets a city map
+        val cityEpochDay =
+            (20_500L..20_600L).first { day ->
+                val op = DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(day))
+                op.map.isCity
+            }
+        val opConfig = DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(cityEpochDay))
+        assertTrue("Expected city map for Daily Op", opConfig.map.isCity)
+
+        simA.setAutoRandomizeDistrict(true)
+        simB.setAutoRandomizeDistrict(true)
+        simA.setDistrictSeed(0x111111L)
+        simB.setDistrictSeed(0x222222L)
+        simA.drainPendingCommands()
+        simB.drainPendingCommands()
+
+        simA.startDailyOperation(opConfig)
+        simA.drainPendingCommands()
+        val seed1 = simA.activeSeed
+        val terrainSeed1 = TerrainHeightfield.activeSeed
+        val props1 = simA.canyonProps.map { Triple(it.x, it.y, it.z) }
+        val heights1 = sampleTerrainGrid(opConfig.map, seed1)
+
+        // Start a second attempt on the same simulation AND on a second simulation with autoRandomizeDistrict = true
+        simA.startDailyOperation(opConfig)
+        simA.drainPendingCommands()
+        simB.startDailyOperation(opConfig)
+        simB.drainPendingCommands()
+
+        assertEquals(opConfig.seed, seed1)
+        assertEquals(opConfig.seed, terrainSeed1)
+        assertEquals(opConfig.seed, simA.activeSeed)
+        assertEquals(opConfig.seed, simB.activeSeed)
+        assertEquals(props1, simA.canyonProps.map { Triple(it.x, it.y, it.z) })
+        assertEquals(props1, simB.canyonProps.map { Triple(it.x, it.y, it.z) })
+        assertEquals(heights1, sampleTerrainGrid(opConfig.map, simA.activeSeed))
+        assertEquals(heights1, sampleTerrainGrid(opConfig.map, simB.activeSeed))
+    }
+
+    private fun sampleTerrainGrid(
+        map: BattleMap,
+        seed: Long,
+    ): List<Float> {
+        val out = mutableListOf<Float>()
+        for (x in floatArrayOf(-34f, -26f, -15f, 0f, 15f, 26f, 34f)) {
+            for (z in floatArrayOf(-50f, -32f, -18f, -4f)) {
+                out.add(TerrainHeightfield.getHeight(x, z, map, seed))
+            }
+        }
+        return out
+    }
 }
