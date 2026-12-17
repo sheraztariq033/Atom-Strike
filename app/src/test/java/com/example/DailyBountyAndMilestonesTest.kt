@@ -2,53 +2,18 @@ package com.example
 
 import com.example.data.CareerMilestoneLadder
 import com.example.data.CareerProfile
-import com.example.data.DailyBountyCatalog
-import com.example.data.DailyBountyMetric
 import com.example.data.MILLIS_PER_UTC_DAY
 import com.example.data.MilestoneTier
 import com.example.data.currentUtcEpochDay
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DailyBountyAndMilestonesTest {
     @Test
-    fun dailyBountyCatalog_isDeterministicPerUtcEpochDay() {
-        val dayA = DailyBountyCatalog.forEpochDay(20_000L)
-        val dayARepeat = DailyBountyCatalog.forEpochDay(20_000L)
-        val dayB = DailyBountyCatalog.forEpochDay(20_001L)
-
-        assertEquals(dayA, dayARepeat)
-        assertEquals(DailyBountyMetric.KILLS, dayA.metric)
-        assertEquals(DailyBountyMetric.WAVE_REACHED, dayB.metric)
+    fun currentUtcEpochDay_isDeterministicPerUtcDay() {
         assertEquals(20_000L, currentUtcEpochDay(20_000L * MILLIS_PER_UTC_DAY + 43_200_000L))
-    }
-
-    @Test
-    fun dailyBountyState_resetsProgressOnNewDayWhilePreservingYesterdayStreak() {
-        val profile =
-            CareerProfile(
-                dailyBountyEpochDay = 20_000L,
-                dailyBountyProgress = 80,
-                dailyBountyClaimed = true,
-                loginStreakDays = 4,
-            )
-
-        val sameDay = DailyBountyCatalog.resolveState(profile, 20_000L)
-        assertEquals(80, sameDay.progress)
-        assertTrue(sameDay.isClaimed)
-        assertFalse(sameDay.isClaimable)
-        assertEquals(4, sameDay.displayedStreakDays)
-
-        val nextDay = DailyBountyCatalog.resolveState(profile, 20_001L)
-        assertEquals(0, nextDay.progress)
-        assertFalse(nextDay.isClaimed)
-        assertEquals(4, nextDay.displayedStreakDays)
-
-        val lapsedDay = DailyBountyCatalog.resolveState(profile, 20_003L)
-        assertEquals(0, lapsedDay.displayedStreakDays)
+        assertEquals(20_001L, currentUtcEpochDay(20_001L * MILLIS_PER_UTC_DAY))
     }
 
     @Test

@@ -166,6 +166,15 @@ function getSkinCorePrice(skinId) {
   return SKIN_CORE_PRICES[skinId];
 }
 
+const ATOM_CORE_ITEM_CATALOG = Object.freeze({
+  ARCTIC_AEGIS: { cost: 1200, skinId: "ARCTIC_AEGIS", alloyGranted: 0, bonusDraftRerolls: 0 },
+  SOLAR_TITAN: { cost: 1800, skinId: "SOLAR_TITAN", alloyGranted: 0, bonusDraftRerolls: 0 },
+  OBSIDIAN_STEALTH: { cost: 2400, skinId: "OBSIDIAN_STEALTH", alloyGranted: 0, bonusDraftRerolls: 0 },
+  atom_alloy_crate_500: { cost: 400, skinId: null, alloyGranted: 500, bonusDraftRerolls: 0 },
+  atom_alloy_crate_1500: { cost: 1000, skinId: null, alloyGranted: 1500, bonusDraftRerolls: 0 },
+  atom_draft_reroll_pack_5: { cost: 300, skinId: null, alloyGranted: 0, bonusDraftRerolls: 5 },
+});
+
 function hashPurchaseToken(purchaseToken) {
   return crypto.createHash("sha256").update(String(purchaseToken)).digest("hex");
 }
@@ -790,6 +799,14 @@ async function spendAtomCores({ uid, itemId, skinId, store, nowMs = Date.now() }
     return store.spendCoresForPack({ uid, packId: targetId, pack, nowMs });
   }
 
+  const item = ATOM_CORE_ITEM_CATALOG[targetId];
+  if (item) {
+    if (item.skinId) {
+      return store.spendCoresForSkin({ uid, skinId: item.skinId, cost: item.cost, nowMs });
+    }
+    return store.spendCoresForItem({ uid, itemId: targetId, sku: item, nowMs });
+  }
+
   return { verified: false, code: "INVALID_ITEM", reason: `Unknown itemId: ${targetId}` };
 }
 
@@ -873,6 +890,24 @@ async function claimRemoveAdsDebriefBonus({ uid, runId, baseDebriefCores, store,
   });
 }
 
+/**
+ * Atomically spends Atom Cores on the server for skins or non-skin value items
+ * (Alloy Supply Crates, Draft Reroll Packs).
+ */
+async function spendAtomCoresForItem({ uid, itemId, store, nowMs = Date.now() }) {
+  if (!uid) {
+    return { verified: false, code: "UNAUTHENTICATED", reason: "Authentication required." };
+  }
+  const sku = ATOM_CORE_ITEM_CATALOG[itemId];
+  if (!sku) {
+    return { verified: false, code: "INVALID_ITEM", reason: `Unknown Atom Core itemId: ${itemId}` };
+  }
+  if (sku.skinId) {
+    return store.spendCoresForSkin({ uid, skinId: sku.skinId, cost: sku.cost, nowMs });
+  }
+  return store.spendCoresForItem({ uid, itemId, sku, nowMs });
+}
+
 module.exports = {
   EXPECTED_PACKAGE_NAME,
   PRODUCT_CATALOG,
@@ -884,6 +919,7 @@ module.exports = {
   MAX_DEBRIEF_BONUS_CORES,
   computeDebriefAtomCores,
   TACTICAL_PACK_CATALOG,
+  ATOM_CORE_ITEM_CATALOG,
   getCatalogSku,
   getSkinCorePrice,
   hashPurchaseToken,
@@ -896,6 +932,7 @@ module.exports = {
   handleAdmobSsvCallback,
   spendAtomCores,
   spendAtomCoresForSkin,
+  spendAtomCoresForItem,
   claimRunDebriefCores,
   claimRemoveAdsDoubleCores,
   consumeBonusDraftReroll,
