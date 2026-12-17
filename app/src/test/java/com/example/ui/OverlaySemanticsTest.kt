@@ -234,12 +234,11 @@ class OverlaySemanticsTest {
             .assert(hasProgressRange(0.55f, 0f..1f))
             .assertContentDescriptionContains("COLOSSUS DREADNOUGHT")
 
-        // Unified reload indicator inside hud_weapon_telemetry (no legacy hud_reload_meter)
-        composeRule.onNodeWithTag("hud_reload_meter").assertDoesNotExist()
-        composeRule.onNodeWithTag("hud_weapon_telemetry").assert(hasRole(Role.Button)).assertHasClickAction()
+        // Unified reload indicator inside hud_warhead_dock (no duplicate hud_weapon_telemetry)
+        composeRule.onNodeWithTag("hud_weapon_telemetry").assertDoesNotExist()
+        composeRule.onNodeWithTag("hud_reload_button").assert(hasRole(Role.Button)).assertHasClickAction()
         composeRule
-            .onNodeWithTag("hud_weapon_reload_meter")
-            .assert(hasAnyAncestor(hasTestTag("hud_weapon_telemetry")))
+            .onNodeWithTag("hud_reload_meter")
             .assert(hasProgressRange(0.5f, 0f..1f))
             .assertContentDescriptionContains("Reload progress")
             .assert(hasStateDescription("50%"))
@@ -492,13 +491,13 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedMotionToggled)
 
-        // Ensure there are only 4 switch nodes total (no duplicate nested Switch semantics)
+        // Ensure there are 5 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Aim Joystick)
         val switchNodes =
             composeRule
                 .onAllNodes(
                     SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
                 ).fetchSemanticsNodes()
-        assertEquals(4, switchNodes.size)
+        assertEquals(5, switchNodes.size)
     }
 
     @Test

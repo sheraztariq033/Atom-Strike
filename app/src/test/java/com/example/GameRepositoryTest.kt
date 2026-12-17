@@ -107,6 +107,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
         fun seedProfile(profile: CareerProfile) {
             this.profile.value = profile
         }
@@ -197,8 +201,12 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
         }
 
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
+        }
+
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
             alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
@@ -208,7 +216,6 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
                     alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
@@ -219,20 +226,20 @@ class GameRepositoryTest {
         }
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
         }
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -242,7 +249,7 @@ class GameRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,
@@ -425,7 +432,6 @@ class GameRepositoryTest {
             profileDao.seedProfile(
                 CareerProfile(
                     alloyBalance = 100,
-                    commandCredits = 50,
                     loginStreakDays = 6,
                     currentStreak = 0,
                     bestStreak = 0,
@@ -449,7 +455,7 @@ class GameRepositoryTest {
             assertEquals(6, day6Claim.newStreak)
             assertEquals(6, profileDao.getProfileOnce()!!.currentStreak)
 
-            // Next UTC day (20001): claiming Day 7 awards 500 CR, 250 Alloy, and STREAK_7_SILO badge
+            // Next UTC day (20001): claiming Day 7 awards 500 base + 250 bonus Alloy and STREAK_7_SILO badge
             currentDay = 20_001L
             val day7Claim = repository.claimDailyStreakReward()!!
             assertEquals(7, day7Claim.dayNumber)
@@ -461,13 +467,26 @@ class GameRepositoryTest {
             val afterDay7 = profileDao.getProfileOnce()!!
             assertEquals(7, afterDay7.currentStreak)
             assertEquals(7, afterDay7.bestStreak)
-            assertEquals(50 + 250 + 500, afterDay7.commandCredits)
-            assertEquals(100 + 250, afterDay7.alloyBalance)
+            assertEquals(100 + 250 + 500 + 250, afterDay7.alloyBalance)
             assertTrue(MilestoneBadge.STREAK_7_SILO in MilestoneBadge.parseSet(afterDay7.unlockedBadges))
 
             // Missing 2 days resets currentStreak to 0 and does not re-import dormant loginStreakDays
             currentDay = 20_004L
             val afterGap = repository.ensureDailyStateSynced()
             assertEquals(0, afterGap.profile.currentStreak)
+        }
+
+    @Test
+    fun setJoystickControlEnabled_persistsToggleState() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
+
+            assertFalse(profileDao.getProfileOnce()?.joystickControlEnabled ?: false)
+            repository.setJoystickControlEnabled(true)
+            assertTrue(profileDao.getProfileOnce()!!.joystickControlEnabled)
+            repository.setJoystickControlEnabled(false)
+            assertFalse(profileDao.getProfileOnce()!!.joystickControlEnabled)
         }
 }

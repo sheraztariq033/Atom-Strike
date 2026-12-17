@@ -169,7 +169,6 @@ class PortraitOrientationTest {
                 highestScore = 148_250,
                 totalRuns = 12,
                 alloyBalance = 2_450,
-                commandCredits = 1_200,
                 selectedShipName = DefenseShip.VANGUARD_SILO.name,
                 selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
                 selectedDifficultyName = DifficultyMode.STANDARD.name,
@@ -211,7 +210,6 @@ class PortraitOrientationTest {
         composeRule.onNodeWithText("ATOM STRIKE").assertIsDisplayed()
         composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
         composeRule.onNodeWithText("2,450 ALLOY", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("1,200 CR", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("85 CORES", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("title_equipped_ship_pill").assertIsDisplayed()
         composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()

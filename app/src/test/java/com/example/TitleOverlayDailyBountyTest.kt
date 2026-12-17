@@ -14,6 +14,7 @@ import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.ContractMetricType
 import com.example.data.DailyContractRecord
+import com.example.data.DailyOpsGenerator
 import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
 import com.example.ui.TitleOverlay
@@ -109,7 +110,6 @@ class TitleOverlayDailyBountyTest {
                 highestWave = 10,
                 totalRuns = 10,
                 alloyBalance = 2_450,
-                commandCredits = 1_200,
                 selectedShipName = DefenseShip.VANGUARD_SILO.name,
                 currentStreak = 3,
                 lastStreakEpochDay = epochDay - 1L,
@@ -157,6 +157,7 @@ class TitleOverlayDailyBountyTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
+        composeRule.onNodeWithTag("title_daily_ops_claim_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("STREAK D4", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("OPS 2/3", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(1, dailyOpsClicks)
@@ -169,13 +170,6 @@ class TitleOverlayDailyBountyTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.onNodeWithText("2,450 ALLOY", useUnmergedTree = true).assertIsDisplayed()
-
-        composeRule
-            .onNodeWithTag("title_credits_pill")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.onNodeWithText("1,200 CR", useUnmergedTree = true).assertIsDisplayed()
 
         composeRule
             .onNodeWithTag("title_cores_pill")
@@ -191,7 +185,7 @@ class TitleOverlayDailyBountyTest {
             .performClick()
         composeRule.onNodeWithText("VANGUARD SILO", useUnmergedTree = true).assertIsDisplayed()
 
-        assertEquals(3, armoryClicks)
+        assertEquals(2, armoryClicks)
         assertEquals(1, shopClicks)
 
         // Career milestone badge remains active on Leaderboard dock button
@@ -208,7 +202,6 @@ class TitleOverlayDailyBountyTest {
         val profile =
             CareerProfile(
                 alloyBalance = 2_450,
-                commandCredits = 1_200,
                 selectedShipName = DefenseShip.VANGUARD_SILO.name,
                 currentStreak = 3,
                 lastStreakEpochDay = epochDay - 1L,
@@ -262,5 +255,47 @@ class TitleOverlayDailyBountyTest {
 
         assertEquals(1, armoryClicks)
         assertEquals(1, shopClicks)
+    }
+
+    @Test
+    fun titleOverlay_displaysAllClaimedBadgeWhenDailyOpsAreClaimed() {
+        val claimedProfile =
+            CareerProfile(
+                currentStreak = 5,
+                lastStreakEpochDay = 20_000L,
+                lastStreakRewardClaimedEpochDay = 20_000L,
+            )
+        val claimedContracts =
+            DailyOpsGenerator.generateContracts(20_000L).map {
+                it.copy(progress = it.targetValue, isClaimed = true)
+            }
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                TitleOverlay(
+                    profile = claimedProfile,
+                    selectedMap = BattleMap.NEW_YORK,
+                    selectedDifficulty = DifficultyMode.STANDARD,
+                    reducedMotionEnabled = false,
+                    dailyContracts = claimedContracts,
+                    todayEpochDay = 20_000L,
+                    onSelectDifficulty = {},
+                    onPlayNow = {},
+                    onOpenDailyOps = {},
+                    onOpenMaps = {},
+                    onOpenArmory = {},
+                    onOpenShop = {},
+                    onOpenCodex = {},
+                    onOpenLeaderboard = {},
+                    onToggleSfx = {},
+                    onToggleHaptics = {},
+                    onToggleReducedMotion = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_claimed_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("STREAK D5", useUnmergedTree = true).assertIsDisplayed()
     }
 }

@@ -102,6 +102,10 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
         override suspend fun updateSelectedShip(shipName: String) {
             profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
         }
@@ -188,8 +192,12 @@ class DailyOpsRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
         }
 
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
+        }
+
         override suspend fun applyStreakRewardClaim(
-            creditsDelta: Int,
             alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
@@ -199,7 +207,6 @@ class DailyOpsRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
                     alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
@@ -210,20 +217,20 @@ class DailyOpsRepositoryTest {
         }
 
         override suspend fun applyContractRewardClaim(
-            creditsDelta: Int,
+            alloyDelta: Int,
             unlockedBadges: String,
         ) {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     completedContractsTotal = current.completedContractsTotal + 1,
                     unlockedBadges = unlockedBadges,
                 )
         }
 
         override suspend fun applyDailyOpsRunUpdates(
-            creditsDelta: Int,
+            alloyDelta: Int,
             currentStreak: Int,
             bestStreak: Int,
             lastStreakEpochDay: Long,
@@ -233,7 +240,7 @@ class DailyOpsRepositoryTest {
             val current = profile.value ?: CareerProfile()
             profile.value =
                 current.copy(
-                    commandCredits = current.commandCredits + creditsDelta,
+                    alloyBalance = current.alloyBalance + alloyDelta,
                     currentStreak = currentStreak,
                     bestStreak = bestStreak,
                     lastStreakEpochDay = lastStreakEpochDay,
@@ -352,7 +359,8 @@ class DailyOpsRepositoryTest {
             assertNull(repo.claimContractReward(updatedContracts.first().id))
 
             val profile = repo.careerProfile.first()
-            assertEquals(expectedCredits, profile.commandCredits)
+            assertEquals(saveResult.alloyEarned + expectedCredits, profile.alloyBalance)
+            assertEquals(0, profile.commandCredits)
             assertEquals(3, profile.completedContractsTotal)
             assertTrue(MilestoneBadge.CONTRACT_HUNTER in MilestoneBadge.parseSet(profile.unlockedBadges))
         }
