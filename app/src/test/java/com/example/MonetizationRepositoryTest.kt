@@ -2,11 +2,15 @@ package com.example
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AtomStrikeDatabase
 import com.example.data.MonetizationCacheEntity
 import com.example.data.SiloSkin
+import com.example.monetization.AndroidNetworkConnectivityChecker
 import com.example.monetization.AppCheckProviderInstaller
 import com.example.monetization.BonusRerollOutcome
 import com.example.monetization.CloudMonetizationBackend
@@ -43,7 +47,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -535,6 +541,49 @@ class MonetizationRepositoryTest {
             freshRepo.release()
             testScheduler.advanceUntilIdle()
         }
+
+    @Test
+    fun androidNetworkConnectivityChecker_resolvesTypedConnectivityManager_andChecksValidatedInternet() {
+        val requestedClasses = mutableListOf<Class<*>>()
+        val trackingContext =
+            object : ContextWrapper(context) {
+                override fun getSystemServiceName(serviceClass: Class<*>): String? {
+                    requestedClasses.add(serviceClass)
+                    return super.getSystemServiceName(serviceClass)
+                }
+            }
+        val cm = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
+        val activeNetwork = requireNotNull(cm.activeNetwork)
+        val shadowCm = shadowOf(cm)
+
+        val validatedCapabilities = ShadowNetworkCapabilities.newInstance()
+        shadowOf(validatedCapabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(validatedCapabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        shadowCm.setNetworkCapabilities(activeNetwork, validatedCapabilities)
+
+        val checker = AndroidNetworkConnectivityChecker(trackingContext)
+        assertTrue(checker.isOnline())
+        assertEquals(listOf(ConnectivityManager::class.java), requestedClasses)
+
+        val unvalidatedCapabilities = ShadowNetworkCapabilities.newInstance()
+        shadowOf(unvalidatedCapabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowCm.setNetworkCapabilities(activeNetwork, unvalidatedCapabilities)
+        assertFalse(checker.isOnline())
+
+        shadowCm.setNetworkCapabilities(activeNetwork, null)
+        assertFalse(checker.isOnline())
+    }
+
+    @Test
+    fun androidNetworkConnectivityChecker_returnsFalseWhenSystemServiceIsNull() {
+        val nullServiceContext =
+            object : ContextWrapper(context) {
+                override fun getSystemService(name: String): Any? = null
+            }
+
+        val checker = AndroidNetworkConnectivityChecker(nullServiceContext)
+        assertFalse(checker.isOnline())
+    }
 
     @Test
     fun parseHeroOfferConfig_parsesOptionalExpiresAtEpochMsAndDefaultsNull() {
