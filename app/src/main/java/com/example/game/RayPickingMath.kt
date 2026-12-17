@@ -230,12 +230,13 @@ object RayPickingMath {
         var targetX = enemy.x
         var targetY = enemy.y
         var targetZ = enemy.z
+        var finalSimTime = worldTime
+        var finalMoved = false
 
         // 2 outer passes to converge flight duration with predicted target displacement
         repeat(2) {
             val flightDuration = computeMissileDuration(siloX, siloZ, targetX, targetZ, kind)
             var simX = enemy.x
-            var simY = enemy.y
             var simZ = enemy.z
             var simTime = worldTime
             var stunRem = enemy.stunTimer
@@ -269,13 +270,17 @@ object RayPickingMath {
                     (simX + (dirX * moveZ + strafe * 0.4f) * stepDt)
                         .coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
                 simZ += dirZ * moveZ * stepDt
-                val gY = TerrainHeightfield.getHeight(simX, simZ)
-                simY = gY + 5.8f + sin(simTime * 3.1f + enemy.id) * 0.8f
             }
 
             targetX = simX
-            targetY = if (moved) simY else enemy.y
             targetZ = simZ
+            finalSimTime = simTime
+            finalMoved = moved
+        }
+
+        if (finalMoved) {
+            val gY = TerrainHeightfield.getHeight(targetX, targetZ)
+            targetY = gY + 5.8f + sin(finalSimTime * 3.1f + enemy.id) * 0.8f
         }
 
         outPos[0] = targetX
