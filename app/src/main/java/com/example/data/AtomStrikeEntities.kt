@@ -67,8 +67,6 @@ data class CareerProfile(
             .mapNotNull { it.trim().toIntOrNull() }
             .toSet()
 
-    fun isStoryChapterUnlocked(chapterNumber: Int): Boolean = chapterNumber <= highestStoryChapterUnlocked.coerceAtLeast(1)
-
     fun unlockedShips(): Set<DefenseShip> {
         val parsed =
             unlockedShipNames
@@ -200,6 +198,9 @@ data class DailyContractRecord(
 
     val isClaimable: Boolean
         get() = isCompleted && !isClaimed
+
+    val rewardAlloy: Int
+        get() = rewardCredits
 }
 
 @Entity(tableName = "daily_operations")
@@ -219,7 +220,10 @@ data class DailyOperationRecord(
     val attempts: Int = 0,
     val isCompleted: Boolean = false,
     val completionRewardClaimed: Boolean = false,
-)
+) {
+    val rewardAlloy: Int
+        get() = rewardCredits
+}
 
 data class RunCheckpoint(
     val map: BattleMap,

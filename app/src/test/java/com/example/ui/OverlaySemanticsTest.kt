@@ -503,7 +503,7 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(fastForwardToggled)
 
-        // Ensure there are 6 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Fast Forward, Aim Joystick)
+        // Ensure there are 6 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Aim Joystick, Fast Forward)
         val switchNodes =
             composeRule
                 .onAllNodes(

@@ -149,9 +149,9 @@ fun CombatHud(
     onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
-    onToggleFastForward: () -> Unit = {},
     joystickControlEnabled: Boolean = false,
     reducedFlashAndShake: Boolean = false,
+    onToggleFastForward: () -> Unit = {},
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
     projectedOverlayStateFlow: StateFlow<ProjectedOverlayState>? = null,
 ) {

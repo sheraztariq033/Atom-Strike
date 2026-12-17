@@ -112,12 +112,12 @@ class GameSimulationPartialCreditTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
-        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
-            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
-        }
-
         override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
             profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
+        override suspend fun updateFastForwardEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(fastForwardEnabled = enabled)
         }
 
         override suspend fun updateSelectedShip(shipName: String) {
