@@ -49,19 +49,6 @@ object CityLayoutGenerator {
             return sqrt(dx * dx + dz * dz) > (SILO_CLEAR_RADIUS + margin)
         }
 
-        fun addProp(
-            x: Float,
-            z: Float,
-            sx: Float,
-            sy: Float,
-            sz: Float,
-            yaw: Float,
-            kind: PropKind,
-            variant: Int = 0,
-        ) {
-            props.add(CanyonProp(x, heightAt(x, z), z, sx, sy, sz, yaw, kind, variant))
-        }
-
         fun addSolidBuilding(
             rawX: Float,
             z: Float,
@@ -85,7 +72,7 @@ object CityLayoutGenerator {
                     rawX
                 }
             if (!isClearOfSilo(x, z, maxOf(sx, sz) * 0.5f)) return
-            addProp(x, z, sx, sy, sz, yaw, kind, variant)
+            props.addTerrainProp(x, z, sx, sy, sz, yaw, kind, variant, heightAt)
         }
 
         // City architectural profile parameters — each city has unique building geometry, silhouette, and bridge style
@@ -266,7 +253,17 @@ object CityLayoutGenerator {
                     0,
                 )
                 // Manhattan twin-tower suspension bridge framing the far Midtown avenue
-                addProp(0.0f, randRange(rng, -39.2f, -36.2f), 1.38f, 1.28f, 1.22f, 0f, PropKind.SUSPENSION_BRIDGE, bridgeVariant)
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -39.2f, -36.2f),
+                    1.38f,
+                    1.28f,
+                    1.22f,
+                    0f,
+                    PropKind.SUSPENSION_BRIDGE,
+                    bridgeVariant,
+                    heightAt,
+                )
             }
 
             BattleMap.TOKYO -> {
@@ -283,9 +280,29 @@ object CityLayoutGenerator {
                     1,
                 )
                 // Minato elevated cyber-monorail viaduct & flank expressway overpass
-                addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.38f, 1.26f, 1.20f, 0f, PropKind.MONORAIL_VIADUCT, bridgeVariant)
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -39.0f, -36.0f),
+                    1.38f,
+                    1.26f,
+                    1.20f,
+                    0f,
+                    PropKind.MONORAIL_VIADUCT,
+                    bridgeVariant,
+                    heightAt,
+                )
                 val flankSide = if (rng.nextBoolean()) 1f else -1f
-                addProp(flankSide * 17.0f, randRange(rng, -25.5f, -20.5f), 0.72f, 0.86f, 0.85f, 90f, PropKind.MONORAIL_VIADUCT, 0)
+                props.addTerrainProp(
+                    flankSide * 17.0f,
+                    randRange(rng, -25.5f, -20.5f),
+                    0.72f,
+                    0.86f,
+                    0.85f,
+                    90f,
+                    PropKind.MONORAIL_VIADUCT,
+                    0,
+                    heightAt,
+                )
             }
 
             BattleMap.LONDON -> {
@@ -302,8 +319,28 @@ object CityLayoutGenerator {
                     2,
                 )
                 // Fortified Thames twin-tower suspension & embankment bridges
-                addProp(0.0f, randRange(rng, -38.8f, -35.8f), 1.42f, 1.30f, 1.28f, 0f, PropKind.SUSPENSION_BRIDGE, bridgeVariant)
-                addProp(0.0f, randRange(rng, -24.5f, -21.0f), 1.36f, 1.12f, 1.12f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -38.8f, -35.8f),
+                    1.42f,
+                    1.30f,
+                    1.28f,
+                    0f,
+                    PropKind.SUSPENSION_BRIDGE,
+                    bridgeVariant,
+                    heightAt,
+                )
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -24.5f, -21.0f),
+                    1.36f,
+                    1.12f,
+                    1.12f,
+                    0f,
+                    PropKind.BRIDGE_ARCH,
+                    bridgeVariant,
+                    heightAt,
+                )
             }
 
             BattleMap.PARIS -> {
@@ -320,7 +357,17 @@ object CityLayoutGenerator {
                     2,
                 )
                 // Grand Seine triple-arch stone bridge
-                addProp(0.0f, randRange(rng, -39.0f, -36.0f), 1.40f, 1.24f, 1.22f, 0f, PropKind.STONE_ARCH_BRIDGE, bridgeVariant)
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -39.0f, -36.0f),
+                    1.40f,
+                    1.24f,
+                    1.22f,
+                    0f,
+                    PropKind.STONE_ARCH_BRIDGE,
+                    bridgeVariant,
+                    heightAt,
+                )
             }
 
             BattleMap.CAIRO -> {
@@ -337,7 +384,17 @@ object CityLayoutGenerator {
                     0,
                 )
                 // Sandstone colonnade aqueduct crossing the avenue
-                addProp(0.0f, randRange(rng, -38.5f, -35.5f), 1.38f, 1.18f, 1.25f, 0f, PropKind.STONE_ARCH_BRIDGE, bridgeVariant)
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -38.5f, -35.5f),
+                    1.38f,
+                    1.18f,
+                    1.25f,
+                    0f,
+                    PropKind.STONE_ARCH_BRIDGE,
+                    bridgeVariant,
+                    heightAt,
+                )
             }
 
             BattleMap.NEO_MOSCOW -> {
@@ -354,7 +411,17 @@ object CityLayoutGenerator {
                     2,
                 )
                 // Armored industrial iron rail span + flanking foundry stacks
-                addProp(0.0f, randRange(rng, -38.5f, -35.5f), 1.40f, 1.26f, 1.26f, 0f, PropKind.BRIDGE_ARCH, bridgeVariant)
+                props.addTerrainProp(
+                    0.0f,
+                    randRange(rng, -38.5f, -35.5f),
+                    1.40f,
+                    1.26f,
+                    1.26f,
+                    0f,
+                    PropKind.BRIDGE_ARCH,
+                    bridgeVariant,
+                    heightAt,
+                )
                 addSolidBuilding(-19.5f, -31.5f, 1.0f, 1.2f, 1.0f, 0f, PropKind.INDUSTRIAL_STACK, 0)
                 addSolidBuilding(19.5f, -31.5f, 1.0f, 1.2f, 1.0f, 0f, PropKind.INDUSTRIAL_STACK, 1)
             }
@@ -369,8 +436,8 @@ object CityLayoutGenerator {
         val pylonStep = randRange(rng, 12.2f, 14.4f)
         for (i in 0 until 3) {
             val z = pylonZStart - i * pylonStep
-            addProp(-13.8f, z, 1.0f, 1.0f, 1.0f, 90f, PropKind.STREET_PYLON, pylonVariantLeft)
-            addProp(13.8f, z, 1.0f, 1.0f, 1.0f, -90f, PropKind.STREET_PYLON, pylonVariantRight)
+            props.addTerrainProp(-13.8f, z, 1.0f, 1.0f, 1.0f, 90f, PropKind.STREET_PYLON, pylonVariantLeft, heightAt)
+            props.addTerrainProp(13.8f, z, 1.0f, 1.0f, 1.0f, -90f, PropKind.STREET_PYLON, pylonVariantRight, heightAt)
         }
 
         return props

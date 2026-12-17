@@ -847,6 +847,11 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(500, profile.totalKills)
                 assertEquals(4, profile.currentStreak)
                 assertEquals("CONTRACT_HUNTER", profile.unlockedBadges)
+                assertEquals(false, profile.fastForwardEnabled)
+
+                migratedDb.careerProfileDao().updateFastForwardEnabled(true)
+                val updated = migratedDb.careerProfileDao().getProfileOnce()
+                assertEquals(true, updated?.fastForwardEnabled)
             } finally {
                 migratedDb.close()
                 context.deleteDatabase(dbName)
