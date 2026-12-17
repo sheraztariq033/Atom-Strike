@@ -18,9 +18,7 @@ class AndroidNetworkConnectivityChecker(
     private val context: Context,
 ) : NetworkConnectivityChecker {
     override fun isOnline(): Boolean {
-        val cm =
-            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                ?: return false
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
         val active = cm.activeNetwork ?: return false
         val capabilities = cm.getNetworkCapabilities(active) ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&

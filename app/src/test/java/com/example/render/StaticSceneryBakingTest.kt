@@ -436,6 +436,125 @@ class StaticSceneryBakingTest {
     }
 
     @Test
+    fun emptyBuilders_withZeroAndDefaultCapacities_returnEmptyDataAndNullMesh() {
+        val pbrBuilders =
+            listOf(
+                StaticPbrMeshBuilder(),
+                StaticPbrMeshBuilder(initialVertexCapacity = 0, initialIndexCapacity = 0),
+            )
+        for (builder in pbrBuilders) {
+            assertTrue(builder.isEmpty())
+            assertEquals(0, builder.vertexCount)
+            assertEquals(0, builder.indexCount)
+            assertEquals(0, builder.partCount)
+            val raw = builder.toRawMeshData()
+            assertEquals(0, raw.vertices.size)
+            assertEquals(0, raw.indices.size)
+            assertNull("Empty StaticPbrMeshBuilder.build() must return null without GL calls", builder.build())
+        }
+
+        val shadowBuilders =
+            listOf(
+                StaticShadowMeshBuilder(),
+                StaticShadowMeshBuilder(initialVertexCapacity = 0, initialIndexCapacity = 0),
+            )
+        for (builder in shadowBuilders) {
+            assertTrue(builder.isEmpty())
+            assertEquals(0, builder.vertexCount)
+            assertEquals(0, builder.indexCount)
+            assertEquals(0, builder.discCount)
+            val raw = builder.toRawMeshData()
+            assertEquals(0, raw.vertices.size)
+            assertEquals(0, raw.indices.size)
+            assertNull("Empty StaticShadowMeshBuilder.build() must return null without GL calls", builder.build())
+        }
+    }
+
+    @Test
+    fun staticPbrMeshBuilder_smallAndZeroInitialCapacities_growAcrossMultipleDoublings() {
+        val box = MeshBuilders.unitBoxData()
+        val boxVerts = box.vertices.size / 8
+        val boxIndices = box.indices.size
+        // 40 boxes -> 960 vertices (> 64 -> 128 -> 256 -> 512 -> 1024) and 1440 indices (> 256 -> 512 -> 1024 -> 2048)
+        val partCount = 40
+        val reference = StaticPbrMeshBuilder()
+        val smallBuilder = StaticPbrMeshBuilder(initialVertexCapacity = 1, initialIndexCapacity = 1)
+        val zeroBuilder = StaticPbrMeshBuilder(initialVertexCapacity = 0, initialIndexCapacity = 0)
+        val m = FloatArray(16)
+
+        for (i in 0 until partCount) {
+            BakedTransformMatrix.setTransform(m, i * 2.5f, i * 0.5f, -i * 1.25f, i * 15f, 1.5f, 2.0f, 1.25f)
+            val ar = 0.2f + (i % 5) * 0.1f
+            val ag = 0.3f + (i % 4) * 0.1f
+            val ab = 0.4f + (i % 3) * 0.1f
+            reference.addPart(box, m, ar, ag, ab, 0.1f, 0.2f, 0.3f, 0.5f, 0.4f, 0.7f)
+            smallBuilder.addPart(box, m, ar, ag, ab, 0.1f, 0.2f, 0.3f, 0.5f, 0.4f, 0.7f)
+            zeroBuilder.addPart(box, m, ar, ag, ab, 0.1f, 0.2f, 0.3f, 0.5f, 0.4f, 0.7f)
+        }
+
+        val expectedRaw = reference.toRawMeshData()
+        for (builder in listOf(smallBuilder, zeroBuilder)) {
+            assertFalse(builder.isEmpty())
+            assertEquals(partCount, builder.partCount)
+            assertEquals(partCount * boxVerts, builder.vertexCount)
+            assertEquals(partCount * boxIndices, builder.indexCount)
+
+            val actualRaw = builder.toRawMeshData()
+            assertEquals(expectedRaw.vertices.size, actualRaw.vertices.size)
+            assertEquals(expectedRaw.indices.size, actualRaw.indices.size)
+            assertTrue(actualRaw.indices.all { it in 0 until builder.vertexCount })
+            for (i in expectedRaw.vertices.indices) {
+                assertEquals("Vertex float [$i] diverged after capacity doubling", expectedRaw.vertices[i], actualRaw.vertices[i], 0f)
+            }
+            for (i in expectedRaw.indices.indices) {
+                assertEquals("Index [$i] diverged after capacity doubling", expectedRaw.indices[i], actualRaw.indices[i])
+            }
+        }
+    }
+
+    @Test
+    fun staticShadowMeshBuilder_smallAndZeroInitialCapacities_growAcrossMultipleDoublings() {
+        val disc = MeshBuilders.shadowDiscData(20)
+        val discVerts = disc.vertices.size / 8
+        val discIndices = disc.indices.size
+        // 30 discs -> 660 vertices (> 64 -> 128 -> 256 -> 512 -> 1024) and 1800 indices (> 256 -> 512 -> 1024 -> 2048)
+        val discCount = 30
+        val reference = StaticShadowMeshBuilder()
+        val smallBuilder = StaticShadowMeshBuilder(initialVertexCapacity = 1, initialIndexCapacity = 1)
+        val zeroBuilder = StaticShadowMeshBuilder(initialVertexCapacity = 0, initialIndexCapacity = 0)
+
+        for (i in 0 until discCount) {
+            val x = i * 3.0f
+            val y = i * 0.25f
+            val z = -i * 2.0f
+            val radius = 1.5f + (i % 4) * 0.5f
+            val opacity = 0.25f + (i % 5) * 0.1f
+            reference.addShadowDisc(disc, x, y, z, radius, opacity)
+            smallBuilder.addShadowDisc(disc, x, y, z, radius, opacity)
+            zeroBuilder.addShadowDisc(disc, x, y, z, radius, opacity)
+        }
+
+        val expectedRaw = reference.toRawMeshData()
+        for (builder in listOf(smallBuilder, zeroBuilder)) {
+            assertFalse(builder.isEmpty())
+            assertEquals(discCount, builder.discCount)
+            assertEquals(discCount * discVerts, builder.vertexCount)
+            assertEquals(discCount * discIndices, builder.indexCount)
+
+            val actualRaw = builder.toRawMeshData()
+            assertEquals(expectedRaw.vertices.size, actualRaw.vertices.size)
+            assertEquals(expectedRaw.indices.size, actualRaw.indices.size)
+            assertTrue(actualRaw.indices.all { it in 0 until builder.vertexCount })
+            for (i in expectedRaw.vertices.indices) {
+                assertEquals("Shadow float [$i] diverged after capacity doubling", expectedRaw.vertices[i], actualRaw.vertices[i], 0f)
+            }
+            for (i in expectedRaw.indices.indices) {
+                assertEquals("Shadow index [$i] diverged after capacity doubling", expectedRaw.indices[i], actualRaw.indices[i])
+            }
+        }
+    }
+
+    @Test
     fun enemyUnitGroundY_updatesForAerialViperAndGroundedEnemiesDuringSimulationTicks() {
         simulation.setMap(BattleMap.RED_CANYON)
         simulation.startNewRun()

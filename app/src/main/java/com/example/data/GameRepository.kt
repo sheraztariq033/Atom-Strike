@@ -512,6 +512,11 @@ open class GameRepository(
         careerProfileDao.updateJoystickControlEnabled(enabled)
     }
 
+    open suspend fun setFastForwardEnabled(enabled: Boolean) {
+        careerProfileDao.insertProfileIfMissing(CareerProfile())
+        careerProfileDao.updateFastForwardEnabled(enabled)
+    }
+
     open suspend fun recordStoryChapterCompleted(
         chapterNumber: Int,
         rewardAlloy: Int,
@@ -660,6 +665,8 @@ open class GameRepository(
                 block()
             }
         }
+
+    open suspend fun grantPurchasedAlloy(alloyDelta: Int): CareerProfile = grantAlloy(alloyDelta)
 
     open suspend fun recordCompletedRun(
         score: Int,
