@@ -141,6 +141,16 @@ class GameSimulation(
             val playRaidIntro: Boolean = true,
         ) : SimulationCommand
 
+        data class SetCompletedStoryChapters(
+            val chapters: Set<Int>,
+        ) : SimulationCommand
+
+        data object ContinueEndlessFromVictory : SimulationCommand
+
+        data class StartNextStoryChapter(
+            val playRaidIntro: Boolean = true,
+        ) : SimulationCommand
+
         data object SkipRaidIntro : SimulationCommand
 
         data class SetJoystickAim(
@@ -172,6 +182,10 @@ class GameSimulation(
             val clearedFlash: Boolean,
         ) : SimulationCommand
 
+        data class SetFastForward(
+            val enabled: Boolean,
+        ) : SimulationCommand
+
         data class SelectUpgrade(
             val upgrade: UpgradeDefinition,
         ) : SimulationCommand
@@ -181,12 +195,6 @@ class GameSimulation(
         data object GrantBonusDraftReroll : SimulationCommand
 
         data object SkipUpgradeDraft : SimulationCommand
-
-        data object ContinueEndlessFromVictory : SimulationCommand
-
-        data class SetCompletedStoryChapters(
-            val chapters: Set<Int>,
-        ) : SimulationCommand
 
         data object ReviveSecondWind : SimulationCommand
 
@@ -216,15 +224,6 @@ class GameSimulation(
         ) : SimulationCommand
 
         data class RayMove(
-            val ox: Float,
-            val oy: Float,
-            val oz: Float,
-            val dx: Float,
-            val dy: Float,
-            val dz: Float,
-        ) : SimulationCommand
-
-        data class SecondaryTapRay(
             val ox: Float,
             val oy: Float,
             val oz: Float,
@@ -326,6 +325,10 @@ class GameSimulation(
     var reducedFlashAndShake: Boolean = false
 
     @Volatile
+    var fastForwardEnabled: Boolean = false
+        private set
+
+    @Volatile
     var reducedMotionEnabled: Boolean = false
         private set
     var worldTime: Float = 0f
@@ -357,6 +360,7 @@ class GameSimulation(
         internal const val RAIL_CRIT_MULT = 1.25f
         private const val OVERDRIVE_CALLOUT = "OVERDRIVE FEVER! 2x FIRE RATE & SCORE"
         internal const val MAX_WAVE_SPAWN_CAP = 48
+        private const val WAVE_PLAN_SEED_SALT = 0x57415645_504C414EL
         internal const val MAX_CONCURRENT_ENEMIES = 32
         internal const val MAX_WAVE_SPEED_BONUS = 0.35f
         internal const val MAX_WAVE_CADENCE_BONUS = 0.30f
@@ -384,6 +388,10 @@ class GameSimulation(
             listener?.onNukeFlashAlpha(0f)
         }
         commandQueue.offer(SimulationCommand.SetReducedMotion(enabled, clearedFlash))
+    }
+
+    fun setFastForward(enabled: Boolean) {
+        commandQueue.offer(SimulationCommand.SetFastForward(enabled))
     }
 
     internal fun triggerCameraShake(amount: Float) {
@@ -607,7 +615,7 @@ class GameSimulation(
     private var laserCharge: Float = 35f
     private var nukeCharge: Float = 20f
 
-    private data class SpawnEntry(
+    internal data class SpawnEntry(
         val archetype: EnemyArchetype,
         val eliteTrait: EliteTrait? = null,
         val isBoss: Boolean = archetype.isBoss,
@@ -616,6 +624,9 @@ class GameSimulation(
     // Spawner & wave mutator bookkeeping
     private var nextEntityId: Int = 1
     private val pendingSpawns = ArrayDeque<SpawnEntry>()
+    private var runWavePlanSeed: Long = 0L
+    private var plannedWaveNumber: Int? = null
+    private var plannedWaveSpawns: List<SpawnEntry> = emptyList()
     private val pendingVolatileBlasts = ArrayDeque<FloatArray>()
     private var runMutatorSeed: Int = 0
     private var activeWaveMutators: List<WaveMutator> = emptyList()
@@ -883,6 +894,18 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.StartStoryChapter(chapterNumber, playRaidIntro))
     }
 
+    fun setCompletedStoryChapters(chapters: Set<Int>) {
+        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters))
+    }
+
+    fun continueEndlessFromVictory() {
+        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
+    }
+
+    fun startNextStoryChapter(playRaidIntro: Boolean = true) {
+        commandQueue.offer(SimulationCommand.StartNextStoryChapter(playRaidIntro))
+    }
+
     fun skipRaidIntro() {
         commandQueue.offer(SimulationCommand.SkipRaidIntro)
     }
@@ -939,14 +962,6 @@ class GameSimulation(
         commandQueue.offer(SimulationCommand.SkipUpgradeDraft)
     }
 
-    fun continueEndlessFromVictory() {
-        commandQueue.offer(SimulationCommand.ContinueEndlessFromVictory)
-    }
-
-    fun setCompletedStoryChapters(chapters: Set<Int>) {
-        commandQueue.offer(SimulationCommand.SetCompletedStoryChapters(chapters.toSet()))
-    }
-
     fun reviveSecondWind() {
         commandQueue.offer(SimulationCommand.ReviveSecondWind)
     }
@@ -975,17 +990,6 @@ class GameSimulation(
         dz: Float,
     ) {
         commandQueue.offer(SimulationCommand.RayMove(ox, oy, oz, dx, dy, dz))
-    }
-
-    fun onBattlefieldSecondaryTapRay(
-        ox: Float,
-        oy: Float,
-        oz: Float,
-        dx: Float,
-        dy: Float,
-        dz: Float,
-    ) {
-        commandQueue.offer(SimulationCommand.SecondaryTapRay(ox, oy, oz, dx, dy, dz))
     }
 
     fun onBattlefieldTouchDown(
@@ -1187,6 +1191,18 @@ class GameSimulation(
                 )
             }
 
+            is SimulationCommand.SetCompletedStoryChapters -> {
+                completedStoryChapters = command.chapters
+            }
+
+            SimulationCommand.ContinueEndlessFromVictory -> {
+                applyContinueEndlessFromVictory()
+            }
+
+            is SimulationCommand.StartNextStoryChapter -> {
+                applyStartNextStoryChapter(command.playRaidIntro)
+            }
+
             SimulationCommand.SkipRaidIntro -> {
                 applySkipRaidIntro()
             }
@@ -1230,6 +1246,10 @@ class GameSimulation(
 
             is SimulationCommand.SetReducedMotion -> {
                 applySetReducedMotion(command.enabled, command.clearedFlash)
+            }
+
+            is SimulationCommand.SetFastForward -> {
+                applySetFastForward(command.enabled)
             }
 
             is SimulationCommand.SelectUpgrade -> {
@@ -1277,17 +1297,6 @@ class GameSimulation(
                     command.dy,
                     command.dz,
                     isDown = false,
-                )
-            }
-
-            is SimulationCommand.SecondaryTapRay -> {
-                applyBattlefieldSecondaryTapRay(
-                    command.ox,
-                    command.oy,
-                    command.oz,
-                    command.dx,
-                    command.dy,
-                    command.dz,
                 )
             }
 
@@ -1347,14 +1356,6 @@ class GameSimulation(
 
             SimulationCommand.ToggleOrbitalLaserAutoSweep -> {
                 applyToggleOrbitalLaserAutoSweep()
-            }
-
-            SimulationCommand.ContinueEndlessFromVictory -> {
-                applyContinueEndlessFromVictory()
-            }
-
-            is SimulationCommand.SetCompletedStoryChapters -> {
-                completedStoryChapters = command.chapters
             }
         }
     }
@@ -1611,6 +1612,9 @@ class GameSimulation(
         overdriveTimer = 0f
         slowMoTimer = 0f
         runMutatorSeed = runRandom.nextInt(WaveMutator.entries.size)
+        runWavePlanSeed = dailyOperation?.seed?.xor(WAVE_PLAN_SEED_SALT) ?: runRandom.nextLong()
+        plannedWaveNumber = null
+        plannedWaveSpawns = emptyList()
         activeWaveMutators = emptyList()
         warheadMode = WarheadMode.THERMOBARIC
         maxHull =
@@ -2028,6 +2032,9 @@ class GameSimulation(
         defeatSource = null
         waveBannerText = null
         calloutBanner = null
+        runWavePlanSeed = runRandom.nextLong()
+        plannedWaveNumber = null
+        plannedWaveSpawns = emptyList()
 
         if (checkpoint.activePhase == GamePhase.UPGRADE_DRAFT) {
             val catalogById = (UpgradeCatalog.all + OverclockCatalog.all).associateBy { it.id }
@@ -2036,6 +2043,7 @@ class GameSimulation(
                 currentUpgradeChoices = restoredChoices
                 draftRerollsRemaining = 1
                 phase = GamePhase.UPGRADE_DRAFT
+                ensurePlannedWave(wave + 1)
                 val weatherSeq = resolveWeatherSequence()
                 val cycleIdx = ((wave - 1) / 2) % weatherSeq.size
                 applyWeatherTarget(weatherSeq[cycleIdx], instant = true)
@@ -2198,6 +2206,7 @@ class GameSimulation(
         currentUpgradeChoices = eligible.take(3)
         draftRerollsRemaining = rerolls
         phase = GamePhase.UPGRADE_DRAFT
+        ensurePlannedWave(wave + 1)
         emitHudNow()
     }
 
@@ -2314,6 +2323,9 @@ class GameSimulation(
 
     @VisibleForTesting
     internal fun pendingSpawnCountForTest(): Int = pendingSpawns.size
+
+    @VisibleForTesting
+    internal fun pendingSpawnsForTest(): List<SpawnEntry> = pendingSpawns.toList()
 
     @VisibleForTesting
     internal fun pendingEliteCountForTest(): Int = pendingSpawns.count { it.eliteTrait != null }
@@ -2769,6 +2781,12 @@ class GameSimulation(
         pointerLockedAerial = false
     }
 
+    private fun applySetFastForward(enabled: Boolean) {
+        if (fastForwardEnabled == enabled) return
+        fastForwardEnabled = enabled
+        emitHudNow()
+    }
+
     fun step(rawDt: Float) {
         val clamped = rawDt.coerceIn(0.001f, 0.05f)
 
@@ -2787,19 +2805,18 @@ class GameSimulation(
             return
         }
 
+        val slowMoActive = slowMoTimer > 0f
         val timeScale =
-            if (slowMoTimer > 0f) {
+            if (slowMoActive) {
                 slowMoTimer = (slowMoTimer - clamped).coerceAtLeast(0f)
                 0.30f
             } else {
                 1.0f
             }
-        val dt = clamped * timeScale
+        val baseDt = clamped * timeScale
 
-        worldTime += dt
         flashClockSec += clamped
         updateAtmosphere(clamped)
-        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
 
         if (reducedMotionEnabled) {
             cameraShake = 0f
@@ -2811,14 +2828,18 @@ class GameSimulation(
         siloRecoil = (siloRecoil - clamped * 4.5f).coerceAtLeast(0f)
 
         if (phase == GamePhase.TITLE) {
-            stepTitleAttract(dt)
-            updateVfx(dt)
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+            stepTitleAttract(baseDt)
+            updateVfx(baseDt)
             return
         }
 
         if (phase == GamePhase.RAID_INTRO) {
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
             stepRaidIntro(clamped)
-            updateVfx(dt)
+            updateVfx(baseDt)
             hudEmitAccumulator += clamped
             if (hudEmitAccumulator >= 0.05f) {
                 hudEmitAccumulator = 0f
@@ -2828,11 +2849,45 @@ class GameSimulation(
         }
 
         if (phase == GamePhase.GAME_OVER) {
-            updateVfx(dt)
+            worldTime += baseDt
+            weatherParticles.update(baseDt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+            updateVfx(baseDt)
             return
         }
 
         // === ACTIVE GAMEPLAY ===
+        // Wall-clock HUD banner & notice timers remain on clamped frame time for readability
+        if (waveBannerTimer > 0f) {
+            waveBannerTimer -= clamped
+            if (waveBannerTimer <= 0f) waveBannerText = null
+        }
+        if (calloutTimer > 0f) {
+            calloutTimer -= clamped
+            if (calloutTimer <= 0f) calloutBanner = null
+        }
+        if (chargingNoticeTimer > 0f) {
+            chargingNoticeTimer -= clamped
+            if (chargingNoticeTimer <= 0f) chargingNotice = null
+        }
+
+        val substeps = if (!slowMoActive && fastForwardEnabled) 2 else 1
+        for (substepIndex in 0 until substeps) {
+            if (phase != GamePhase.PLAYING) break
+            if (substepIndex > 0 && slowMoTimer > 0f) break
+            stepActiveGameplaySubstep(baseDt)
+        }
+
+        hudEmitAccumulator += clamped
+        if (hudEmitAccumulator >= 0.05f) {
+            hudEmitAccumulator = 0f
+            emitHudNow()
+        }
+    }
+
+    private fun stepActiveGameplaySubstep(dt: Float) {
+        worldTime += dt
+        weatherParticles.update(dt, worldTime, weatherPhase, selectedMap, atmosphere.dustIntensity)
+
         weaponController.step(dt)
         if (baseTransformProgress < 1f || baseUpgradePulse > 0f) {
             baseTransformProgress = (baseTransformProgress + dt * 1.45f).coerceAtMost(1f)
@@ -2855,27 +2910,15 @@ class GameSimulation(
                 showCallout("${nextPhase.shortBadge} • ${nextPhase.displayName}")
             }
         }
-        if (waveBannerTimer > 0f) {
-            waveBannerTimer -= clamped
-            if (waveBannerTimer <= 0f) waveBannerText = null
-        }
-        if (calloutTimer > 0f) {
-            calloutTimer -= clamped
-            if (calloutTimer <= 0f) calloutBanner = null
-        }
-        if (chargingNoticeTimer > 0f) {
-            chargingNoticeTimer -= clamped
-            if (chargingNoticeTimer <= 0f) chargingNotice = null
-        }
         if (comboTimer > 0f) {
-            comboTimer -= clamped
+            comboTimer -= dt
             if (comboTimer <= 0f) {
                 combo = 0
                 nextOverdriveCombo = OVERDRIVE_COMBO_STEP
             }
         }
         if (overdriveTimer > 0f) {
-            overdriveTimer = (overdriveTimer - clamped).coerceAtLeast(0f)
+            overdriveTimer = (overdriveTimer - dt).coerceAtLeast(0f)
             if (overdriveTimer == 0f) {
                 nextOverdriveCombo = combo + OVERDRIVE_COMBO_STEP
             }
@@ -2975,12 +3018,6 @@ class GameSimulation(
                 }
             }
         }
-
-        hudEmitAccumulator += clamped
-        if (hudEmitAccumulator >= 0.05f) {
-            hudEmitAccumulator = 0f
-            emitHudNow()
-        }
     }
 
     private fun stepRaidIntro(dt: Float) {
@@ -3054,21 +3091,8 @@ class GameSimulation(
         }
     }
 
-    private fun beginWave(waveNum: Int) {
-        pendingSpawns.clear()
-        pendingVolatileBlasts.clear()
-        enemyShots.clear()
-        meteors.clear()
-        meteorStormActive = false
-        spawnWaveFuelDepots()
-
-        activeWaveMutators = computeWaveMutators(waveNum)
-
-        val seq = resolveWeatherSequence()
-        dynamicWeatherIndex = ((waveNum - 1) / 2) % seq.size
-        val nextWeather = seq[dynamicWeatherIndex]
-        applyWeatherTarget(nextWeather, instant = false)
-
+    internal fun buildWaveSpawnPlan(waveNum: Int): List<SpawnEntry> {
+        val waveMutators = computeWaveMutators(waveNum)
         val isBossWave = waveNum % 5 == 0
         val opModifier = activeDailyOperation?.modifier
         val countBase = 8 + waveNum * 3
@@ -3077,7 +3101,7 @@ class GameSimulation(
         val excessBudget = (rawUnits - MAX_WAVE_SPAWN_CAP).coerceAtLeast(0)
         val aerialBias = opModifier?.aerialSpawnBias ?: 0f
 
-        val heavyBombardment = hasMutator(WaveMutator.HEAVY_BOMBARDMENT)
+        val heavyBombardment = WaveMutator.HEAVY_BOMBARDMENT in waveMutators
         val mortarThreshold = if (heavyBombardment) 0.28f else 0.16f
         val viperThreshold = if (heavyBombardment) 0.44f else 0.36f
         val ironcladThreshold = if (heavyBombardment) 0.64f else 0.58f
@@ -3086,6 +3110,8 @@ class GameSimulation(
         val ironcladBandStart = maxOf(mortarThreshold, viperBandEnd)
         val ironcladBandEnd = maxOf(ironcladThreshold, ironcladBandStart + 0.12f).coerceAtMost(0.84f)
         val ironcladBandSpan = (ironcladBandEnd - ironcladBandStart).coerceAtLeast(0f)
+
+        val waveRandom = Random(wavePlanSeedFor(waveNum))
 
         val baseEliteRate =
             if (waveNum >= 6) {
@@ -3101,14 +3127,15 @@ class GameSimulation(
             }
         val eliteIndices =
             if (targetElites > 0) {
-                (0 until totalUnits).shuffled(runRandom).take(targetElites).toSet()
+                (0 until totalUnits).shuffled(waveRandom).take(targetElites).toSet()
             } else {
                 emptySet()
             }
         val traits = EliteTrait.entries
+        val entries = ArrayList<SpawnEntry>(totalUnits + if (isBossWave) 3 else 0)
 
         for (i in 0 until totalUnits) {
-            val r = runRandom.nextFloat()
+            val r = waveRandom.nextFloat()
             val archetype =
                 when {
                     onboardingStep != null && waveNum == 1 && i < 3 -> EnemyArchetype.ARACHNID
@@ -3129,18 +3156,105 @@ class GameSimulation(
                     r < maxOf(0.85f, ironcladBandEnd + 0.12f) -> EnemyArchetype.CYBORG_TROOPER
                     else -> EnemyArchetype.ARACHNID
                 }
-            val trait = if (i in eliteIndices) traits[runRandom.nextInt(traits.size)] else null
-            pendingSpawns.addLast(SpawnEntry(archetype, trait))
+            val trait = if (i in eliteIndices) traits[waveRandom.nextInt(traits.size)] else null
+            entries.add(SpawnEntry(archetype, trait))
         }
         if (isBossWave) {
             val sectorBoss = SettlementCatalog.specFor(selectedMap).overlordArchetype
-            pendingSpawns.addLast(SpawnEntry(sectorBoss, null, isBoss = true))
+            entries.add(SpawnEntry(sectorBoss, null, isBoss = true))
             if (waveNum >= 10 || excessBudget > 0) {
                 val escortArchetypes = listOf(EnemyArchetype.IRONCLAD, EnemyArchetype.VALKYRIE_DREADNOUGHT)
                 for (escort in escortArchetypes) {
-                    pendingSpawns.addLast(SpawnEntry(escort, traits[runRandom.nextInt(traits.size)]))
+                    entries.add(SpawnEntry(escort, traits[waveRandom.nextInt(traits.size)]))
                 }
             }
+        }
+        return entries
+    }
+
+    private fun wavePlanSeedFor(waveNum: Int): Long {
+        var mixed = runWavePlanSeed xor (waveNum.toLong() * -7046029254386353131L)
+        mixed = (mixed xor (mixed ushr 30)) * -4658895280553007687L
+        mixed = (mixed xor (mixed ushr 27)) * -7723592293110705685L
+        return mixed xor (mixed ushr 31)
+    }
+
+    private fun ensurePlannedWave(waveNum: Int): List<SpawnEntry> {
+        if (plannedWaveNumber == waveNum && plannedWaveSpawns.isNotEmpty()) {
+            return plannedWaveSpawns
+        }
+        val plan = buildWaveSpawnPlan(waveNum)
+        plannedWaveNumber = waveNum
+        plannedWaveSpawns = plan
+        return plan
+    }
+
+    private fun summarizeWavePreview(
+        waveNum: Int,
+        spawns: List<SpawnEntry>,
+    ): WavePreviewSummary {
+        val countsByArchetype = LinkedHashMap<EnemyArchetype, Int>()
+        for (entry in spawns) {
+            countsByArchetype[entry.archetype] = (countsByArchetype[entry.archetype] ?: 0) + 1
+        }
+        val sortedCounts =
+            countsByArchetype.entries
+                .map { (archetype, count) -> WavePreviewEnemyCount(archetype = archetype, count = count) }
+                .sortedWith(
+                    compareByDescending<WavePreviewEnemyCount> { it.archetype.isBoss }
+                        .thenByDescending { it.archetype.threatTier }
+                        .thenByDescending { it.count }
+                        .thenBy { it.archetype.ordinal },
+                )
+        val bossEntry = spawns.firstOrNull { it.isBoss || it.archetype.isBoss }
+        val isBossWave = waveNum % 5 == 0 || bossEntry != null
+        val bossArchetype = bossEntry?.archetype ?: SettlementCatalog.specFor(selectedMap).overlordArchetype
+        return WavePreviewSummary(
+            waveNumber = waveNum,
+            enemyCounts = sortedCounts,
+            totalEnemyCount = spawns.size,
+            hasAerial = spawns.any { it.archetype.isAerial },
+            hasArmored = spawns.any { it.archetype.armorRating >= 4 },
+            isBossWave = isBossWave,
+            bossName = if (isBossWave) bossArchetype.label else null,
+        )
+    }
+
+    private fun beginWave(waveNum: Int) {
+        pendingSpawns.clear()
+        pendingVolatileBlasts.clear()
+        enemyShots.clear()
+        meteors.clear()
+        meteorStormActive = false
+        spawnWaveFuelDepots()
+
+        activeWaveMutators = computeWaveMutators(waveNum)
+
+        val seq = resolveWeatherSequence()
+        dynamicWeatherIndex = ((waveNum - 1) / 2) % seq.size
+        val nextWeather = seq[dynamicWeatherIndex]
+        applyWeatherTarget(nextWeather, instant = false)
+
+        val isBossWave = waveNum % 5 == 0
+        val opModifier = activeDailyOperation?.modifier
+        val heavyBombardment = hasMutator(WaveMutator.HEAVY_BOMBARDMENT)
+
+        val wavePlan =
+            if (plannedWaveNumber == waveNum && plannedWaveSpawns.isNotEmpty()) {
+                plannedWaveSpawns
+            } else {
+                buildWaveSpawnPlan(waveNum)
+            }
+        plannedWaveNumber = null
+        plannedWaveSpawns = emptyList()
+
+        for (entry in wavePlan) {
+            pendingSpawns.addLast(entry)
+        }
+        ensurePlannedWave(waveNum + 1)
+
+        if (isBossWave) {
+            val sectorBoss = SettlementCatalog.specFor(selectedMap).overlordArchetype
             waveBannerText = "WAVE $waveNum • ${sectorBoss.label.uppercase()}"
             soundEngine.play(SoundEffect.BOSS_ALARM, 0.95f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
@@ -4680,6 +4794,7 @@ class GameSimulation(
             }
         draftRerollsRemaining = 1
         phase = GamePhase.UPGRADE_DRAFT
+        ensurePlannedWave(wave + 1)
         pointerActive = false
         clearBufferedFire()
         if (orbitalLaserActive && orbitalLaserRemaining > 0f) {
@@ -4733,6 +4848,17 @@ class GameSimulation(
     private fun applyContinueEndlessFromVictory() {
         if (phase != GamePhase.CHAPTER_VICTORY) return
         openUpgradeDraft()
+    }
+
+    private fun applyStartNextStoryChapter(playRaidIntro: Boolean) {
+        val current = activeStoryChapter ?: return
+        val nextChapter = StoryCampaignCatalog.chapterForNumber(current.chapterNumber + 1) ?: return
+        applyStartNewRun(
+            forceOnboarding = false,
+            dailyOperation = null,
+            playRaidIntro = playRaidIntro,
+            storyChapterNumber = nextChapter.chapterNumber,
+        )
     }
 
     @VisibleForTesting
@@ -5470,6 +5596,13 @@ class GameSimulation(
                 onboarding = buildOnboardingUiState(projector),
                 activeMutators = activeWaveMutators,
                 nextWaveMutators = computeWaveMutators(wave + 1),
+                nextWavePreview =
+                    if (isActiveRunPhase() || phase == GamePhase.RAID_INTRO) {
+                        val previewWave = wave + 1
+                        summarizeWavePreview(previewWave, ensurePlannedWave(previewWave))
+                    } else {
+                        null
+                    },
                 weatherPhase = weatherPhase,
                 weaponState = weaponController.snapshot(),
                 modularBase = modularBaseState,
@@ -5508,6 +5641,7 @@ class GameSimulation(
                 strongholdTier = settlementBonuses.strongholdTier.tierNumber,
                 terraformingPercent = settlementBonuses.terraformingPercent,
                 settlementTotalUpgrades = settlementBonuses.totalUpgrades,
+                combatSpeedMultiplier = if (fastForwardEnabled) 2.0f else 1.0f,
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)
