@@ -357,6 +357,7 @@ class GameSimulation(
         internal const val RAIL_CRIT_MULT = 1.25f
         private const val OVERDRIVE_CALLOUT = "OVERDRIVE FEVER! 2x FIRE RATE & SCORE"
         internal const val MAX_WAVE_SPAWN_CAP = 48
+        private const val WAVE_PLAN_SEED_SALT = 0x57415645_504C414EL
         internal const val MAX_CONCURRENT_ENEMIES = 32
         internal const val MAX_WAVE_SPEED_BONUS = 0.35f
         internal const val MAX_WAVE_CADENCE_BONUS = 0.30f
@@ -607,7 +608,7 @@ class GameSimulation(
     private var laserCharge: Float = 35f
     private var nukeCharge: Float = 20f
 
-    private data class SpawnEntry(
+    internal data class SpawnEntry(
         val archetype: EnemyArchetype,
         val eliteTrait: EliteTrait? = null,
         val isBoss: Boolean = archetype.isBoss,
@@ -616,6 +617,9 @@ class GameSimulation(
     // Spawner & wave mutator bookkeeping
     private var nextEntityId: Int = 1
     private val pendingSpawns = ArrayDeque<SpawnEntry>()
+    private var runWavePlanSeed: Long = 0L
+    private var plannedWaveNumber: Int? = null
+    private var plannedWaveSpawns: List<SpawnEntry> = emptyList()
     private val pendingVolatileBlasts = ArrayDeque<FloatArray>()
     private var runMutatorSeed: Int = 0
     private var activeWaveMutators: List<WaveMutator> = emptyList()
@@ -1611,6 +1615,9 @@ class GameSimulation(
         overdriveTimer = 0f
         slowMoTimer = 0f
         runMutatorSeed = runRandom.nextInt(WaveMutator.entries.size)
+        runWavePlanSeed = dailyOperation?.seed?.xor(WAVE_PLAN_SEED_SALT) ?: runRandom.nextLong()
+        plannedWaveNumber = null
+        plannedWaveSpawns = emptyList()
         activeWaveMutators = emptyList()
         warheadMode = WarheadMode.THERMOBARIC
         maxHull =
@@ -2028,6 +2035,9 @@ class GameSimulation(
         defeatSource = null
         waveBannerText = null
         calloutBanner = null
+        runWavePlanSeed = runRandom.nextLong()
+        plannedWaveNumber = null
+        plannedWaveSpawns = emptyList()
 
         if (checkpoint.activePhase == GamePhase.UPGRADE_DRAFT) {
             val catalogById = (UpgradeCatalog.all + OverclockCatalog.all).associateBy { it.id }
@@ -2036,6 +2046,7 @@ class GameSimulation(
                 currentUpgradeChoices = restoredChoices
                 draftRerollsRemaining = 1
                 phase = GamePhase.UPGRADE_DRAFT
+                ensurePlannedWave(wave + 1)
                 val weatherSeq = resolveWeatherSequence()
                 val cycleIdx = ((wave - 1) / 2) % weatherSeq.size
                 applyWeatherTarget(weatherSeq[cycleIdx], instant = true)
@@ -2198,6 +2209,7 @@ class GameSimulation(
         currentUpgradeChoices = eligible.take(3)
         draftRerollsRemaining = rerolls
         phase = GamePhase.UPGRADE_DRAFT
+        ensurePlannedWave(wave + 1)
         emitHudNow()
     }
 
@@ -2314,6 +2326,9 @@ class GameSimulation(
 
     @VisibleForTesting
     internal fun pendingSpawnCountForTest(): Int = pendingSpawns.size
+
+    @VisibleForTesting
+    internal fun pendingSpawnsForTest(): List<SpawnEntry> = pendingSpawns.toList()
 
     @VisibleForTesting
     internal fun pendingEliteCountForTest(): Int = pendingSpawns.count { it.eliteTrait != null }
@@ -3054,21 +3069,8 @@ class GameSimulation(
         }
     }
 
-    private fun beginWave(waveNum: Int) {
-        pendingSpawns.clear()
-        pendingVolatileBlasts.clear()
-        enemyShots.clear()
-        meteors.clear()
-        meteorStormActive = false
-        spawnWaveFuelDepots()
-
-        activeWaveMutators = computeWaveMutators(waveNum)
-
-        val seq = resolveWeatherSequence()
-        dynamicWeatherIndex = ((waveNum - 1) / 2) % seq.size
-        val nextWeather = seq[dynamicWeatherIndex]
-        applyWeatherTarget(nextWeather, instant = false)
-
+    internal fun buildWaveSpawnPlan(waveNum: Int): List<SpawnEntry> {
+        val waveMutators = computeWaveMutators(waveNum)
         val isBossWave = waveNum % 5 == 0
         val opModifier = activeDailyOperation?.modifier
         val countBase = 8 + waveNum * 3
@@ -3077,7 +3079,7 @@ class GameSimulation(
         val excessBudget = (rawUnits - MAX_WAVE_SPAWN_CAP).coerceAtLeast(0)
         val aerialBias = opModifier?.aerialSpawnBias ?: 0f
 
-        val heavyBombardment = hasMutator(WaveMutator.HEAVY_BOMBARDMENT)
+        val heavyBombardment = WaveMutator.HEAVY_BOMBARDMENT in waveMutators
         val mortarThreshold = if (heavyBombardment) 0.28f else 0.16f
         val viperThreshold = if (heavyBombardment) 0.44f else 0.36f
         val ironcladThreshold = if (heavyBombardment) 0.64f else 0.58f
@@ -3086,6 +3088,8 @@ class GameSimulation(
         val ironcladBandStart = maxOf(mortarThreshold, viperBandEnd)
         val ironcladBandEnd = maxOf(ironcladThreshold, ironcladBandStart + 0.12f).coerceAtMost(0.84f)
         val ironcladBandSpan = (ironcladBandEnd - ironcladBandStart).coerceAtLeast(0f)
+
+        val waveRandom = Random(wavePlanSeedFor(waveNum))
 
         val baseEliteRate =
             if (waveNum >= 6) {
@@ -3101,14 +3105,15 @@ class GameSimulation(
             }
         val eliteIndices =
             if (targetElites > 0) {
-                (0 until totalUnits).shuffled(runRandom).take(targetElites).toSet()
+                (0 until totalUnits).shuffled(waveRandom).take(targetElites).toSet()
             } else {
                 emptySet()
             }
         val traits = EliteTrait.entries
+        val entries = ArrayList<SpawnEntry>(totalUnits + if (isBossWave) 3 else 0)
 
         for (i in 0 until totalUnits) {
-            val r = runRandom.nextFloat()
+            val r = waveRandom.nextFloat()
             val archetype =
                 when {
                     onboardingStep != null && waveNum == 1 && i < 3 -> EnemyArchetype.ARACHNID
@@ -3129,18 +3134,105 @@ class GameSimulation(
                     r < maxOf(0.85f, ironcladBandEnd + 0.12f) -> EnemyArchetype.CYBORG_TROOPER
                     else -> EnemyArchetype.ARACHNID
                 }
-            val trait = if (i in eliteIndices) traits[runRandom.nextInt(traits.size)] else null
-            pendingSpawns.addLast(SpawnEntry(archetype, trait))
+            val trait = if (i in eliteIndices) traits[waveRandom.nextInt(traits.size)] else null
+            entries.add(SpawnEntry(archetype, trait))
         }
         if (isBossWave) {
             val sectorBoss = SettlementCatalog.specFor(selectedMap).overlordArchetype
-            pendingSpawns.addLast(SpawnEntry(sectorBoss, null, isBoss = true))
+            entries.add(SpawnEntry(sectorBoss, null, isBoss = true))
             if (waveNum >= 10 || excessBudget > 0) {
                 val escortArchetypes = listOf(EnemyArchetype.IRONCLAD, EnemyArchetype.VALKYRIE_DREADNOUGHT)
                 for (escort in escortArchetypes) {
-                    pendingSpawns.addLast(SpawnEntry(escort, traits[runRandom.nextInt(traits.size)]))
+                    entries.add(SpawnEntry(escort, traits[waveRandom.nextInt(traits.size)]))
                 }
             }
+        }
+        return entries
+    }
+
+    private fun wavePlanSeedFor(waveNum: Int): Long {
+        var mixed = runWavePlanSeed xor (waveNum.toLong() * -7046029254386353131L)
+        mixed = (mixed xor (mixed ushr 30)) * -4658895280553007687L
+        mixed = (mixed xor (mixed ushr 27)) * -7723592293110705685L
+        return mixed xor (mixed ushr 31)
+    }
+
+    private fun ensurePlannedWave(waveNum: Int): List<SpawnEntry> {
+        if (plannedWaveNumber == waveNum && plannedWaveSpawns.isNotEmpty()) {
+            return plannedWaveSpawns
+        }
+        val plan = buildWaveSpawnPlan(waveNum)
+        plannedWaveNumber = waveNum
+        plannedWaveSpawns = plan
+        return plan
+    }
+
+    private fun summarizeWavePreview(
+        waveNum: Int,
+        spawns: List<SpawnEntry>,
+    ): WavePreviewSummary {
+        val countsByArchetype = LinkedHashMap<EnemyArchetype, Int>()
+        for (entry in spawns) {
+            countsByArchetype[entry.archetype] = (countsByArchetype[entry.archetype] ?: 0) + 1
+        }
+        val sortedCounts =
+            countsByArchetype.entries
+                .map { (archetype, count) -> WavePreviewEnemyCount(archetype = archetype, count = count) }
+                .sortedWith(
+                    compareByDescending<WavePreviewEnemyCount> { it.archetype.isBoss }
+                        .thenByDescending { it.archetype.threatTier }
+                        .thenByDescending { it.count }
+                        .thenBy { it.archetype.ordinal },
+                )
+        val bossEntry = spawns.firstOrNull { it.isBoss || it.archetype.isBoss }
+        val isBossWave = waveNum % 5 == 0 || bossEntry != null
+        val bossArchetype = bossEntry?.archetype ?: SettlementCatalog.specFor(selectedMap).overlordArchetype
+        return WavePreviewSummary(
+            waveNumber = waveNum,
+            enemyCounts = sortedCounts,
+            totalEnemyCount = spawns.size,
+            hasAerial = spawns.any { it.archetype.isAerial },
+            hasArmored = spawns.any { it.archetype.armorRating >= 4 },
+            isBossWave = isBossWave,
+            bossName = if (isBossWave) bossArchetype.label else null,
+        )
+    }
+
+    private fun beginWave(waveNum: Int) {
+        pendingSpawns.clear()
+        pendingVolatileBlasts.clear()
+        enemyShots.clear()
+        meteors.clear()
+        meteorStormActive = false
+        spawnWaveFuelDepots()
+
+        activeWaveMutators = computeWaveMutators(waveNum)
+
+        val seq = resolveWeatherSequence()
+        dynamicWeatherIndex = ((waveNum - 1) / 2) % seq.size
+        val nextWeather = seq[dynamicWeatherIndex]
+        applyWeatherTarget(nextWeather, instant = false)
+
+        val isBossWave = waveNum % 5 == 0
+        val opModifier = activeDailyOperation?.modifier
+        val heavyBombardment = hasMutator(WaveMutator.HEAVY_BOMBARDMENT)
+
+        val wavePlan =
+            if (plannedWaveNumber == waveNum && plannedWaveSpawns.isNotEmpty()) {
+                plannedWaveSpawns
+            } else {
+                buildWaveSpawnPlan(waveNum)
+            }
+        plannedWaveNumber = null
+        plannedWaveSpawns = emptyList()
+
+        for (entry in wavePlan) {
+            pendingSpawns.addLast(entry)
+        }
+        ensurePlannedWave(waveNum + 1)
+
+        if (isBossWave) {
+            val sectorBoss = SettlementCatalog.specFor(selectedMap).overlordArchetype
             waveBannerText = "WAVE $waveNum • ${sectorBoss.label.uppercase()}"
             soundEngine.play(SoundEffect.BOSS_ALARM, 0.95f, 0.02f)
             soundEngine.triggerHaptic(HapticEvent.SHIELD_HIT)
@@ -4680,6 +4772,7 @@ class GameSimulation(
             }
         draftRerollsRemaining = 1
         phase = GamePhase.UPGRADE_DRAFT
+        ensurePlannedWave(wave + 1)
         pointerActive = false
         clearBufferedFire()
         if (orbitalLaserActive && orbitalLaserRemaining > 0f) {
@@ -5470,6 +5563,13 @@ class GameSimulation(
                 onboarding = buildOnboardingUiState(projector),
                 activeMutators = activeWaveMutators,
                 nextWaveMutators = computeWaveMutators(wave + 1),
+                nextWavePreview =
+                    if (isActiveRunPhase() || phase == GamePhase.RAID_INTRO) {
+                        val previewWave = wave + 1
+                        summarizeWavePreview(previewWave, ensurePlannedWave(previewWave))
+                    } else {
+                        null
+                    },
                 weatherPhase = weatherPhase,
                 weaponState = weaponController.snapshot(),
                 modularBase = modularBaseState,

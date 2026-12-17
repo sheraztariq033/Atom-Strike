@@ -1042,7 +1042,7 @@ class GameViewModel internal constructor(
         }
         _pendingRunLaunch.value = null
         _activeModal.value = ActiveModal.NONE
-        if (closingModal != ActiveModal.SETTINGS) {
+        if (closingModal != ActiveModal.SETTINGS && (closingModal == ActiveModal.ARMORY || hudState.value.phase == GamePhase.TITLE)) {
             // Restore persisted skin, ship, and map in case user previewed another item or chapter
             val profile = careerProfile.value
             val savedSkin = SiloSkin.entries.firstOrNull { it.name == profile.selectedSkinName } ?: SiloSkin.DESERT_VANGUARD

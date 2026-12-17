@@ -541,30 +541,38 @@ internal fun AtomStrikeScreen(
                         reducedFlashAndShake = profile.reducedFlashAndShake,
                     )
                     if (route.phase == GamePhase.PAUSED) {
-                        PauseOverlayHost(
-                            hudStateFlow = viewModel.hudState,
-                            sfxEnabled = profile.sfxEnabled,
-                            sfxVolume = profile.sfxVolume,
-                            hapticsEnabled = profile.hapticsEnabled,
-                            reducedFlashAndShake = profile.reducedFlashAndShake,
-                            reducedMotionEnabled = isReducedMotion,
-                            systemReducedMotion = systemReducedMotion,
-                            joystickControlEnabled = profile.joystickControlEnabled,
-                            pendingAction = pauseConfirmAction,
-                            onPendingActionChange = { pauseConfirmAction = it },
-                            onToggleSfx = viewModel::toggleSfx,
-                            onSfxVolumeChange = viewModel::previewSfxVolume,
-                            onSfxVolumeChangeFinished = viewModel::setSfxVolume,
-                            onToggleHaptics = viewModel::toggleHaptics,
-                            onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
-                            onToggleReducedMotion = viewModel::toggleReducedMotion,
-                            onToggleJoystickControl = viewModel::toggleJoystickControl,
-                            onResume = viewModel::togglePause,
-                            onRestart = viewModel::restartCurrentRun,
-                            onReturnMenu = viewModel::returnToMenu,
-                            onReplayTraining = viewModel::replayTraining,
-                            onOpenSettings = viewModel::openSettings,
-                        )
+                        if (activeModal == ActiveModal.CODEX) {
+                            CodexOverlay(
+                                onClose = viewModel::closeModal,
+                                onReplayTraining = viewModel::replayTraining,
+                            )
+                        } else {
+                            PauseOverlayHost(
+                                hudStateFlow = viewModel.hudState,
+                                sfxEnabled = profile.sfxEnabled,
+                                sfxVolume = profile.sfxVolume,
+                                hapticsEnabled = profile.hapticsEnabled,
+                                reducedFlashAndShake = profile.reducedFlashAndShake,
+                                reducedMotionEnabled = isReducedMotion,
+                                systemReducedMotion = systemReducedMotion,
+                                joystickControlEnabled = profile.joystickControlEnabled,
+                                pendingAction = pauseConfirmAction,
+                                onPendingActionChange = { pauseConfirmAction = it },
+                                onToggleSfx = viewModel::toggleSfx,
+                                onSfxVolumeChange = viewModel::previewSfxVolume,
+                                onSfxVolumeChangeFinished = viewModel::setSfxVolume,
+                                onToggleHaptics = viewModel::toggleHaptics,
+                                onToggleReducedFlashAndShake = viewModel::toggleReducedFlashAndShake,
+                                onToggleReducedMotion = viewModel::toggleReducedMotion,
+                                onToggleJoystickControl = viewModel::toggleJoystickControl,
+                                onOpenCodex = viewModel::openCodex,
+                                onResume = viewModel::togglePause,
+                                onRestart = viewModel::restartCurrentRun,
+                                onReturnMenu = viewModel::returnToMenu,
+                                onReplayTraining = viewModel::replayTraining,
+                                onOpenSettings = viewModel::openSettings,
+                            )
+                        }
                         if (activeModal == ActiveModal.SETTINGS) {
                             SettingsOverlay(
                                 sfxEnabled = profile.sfxEnabled,
@@ -1144,6 +1152,7 @@ private fun PauseOverlayHost(
     onToggleReducedFlashAndShake: () -> Unit,
     onToggleReducedMotion: () -> Unit,
     onToggleJoystickControl: () -> Unit,
+    onOpenCodex: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onReturnMenu: () -> Unit,
@@ -1170,6 +1179,7 @@ private fun PauseOverlayHost(
             hud.activeUpgrades.entries
                 .filter { (id, _) -> OverclockCatalog.all.any { it.id == id } }
                 .sumOf { it.value },
+        activeUpgrades = hud.activeUpgrades,
         pendingAction = pendingAction,
         onPendingActionChange = onPendingActionChange,
         onToggleSfx = onToggleSfx,
@@ -1179,6 +1189,7 @@ private fun PauseOverlayHost(
         onToggleReducedFlashAndShake = onToggleReducedFlashAndShake,
         onToggleReducedMotion = onToggleReducedMotion,
         onToggleJoystickControl = onToggleJoystickControl,
+        onOpenCodex = onOpenCodex,
         onResume = onResume,
         onRestart = onRestart,
         onReturnMenu = onReturnMenu,
