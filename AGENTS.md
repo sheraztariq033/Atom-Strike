@@ -6,10 +6,11 @@ Instructions for contributors and coding agents working in the **Atom Strike** A
 
 - Single-module Android application (`:app`) configured in `settings.gradle.kts` and `app/build.gradle.kts`.
 - Uses JDK 21 and Gradle 9.3.1 (via `./gradlew`).
+- Firebase Cloud Functions monetization backend in `functions/` (`nodejs22` runtime configured in `firebase.json`), handling Play Billing receipt verification, RTDN refunds, AdMob SSV callbacks, and Atom Core spending.
 
 ## Local Verification Commands
 
-Run the same Gradle checks that GitHub Actions executes in `.github/workflows/build-apk.yml` before opening or updating a pull request:
+Run the same Gradle and Cloud Functions checks that GitHub Actions executes in `.github/workflows/build-apk.yml` before opening or updating a pull request:
 
 ### 1. Kotlin Formatting & Style Enforcement (Spotless)
 
@@ -63,6 +64,16 @@ Lint reports are written to `app/build/reports/lint-results-debug.html` and `app
 > ```
 
 If `gradle/wrapper/gradle-wrapper.jar` is unavailable in an environment, substitute `gradle` (version 9.3.1) in place of `./gradlew`.
+
+### 5. Cloud Functions Unit Tests
+
+Requires Node.js 22 (matching `firebase.json` and CI). The unit tests use only Node.js built-in modules, so no `npm install` is required:
+
+```bash
+cd functions && npm test
+```
+
+(Equivalently, run `npm --prefix functions test` from the repository root.)
 
 ## Git Hooks
 

@@ -1,10 +1,12 @@
 package com.example.game
 
+import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 class RayPickingMathTest {
@@ -216,5 +218,178 @@ class RayPickingMathTest {
         assertEquals(0f, ray[3], 0.001f)
         assertEquals(0f, ray[4], 0.001f)
         assertEquals(1f, ray[5], 0.001f)
+    }
+
+    @Test
+    fun `predictAerialEnemyIntercept is bit-identical to inner-loop height queries across states and maps`() {
+        val prevMap = TerrainHeightfield.activeMap
+        val prevSeed = TerrainHeightfield.activeSeed
+        try {
+            val maps = BattleMap.entries.filter { it.isCity }
+            val seeds = longArrayOf(TerrainHeightfield.DEFAULT_SEED, 0x2468ACL, 0xCAFE42L)
+            val warheads = listOf(WarheadKind.STANDARD, WarheadKind.CRYO, WarheadKind.RAIL)
+            val actual = FloatArray(3)
+            val expected = FloatArray(3)
+
+            for (map in maps) {
+                for (seed in seeds) {
+                    TerrainHeightfield.activeMap = map
+                    TerrainHeightfield.activeSeed = seed
+
+                    val groundY = TerrainHeightfield.getHeight(-8.5f, -31.0f)
+                    val enemies =
+                        listOf(
+                            // Free-moving Viper
+                            EnemyUnit(
+                                id = 11,
+                                archetype = EnemyArchetype.VIPER,
+                                x = -8.5f,
+                                y = groundY + 6.2f,
+                                z = -31.0f,
+                                groundY = groundY,
+                                hp = 52f,
+                                maxHp = 52f,
+                                strafeSign = 1f,
+                            ),
+                            // Frozen Viper
+                            EnemyUnit(
+                                id = 12,
+                                archetype = EnemyArchetype.VIPER,
+                                x = 9.2f,
+                                y = groundY + 6.0f,
+                                z = -19.5f,
+                                groundY = groundY,
+                                hp = 52f,
+                                maxHp = 52f,
+                                freezeTimer = 0.35f,
+                                strafeSign = -1f,
+                            ),
+                            // Partially stunned Viper (unstuns mid-flight)
+                            EnemyUnit(
+                                id = 13,
+                                archetype = EnemyArchetype.VIPER,
+                                x = 3.4f,
+                                y = groundY + 6.8f,
+                                z = -26.0f,
+                                groundY = groundY,
+                                hp = 52f,
+                                maxHp = 52f,
+                                stunTimer = 0.25f,
+                                strafeSign = 1f,
+                            ),
+                            // Fully stunned Viper
+                            EnemyUnit(
+                                id = 14,
+                                archetype = EnemyArchetype.VIPER,
+                                x = -2.0f,
+                                y = groundY + 7.1f,
+                                z = -44.0f,
+                                groundY = groundY,
+                                hp = 52f,
+                                maxHp = 52f,
+                                stunTimer = 3.0f,
+                                strafeSign = -1f,
+                            ),
+                        )
+
+                    for (enemy in enemies) {
+                        for (kind in warheads) {
+                            RayPickingMath.predictAerialEnemyIntercept(
+                                enemy = enemy,
+                                worldTime = 4.25f,
+                                difficultySpeedMultiplier = 1.15f,
+                                siloX = TerrainHeightfield.SILO_X,
+                                siloZ = TerrainHeightfield.SILO_Z - 0.4f,
+                                kind = kind,
+                                outPos = actual,
+                            )
+                            referencePredictAerialEnemyIntercept(
+                                enemy = enemy,
+                                worldTime = 4.25f,
+                                difficultySpeedMultiplier = 1.15f,
+                                siloX = TerrainHeightfield.SILO_X,
+                                siloZ = TerrainHeightfield.SILO_Z - 0.4f,
+                                kind = kind,
+                                outPos = expected,
+                            )
+                            for (i in 0..2) {
+                                assertEquals(
+                                    "Intercept[$i] mismatch for map=$map seed=$seed id=${enemy.id} kind=$kind",
+                                    expected[i].toRawBits(),
+                                    actual[i].toRawBits(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            TerrainHeightfield.activeMap = prevMap
+            TerrainHeightfield.activeSeed = prevSeed
+        }
+    }
+
+    private fun referencePredictAerialEnemyIntercept(
+        enemy: EnemyUnit,
+        worldTime: Float,
+        difficultySpeedMultiplier: Float,
+        siloX: Float,
+        siloZ: Float,
+        kind: WarheadKind,
+        outPos: FloatArray,
+    ) {
+        var targetX = enemy.x
+        var targetY = enemy.y
+        var targetZ = enemy.z
+
+        repeat(2) {
+            val flightDuration = RayPickingMath.computeMissileDuration(siloX, siloZ, targetX, targetZ, kind)
+            var simX = enemy.x
+            var simY = enemy.y
+            var simZ = enemy.z
+            var simTime = worldTime
+            var stunRem = enemy.stunTimer
+            var freezeRem = enemy.freezeTimer
+
+            val steps = 4
+            val stepDt = flightDuration / steps
+            var moved = false
+
+            for (s in 0 until steps) {
+                simTime += stepDt
+                if (freezeRem > 0f) {
+                    freezeRem = (freezeRem - stepDt).coerceAtLeast(0f)
+                }
+                if (stunRem > 0f) {
+                    stunRem -= stepDt
+                    continue
+                }
+                moved = true
+                val slowMult = if (freezeRem > 0f) 0.35f else 1.0f
+                val dx = TerrainHeightfield.SILO_X - simX
+                val dz = TerrainHeightfield.SILO_Z - simZ
+                val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
+                val speed = enemy.archetype.speed * difficultySpeedMultiplier * slowMult
+                val strafe = sin(simTime * 1.8f + enemy.id) * 4.5f * enemy.strafeSign
+                val dirX = dx / dist
+                val dirZ = dz / dist
+                val moveZ = if (dist > enemy.archetype.attackRange) speed else 0.8f
+
+                simX =
+                    (simX + (dirX * moveZ + strafe * 0.4f) * stepDt)
+                        .coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+                simZ += dirZ * moveZ * stepDt
+                val gY = TerrainHeightfield.getHeight(simX, simZ)
+                simY = gY + 5.8f + sin(simTime * 3.1f + enemy.id) * 0.8f
+            }
+
+            targetX = simX
+            targetY = if (moved) simY else enemy.y
+            targetZ = simZ
+        }
+
+        outPos[0] = targetX
+        outPos[1] = targetY
+        outPos[2] = targetZ
     }
 }
