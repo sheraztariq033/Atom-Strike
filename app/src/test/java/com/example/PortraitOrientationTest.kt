@@ -15,18 +15,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
+import com.example.data.ContractMetricType
+import com.example.data.DailyContractRecord
+import com.example.data.DailyOpModifier
+import com.example.data.DailyOperationRecord
 import com.example.data.DefenseShip
 import com.example.data.DifficultyMode
+import com.example.data.EnemyArchetype
 import com.example.data.HighScoreRecord
+import com.example.data.MilestoneBadge
 import com.example.data.SiloSkin
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
@@ -34,16 +41,22 @@ import com.example.data.UpgradeId
 import com.example.game.DefeatSource
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.monetization.CloudSyncStatus
+import com.example.monetization.MonetizationUiState
 import com.example.ui.CodexOverlay
+import com.example.ui.DailyOpsOverlay
 import com.example.ui.GameOverOverlay
 import com.example.ui.HangarOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
+import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
+import com.example.ui.isPortraitLayout
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +69,7 @@ import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w844dp-h390dp-land-xxhdpi")
+@Config(sdk = [36], qualifiers = "w390dp-h844dp-port-xxhdpi")
 class PortraitOrientationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -83,17 +96,18 @@ class PortraitOrientationTest {
     }
 
     @Test
-    fun orientationForPhase_locksLandscapeAcrossAllPhases() {
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.TITLE))
+    fun orientationForPhase_unlocksPortraitForNonCombatAndLocksLandscapeForCombat() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.TITLE))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.RAID_INTRO))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.PLAYING))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.PAUSED))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.UPGRADE_DRAFT))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.GAME_OVER))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.PAUSED))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.UPGRADE_DRAFT))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.CHAPTER_VICTORY))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.GAME_OVER))
     }
 
     @Test
-    fun syncPhaseOrientation_keepsActivityLockedToLandscapeAcrossPhases() {
+    fun syncPhaseOrientation_updatesRequestedOrientationAcrossPhaseTransitions() {
         var phase by mutableStateOf(GamePhase.TITLE)
 
         composeRule.setContent {
@@ -102,7 +116,7 @@ class PortraitOrientationTest {
 
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
             composeRule.activity.requestedOrientation,
         )
 
@@ -123,30 +137,58 @@ class PortraitOrientationTest {
         phase = GamePhase.PAUSED
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
             composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.UPGRADE_DRAFT
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
+            composeRule.activity.requestedOrientation,
+        )
+
+        phase = GamePhase.CHAPTER_VICTORY
+        composeRule.waitForIdle()
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
             composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.GAME_OVER
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
             composeRule.activity.requestedOrientation,
         )
 
         phase = GamePhase.TITLE
         composeRule.waitForIdle()
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
             composeRule.activity.requestedOrientation,
         )
+    }
+
+    @Test
+    fun isPortraitLayout_returnsTrueInPortraitConfiguration() {
+        var detectedPortrait = false
+        composeRule.setContent {
+            detectedPortrait = isPortraitLayout()
+        }
+        composeRule.waitForIdle()
+        assertTrue(detectedPortrait)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun isPortraitLayout_returnsFalseInLandscapeConfiguration() {
+        var detectedPortrait = true
+        composeRule.setContent {
+            detectedPortrait = isPortraitLayout()
+        }
+        composeRule.waitForIdle()
+        assertFalse(detectedPortrait)
     }
 
     @Test
@@ -313,8 +355,21 @@ class PortraitOrientationTest {
 
         composeRule.onNodeWithText("TACTICAL FIELD INTEL").assertIsDisplayed()
         composeRule.onNodeWithText("HOSTILES", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_detail_card").assertIsDisplayed()
+        val secondEnemy = EnemyArchetype.entries.first { it != EnemyArchetype.CYBORG_TROOPER }
+        composeRule
+            .onNodeWithTag("enemy_gallery_tile_${secondEnemy.name}")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText(secondEnemy.label.uppercase()).assertIsDisplayed()
         composeRule.onNodeWithText("ARSENAL", substring = true).assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("codex_close_button").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag("codex_close_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         assertTrue(closed)
     }
 
@@ -527,5 +582,208 @@ class PortraitOrientationTest {
         assertTrue(restarted)
         assertTrue(openedArmory)
         assertTrue(returnedMenu)
+    }
+
+    @Test
+    fun shopOverlay_rendersInPortrait_with48dpTargetsAndVerticalCatalog() {
+        var purchasedProductId: String? = null
+        var closed = false
+        val state =
+            MonetizationUiState(
+                initialized = true,
+                isOnline = true,
+                isSignedIn = true,
+                uid = "pilot-1",
+                pilotDisplayName = "PILOT ACCOUNT",
+                syncStatus = CloudSyncStatus.CLOUD_SYNCED,
+                atomCores = 3400,
+                removeAdsOwned = false,
+                ownedSkins = emptySet(),
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                ShopOverlay(
+                    state = state,
+                    profile = CareerProfile(),
+                    onSignInOrSync = {},
+                    onPurchaseProduct = { purchasedProductId = it },
+                    onEquipSkin = {},
+                    onDismissStatus = {},
+                    onClose = { closed = true },
+                )
+            }
+        }
+
+        maybeCaptureScreenshot("portrait_shop.png")
+
+        composeRule.onNodeWithText("LIVE SUPPLY SHOP").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_cloud_sync_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_atom_cores_pill").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("shop_sign_in_sync_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule
+            .onNodeWithTag("shop_close_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        composeRule
+            .onNodeWithTag("shop_hero_buy_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Switch tabs and verify stacked catalog card action
+        composeRule
+            .onNodeWithTag("shop_tab_silo_skins")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule
+            .onNodeWithTag("shop_buy_skin_aegis_cobalt")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(SiloSkin.ARCTIC_AEGIS.name, purchasedProductId)
+
+        composeRule.onNodeWithTag("shop_close_button").performClick()
+        assertTrue(closed)
+    }
+
+    @Test
+    fun dailyOpsOverlay_rendersInPortrait_withStackedLayoutAnd48dpTargets() {
+        val epochDay = 20_555L
+        val profile =
+            CareerProfile(
+                alloyBalance = 1_250,
+                currentStreak = 3,
+                bestStreak = 5,
+                lastStreakEpochDay = epochDay - 1L,
+                lastStreakRewardClaimedEpochDay = epochDay - 1L,
+                unlockedBadges = MilestoneBadge.CONTRACT_HUNTER.name,
+            )
+        val contracts =
+            listOf(
+                DailyContractRecord(
+                    id = "${epochDay}_0",
+                    epochDay = epochDay,
+                    slotIndex = 0,
+                    templateId = "INTERCEPT_HOSTILES",
+                    title = "INTERCEPT 120 HOSTILES",
+                    metricType = ContractMetricType.KILLS.name,
+                    targetMapName = null,
+                    targetValue = 120,
+                    progress = 120,
+                    rewardCredits = 100,
+                    isClaimed = false,
+                ),
+                DailyContractRecord(
+                    id = "${epochDay}_1",
+                    epochDay = epochDay,
+                    slotIndex = 1,
+                    templateId = "SURVIVE_WAVE_MAP",
+                    title = "SURVIVE TO WAVE 6 IN NEO-TOKYO BAY",
+                    metricType = ContractMetricType.MAP_WAVE_REACHED.name,
+                    targetMapName = BattleMap.TOKYO.name,
+                    targetValue = 6,
+                    progress = 4,
+                    rewardCredits = 150,
+                    isClaimed = false,
+                ),
+                DailyContractRecord(
+                    id = "${epochDay}_2",
+                    epochDay = epochDay,
+                    slotIndex = 2,
+                    templateId = "DEFEAT_BOSSES",
+                    title = "DEFEAT 2 BOSS UNITS",
+                    metricType = ContractMetricType.BOSSES_DEFEATED.name,
+                    targetMapName = null,
+                    targetValue = 2,
+                    progress = 0,
+                    rewardCredits = 200,
+                    isClaimed = false,
+                ),
+            )
+        val operation =
+            DailyOperationRecord(
+                epochDay = epochDay,
+                codeName = "OPERATION IRON SKY",
+                seed = 2026121401L,
+                seedDisplayCode = "20261214",
+                mapName = BattleMap.TOKYO.name,
+                difficultyName = DifficultyMode.HARDCORE.name,
+                modifierId = DailyOpModifier.HEAVY_ARMOR_SURGE.name,
+                modifierLabel = DailyOpModifier.HEAVY_ARMOR_SURGE.displayName,
+                scoreBonusPercent = DailyOpModifier.HEAVY_ARMOR_SURGE.scoreBonusPercent,
+                rewardCredits = 250,
+                bestScore = 42_800,
+                bestWave = 5,
+                attempts = 2,
+                isCompleted = false,
+                completionRewardClaimed = false,
+            )
+
+        var streakClaimed = false
+        var claimedContractId: String? = null
+        var launchedDailyOp = false
+        var closed = false
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                DailyOpsOverlay(
+                    profile = profile,
+                    todayEpochDay = epochDay,
+                    contracts = contracts,
+                    operation = operation,
+                    reducedMotionEnabled = false,
+                    countdownOverride = "07:42:18",
+                    onClaimStreak = { streakClaimed = true },
+                    onClaimContract = { claimedContractId = it },
+                    onLaunchDailyOp = { launchedDailyOp = true },
+                    onClose = { closed = true },
+                )
+            }
+        }
+
+        maybeCaptureScreenshot("portrait_daily_ops.png")
+
+        composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
+        composeRule.onNodeWithTag("daily_ops_alloy_pill").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("daily_ops_close_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+
+        composeRule
+            .onNodeWithTag("daily_ops_claim_streak_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(streakClaimed)
+
+        composeRule
+            .onNodeWithTag("daily_ops_claim_contract_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("${epochDay}_0", claimedContractId)
+
+        composeRule
+            .onNodeWithTag("daily_ops_launch_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(launchedDailyOp)
+
+        composeRule.onNodeWithTag("daily_ops_close_button").performClick()
+        assertTrue(closed)
     }
 }

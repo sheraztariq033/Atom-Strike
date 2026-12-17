@@ -117,7 +117,9 @@ fun ShopOverlay(
 ) {
     var activeTab by remember { mutableStateOf(ShopTab.BUNDLES) }
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val isPortrait = isPortraitLayout()
     val expandedFontScale = isExpandedFontScale()
+    val compactVerticalLayout = isPortrait || expandedFontScale
 
     val heroOwned =
         state.removeAdsOwned &&
@@ -138,7 +140,7 @@ fun ShopOverlay(
         dismissOnBackPress = true,
         dismissOnClickOutside = true,
         scrimColor = ObsidianBackdrop.copy(alpha = 0.84f),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = if (isPortrait) 10.dp else 16.dp, vertical = 10.dp),
         testTag = "shop_overlay_root",
     ) {
         Surface(
@@ -156,6 +158,7 @@ fun ShopOverlay(
                 ShopHeaderBar(
                     state = state,
                     formattedCores = fmt.format(state.atomCores),
+                    isPortrait = isPortrait,
                     onSignInOrSync = onSignInOrSync,
                     onRestorePurchases = onRestorePurchases,
                     onClose = onClose,
@@ -277,7 +280,7 @@ fun ShopOverlay(
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .padding(horizontal = if (isPortrait) 12.dp else 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (expandedFontScale) {
@@ -288,6 +291,7 @@ fun ShopOverlay(
                         hero = state.catalog.heroOffer,
                         isOwned = heroOwned,
                         isBusy = state.isBusy,
+                        isPortrait = isPortrait,
                         nowEpochMsProvider = nowEpochMsProvider,
                         onBuy = { onPurchaseProduct(state.catalog.heroOffer.productId) },
                     )
@@ -297,6 +301,7 @@ fun ShopOverlay(
                         bonusDraftRerolls = state.bonusDraftRerolls,
                         removeAdsOwned = state.removeAdsOwned,
                         ownedSkinsCount = state.ownedSkins.size,
+                        isPortrait = isPortrait,
                     )
 
                     // 3-Tab Selector Row + Truthful Cloud Trust Indicator
@@ -381,7 +386,7 @@ fun ShopOverlay(
                             )
                         }
 
-                        if (expandedFontScale) {
+                        if (compactVerticalLayout) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -422,11 +427,13 @@ fun ShopOverlay(
 private fun ShopHeaderBar(
     state: MonetizationUiState,
     formattedCores: String,
+    isPortrait: Boolean,
     onSignInOrSync: () -> Unit,
     onRestorePurchases: () -> Unit,
     onClose: () -> Unit,
 ) {
     val expandedFontScale = isExpandedFontScale()
+    val stackedHeader = isPortrait || expandedFontScale
     val (pillLabel, pillColor, pillIcon) =
         when (state.syncStatus) {
             CloudSyncStatus.CLOUD_SYNCED -> {
@@ -624,13 +631,13 @@ private fun ShopHeaderBar(
         }
     }
 
-    if (expandedFontScale) {
+    if (stackedHeader) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .background(ShopModalSurface)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = if (isPortrait) 12.dp else 18.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -638,11 +645,10 @@ private fun ShopHeaderBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                OverlayHeading(
                     text = stringResource(R.string.shop_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = HudTextPrimary,
-                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -676,12 +682,10 @@ private fun ShopHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Text(
+                OverlayHeading(
                     text = stringResource(R.string.shop_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = HudTextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
                 )
                 cloudSyncPill()
             }
@@ -769,12 +773,90 @@ private fun ShopTrustIndicatorBadge(syncStatus: CloudSyncStatus) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveEntitlementsStrip(
     bonusDraftRerolls: Int,
     removeAdsOwned: Boolean,
     ownedSkinsCount: Int,
+    isPortrait: Boolean = false,
 ) {
+    val rerollsItem: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.testTag("shop_entitlement_rerolls"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.shop_entitlement_rerolls_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextSecondary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.shop_entitlement_rerolls_value, bonusDraftRerolls),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (bonusDraftRerolls > 0) ShopAmberPrimary else HudTextMuted,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+    val removeAdsItem: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.testTag("shop_entitlement_remove_ads"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (removeAdsOwned) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = SupplyEmerald,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.shop_entitlement_remove_ads_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextSecondary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text =
+                    stringResource(
+                        if (removeAdsOwned) {
+                            R.string.shop_entitlement_remove_ads_verified
+                        } else {
+                            R.string.shop_entitlement_remove_ads_inactive
+                        },
+                    ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (removeAdsOwned) SupplyEmerald else HudTextMuted,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+    val skinsItem: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.testTag("shop_entitlement_skins"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.shop_entitlement_skins_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = HudTextSecondary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.shop_entitlement_skins_value, ownedSkinsCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (ownedSkinsCount > 0) AegisCyan else HudTextMuted,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+
     Surface(
         modifier =
             Modifier
@@ -784,100 +866,49 @@ private fun ActiveEntitlementsStrip(
         shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, WarmCarbonBorder.copy(alpha = 0.65f)),
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.testTag("shop_entitlement_rerolls"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.shop_entitlement_rerolls_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = HudTextSecondary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.shop_entitlement_rerolls_value, bonusDraftRerolls),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (bonusDraftRerolls > 0) ShopAmberPrimary else HudTextMuted,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Box(
+        if (isPortrait) {
+            FlowRow(
                 modifier =
                     Modifier
-                        .width(1.dp)
-                        .height(14.dp)
-                        .background(WarmCarbonBorder.copy(alpha = 0.55f)),
-            )
-
-            Row(
-                modifier = Modifier.testTag("shop_entitlement_remove_ads"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (removeAdsOwned) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = SupplyEmerald,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.shop_entitlement_remove_ads_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = HudTextSecondary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            if (removeAdsOwned) {
-                                R.string.shop_entitlement_remove_ads_verified
-                            } else {
-                                R.string.shop_entitlement_remove_ads_inactive
-                            },
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (removeAdsOwned) SupplyEmerald else HudTextMuted,
-                    fontWeight = FontWeight.Bold,
-                )
+                rerollsItem()
+                removeAdsItem()
+                skinsItem()
             }
-
-            Box(
+        } else {
+            Row(
                 modifier =
                     Modifier
-                        .width(1.dp)
-                        .height(14.dp)
-                        .background(WarmCarbonBorder.copy(alpha = 0.55f)),
-            )
-
-            Row(
-                modifier = Modifier.testTag("shop_entitlement_skins"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.shop_entitlement_skins_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = HudTextSecondary,
-                    fontWeight = FontWeight.SemiBold,
+                rerollsItem()
+
+                Box(
+                    modifier =
+                        Modifier
+                            .width(1.dp)
+                            .height(14.dp)
+                            .background(WarmCarbonBorder.copy(alpha = 0.55f)),
                 )
-                Text(
-                    text = stringResource(R.string.shop_entitlement_skins_value, ownedSkinsCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (ownedSkinsCount > 0) AegisCyan else HudTextMuted,
-                    fontWeight = FontWeight.Bold,
+
+                removeAdsItem()
+
+                Box(
+                    modifier =
+                        Modifier
+                            .width(1.dp)
+                            .height(14.dp)
+                            .background(WarmCarbonBorder.copy(alpha = 0.55f)),
                 )
+
+                skinsItem()
             }
         }
     }
@@ -902,6 +933,7 @@ private fun TimedHeroOfferStrip(
     hero: HeroOfferConfig,
     isOwned: Boolean,
     isBusy: Boolean,
+    isPortrait: Boolean = false,
     nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     onBuy: () -> Unit,
 ) {
@@ -1039,9 +1071,9 @@ private fun TimedHeroOfferStrip(
                         0.0f to ShopAmberCta.copy(alpha = 0.16f),
                         0.45f to Color.Transparent,
                     ),
-                ).padding(horizontal = 18.dp, vertical = 14.dp)
+                ).padding(horizontal = if (isPortrait) 14.dp else 18.dp, vertical = 14.dp)
 
-        if (expandedFontScale) {
+        if (isPortrait || expandedFontScale) {
             Column(
                 modifier = stripBackground,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
