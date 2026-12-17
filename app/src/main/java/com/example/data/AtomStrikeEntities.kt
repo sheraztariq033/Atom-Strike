@@ -3,6 +3,7 @@ package com.example.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.game.GamePhase
+import com.example.game.TerrainHeightfield
 
 @Entity(tableName = "high_scores")
 data class HighScoreRecord(
@@ -57,6 +58,7 @@ data class CareerProfile(
     val unlockedBadges: String = "",
     val highestStoryChapterUnlocked: Int = 1,
     val completedStoryChaptersCsv: String = "",
+    val joystickControlEnabled: Boolean = false,
 ) {
     fun completedStoryChapters(): Set<Int> =
         completedStoryChaptersCsv
@@ -171,6 +173,11 @@ data class SavedRunCheckpoint(
     val activePhaseName: String,
     val pendingUpgradeChoicesEncoded: String,
     val savedAtMs: Long = System.currentTimeMillis(),
+    val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
+    val selectedShipName: String = DefenseShip.VANGUARD_SILO.name,
+    val storyChapterNumber: Int? = null,
+    val storyChapterAwarded: Boolean = false,
+    val dailyOpEpochDay: Long? = null,
 )
 
 @Entity(tableName = "daily_contracts")
@@ -233,9 +240,16 @@ data class RunCheckpoint(
     val activePhase: GamePhase,
     val pendingUpgradeChoices: List<UpgradeId>,
     val savedAtMs: Long = System.currentTimeMillis(),
+    val activeSeed: Long = TerrainHeightfield.DEFAULT_SEED,
     val selectedShip: DefenseShip = DefenseShip.VANGUARD_SILO,
     val storyChapterNumber: Int? = null,
+    val activeStoryChapter: StoryChapter? = storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) },
+    val storyChapterAwarded: Boolean = false,
     val dailyOperationEpochDay: Long? = null,
+    val activeDailyOperation: DailyOperationConfig? =
+        dailyOperationEpochDay?.let { epochDay ->
+            DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+        },
     val combo: Int = 0,
     val peakCombo: Int = 0,
     val comboTimer: Float = 0f,
@@ -293,15 +307,31 @@ object RunCheckpointCodec {
             activePhaseName = checkpoint.activePhase.name,
             pendingUpgradeChoicesEncoded = pendingChoicesWithContext,
             savedAtMs = checkpoint.savedAtMs,
+            activeSeed = checkpoint.activeSeed,
+            selectedShipName = checkpoint.selectedShip.name,
+            storyChapterNumber = checkpoint.activeStoryChapter?.chapterNumber ?: checkpoint.storyChapterNumber,
+            storyChapterAwarded = checkpoint.storyChapterAwarded,
+            dailyOpEpochDay = checkpoint.activeDailyOperation?.epochDay ?: checkpoint.dailyOperationEpochDay,
         )
     }
 
     fun fromEntityOrNull(entity: SavedRunCheckpoint): RunCheckpoint? {
-        val map = BattleMap.entries.firstOrNull { it.name == entity.mapName } ?: return null
+        val map = BattleMap.fromSavedNameOrNull(entity.mapName) ?: return null
         val skin = SiloSkin.entries.firstOrNull { it.name == entity.skinName } ?: return null
         val difficulty = DifficultyMode.entries.firstOrNull { it.name == entity.difficultyName } ?: return null
         val warheadMode = WarheadMode.entries.firstOrNull { it.name == entity.warheadModeName } ?: return null
         val phase = GamePhase.entries.firstOrNull { it.name == entity.activePhaseName } ?: return null
+        val selectedShip = DefenseShip.entries.firstOrNull { it.name == entity.selectedShipName } ?: return null
+        val activeStoryChapter =
+            if (entity.storyChapterNumber != null) {
+                StoryCampaignCatalog.chapterForNumber(entity.storyChapterNumber) ?: return null
+            } else {
+                null
+            }
+        val activeDailyOperation =
+            entity.dailyOpEpochDay?.let { epochDay ->
+                DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+            }
         if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED && phase != GamePhase.UPGRADE_DRAFT) {
             return null
         }
@@ -353,6 +383,21 @@ object RunCheckpointCodec {
                 DecodedRunContext()
             }
 
+        val resolvedShip =
+            if (entity.selectedShipName != DefenseShip.VANGUARD_SILO.name || contextPart == null) {
+                selectedShip
+            } else {
+                context.selectedShip
+            }
+        val resolvedStoryChapter =
+            activeStoryChapter
+                ?: context.storyChapterNumber?.let { StoryCampaignCatalog.chapterForNumber(it) }
+        val resolvedDailyOp =
+            activeDailyOperation
+                ?: context.dailyOperationEpochDay?.let { epochDay ->
+                    DailyOpsGenerator.toOperationConfig(DailyOpsGenerator.generateOperation(epochDay))
+                }
+
         return RunCheckpoint(
             map = map,
             skin = skin,
@@ -373,9 +418,13 @@ object RunCheckpointCodec {
             activePhase = phase,
             pendingUpgradeChoices = choices,
             savedAtMs = entity.savedAtMs,
-            selectedShip = context.selectedShip,
-            storyChapterNumber = context.storyChapterNumber,
-            dailyOperationEpochDay = context.dailyOperationEpochDay,
+            activeSeed = entity.activeSeed,
+            selectedShip = resolvedShip,
+            storyChapterNumber = resolvedStoryChapter?.chapterNumber,
+            activeStoryChapter = resolvedStoryChapter,
+            storyChapterAwarded = entity.storyChapterAwarded,
+            dailyOperationEpochDay = resolvedDailyOp?.epochDay,
+            activeDailyOperation = resolvedDailyOp,
             combo = context.combo,
             peakCombo = context.peakCombo,
             comboTimer = context.comboTimer,
@@ -387,8 +436,8 @@ object RunCheckpointCodec {
         val parts = ArrayList<String>(8)
         parts.add(CONTEXT_VERSION_V1)
         parts.add("ship=${checkpoint.selectedShip.name}")
-        checkpoint.storyChapterNumber?.let { parts.add("story=$it") }
-        checkpoint.dailyOperationEpochDay?.let { parts.add("daily=$it") }
+        (checkpoint.activeStoryChapter?.chapterNumber ?: checkpoint.storyChapterNumber)?.let { parts.add("story=$it") }
+        (checkpoint.activeDailyOperation?.epochDay ?: checkpoint.dailyOperationEpochDay)?.let { parts.add("daily=$it") }
         val safeCombo = checkpoint.combo.coerceAtLeast(0)
         val safePeak = checkpoint.peakCombo.coerceAtLeast(0)
         val safeComboTimer =
