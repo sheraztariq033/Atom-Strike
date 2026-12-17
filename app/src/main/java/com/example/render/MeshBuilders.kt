@@ -135,34 +135,84 @@ object BakedTransformMatrix {
         sx: Float,
         sy: Float,
         sz: Float,
+        pitchDeg: Float = 0f,
+        rollDeg: Float = 0f,
     ) {
         setIdentity(m)
         translate(m, x, y, z)
         if (yawDeg != 0f) rotateY(m, yawDeg)
+        if (pitchDeg != 0f) rotateX(m, pitchDeg)
+        if (rollDeg != 0f) rotateZ(m, rollDeg)
         scale(m, sx, sy, sz)
     }
 }
 
+private class DynamicMeshBuffer(
+    private val vertexFloats: Int,
+    initialVertexCapacity: Int,
+    initialIndexCapacity: Int,
+) {
+    var vertData = FloatArray(initialVertexCapacity * vertexFloats)
+        private set
+    var vertFloatCount = 0
+    var idxData = IntArray(initialIndexCapacity)
+        private set
+    var idxCount = 0
+        private set
+
+    val vertexCount: Int get() = vertFloatCount / vertexFloats
+    val indexCount: Int get() = idxCount
+
+    fun isEmpty(): Boolean = idxCount == 0
+
+    fun ensureVertexCapacity(neededFloats: Int) {
+        if (neededFloats <= vertData.size) return
+        var newCap = vertData.size.coerceAtLeast(vertexFloats * 64)
+        while (newCap < neededFloats) newCap *= 2
+        vertData = vertData.copyOf(newCap)
+    }
+
+    fun ensureIndexCapacity(neededIndices: Int) {
+        if (neededIndices <= idxData.size) return
+        var newCap = idxData.size.coerceAtLeast(256)
+        while (newCap < neededIndices) newCap *= 2
+        idxData = idxData.copyOf(newCap)
+    }
+
+    fun appendOffsetIndices(
+        srcIndices: IntArray,
+        baseVertex: Int,
+    ) {
+        ensureIndexCapacity(idxCount + srcIndices.size)
+        var iOut = idxCount
+        for (i in srcIndices.indices) {
+            idxData[iOut++] = baseVertex + srcIndices[i]
+        }
+        idxCount = iOut
+    }
+
+    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+}
+
 /**
  * CPU builder that merges static PBR sub-parts into a single world-space vertex/index buffer.
- * Vertex layout (17 floats): pos(3), normal(3), uv(2), albedo(3), emissive(3), material(3: metallic, roughness, texMix).
+ * Vertex layout (24 floats): pos(3), normal(3), uv(2), albedo(3), emissive(3),
+ * material(3: metallic, roughness, texMix), facadeParams(4: cols, rows, seed, mode),
+ * facadeGlowColor(3: r, g, b).
  * Normals are transformed via mat3(modelMatrix) * normal without normalizing, matching GlShaders.ENTITY_VERTEX.
  */
 class StaticPbrMeshBuilder(
     initialVertexCapacity: Int = 1024,
     initialIndexCapacity: Int = 2048,
 ) {
-    private var vertData = FloatArray(initialVertexCapacity * VERTEX_FLOATS)
-    private var vertFloatCount = 0
-    private var idxData = IntArray(initialIndexCapacity)
-    private var idxCount = 0
+    private val buffer = DynamicMeshBuffer(VERTEX_FLOATS, initialVertexCapacity, initialIndexCapacity)
     var partCount: Int = 0
         private set
 
-    val vertexCount: Int get() = vertFloatCount / VERTEX_FLOATS
-    val indexCount: Int get() = idxCount
+    val vertexCount: Int get() = buffer.vertexCount
+    val indexCount: Int get() = buffer.indexCount
 
-    fun isEmpty(): Boolean = idxCount == 0
+    fun isEmpty(): Boolean = buffer.isEmpty()
 
     fun addPart(
         raw: RawMeshData,
@@ -176,14 +226,20 @@ class StaticPbrMeshBuilder(
         metallic: Float,
         roughness: Float,
         texMix: Float,
+        facadeCols: Float = 0f,
+        facadeRows: Float = 0f,
+        facadeSeed: Float = 0f,
+        facadeMode: Float = 0f,
+        facadeGlowR: Float = 0f,
+        facadeGlowG: Float = 0f,
+        facadeGlowB: Float = 0f,
     ) {
         val srcVerts = raw.vertices
         val srcVertCount = srcVerts.size / 8
-        val srcIndices = raw.indices
         val baseVertex = vertexCount
 
-        ensureVertexCapacity(vertFloatCount + srcVertCount * VERTEX_FLOATS)
-        ensureIndexCapacity(idxCount + srcIndices.size)
+        buffer.ensureVertexCapacity(buffer.vertFloatCount + srcVertCount * VERTEX_FLOATS)
+        val vertData = buffer.vertData
 
         val m0 = modelMatrix[0]
         val m1 = modelMatrix[1]
@@ -198,7 +254,7 @@ class StaticPbrMeshBuilder(
         val m13 = modelMatrix[13]
         val m14 = modelMatrix[14]
 
-        var out = vertFloatCount
+        var out = buffer.vertFloatCount
         var src = 0
         for (v in 0 until srcVertCount) {
             val px = srcVerts[src]
@@ -239,18 +295,25 @@ class StaticPbrMeshBuilder(
             vertData[out++] = metallic
             vertData[out++] = roughness
             vertData[out++] = texMix
-        }
-        vertFloatCount = out
 
-        var iOut = idxCount
-        for (i in srcIndices.indices) {
-            idxData[iOut++] = baseVertex + srcIndices[i]
+            // Facade params (cols, rows, seed, mode)
+            vertData[out++] = facadeCols
+            vertData[out++] = facadeRows
+            vertData[out++] = facadeSeed
+            vertData[out++] = facadeMode
+
+            // Facade glow color (r, g, b)
+            vertData[out++] = facadeGlowR
+            vertData[out++] = facadeGlowG
+            vertData[out++] = facadeGlowB
         }
-        idxCount = iOut
+        buffer.vertFloatCount = out
+
+        buffer.appendOffsetIndices(raw.indices, baseVertex)
         partCount++
     }
 
-    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+    fun toRawMeshData(): RawMeshData = buffer.toRawMeshData()
 
     fun build(): GlMesh? {
         if (isEmpty()) return null
@@ -258,22 +321,8 @@ class StaticPbrMeshBuilder(
         return MeshBuilders.uploadStaticPbrMesh(raw.vertices, raw.indices)
     }
 
-    private fun ensureVertexCapacity(needed: Int) {
-        if (needed <= vertData.size) return
-        var newCap = vertData.size.coerceAtLeast(VERTEX_FLOATS * 64)
-        while (newCap < needed) newCap *= 2
-        vertData = vertData.copyOf(newCap)
-    }
-
-    private fun ensureIndexCapacity(needed: Int) {
-        if (needed <= idxData.size) return
-        var newCap = idxData.size.coerceAtLeast(256)
-        while (newCap < needed) newCap *= 2
-        idxData = idxData.copyOf(newCap)
-    }
-
     companion object {
-        const val VERTEX_FLOATS = 17
+        const val VERTEX_FLOATS = 24
     }
 }
 
@@ -285,17 +334,14 @@ class StaticShadowMeshBuilder(
     initialVertexCapacity: Int = 512,
     initialIndexCapacity: Int = 1024,
 ) {
-    private var vertData = FloatArray(initialVertexCapacity * VERTEX_FLOATS)
-    private var vertFloatCount = 0
-    private var idxData = IntArray(initialIndexCapacity)
-    private var idxCount = 0
+    private val buffer = DynamicMeshBuffer(VERTEX_FLOATS, initialVertexCapacity, initialIndexCapacity)
     var discCount: Int = 0
         private set
 
-    val vertexCount: Int get() = vertFloatCount / VERTEX_FLOATS
-    val indexCount: Int get() = idxCount
+    val vertexCount: Int get() = buffer.vertexCount
+    val indexCount: Int get() = buffer.indexCount
 
-    fun isEmpty(): Boolean = idxCount == 0
+    fun isEmpty(): Boolean = buffer.isEmpty()
 
     fun addShadowDisc(
         rawDisc: RawMeshData,
@@ -307,14 +353,13 @@ class StaticShadowMeshBuilder(
     ) {
         val srcVerts = rawDisc.vertices
         val srcVertCount = srcVerts.size / 8
-        val srcIndices = rawDisc.indices
         val baseVertex = vertexCount
 
-        ensureVertexCapacity(vertFloatCount + srcVertCount * VERTEX_FLOATS)
-        ensureIndexCapacity(idxCount + srcIndices.size)
+        buffer.ensureVertexCapacity(buffer.vertFloatCount + srcVertCount * VERTEX_FLOATS)
+        val vertData = buffer.vertData
 
         val ty = groundY + 0.06f
-        var out = vertFloatCount
+        var out = buffer.vertFloatCount
         var src = 0
         for (v in 0 until srcVertCount) {
             val px = srcVerts[src]
@@ -332,36 +377,18 @@ class StaticShadowMeshBuilder(
             vertData[out++] = tv
             vertData[out++] = opacity
         }
-        vertFloatCount = out
+        buffer.vertFloatCount = out
 
-        var iOut = idxCount
-        for (i in srcIndices.indices) {
-            idxData[iOut++] = baseVertex + srcIndices[i]
-        }
-        idxCount = iOut
+        buffer.appendOffsetIndices(rawDisc.indices, baseVertex)
         discCount++
     }
 
-    fun toRawMeshData(): RawMeshData = RawMeshData(vertData.copyOf(vertFloatCount), idxData.copyOf(idxCount))
+    fun toRawMeshData(): RawMeshData = buffer.toRawMeshData()
 
     fun build(): GlMesh? {
         if (isEmpty()) return null
         val raw = toRawMeshData()
         return MeshBuilders.uploadStaticShadowMesh(raw.vertices, raw.indices)
-    }
-
-    private fun ensureVertexCapacity(needed: Int) {
-        if (needed <= vertData.size) return
-        var newCap = vertData.size.coerceAtLeast(VERTEX_FLOATS * 64)
-        while (newCap < needed) newCap *= 2
-        vertData = vertData.copyOf(newCap)
-    }
-
-    private fun ensureIndexCapacity(needed: Int) {
-        if (needed <= idxData.size) return
-        var newCap = idxData.size.coerceAtLeast(256)
-        while (newCap < needed) newCap *= 2
-        idxData = idxData.copyOf(newCap)
     }
 
     companion object {
@@ -604,13 +631,21 @@ object StaticSceneryBaker {
                     bakeIndustrialStackStatic(armor, m, prop)
                 }
 
-                PropKind.EMPIRE_SPIRE,
-                PropKind.BIG_BEN_TOWER,
-                PropKind.TOKYO_TOWER,
-                PropKind.EIFFEL_TOWER,
-                -> {
-                    Unit
-                } // Hero real-world landmarks drawn dynamically
+                PropKind.EMPIRE_SPIRE -> {
+                    bakeEmpireSpireStatic(cliff, m, prop, map)
+                }
+
+                PropKind.BIG_BEN_TOWER -> {
+                    bakeBigBenTowerStatic(cliff, m, prop)
+                }
+
+                PropKind.TOKYO_TOWER -> {
+                    bakeTokyoTowerStatic(armor, m, prop)
+                }
+
+                PropKind.EIFFEL_TOWER -> {
+                    bakeEiffelTowerStatic(armor, m, prop)
+                }
             }
         }
 
@@ -653,23 +688,44 @@ object StaticSceneryBaker {
                     PropKind.RADAR_TOWER -> 2
 
                     // Spinning radar dish + blinking beacon
-                    PropKind.EMPIRE_SPIRE -> 8
+                    PropKind.EMPIRE_SPIRE -> 1
 
-                    // Hero Empire State spire
-                    PropKind.BIG_BEN_TOWER -> 8
+                    // Pulsing summit beacon (structure baked)
+                    PropKind.BIG_BEN_TOWER -> 2
 
-                    // Hero Elizabeth Tower clockface
-                    PropKind.TOKYO_TOWER -> 8
+                    // Pulsing clock chamber + finial beacon (structure baked)
+                    PropKind.TOKYO_TOWER -> 1
 
-                    // Hero Tokyo lattice tower
-                    PropKind.EIFFEL_TOWER -> 8
+                    // Blinking summit beacon (structure baked)
+                    PropKind.EIFFEL_TOWER -> 1
 
-                    // Hero Eiffel lattice tower
+                    // Pulsing summit searchlight beacon (structure baked)
                     PropKind.BOULDER -> 0
 
                     PropKind.CRYSTAL_SPIRE -> 0
 
                     PropKind.STREET_PYLON -> 0
+                }
+        }
+        return count
+    }
+
+    /** Counts the dynamic scenery draw calls still issued during the directional shadow depth pass. */
+    fun countShadowDynamicSceneryDrawCalls(props: List<CanyonProp>): Int {
+        var count = 0
+        for (prop in props) {
+            count +=
+                when (prop.kind) {
+                    PropKind.LAVA_VENT -> 1
+
+                    // Solid basalt cone (magma core skipped in shadow pass)
+                    PropKind.RADAR_TOWER -> 1
+
+                    // Solid spinning radar dish bar (warning beacon skipped in shadow pass)
+                    PropKind.BIG_BEN_TOWER -> 1
+
+                    // Pulsing solid clock chamber (finial beacon skipped in shadow pass)
+                    else -> 0
                 }
         }
         return count
@@ -720,6 +776,8 @@ object StaticSceneryBaker {
         return entityCalls + shadowCalls
     }
 
+    private fun buildingFacadeSeed(prop: CanyonProp): Float = prop.accentVariant.toFloat() + prop.x * 0.37f + prop.z * 0.19f
+
     private fun bakeSkyscraperStatic(
         out: StaticPbrMeshBuilder,
         m: FloatArray,
@@ -733,6 +791,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         val (br, bg, bb) =
             when (map) {
@@ -758,19 +817,45 @@ object StaticSceneryBaker {
             br,
             bg,
             bb,
-            nr * 0.16f + 0.08f,
-            ng * 0.16f + 0.08f,
-            nb * 0.18f + 0.08f,
+            nr * 0.05f,
+            ng * 0.05f,
+            nb * 0.06f,
             0.78f,
-            0.26f,
-            0.94f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.35f),
+            facadeRows = maxOf(6f, shaftH * 0.90f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
         )
 
         // 3. Stepped upper crown penthouse
         val crownH = h * 0.18f
         val crownCenterY = y + podiumH + shaftH + crownH * 0.5f
         BakedTransformMatrix.setTransform(m, x, crownCenterY, z, prop.yawDeg, w * 0.68f, crownH, d * 0.68f)
-        out.addPart(boxRaw, m, br * 0.78f, bg * 0.78f, bb * 0.82f, nr * 0.10f, ng * 0.10f, nb * 0.12f, 0.82f, 0.24f, 0.85f)
+        out.addPart(
+            boxRaw,
+            m,
+            br * 0.78f,
+            bg * 0.78f,
+            bb * 0.82f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.05f,
+            0.82f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(3f, w * 0.92f),
+            facadeRows = maxOf(2f, crownH * 0.85f),
+            facadeSeed = buildingSeed + 11.3f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
 
         // 4. Twin glowing neon architectural trim bands
         val bandY1 = y + podiumH + shaftH * 0.52f
@@ -962,19 +1047,77 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Tier 1 limestone/steel base
         val t1H = h * 0.34f
         BakedTransformMatrix.setTransform(m, x, y + t1H * 0.5f, z, prop.yawDeg, w * 1.15f, t1H, d * 1.15f)
-        out.addPart(boxRaw, m, 0.34f, 0.40f, 0.50f, nr * 0.08f, ng * 0.08f, nb * 0.10f, 0.72f, 0.34f, 0.90f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.34f,
+            0.40f,
+            0.50f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.05f,
+            0.72f,
+            0.14f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.30f),
+            facadeRows = maxOf(4f, t1H * 0.85f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Tier 2 mid setback
         val t2H = h * 0.34f
         BakedTransformMatrix.setTransform(m, x, y + t1H + t2H * 0.5f, z, prop.yawDeg, w * 0.84f, t2H, d * 0.84f)
-        out.addPart(boxRaw, m, 0.42f, 0.48f, 0.58f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.80f, 0.26f, 0.94f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.42f,
+            0.48f,
+            0.58f,
+            nr * 0.05f,
+            ng * 0.05f,
+            nb * 0.06f,
+            0.80f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(3f, w * 1.05f),
+            facadeRows = maxOf(4f, t2H * 0.85f),
+            facadeSeed = buildingSeed + 7.1f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Tier 3 narrow upper crown
         val t3H = h * 0.22f
         BakedTransformMatrix.setTransform(m, x, y + t1H + t2H + t3H * 0.5f, z, prop.yawDeg, w * 0.56f, t3H, d * 0.56f)
-        out.addPart(boxRaw, m, 0.52f, 0.58f, 0.66f, nr * 0.22f, ng * 0.22f, nb * 0.26f, 0.86f, 0.22f, 0.92f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.52f,
+            0.58f,
+            0.66f,
+            nr * 0.06f,
+            ng * 0.06f,
+            nb * 0.08f,
+            0.86f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(2f, w * 0.75f),
+            facadeRows = maxOf(3f, t3H * 0.85f),
+            facadeSeed = buildingSeed + 14.2f,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Art Deco illuminated setback trim rings (2)
         BakedTransformMatrix.setTransform(m, x, y + t1H, z, prop.yawDeg, w * 1.18f, 0.32f, d * 1.18f)
         out.addPart(boxRaw, m, nr, ng, nb, nr * 1.9f, ng * 1.9f, nb * 1.9f, 0.2f, 0.2f, 0f)
@@ -1002,10 +1145,30 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Core sleek dark tower shaft
         BakedTransformMatrix.setTransform(m, x, y + h * 0.46f, z, prop.yawDeg, w * 0.88f, h * 0.92f, d * 0.88f)
-        out.addPart(boxRaw, m, 0.20f, 0.22f, 0.30f, nr * 0.12f, ng * 0.10f, nb * 0.14f, 0.82f, 0.26f, 0.94f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.20f,
+            0.22f,
+            0.30f,
+            nr * 0.05f,
+            ng * 0.04f,
+            nb * 0.06f,
+            0.82f,
+            0.12f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.25f),
+            facadeRows = maxOf(6f, h * 0.85f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // 3 Flared pagoda overhang eaves
         for (tier in 0..2) {
             val eaveY = y + h * (0.28f + tier * 0.28f)
@@ -1037,11 +1200,31 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Heavy stone Gothic nave body
         val bodyH = h * 0.74f
         BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.5f, z, prop.yawDeg, w, bodyH, d)
-        out.addPart(boxRaw, m, 0.48f, 0.45f, 0.41f, nr * 0.08f, ng * 0.08f, nb * 0.06f, 0.35f, 0.62f, 0.94f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.48f,
+            0.45f,
+            0.41f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.03f,
+            0.35f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.10f),
+            facadeRows = maxOf(5f, bodyH * 0.80f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Twin protruding Gothic buttress wings
         for (side in floatArrayOf(-1f, 1f)) {
             BakedTransformMatrix.setTransform(
@@ -1083,11 +1266,31 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Cream stone Haussmann main facade
         val bodyH = h * 0.68f
         BakedTransformMatrix.setTransform(m, x, y + bodyH * 0.5f, z, prop.yawDeg, w * 1.08f, bodyH, d * 1.08f)
-        out.addPart(boxRaw, m, 0.82f, 0.78f, 0.70f, nr * 0.08f, ng * 0.08f, nb * 0.05f, 0.25f, 0.58f, 0.92f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.82f,
+            0.78f,
+            0.70f,
+            nr * 0.04f,
+            ng * 0.04f,
+            nb * 0.03f,
+            0.25f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(4f, w * 1.20f),
+            facadeRows = maxOf(4f, bodyH * 0.78f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Sloped zinc-blue mansard roof
         val mansardH = h * 0.20f
         BakedTransformMatrix.setTransform(m, x, y + bodyH + mansardH * 0.5f, z, prop.yawDeg, w * 0.94f, mansardH, d * 0.94f)
@@ -1119,6 +1322,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Stepped sandstone ziggurat base (2 tiers)
         val base1H = h * 0.26f
@@ -1131,7 +1335,26 @@ object StaticSceneryBaker {
         val shaftH = h * 0.44f
         val shaftY = y + base1H + base2H
         BakedTransformMatrix.setTransform(m, x, shaftY + shaftH * 0.5f, z, prop.yawDeg, w * 0.46f, shaftH, d * 0.46f)
-        out.addPart(boxRaw, m, 0.88f, 0.74f, 0.52f, nr * 0.12f, ng * 0.10f, nb * 0.04f, 0.28f, 0.60f, 0.88f)
+        out.addPart(
+            boxRaw,
+            m,
+            0.88f,
+            0.74f,
+            0.52f,
+            nr * 0.05f,
+            ng * 0.04f,
+            nb * 0.02f,
+            0.28f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(2f, w * 0.75f),
+            facadeRows = maxOf(4f, shaftH * 0.75f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Gilded solar pyramidion tip
         BakedTransformMatrix.setTransform(m, x, shaftY + shaftH + h * 0.08f, z, prop.yawDeg, w * 0.52f, h * 0.16f, d * 0.52f)
         out.addPart(coneRaw, m, 1.0f, 0.82f, 0.28f, nr * 1.4f, ng * 1.1f, nb * 0.35f, 0.88f, 0.22f, 0.60f)
@@ -1182,6 +1405,7 @@ object StaticSceneryBaker {
         val h = prop.scaleY
         val d = prop.scaleZ
         val (nr, ng, nb) = cityNeonColor(map, prop.accentVariant)
+        val buildingSeed = buildingFacadeSeed(prop)
 
         // Heavy armored crimson-brick fortress bastion base
         val baseH = h * 0.46f
@@ -1190,7 +1414,26 @@ object StaticSceneryBaker {
         // Central cylindrical fortress drum tower
         val drumH = h * 0.34f
         BakedTransformMatrix.setTransform(m, x, y + baseH + drumH * 0.5f, z, 0f, w * 0.64f, drumH, w * 0.64f)
-        out.addPart(cylRaw, m, 0.58f, 0.56f, 0.60f, nr * 0.08f, ng * 0.04f, nb * 0.04f, 0.52f, 0.46f, 0.90f)
+        out.addPart(
+            cylRaw,
+            m,
+            0.58f,
+            0.56f,
+            0.60f,
+            nr * 0.04f,
+            ng * 0.02f,
+            nb * 0.02f,
+            0.52f,
+            0.16f,
+            0f,
+            facadeCols = maxOf(6f, w * 1.60f),
+            facadeRows = maxOf(4f, drumH * 0.78f),
+            facadeSeed = buildingSeed,
+            facadeMode = 1f,
+            facadeGlowR = nr,
+            facadeGlowG = ng,
+            facadeGlowB = nb,
+        )
         // Onion-dome bulb + spire needle
         val domeBaseY = y + baseH + drumH
         BakedTransformMatrix.setTransform(m, x, domeBaseY + h * 0.08f, z, 0f, w * 0.74f, h * 0.15f, w * 0.74f)
@@ -1308,12 +1551,217 @@ object StaticSceneryBaker {
         BakedTransformMatrix.setTransform(m, x, y + deckH - 0.65f, z, prop.yawDeg, fullSpan * 0.96f, 0.24f, 2.95f * prop.scaleZ)
         out.addPart(boxRaw, m, nr, ng, nb, nr * 2.2f, ng * 2.0f, nb * 2.2f, 0.15f, 0.2f, 0f)
     }
+
+    /** New York — Empire Spire: stepped Art Deco limestone-and-steel skyscraper (summit beacon stays dynamic). */
+    private fun bakeEmpireSpireStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+        map: BattleMap,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+        val (nr, ng, nb) = cityNeonColor(map, 0)
+
+        // Wide Art Deco base podium
+        val baseH = h * 0.18f
+        BakedTransformMatrix.setTransform(m, x, y + baseH * 0.5f, z, prop.yawDeg, w * 1.16f, baseH, d * 1.12f)
+        out.addPart(boxRaw, m, 0.42f, 0.46f, 0.54f, 0.04f, 0.08f, 0.12f, 0.62f, 0.42f, 0.84f)
+
+        // Lower main shaft
+        val tier1H = h * 0.38f
+        BakedTransformMatrix.setTransform(m, x, y + baseH + tier1H * 0.5f, z, prop.yawDeg, w * 0.88f, tier1H, d * 0.86f)
+        out.addPart(boxRaw, m, 0.54f, 0.58f, 0.66f, nr * 0.14f, ng * 0.14f, nb * 0.18f, 0.72f, 0.30f, 0.92f)
+
+        // Mid Art Deco setback
+        val tier2H = h * 0.20f
+        val tier2Base = y + baseH + tier1H
+        BakedTransformMatrix.setTransform(m, x, tier2Base + tier2H * 0.5f, z, prop.yawDeg, w * 0.62f, tier2H, d * 0.62f)
+        out.addPart(boxRaw, m, 0.62f, 0.66f, 0.74f, nr * 0.20f, ng * 0.20f, nb * 0.24f, 0.78f, 0.26f, 0.88f)
+
+        // Illuminated crown lantern & observation deck band
+        val crownH = h * 0.10f
+        val crownBase = tier2Base + tier2H
+        BakedTransformMatrix.setTransform(m, x, crownBase + crownH * 0.5f, z, prop.yawDeg, w * 0.38f, crownH, d * 0.38f)
+        out.addPart(boxRaw, m, 0.78f, 0.84f, 0.92f, nr * 1.5f, ng * 1.5f, nb * 1.6f, 0.85f, 0.22f, 0.40f)
+
+        // Twin glowing Art Deco setback trim rings
+        BakedTransformMatrix.setTransform(m, x, tier2Base + 0.2f, z, prop.yawDeg, w * 0.92f, 0.42f, d * 0.90f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.4f, ng * 2.4f, nb * 2.4f, 0.2f, 0.2f, 0f)
+        BakedTransformMatrix.setTransform(m, x, crownBase + crownH, z, prop.yawDeg, w * 0.42f, 0.38f, d * 0.42f)
+        out.addPart(boxRaw, m, nr, ng, nb, nr * 2.8f, ng * 2.8f, nb * 2.8f, 0.2f, 0.2f, 0f)
+
+        // Tapered Art Deco mooring mast + broadcast needle
+        val needleBase = crownBase + crownH
+        val needleH = h * 0.24f
+        BakedTransformMatrix.setTransform(m, x, needleBase + needleH * 0.5f, z, 0f, 0.42f, needleH, 0.42f)
+        out.addPart(coneRaw, m, 0.82f, 0.86f, 0.92f, nr * 0.6f, ng * 0.6f, nb * 0.8f, 0.90f, 0.20f, 0.25f)
+    }
+
+    /** London — Elizabeth Tower (Big Ben): Gothic sandstone clock tower (pulsing clock chamber & finial beacon stay dynamic). */
+    private fun bakeBigBenTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val d = prop.scaleZ
+
+        // Reinforced Westminster stone plinth
+        val plinthH = h * 0.12f
+        BakedTransformMatrix.setTransform(m, x, y + plinthH * 0.5f, z, prop.yawDeg, w * 1.18f, plinthH, d * 1.18f)
+        out.addPart(boxRaw, m, 0.46f, 0.42f, 0.36f, 0f, 0f, 0f, 0.25f, 0.72f, 0.90f)
+
+        // Main Gothic sandstone clock shaft
+        val shaftH = h * 0.52f
+        val shaftBase = y + plinthH
+        BakedTransformMatrix.setTransform(m, x, shaftBase + shaftH * 0.5f, z, prop.yawDeg, w * 0.86f, shaftH, d * 0.86f)
+        out.addPart(boxRaw, m, 0.68f, 0.60f, 0.46f, 0.12f, 0.09f, 0.05f, 0.30f, 0.62f, 0.92f)
+
+        // Belfry gallery collar (clock chamber between shaftBase + shaftH and belfryBase stays dynamic)
+        val clockH = h * 0.14f
+        val belfryBase = shaftBase + shaftH + clockH
+        BakedTransformMatrix.setTransform(m, x, belfryBase + h * 0.03f, z, prop.yawDeg, w * 0.78f, h * 0.06f, d * 0.78f)
+        out.addPart(boxRaw, m, 0.42f, 0.38f, 0.34f, 0.08f, 0.06f, 0.04f, 0.45f, 0.55f, 0.75f)
+
+        // Steep Gothic slate spire roof
+        val spireH = h * 0.24f
+        BakedTransformMatrix.setTransform(
+            m,
+            x,
+            belfryBase + h * 0.06f + spireH * 0.5f,
+            z,
+            prop.yawDeg + 45f,
+            w * 0.72f,
+            spireH,
+            d * 0.72f,
+        )
+        out.addPart(coneRaw, m, 0.26f, 0.30f, 0.34f, 0.04f, 0.05f, 0.06f, 0.65f, 0.38f, 0.55f)
+    }
+
+    /** Tokyo — Tokyo Tower: vermilion-and-white splayed lattice tower (summit beacon stays dynamic). */
+    private fun bakeTokyoTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val halfFoot = w * 0.42f
+        val deck1Y = y + h * 0.42f
+        val deck2Y = y + h * 0.72f
+        val pulse = 0.82f
+
+        // Four angled vermilion steel legs converging toward the main observation deck
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                BakedTransformMatrix.setTransform(
+                    m,
+                    x + sx * halfFoot * 0.62f,
+                    y + h * 0.22f,
+                    z + sz * halfFoot * 0.62f,
+                    prop.yawDeg,
+                    w * 0.16f,
+                    h * 0.48f,
+                    w * 0.16f,
+                    pitchDeg = -sz * 13f,
+                    rollDeg = sx * 13f,
+                )
+                out.addPart(boxRaw, m, 0.94f, 0.26f, 0.14f, 0.42f * pulse, 0.10f * pulse, 0.04f, 0.76f, 0.34f, 0.45f)
+            }
+        }
+
+        // Main observation deck (white & warm amber illuminated collar)
+        BakedTransformMatrix.setTransform(m, x, deck1Y, z, prop.yawDeg, w * 0.58f, h * 0.08f, w * 0.58f)
+        out.addPart(boxRaw, m, 0.96f, 0.94f, 0.90f, 1.35f * pulse, 0.78f * pulse, 0.28f * pulse, 0.55f, 0.28f, 0.35f)
+
+        // Upper tapered vermilion/white lattice shaft
+        val upperH = h * 0.30f
+        BakedTransformMatrix.setTransform(m, x, deck1Y + upperH * 0.5f, z, prop.yawDeg, w * 0.28f, upperH, w * 0.28f)
+        out.addPart(coneRaw, m, 0.96f, 0.30f, 0.16f, 0.48f * pulse, 0.14f * pulse, 0.06f, 0.80f, 0.32f, 0.40f)
+
+        // Top observation deck
+        BakedTransformMatrix.setTransform(m, x, deck2Y, z, prop.yawDeg, w * 0.30f, h * 0.06f, w * 0.30f)
+        out.addPart(boxRaw, m, 0.98f, 0.96f, 0.92f, 1.5f * pulse, 0.92f * pulse, 0.34f * pulse, 0.55f, 0.25f, 0.30f)
+
+        // Tall white-and-vermilion broadcast antenna spire
+        val spireH = h * 0.28f
+        BakedTransformMatrix.setTransform(m, x, deck2Y + spireH * 0.5f, z, 0f, 0.38f, spireH, 0.38f)
+        out.addPart(cylRaw, m, 0.96f, 0.94f, 0.92f, 0.35f, 0.20f, 0.12f, 0.88f, 0.24f, 0.25f)
+    }
+
+    /** Paris — Eiffel Tower: 4-legged wrought-iron lattice arch base and tapered spire (summit beacon stays dynamic). */
+    private fun bakeEiffelTowerStatic(
+        out: StaticPbrMeshBuilder,
+        m: FloatArray,
+        prop: CanyonProp,
+    ) {
+        val x = prop.x
+        val y = prop.y
+        val z = prop.z
+        val w = prop.scaleX
+        val h = prop.scaleY
+        val halfFoot = w * 0.46f
+        val deck1Y = y + h * 0.26f
+        val deck2Y = y + h * 0.52f
+        val shimmer = 0.84f
+
+        // Four sweeping splayed wrought-iron legs
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                BakedTransformMatrix.setTransform(
+                    m,
+                    x + sx * halfFoot * 0.66f,
+                    y + h * 0.14f,
+                    z + sz * halfFoot * 0.66f,
+                    prop.yawDeg,
+                    w * 0.17f,
+                    h * 0.32f,
+                    w * 0.17f,
+                    pitchDeg = -sz * 18f,
+                    rollDeg = sx * 18f,
+                )
+                out.addPart(boxRaw, m, 0.38f, 0.34f, 0.30f, 0.22f * shimmer, 0.16f * shimmer, 0.06f, 0.82f, 0.36f, 0.55f)
+            }
+        }
+
+        // First-level viewing deck with champagne golden floodlights
+        BakedTransformMatrix.setTransform(m, x, deck1Y, z, prop.yawDeg, w * 0.72f, h * 0.055f, w * 0.72f)
+        out.addPart(boxRaw, m, 0.56f, 0.48f, 0.36f, 1.35f * shimmer, 0.98f * shimmer, 0.36f * shimmer, 0.72f, 0.30f, 0.45f)
+
+        // Mid-section converging lattice legs
+        val midH = h * 0.26f
+        BakedTransformMatrix.setTransform(m, x, deck1Y + midH * 0.5f, z, prop.yawDeg, w * 0.48f, midH, w * 0.48f)
+        out.addPart(coneRaw, m, 0.40f, 0.36f, 0.32f, 0.32f * shimmer, 0.24f * shimmer, 0.09f, 0.80f, 0.36f, 0.55f)
+
+        // Second-level observation deck
+        BakedTransformMatrix.setTransform(m, x, deck2Y, z, prop.yawDeg, w * 0.40f, h * 0.05f, w * 0.40f)
+        out.addPart(boxRaw, m, 0.62f, 0.54f, 0.40f, 1.55f * shimmer, 1.15f * shimmer, 0.42f * shimmer, 0.72f, 0.28f, 0.40f)
+
+        // Slender tapered upper tower + summit spire
+        val upperH = h * 0.46f
+        BakedTransformMatrix.setTransform(m, x, deck2Y + upperH * 0.5f, z, prop.yawDeg, w * 0.26f, upperH, w * 0.26f)
+        out.addPart(coneRaw, m, 0.46f, 0.42f, 0.36f, 0.46f * shimmer, 0.34f * shimmer, 0.14f, 0.84f, 0.32f, 0.45f)
+    }
 }
 
 object MeshBuilders {
-    private fun uploadMesh(
+    private fun uploadIndexedMesh(
         vertices: FloatArray,
         indices: IntArray,
+        vertexFloats: Int,
+        vararg attributeSizes: Int,
     ): GlMesh {
         val vaos = IntArray(1)
         val vbos = IntArray(1)
@@ -1346,117 +1794,33 @@ object MeshBuilders {
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
         GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
 
-        val stride = 8 * 4 // 3 pos + 3 normal + 2 uv
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+        val stride = vertexFloats * 4
+        var floatOffset = 0
+        for (location in attributeSizes.indices) {
+            val size = attributeSizes[location]
+            GLES30.glEnableVertexAttribArray(location)
+            GLES30.glVertexAttribPointer(location, size, GLES30.GL_FLOAT, false, stride, floatOffset * 4)
+            floatOffset += size
+        }
 
         GLES30.glBindVertexArray(0)
         return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
     }
+
+    private fun uploadMesh(
+        vertices: FloatArray,
+        indices: IntArray,
+    ): GlMesh = uploadIndexedMesh(vertices, indices, 8, 3, 3, 2)
 
     internal fun uploadStaticPbrMesh(
         vertices: FloatArray,
         indices: IntArray,
-    ): GlMesh {
-        val vaos = IntArray(1)
-        val vbos = IntArray(1)
-        val ibos = IntArray(1)
-        GLES30.glGenVertexArrays(1, vaos, 0)
-        GLES30.glGenBuffers(1, vbos, 0)
-        GLES30.glGenBuffers(1, ibos, 0)
-
-        GLES30.glBindVertexArray(vaos[0])
-
-        val vBuf =
-            ByteBuffer
-                .allocateDirect(vertices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .put(vertices)
-        vBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
-
-        val iBuf =
-            ByteBuffer
-                .allocateDirect(indices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asIntBuffer()
-                .put(indices)
-        iBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
-        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
-
-        val stride = StaticPbrMeshBuilder.VERTEX_FLOATS * 4
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
-        GLES30.glEnableVertexAttribArray(3)
-        GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, stride, 8 * 4)
-        GLES30.glEnableVertexAttribArray(4)
-        GLES30.glVertexAttribPointer(4, 3, GLES30.GL_FLOAT, false, stride, 11 * 4)
-        GLES30.glEnableVertexAttribArray(5)
-        GLES30.glVertexAttribPointer(5, 3, GLES30.GL_FLOAT, false, stride, 14 * 4)
-
-        GLES30.glBindVertexArray(0)
-        return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
-    }
+    ): GlMesh = uploadIndexedMesh(vertices, indices, StaticPbrMeshBuilder.VERTEX_FLOATS, 3, 3, 2, 3, 3, 3, 4, 3)
 
     internal fun uploadStaticShadowMesh(
         vertices: FloatArray,
         indices: IntArray,
-    ): GlMesh {
-        val vaos = IntArray(1)
-        val vbos = IntArray(1)
-        val ibos = IntArray(1)
-        GLES30.glGenVertexArrays(1, vaos, 0)
-        GLES30.glGenBuffers(1, vbos, 0)
-        GLES30.glGenBuffers(1, ibos, 0)
-
-        GLES30.glBindVertexArray(vaos[0])
-
-        val vBuf =
-            ByteBuffer
-                .allocateDirect(vertices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .put(vertices)
-        vBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbos[0])
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertices.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
-
-        val iBuf =
-            ByteBuffer
-                .allocateDirect(indices.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asIntBuffer()
-                .put(indices)
-        iBuf.position(0)
-
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibos[0])
-        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, iBuf, GLES30.GL_STATIC_DRAW)
-
-        val stride = StaticShadowMeshBuilder.VERTEX_FLOATS * 4
-        GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-        GLES30.glEnableVertexAttribArray(1)
-        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, stride, 3 * 4)
-        GLES30.glEnableVertexAttribArray(2)
-        GLES30.glVertexAttribPointer(2, 1, GLES30.GL_FLOAT, false, stride, 5 * 4)
-
-        GLES30.glBindVertexArray(0)
-        return GlMesh(vaos[0], vbos[0], ibos[0], indices.size)
-    }
+    ): GlMesh = uploadIndexedMesh(vertices, indices, StaticShadowMeshBuilder.VERTEX_FLOATS, 3, 2, 1)
 
     private fun appendQuadStripIndices(
         indices: MutableList<Int>,

@@ -29,6 +29,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -431,6 +432,7 @@ class OverlaySemanticsTest {
         var hapticsToggled = false
         var reducedFlashToggled = false
         var reducedMotionToggled = false
+        var fastForwardToggled = false
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -440,10 +442,12 @@ class OverlaySemanticsTest {
                     reducedFlashAndShake = false,
                     reducedMotionEnabled = false,
                     systemReducedMotion = false,
+                    fastForwardEnabled = false,
                     onToggleSfx = { sfxToggled = true },
                     onToggleHaptics = { hapticsToggled = true },
                     onToggleReducedFlashAndShake = { reducedFlashToggled = true },
                     onToggleReducedMotion = { reducedMotionToggled = true },
+                    onToggleFastForward = { fastForwardToggled = true },
                     onResume = {},
                     onRestart = {},
                     onReturnMenu = {},
@@ -489,13 +493,23 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedMotionToggled)
 
-        // Ensure there are only 4 switch nodes total (no duplicate nested Switch semantics)
+        composeRule
+            .onNodeWithTag("pause_fast_forward_switch")
+            .performScrollTo()
+            .assert(hasRole(Role.Switch))
+            .assertIsOff()
+            .assert(hasStateDescription("Off"))
+            .assert(hasText("Fast Forward (2x)"))
+            .performClick()
+        assertTrue(fastForwardToggled)
+
+        // Ensure there are 6 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Aim Joystick, Fast Forward)
         val switchNodes =
             composeRule
                 .onAllNodes(
                     SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
                 ).fetchSemanticsNodes()
-        assertEquals(4, switchNodes.size)
+        assertEquals(6, switchNodes.size)
     }
 
     @Test
