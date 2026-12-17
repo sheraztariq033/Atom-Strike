@@ -410,6 +410,7 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(0, profile.commandCredits)
                 assertEquals(2, profile.currentStreak)
                 assertEquals(2, profile.bestStreak)
+                assertFalse(profile.joystickControlEnabled)
                 assertEquals(20_000L, profile.lastStreakEpochDay)
                 assertEquals(-1L, profile.lastStreakRewardClaimedEpochDay)
                 assertEquals(0, profile.completedContractsTotal)
@@ -628,6 +629,7 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(3, profile.currentStreak)
                 assertEquals(3, profile.bestStreak)
                 assertEquals(20_500L, profile.lastStreakEpochDay)
+                assertFalse(profile.joystickControlEnabled)
 
                 val cache = migratedDb.monetizationCacheDao().getCacheOnce()
                 assertNotNull(cache)
@@ -720,6 +722,7 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(5, profile.currentStreak)
                 assertEquals(5, profile.bestStreak)
                 assertEquals(20_600L, profile.lastStreakEpochDay)
+                assertFalse(profile.joystickControlEnabled)
                 assertEquals("CONTRACT_HUNTER", profile.unlockedBadges)
                 assertEquals(DefenseShip.AEGIS_CRUISER, profile.selectedShip())
                 assertEquals(setOf(DefenseShip.VANGUARD_SILO, DefenseShip.AEGIS_CRUISER), profile.unlockedShips())

@@ -106,6 +106,10 @@ class GameRepositoryTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
         fun seedProfile(profile: CareerProfile) {
             this.profile.value = profile
         }
@@ -181,6 +185,11 @@ class GameRepositoryTest {
 
         override suspend fun resetCurrentStreak() {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
+        }
+
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
         }
 
         override suspend fun applyStreakRewardClaim(
@@ -469,5 +478,19 @@ class GameRepositoryTest {
             val afterGap = profileDao.getProfileOnce()!!
             assertEquals(1, afterGap.currentStreak)
             assertEquals(20_004L, afterGap.lastStreakEpochDay)
+        }
+
+    @Test
+    fun setJoystickControlEnabled_persistsToggleState() =
+        runTest {
+            val highScoreDao = FakeHighScoreDao()
+            val profileDao = FakeCareerProfileDao()
+            val repository = GameRepository(highScoreDao, profileDao)
+
+            assertFalse(profileDao.getProfileOnce()?.joystickControlEnabled ?: false)
+            repository.setJoystickControlEnabled(true)
+            assertTrue(profileDao.getProfileOnce()!!.joystickControlEnabled)
+            repository.setJoystickControlEnabled(false)
+            assertFalse(profileDao.getProfileOnce()!!.joystickControlEnabled)
         }
 }

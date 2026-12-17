@@ -112,6 +112,10 @@ class GameSimulationPartialCreditTest {
             profile.value = (profile.value ?: CareerProfile()).copy(tutorialCompleted = completed)
         }
 
+        override suspend fun updateJoystickControlEnabled(enabled: Boolean) {
+            profile.value = (profile.value ?: CareerProfile()).copy(joystickControlEnabled = enabled)
+        }
+
         override suspend fun updateSelectedShip(shipName: String) {
             profile.value = (profile.value ?: CareerProfile()).copy(selectedShipName = shipName)
         }
@@ -183,6 +187,11 @@ class GameSimulationPartialCreditTest {
 
         override suspend fun resetCurrentStreak() {
             profile.value = (profile.value ?: CareerProfile()).copy(currentStreak = 0)
+        }
+
+        override suspend fun addAlloy(alloyDelta: Int) {
+            val current = profile.value ?: CareerProfile()
+            profile.value = current.copy(alloyBalance = current.alloyBalance + alloyDelta)
         }
 
         override suspend fun applyStreakRewardClaim(

@@ -11,6 +11,7 @@ import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.ContractMetricType
 import com.example.data.DailyContractRecord
+import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.ui.TitleOverlay
 import com.example.ui.theme.AtomStrikeTheme
@@ -28,8 +29,10 @@ class TitleOverlayDailyBountyTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun titleOverlay_displaysUnifiedDailyOpsPillWith48dpTargetAndScoresBadge() {
-        var openedDailyOps = 0
+    fun titleOverlay_displaysRpgResourceBarUnifiedDailyOpsPillAndScoresBadge() {
+        var dailyOpsClicks = 0
+        var armoryClicks = 0
+        var shopClicks = 0
         val todayEpochDay = 20_000L
         val claimableProfile =
             CareerProfile(
@@ -37,6 +40,7 @@ class TitleOverlayDailyBountyTest {
                 totalBossesDefeated = 5, // Silver (2)
                 highestWave = 10, // Silver (2)
                 totalRuns = 10, // Silver (2) -> 8/16 total
+                alloyBalance = 1250,
                 currentStreak = 3,
                 lastStreakEpochDay = todayEpochDay - 1L,
                 lastStreakRewardClaimedEpochDay = todayEpochDay - 1L,
@@ -90,14 +94,16 @@ class TitleOverlayDailyBountyTest {
                     profile = claimableProfile,
                     selectedMap = BattleMap.TOKYO,
                     selectedDifficulty = DifficultyMode.STANDARD,
+                    atomCores = 75,
                     reducedMotionEnabled = true,
                     dailyContracts = contracts,
                     todayEpochDay = todayEpochDay,
                     onSelectDifficulty = {},
                     onPlayNow = {},
-                    onOpenDailyOps = { openedDailyOps++ },
+                    onOpenDailyOps = { dailyOpsClicks++ },
                     onOpenMaps = {},
-                    onOpenArmory = {},
+                    onOpenArmory = { armoryClicks++ },
+                    onOpenShop = { shopClicks++ },
                     onOpenCodex = {},
                     onOpenLeaderboard = {},
                     onToggleSfx = {},
@@ -108,6 +114,10 @@ class TitleOverlayDailyBountyTest {
         }
 
         composeRule.onNodeWithTag("daily_bounty_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_alloy_pill").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_cores_pill").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_equipped_ship_pill").assertIsDisplayed()
         composeRule
             .onNodeWithTag("title_daily_ops_pill")
             .assertIsDisplayed()
@@ -116,14 +126,17 @@ class TitleOverlayDailyBountyTest {
         composeRule.onNodeWithText("STREAK D4", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("OPS 1/3", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("CLAIM READY", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_claim_badge", useUnmergedTree = true).assertIsDisplayed()
 
-        assertEquals(1, openedDailyOps)
+        assertEquals(1, dailyOpsClicks)
+        assertEquals(1, armoryClicks)
+        assertEquals(1, shopClicks)
         composeRule.onNodeWithTag("scores_milestone_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("8/16", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
-    fun titleOverlay_displaysAllClaimedBadgeWhenDailyOpsRewardsAreClaimed() {
+    fun titleOverlay_displaysAllClaimedBadgeWhenDailyOpsAreClaimed() {
         val todayEpochDay = 20_000L
         val claimedProfile =
             CareerProfile(
@@ -132,47 +145,9 @@ class TitleOverlayDailyBountyTest {
                 lastStreakRewardClaimedEpochDay = todayEpochDay,
             )
         val claimedContracts =
-            listOf(
-                DailyContractRecord(
-                    id = "${todayEpochDay}_0",
-                    epochDay = todayEpochDay,
-                    slotIndex = 0,
-                    templateId = "INTERCEPT_HOSTILES",
-                    title = "INTERCEPT 80 HOSTILES",
-                    metricType = ContractMetricType.KILLS.name,
-                    targetMapName = null,
-                    targetValue = 80,
-                    progress = 80,
-                    rewardCredits = 100,
-                    isClaimed = true,
-                ),
-                DailyContractRecord(
-                    id = "${todayEpochDay}_1",
-                    epochDay = todayEpochDay,
-                    slotIndex = 1,
-                    templateId = "SURVIVE_WAVE",
-                    title = "SURVIVE TO WAVE 6",
-                    metricType = ContractMetricType.WAVE_REACHED.name,
-                    targetMapName = null,
-                    targetValue = 6,
-                    progress = 6,
-                    rewardCredits = 125,
-                    isClaimed = true,
-                ),
-                DailyContractRecord(
-                    id = "${todayEpochDay}_2",
-                    epochDay = todayEpochDay,
-                    slotIndex = 2,
-                    templateId = "DEFEAT_BOSSES",
-                    title = "DEFEAT 2 BOSSES",
-                    metricType = ContractMetricType.BOSSES_DEFEATED.name,
-                    targetMapName = null,
-                    targetValue = 2,
-                    progress = 2,
-                    rewardCredits = 150,
-                    isClaimed = true,
-                ),
-            )
+            DailyOpsGenerator.generateContracts(todayEpochDay).map {
+                it.copy(progress = it.targetValue, isClaimed = true)
+            }
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -199,6 +174,7 @@ class TitleOverlayDailyBountyTest {
 
         composeRule.onNodeWithTag("daily_bounty_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_claimed_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("STREAK D5", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("OPS 3/3", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("ALL CLAIMED", useUnmergedTree = true).assertIsDisplayed()
