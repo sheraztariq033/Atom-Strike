@@ -37,6 +37,7 @@ import org.robolectric.annotation.Implements
 import java.nio.Buffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -111,6 +112,14 @@ class RendererLifecycleAndShaderGuardTest {
 
             val currentCtxGen = getAtomicIntField(renderer, "contextGeneration").get()
             val currentMapGen = getAtomicIntField(renderer, "mapGeneration").get()
+            // Wait for any async texture decodes submitted during stage initialization to finish
+            // before draining the queue so a late decode cannot race with our controlled uploads.
+            val decodeExecutor =
+                AtomStrikeRenderer::class.java
+                    .getDeclaredField("texDecodeExecutor")
+                    .apply { isAccessible = true }
+                    .get(renderer) as ExecutorService
+            decodeExecutor.submit {}.get(5, TimeUnit.SECONDS)
             val queue = getPendingUploadQueue(renderer)
             // Clear any uploads that may have been queued by async decode
             while (true) {
