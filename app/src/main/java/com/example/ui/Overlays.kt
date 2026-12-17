@@ -2763,184 +2763,195 @@ fun PauseOverlay(
     val reducedMotionLabel = stringResource(R.string.reduced_motion_label)
 
     val headerScrollState = rememberScrollState()
+    val pauseHeader: @Composable () -> Unit = {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OverlayHeading(
+                text = stringResource(R.string.pause_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = OrdnanceAmber,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = if (expandedFontScale) Int.MAX_VALUE else 1,
+                overflow = if (expandedFontScale) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 48.dp),
+            )
+            IconButton(
+                onClick = onOpenSettings,
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(48.dp)
+                        .testTag("pause_settings_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.settings_title),
+                    tint = OrdnanceAmber,
+                )
+            }
+        }
+    }
+
+    val pauseAudioControls: @Composable () -> Unit = {
+        TacticalSwitchRow(
+            label = sfxLabel,
+            checked = sfxEnabled,
+            onCheckedChange = onToggleSfx,
+            colors = switchColors,
+            testTag = "pause_sfx_switch",
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTargetDp),
+        )
+
+        HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.sfx_volume_label),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HudTextPrimary,
+                )
+                Text(
+                    text = "${(sliderVolume * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = OrdnanceAmber,
+                    modifier = Modifier.testTag("pause_sfx_volume_percent"),
+                )
+            }
+            Slider(
+                value = sliderVolume,
+                onValueChange = { next ->
+                    val clamped = next.coerceIn(0f, 1f)
+                    sliderVolume = clamped
+                    onSfxVolumeChange(clamped)
+                },
+                onValueChangeFinished = {
+                    onSfxVolumeChangeFinished(sliderVolume)
+                },
+                valueRange = 0f..1f,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("pause_sfx_volume_slider"),
+                colors =
+                    SliderDefaults.colors(
+                        thumbColor = OrdnanceAmber,
+                        activeTrackColor = OrdnanceAmber,
+                        inactiveTrackColor = CarbonBorder,
+                    ),
+            )
+        }
+
+        HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+        TacticalSwitchRow(
+            label = hapticsLabel,
+            checked = hapticsEnabled,
+            onCheckedChange = onToggleHaptics,
+            colors = switchColors,
+            testTag = "pause_haptics_switch",
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTargetDp),
+        )
+    }
+
+    val pauseAccessibilityControls: @Composable () -> Unit = {
+        TacticalSwitchRow(
+            label = reducedFlashShakeLabel,
+            checked = reducedFlashAndShake,
+            onCheckedChange = onToggleReducedFlashAndShake,
+            colors = switchColors,
+            testTag = "pause_reduced_flash_switch",
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTargetDp),
+        )
+
+        HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+
+        TacticalSwitchRow(
+            label = reducedMotionLabel,
+            subtitle =
+                stringResource(
+                    if (systemReducedMotion) {
+                        R.string.reduced_motion_system_active
+                    } else {
+                        R.string.reduced_motion_subtitle
+                    },
+                ),
+            checked = reducedMotionEnabled,
+            enabled = !systemReducedMotion,
+            onCheckedChange = onToggleReducedMotion,
+            colors = switchColors,
+            testTag = "pause_reduced_motion_switch",
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTargetDp)
+                    .padding(vertical = 2.dp),
+        )
+    }
+
+    val pauseJoystickControl: @Composable () -> Unit = {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.joystick_controls_label),
+                style = MaterialTheme.typography.bodyLarge,
+                color = HudTextPrimary,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+            )
+            TacticalToggleButton(
+                label = stringResource(R.string.joystick_controls_short),
+                accessibilityLabel = stringResource(R.string.joystick_controls_label),
+                checked = joystickControlEnabled,
+                checkedIcon = Icons.Filled.SportsEsports,
+                uncheckedIcon = Icons.Filled.TouchApp,
+                activeColor = AegisCyan,
+                modifier = Modifier.testTag("pause_joystick_toggle"),
+                onToggle = onToggleJoystickControl,
+            )
+        }
+    }
+
     val pauseHeaderAndSettings: @Composable (Modifier) -> Unit = { sectionModifier ->
         Column(
             modifier = sectionModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                OverlayHeading(
-                    text = stringResource(R.string.pause_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OrdnanceAmber,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 48.dp),
-                )
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier =
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(48.dp)
-                            .testTag("pause_settings_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.settings_title),
-                        tint = OrdnanceAmber,
-                    )
-                }
-            }
+            pauseHeader()
 
             Column(modifier = Modifier.fillMaxWidth()) {
-                TacticalSwitchRow(
-                    label = sfxLabel,
-                    checked = sfxEnabled,
-                    onCheckedChange = onToggleSfx,
-                    colors = switchColors,
-                    testTag = "pause_sfx_switch",
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
-                )
-
+                pauseAudioControls()
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sfx_volume_label),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = HudTextPrimary,
-                        )
-                        Text(
-                            text = "${(sliderVolume * 100f).roundToInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = OrdnanceAmber,
-                            modifier = Modifier.testTag("pause_sfx_volume_percent"),
-                        )
-                    }
-                    Slider(
-                        value = sliderVolume,
-                        onValueChange = { next ->
-                            val clamped = next.coerceIn(0f, 1f)
-                            sliderVolume = clamped
-                            onSfxVolumeChange(clamped)
-                        },
-                        onValueChangeFinished = {
-                            onSfxVolumeChangeFinished(sliderVolume)
-                        },
-                        valueRange = 0f..1f,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("pause_sfx_volume_slider"),
-                        colors =
-                            SliderDefaults.colors(
-                                thumbColor = OrdnanceAmber,
-                                activeTrackColor = OrdnanceAmber,
-                                inactiveTrackColor = CarbonBorder,
-                            ),
-                    )
-                }
-
+                pauseAccessibilityControls()
                 HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                TacticalSwitchRow(
-                    label = hapticsLabel,
-                    checked = hapticsEnabled,
-                    onCheckedChange = onToggleHaptics,
-                    colors = switchColors,
-                    testTag = "pause_haptics_switch",
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
-                )
-
-                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                TacticalSwitchRow(
-                    label = reducedFlashShakeLabel,
-                    checked = reducedFlashAndShake,
-                    onCheckedChange = onToggleReducedFlashAndShake,
-                    colors = switchColors,
-                    testTag = "pause_reduced_flash_switch",
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(vertical = 4.dp),
-                )
-
-                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                TacticalSwitchRow(
-                    label = reducedMotionLabel,
-                    subtitle =
-                        stringResource(
-                            if (systemReducedMotion) {
-                                R.string.reduced_motion_system_active
-                            } else {
-                                R.string.reduced_motion_subtitle
-                            },
-                        ),
-                    checked = reducedMotionEnabled,
-                    enabled = !systemReducedMotion,
-                    onCheckedChange = onToggleReducedMotion,
-                    colors = switchColors,
-                    testTag = "pause_reduced_motion_switch",
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MinTouchTargetDp)
-                            .padding(top = 6.dp, bottom = 2.dp),
-                )
-
-                HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.joystick_controls_label),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = HudTextPrimary,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                    )
-                    TacticalToggleButton(
-                        label = stringResource(R.string.joystick_controls_short),
-                        accessibilityLabel = stringResource(R.string.joystick_controls_label),
-                        checked = joystickControlEnabled,
-                        checkedIcon = Icons.Filled.SportsEsports,
-                        uncheckedIcon = Icons.Filled.TouchApp,
-                        activeColor = AegisCyan,
-                        modifier = Modifier.testTag("pause_joystick_toggle"),
-                        onToggle = onToggleJoystickControl,
-                    )
-                }
+                pauseJoystickControl()
             }
         }
     }
@@ -3339,8 +3350,8 @@ fun PauseOverlay(
         val pauseMainCard: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
             PauseModalSurface {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     content = content,
                 )
@@ -3382,7 +3393,7 @@ fun PauseOverlay(
                 }
             }
         } else {
-            Box(
+            BoxWithConstraints(
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -3391,28 +3402,74 @@ fun PauseOverlay(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                pauseMainCard {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(headerScrollState),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        pauseHeaderAndSettings(Modifier.fillMaxWidth())
-                        ReplayTrainingOutlinedButton(
-                            onClick = onReplayTraining,
-                            testTag = "pause_replay_training_button",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                val useTwoColumnLayout = maxWidth >= 560.dp
+                if (useTwoColumnLayout) {
+                    PauseModalSurface(maxWidth = 680.dp) {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .verticalScroll(headerScrollState),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            pauseHeader()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    pauseAudioControls()
+                                    HorizontalDivider(color = CarbonBorder.copy(alpha = 0.6f))
+                                    pauseJoystickControl()
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        pauseAccessibilityControls()
+                                    }
+                                    ReplayTrainingOutlinedButton(
+                                        onClick = onReplayTraining,
+                                        testTag = "pause_replay_training_button",
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        pauseActions()
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        pauseActions()
+                } else {
+                    pauseMainCard {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(headerScrollState),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            pauseHeaderAndSettings(Modifier.fillMaxWidth())
+                            ReplayTrainingOutlinedButton(
+                                onClick = onReplayTraining,
+                                testTag = "pause_replay_training_button",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pauseActions()
+                        }
                     }
                 }
             }
@@ -4748,12 +4805,13 @@ private fun SiloSkin.unlockProgressFor(profile: CareerProfile): SkinUnlockProgre
 @Composable
 private fun PauseModalSurface(
     modifier: Modifier = Modifier,
+    maxWidth: Dp = 420.dp,
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier =
             Modifier
-                .widthIn(max = 420.dp)
+                .widthIn(max = maxWidth)
                 .fillMaxWidth(0.92f)
                 .then(modifier),
         color = CarbonSurface.copy(alpha = 0.96f),
