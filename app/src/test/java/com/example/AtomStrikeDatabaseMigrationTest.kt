@@ -848,8 +848,12 @@ class AtomStrikeDatabaseMigrationTest {
                 assertEquals(4, profile.currentStreak)
                 assertEquals("CONTRACT_HUNTER", profile.unlockedBadges)
                 assertFalse(profile.joystickControlEnabled)
+                assertFalse(profile.fastForwardEnabled)
 
                 migratedDb.careerProfileDao().updateJoystickControlEnabled(true)
+                migratedDb.careerProfileDao().updateFastForwardEnabled(true)
+                val updated = migratedDb.careerProfileDao().getProfileOnce()
+                assertEquals(true, updated?.fastForwardEnabled)
             } finally {
                 migratedDb.close()
             }
@@ -864,6 +868,7 @@ class AtomStrikeDatabaseMigrationTest {
                 val persisted = reopenedDb.careerProfileDao().getProfileOnce()
                 assertNotNull(persisted)
                 assertTrue(persisted!!.joystickControlEnabled)
+                assertTrue(persisted.fastForwardEnabled)
             } finally {
                 reopenedDb.close()
                 context.deleteDatabase(dbName)

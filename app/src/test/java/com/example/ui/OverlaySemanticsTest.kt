@@ -445,6 +445,7 @@ class OverlaySemanticsTest {
         var reducedFlashToggled = false
         var reducedMotionToggled = false
         var joystickToggled = false
+        var fastForwardToggled = false
 
         composeRule.setContent {
             AtomStrikeTheme {
@@ -455,11 +456,13 @@ class OverlaySemanticsTest {
                     reducedMotionEnabled = false,
                     systemReducedMotion = false,
                     joystickControlEnabled = false,
+                    fastForwardEnabled = false,
                     onToggleSfx = { sfxToggled = true },
                     onToggleHaptics = { hapticsToggled = true },
                     onToggleReducedFlashAndShake = { reducedFlashToggled = true },
                     onToggleReducedMotion = { reducedMotionToggled = true },
                     onToggleJoystickControl = { joystickToggled = true },
+                    onToggleFastForward = { fastForwardToggled = true },
                     onResume = {},
                     onRestart = {},
                     onReturnMenu = {},
@@ -515,13 +518,23 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(joystickToggled)
 
-        // Ensure there are 5 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Aim Joystick)
+        composeRule
+            .onNodeWithTag("pause_fast_forward_switch")
+            .performScrollTo()
+            .assert(hasRole(Role.Switch))
+            .assertIsOff()
+            .assert(hasStateDescription("Off"))
+            .assert(hasText("Fast Forward (2x)"))
+            .performClick()
+        assertTrue(fastForwardToggled)
+
+        // Ensure there are 6 switch nodes total (SFX, Haptics, Reduced Flash/Shake, Reduced Motion, Aim Joystick, Fast Forward)
         val switchNodes =
             composeRule
                 .onAllNodes(
                     SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch),
                 ).fetchSemanticsNodes()
-        assertEquals(5, switchNodes.size)
+        assertEquals(6, switchNodes.size)
     }
 
     @Test
