@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.example.data.EnemyArchetype
 import com.example.data.OverclockCatalog
 import com.example.data.UpgradeCatalog
 import com.example.data.UpgradeDefinition
@@ -21,6 +22,8 @@ import com.example.data.UpgradeId
 import com.example.data.WaveMutator
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.game.WavePreviewEnemyCount
+import com.example.game.WavePreviewSummary
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -248,5 +251,114 @@ class UpgradeDraftOverlayTest {
 
         composeRule.onNodeWithTag("upgrade_card_1").performClick()
         assertEquals(UpgradeId.OVERCLOCK_AEGIS_SURGE, picked?.id)
+    }
+
+    @Test
+    fun displaysIncomingWavePreviewOnWave1_evenWhenMutatorsAreEmpty() {
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 1,
+                hull = 100f,
+                maxHull = 100f,
+                shield = 100f,
+                maxShield = 100f,
+                upgradeChoices = sampleChoices,
+                activeUpgrades = emptyMap(),
+                nextWaveMutators = emptyList(),
+                nextWavePreview =
+                    WavePreviewSummary(
+                        waveNumber = 2,
+                        enemyCounts =
+                            listOf(
+                                WavePreviewEnemyCount(EnemyArchetype.VIPER, 3),
+                                WavePreviewEnemyCount(EnemyArchetype.IRONCLAD, 2),
+                                WavePreviewEnemyCount(EnemyArchetype.CYBORG_TROOPER, 5),
+                            ),
+                        totalEnemyCount = 10,
+                        hasAerial = true,
+                        hasArmored = true,
+                        isBossWave = false,
+                        bossName = null,
+                    ),
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
+                    UpgradeDraftOverlay(
+                        hud = hud,
+                        onPickUpgrade = {},
+                        onReroll = {},
+                        onSkip = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("draft_wave_preview_section").assertIsDisplayed()
+        composeRule.onNodeWithText("INCOMING WAVE 2").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_preview_tag_aerial").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_preview_tag_armored").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_preview_enemy_viper").assertIsDisplayed()
+        composeRule.onNodeWithText("3x VIPER INTERCEPTOR").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_preview_enemy_ironclad").assertIsDisplayed()
+        composeRule.onNodeWithText("2x IRONCLAD WALKER").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_boss_warning_badge").assertDoesNotExist()
+    }
+
+    @Test
+    fun displaysColossusDreadnoughtBossWarning_onDraftPrecedingWave5() {
+        val hud =
+            GameHudState(
+                phase = GamePhase.UPGRADE_DRAFT,
+                wave = 4,
+                hull = 84f,
+                maxHull = 100f,
+                shield = 100f,
+                maxShield = 100f,
+                upgradeChoices = sampleChoices,
+                activeUpgrades =
+                    mapOf(
+                        UpgradeId.CIWS_RAILGUNS to 2,
+                    ),
+                nextWaveMutators = emptyList(),
+                nextWavePreview =
+                    WavePreviewSummary(
+                        waveNumber = 5,
+                        enemyCounts =
+                            listOf(
+                                WavePreviewEnemyCount(EnemyArchetype.COLOSSUS, 1),
+                                WavePreviewEnemyCount(EnemyArchetype.VIPER, 4),
+                                WavePreviewEnemyCount(EnemyArchetype.IRONCLAD, 3),
+                                WavePreviewEnemyCount(EnemyArchetype.CYBORG_TROOPER, 5),
+                            ),
+                        totalEnemyCount = 13,
+                        hasAerial = true,
+                        hasArmored = true,
+                        isBossWave = true,
+                        bossName = EnemyArchetype.COLOSSUS.label,
+                    ),
+            )
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                Box(modifier = Modifier.size(width = 800.dp, height = 360.dp)) {
+                    UpgradeDraftOverlay(
+                        hud = hud,
+                        onPickUpgrade = {},
+                        onReroll = {},
+                        onSkip = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("draft_wave_preview_section").assertIsDisplayed()
+        composeRule.onNodeWithText("INCOMING WAVE 5").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_boss_warning_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("BOSS ALERT").assertIsDisplayed()
+        composeRule.onNodeWithTag("draft_preview_enemy_colossus").assertIsDisplayed()
+        composeRule.onNodeWithText("1x COLOSSUS DREADNOUGHT").assertIsDisplayed()
     }
 }
