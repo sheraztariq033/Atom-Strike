@@ -31,7 +31,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MenuBook
@@ -66,7 +65,6 @@ import com.example.data.BattleMap
 import com.example.data.EnemyArchetype
 import com.example.data.EnemyRosterCatalog
 import com.example.data.StoryCampaignCatalog
-import com.example.data.StoryChapter
 import com.example.game.TerrainHeightfield
 import com.example.ui.theme.AegisCyan
 import com.example.ui.theme.CarbonBorder
@@ -1158,25 +1156,5 @@ private fun CodexDossierCard(
                 details(Modifier.weight(1f))
             }
         }
-    }
-}
-
-@Composable
-private fun IntelStatChip(
-    label: String,
-    value: String,
-    color: Color,
-) {
-    Row(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(5.dp))
-                .background(CarbonSurface)
-                .padding(horizontal = 6.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = HudTextMuted)
-        Text(text = value, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
     }
 }
