@@ -7,6 +7,7 @@ val CarbonSurface = Color(0xFF171D26)
 val CarbonElevated = Color(0xFF212A36)
 val CarbonGlass = Color(0xCC10151D)
 val CarbonBorder = Color(0xFF6D7E96)
+val WarmCarbonBorder = Color(0xFF8C7B68)
 
 val OrdnanceAmber = Color(0xFFFF9E2C)
 val WarheadOrange = Color(0xFFFF5722)
