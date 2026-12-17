@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w844dp-h390dp-land-xxhdpi")
 class ReducedMotionRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
