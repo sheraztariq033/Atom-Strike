@@ -1,9 +1,7 @@
 package com.example.ui
 
-import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -35,25 +30,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.CarbonBorder
-import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
-import com.example.ui.theme.OrdnanceAmber
 
 /**
  * Atom Strike is locked to landscape orientation across all screens and phases.
@@ -210,63 +197,5 @@ internal fun AdaptiveOverlayHeader(
                 content = trailingContent,
             )
         }
-    }
-}
-
-/**
- * Shared horizontally scrollable row for filter chips so narrow portrait screens never clip controls.
- */
-@Composable
-internal fun AdaptiveFilterChipRow(
-    modifier: Modifier = Modifier,
-    spacing: Dp = 8.dp,
-    content: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/**
- * Shared tactical filter chip with consistent styling, 48dp minimum touch target, and optional testTag.
- */
-@Composable
-internal fun AdaptiveFilterChip(
-    label: String,
-    selected: Boolean,
-    accentColor: Color = OrdnanceAmber,
-    minHeight: Dp = MinTouchTargetDp,
-    tag: String? = null,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val chipModifier =
-        modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accentColor.copy(alpha = 0.22f) else CarbonElevated)
-            .border(1.dp, if (selected) accentColor else CarbonBorder, RoundedCornerShape(8.dp))
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = minHeight)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .let { if (tag != null) it.testTag(tag) else it }
-
-    Box(
-        modifier = chipModifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) HudTextPrimary else HudTextSecondary,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
     }
 }

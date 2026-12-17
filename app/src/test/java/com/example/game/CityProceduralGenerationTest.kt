@@ -212,6 +212,43 @@ class CityProceduralGenerationTest {
     }
 
     @Test
+    fun nonCityMaps_generateSharedRadarTowersBiomePropsAndTerrainHeights() {
+        val expectedCounts =
+            mapOf(
+                BattleMap.GLACIER_OUTPOST to mapOf(PropKind.RADAR_TOWER to 2, PropKind.CRYSTAL_SPIRE to 10),
+                BattleMap.OBSIDIAN_CALDERA to mapOf(PropKind.RADAR_TOWER to 2, PropKind.LAVA_VENT to 6, PropKind.BOULDER to 4),
+                BattleMap.EMERALD_WASTELAND to mapOf(PropKind.RADAR_TOWER to 2, PropKind.ANCIENT_RUIN to 7, PropKind.BOULDER to 3),
+                BattleMap.RED_CANYON to mapOf(PropKind.RADAR_TOWER to 2, PropKind.BOULDER to 12),
+            )
+
+        for ((map, expectedKindCounts) in expectedCounts) {
+            simulation.selectMap(map)
+            simulation.drainPendingCommands()
+            val props = simulation.canyonProps
+            val actualKindCounts = props.groupingBy { it.kind }.eachCount()
+            assertEquals("Unexpected prop kind counts for $map", expectedKindCounts, actualKindCounts)
+
+            assertEquals("First prop must be left radar tower for $map", PropKind.RADAR_TOWER, props[0].kind)
+            assertEquals(-14.8f, props[0].x, 0.0001f)
+            assertEquals(9.5f, props[0].z, 0.0001f)
+            assertEquals("Second prop must be right radar tower for $map", PropKind.RADAR_TOWER, props[1].kind)
+            assertEquals(14.5f, props[1].x, 0.0001f)
+            assertEquals(5.2f, props[1].z, 0.0001f)
+
+            val seed = simulation.activeSeed
+            for (prop in props) {
+                val expectedY = TerrainHeightfield.getHeight(prop.x, prop.z, map, seed)
+                assertEquals(
+                    "Prop ${prop.kind} at (${prop.x}, ${prop.z}) must sit on terrain in $map",
+                    expectedY,
+                    prop.y,
+                    0.0001f,
+                )
+            }
+        }
+    }
+
+    @Test
     fun terrainHeightfield_cachedSeedParamsMatchUncachedReferenceAcrossCitiesAndSeedSwitches() {
         val cities = BattleMap.entries.filter { it.isCity }
         val seeds = longArrayOf(TerrainHeightfield.DEFAULT_SEED, 0x123456L, 0xABCDEFL, 0x55AA33L, 0x000001L)
