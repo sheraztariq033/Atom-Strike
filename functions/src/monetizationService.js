@@ -272,6 +272,7 @@ async function verifyPlayPurchase({
     return {
       verified: false,
       code: "REFUNDED_TOKEN",
+      consumable: Boolean(sku.consumable),
       reason: result.reason || "This purchase has been refunded or voided and cannot be re-claimed.",
     };
   }
@@ -279,6 +280,7 @@ async function verifyPlayPurchase({
     return {
       verified: false,
       code: "DUPLICATE_TOKEN",
+      consumable: Boolean(sku.consumable),
       reason: result.reason || "Purchase token has already been verified and fulfilled.",
     };
   }

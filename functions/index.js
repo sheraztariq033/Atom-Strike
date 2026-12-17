@@ -536,7 +536,7 @@ function createFirestoreStore() {
 
     async spendCoresForPack({ uid, packId, pack, nowMs }) {
       return db.runTransaction(async (tx) => {
-        const walletRef = db.collection("users").document(uid).collection("monetization").doc("wallet");
+        const walletRef = db.collection("users").doc(uid).collection("monetization").doc("wallet");
         const walletSnap = await tx.get(walletRef);
         const wallet = walletSnap.exists ? walletSnap.data() : { atomCores: 0, bonusDraftRerolls: 0 };
         if ((wallet.atomCores || 0) < pack.cost) {
