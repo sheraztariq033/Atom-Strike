@@ -1227,43 +1227,51 @@ private fun BrandTitleLockup(
     modifier: Modifier = Modifier,
 ) {
     val locale = Locale.getDefault()
-    Row(
-        modifier = modifier.height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ChamferedHudFrame(
+        modifier = modifier,
+        accentColor = mapAccent,
+        chamferSize = 8.dp,
+        bracketLength = 10.dp,
+        borderAlpha = 0.65f,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .heightIn(min = 36.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(mapAccent),
-        )
-        Column {
-            OverlayHeading(
-                text = stringResource(R.string.app_name).uppercase(locale),
-                style = MaterialTheme.typography.headlineMedium,
-                color = HudTextPrimary,
-                fontWeight = FontWeight.ExtraBold,
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(mapAccent),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
-                    contentDescription = null,
-                    tint = mapAccent,
-                    modifier = Modifier.size(13.dp),
+            Column {
+                OverlayHeading(
+                    text = stringResource(R.string.app_name).uppercase(locale),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = HudTextPrimary,
+                    fontWeight = FontWeight.ExtraBold,
                 )
-                Text(
-                    text = "${selectedMap.sectorCode} • ${selectedMap.displayName.uppercase(locale)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = mapAccent,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = if (selectedMap.isCity) Icons.Filled.LocationCity else Icons.Filled.Public,
+                        contentDescription = null,
+                        tint = mapAccent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "${selectedMap.sectorCode} • ${selectedMap.displayName.uppercase(locale)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mapAccent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
@@ -1342,11 +1350,12 @@ private fun LobbyResourceBar(
     onOpenShop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ChamferedHudFrame(
         modifier = modifier.testTag("title_rpg_resource_bar"),
-        color = CarbonGlass.copy(alpha = 0.86f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, CarbonBorder.copy(alpha = 0.78f)),
+        accentColor = AegisCyan,
+        chamferSize = 8.dp,
+        bracketLength = 8.dp,
+        borderAlpha = 0.58f,
     ) {
         if (expandedFontScale || !fillWidth) {
             FlowRow(

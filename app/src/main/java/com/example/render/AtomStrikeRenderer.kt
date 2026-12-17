@@ -274,6 +274,14 @@ class AtomStrikeRenderer(
     private val dynamicEntityVboCapacities = IntArray(DynamicEntityBatchBuilder.BUCKET_COUNT)
     private var instancedDynamicReady = false
 
+    // Real 3D .obj model meshes + GPU instanced buffers (eliminates blocky box enemies, strongholds, missiles & 3D debris)
+    private val model3dBatch = Model3dBatchBuilder()
+    private val model3dMeshes = arrayOfNulls<GlMesh>(Model3dBatchBuilder.MODEL_COUNT)
+    private val model3dInstVaos = IntArray(Model3dBatchBuilder.MODEL_COUNT)
+    private val model3dInstVbos = IntArray(Model3dBatchBuilder.MODEL_COUNT)
+    private val model3dVboCapacities = IntArray(Model3dBatchBuilder.MODEL_COUNT)
+    private var model3dReady = false
+
     // Instanced VFX particles + ambient dust GPU buffer and reusable direct native buffer
     private var particleInstanceVbo = 0
     private var particleVboCapacity = 0
@@ -420,6 +428,13 @@ class AtomStrikeRenderer(
             dynamicEntityInstVaos[i] = 0
             dynamicEntityInstVbos[i] = 0
             dynamicEntityVboCapacities[i] = 0
+        }
+        model3dReady = false
+        for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
+            model3dMeshes[i] = null
+            model3dInstVaos[i] = 0
+            model3dInstVbos[i] = 0
+            model3dVboCapacities[i] = 0
         }
         coreShaderFailureNotified = false
         armorTexUploaded = false
@@ -1528,6 +1543,84 @@ class AtomStrikeRenderer(
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         }
         instancedDynamicReady = true
+        initModel3dInstancing()
+    }
+
+    private fun initModel3dInstancing() {
+        releaseModel3dInstancing()
+        val count = Model3dBatchBuilder.MODEL_COUNT
+        GLES30.glGenVertexArrays(count, model3dInstVaos, 0)
+        GLES30.glGenBuffers(count, model3dInstVbos, 0)
+
+        val geoStride = 8 * 4
+        val instStride = Model3dBatchBuilder.INSTANCE_STRIDE_BYTES
+
+        for (i in 0 until count) {
+            val asset = ModelAssetId.entries[i]
+            val raw = ObjMeshLoader.loadFromAssets(appContext.assets, asset.assetPath)
+            val mesh = if (raw != null && raw.indices.isNotEmpty()) MeshBuilders.uploadRawMesh(raw) else null
+            model3dMeshes[i] = mesh
+            val boundMesh = mesh ?: armoredHullMesh
+            val bucket = model3dBatch.bucketAt(i)
+            val vao = model3dInstVaos[i]
+            val instVbo = model3dInstVbos[i]
+            model3dVboCapacities[i] = bucket.capacity
+
+            GLES30.glBindVertexArray(vao)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, boundMesh.vbo)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, boundMesh.ibo)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, geoStride, 0)
+            GLES30.glEnableVertexAttribArray(1)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, geoStride, 3 * 4)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, geoStride, 6 * 4)
+
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bucket.capacity * instStride, null, GLES30.GL_STREAM_DRAW)
+
+            for (col in 0 until 4) {
+                val loc = 3 + col
+                GLES30.glEnableVertexAttribArray(loc)
+                GLES30.glVertexAttribPointer(loc, 4, GLES30.GL_FLOAT, false, instStride, col * 16)
+                GLES30.glVertexAttribDivisor(loc, 1)
+            }
+            GLES30.glEnableVertexAttribArray(7)
+            GLES30.glVertexAttribPointer(7, 3, GLES30.GL_FLOAT, false, instStride, 16 * 4)
+            GLES30.glVertexAttribDivisor(7, 1)
+
+            GLES30.glEnableVertexAttribArray(8)
+            GLES30.glVertexAttribPointer(8, 3, GLES30.GL_FLOAT, false, instStride, 19 * 4)
+            GLES30.glVertexAttribDivisor(8, 1)
+
+            GLES30.glEnableVertexAttribArray(9)
+            GLES30.glVertexAttribPointer(9, 3, GLES30.GL_FLOAT, false, instStride, 22 * 4)
+            GLES30.glVertexAttribDivisor(9, 1)
+
+            GLES30.glBindVertexArray(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        }
+        model3dReady = true
+    }
+
+    private fun releaseModel3dInstancing() {
+        val count = Model3dBatchBuilder.MODEL_COUNT
+        var hasVaos = false
+        var hasVbos = false
+        for (i in 0 until count) {
+            if (model3dInstVaos[i] != 0) hasVaos = true
+            if (model3dInstVbos[i] != 0) hasVbos = true
+            model3dMeshes[i]?.release()
+            model3dMeshes[i] = null
+        }
+        if (hasVaos) GLES30.glDeleteVertexArrays(count, model3dInstVaos, 0)
+        if (hasVbos) GLES30.glDeleteBuffers(count, model3dInstVbos, 0)
+        for (i in 0 until count) {
+            model3dInstVaos[i] = 0
+            model3dInstVbos[i] = 0
+            model3dVboCapacities[i] = 0
+        }
+        model3dReady = false
     }
 
     internal fun releaseDynamicEntityInstancing() {
@@ -1553,6 +1646,7 @@ class AtomStrikeRenderer(
     }
 
     private fun collectAndUploadDynamicEntityBatches() {
+        val useDetailedModels = model3dReady
         dynamicEntityBatch.collectFrame(
             selectedShip = simulation.selectedShip,
             selectedSkin = simulation.selectedSkin,
@@ -1562,10 +1656,10 @@ class AtomStrikeRenderer(
             rightTurretYaw = simulation.rightTurretYaw,
             worldTime = simulation.worldTime,
             reducedMotionEnabled = simulation.reducedMotionEnabled,
-            enemies = simulation.enemies,
+            enemies = if (useDetailedModels) emptyList() else simulation.enemies,
             fuelDepots = simulation.fuelDepots,
             supplyPods = simulation.supplyPods,
-            missiles = simulation.missiles,
+            missiles = if (useDetailedModels) emptyList() else simulation.missiles,
             meteors = simulation.meteors,
             settlementBonuses = simulation.settlementBonuses,
         )
@@ -1591,6 +1685,41 @@ class AtomStrikeRenderer(
                 )
             }
             GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, count * instStride, bucket.buffer)
+        }
+
+        if (useDetailedModels) {
+            model3dBatch.collectFrame(
+                selectedShip = simulation.selectedShip,
+                selectedSkin = simulation.selectedSkin,
+                modularBaseState = simulation.modularBaseState,
+                siloRecoil = simulation.siloRecoil,
+                leftTurretYaw = simulation.leftTurretYaw,
+                rightTurretYaw = simulation.rightTurretYaw,
+                worldTime = simulation.worldTime,
+                enemies = simulation.enemies,
+                missiles = simulation.missiles,
+                debrisFragments = simulation.debrisFragments,
+                settlementBonuses = simulation.settlementBonuses,
+            )
+            for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
+                val bucket = model3dBatch.bucketAt(i)
+                val count = bucket.instanceCount
+                if (count <= 0) continue
+                val vbo = model3dInstVbos[i]
+                if (vbo == 0) continue
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+                boundAny = true
+                if (model3dVboCapacities[i] < bucket.capacity) {
+                    model3dVboCapacities[i] = bucket.capacity
+                    GLES30.glBufferData(
+                        GLES30.GL_ARRAY_BUFFER,
+                        bucket.capacity * instStride,
+                        null,
+                        GLES30.GL_STREAM_DRAW,
+                    )
+                }
+                GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, count * instStride, bucket.buffer)
+            }
         }
         if (boundAny) {
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
@@ -1622,6 +1751,31 @@ class AtomStrikeRenderer(
                 count,
             )
             GLES30.glBindVertexArray(0)
+        }
+
+        if (model3dReady) {
+            for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
+                val bucket = model3dBatch.bucketAt(i)
+                val count = bucket.instanceCount
+                if (count <= 0) continue
+                val vao = model3dInstVaos[i]
+                if (vao == 0) continue
+                if (!programBound) {
+                    GLES30.glUseProgram(shadowDepthInstancedProg)
+                    GLES30.glUniformMatrix4fv(uShadowDepthInstLightViewProj, 1, false, lightViewProjMatrix, 0)
+                    programBound = true
+                }
+                val mesh = model3dMeshes[i] ?: armoredHullMesh
+                GLES30.glBindVertexArray(vao)
+                GLES30.glDrawElementsInstanced(
+                    GLES30.GL_TRIANGLES,
+                    mesh.indexCount,
+                    GLES30.GL_UNSIGNED_INT,
+                    0,
+                    count,
+                )
+                GLES30.glBindVertexArray(0)
+            }
         }
     }
 
@@ -1686,6 +1840,58 @@ class AtomStrikeRenderer(
                     count,
                 )
                 GLES30.glBindVertexArray(0)
+            }
+        }
+
+        if (model3dReady) {
+            for (passMech in booleanArrayOf(false, true)) {
+                var groupHas = false
+                for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
+                    val b = model3dBatch.bucketAt(i)
+                    if (b.useMechTexture == passMech && b.instanceCount > 0) {
+                        groupHas = true
+                        break
+                    }
+                }
+                if (!groupHas) continue
+
+                if (!programBound) {
+                    GLES30.glUseProgram(entityInstancedProg)
+                    GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, viewProjMatrix, 0)
+                    GLES30.glUniformMatrix4fv(uEntityInstLightViewProj, 1, false, lightViewProjMatrix, 0)
+                    bindLightingUniforms(lights, applyToneMap)
+
+                    GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+                    GLES30.glUniform1i(uEntityInstShadowMap, 2)
+                    GLES30.glUniform1f(uEntityInstShadowEnabled, if (shadowMapReady) 1f else 0f)
+                    GLES30.glUniform2f(uEntityInstShadowTexelSize, invShadow, invShadow)
+                    GLES30.glUniform1i(uEntityInstArmorTex, 0)
+                    GLES30.glUniform1i(uEntityInstArmorSurfaceTex, 1)
+                    programBound = true
+                }
+
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (passMech) texMech else texArmor)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (passMech) texMechSurface else texArmorSurface)
+
+                for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
+                    val bucket = model3dBatch.bucketAt(i)
+                    if (bucket.useMechTexture != passMech || bucket.instanceCount <= 0) continue
+                    val vao = model3dInstVaos[i]
+                    if (vao == 0) continue
+                    val mesh = model3dMeshes[i] ?: armoredHullMesh
+                    GLES30.glBindVertexArray(vao)
+                    GLES30.glDrawElementsInstanced(
+                        GLES30.GL_TRIANGLES,
+                        mesh.indexCount,
+                        GLES30.GL_UNSIGNED_INT,
+                        0,
+                        bucket.instanceCount,
+                    )
+                    GLES30.glBindVertexArray(0)
+                }
             }
         }
     }
