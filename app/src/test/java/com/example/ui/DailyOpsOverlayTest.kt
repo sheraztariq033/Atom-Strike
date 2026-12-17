@@ -66,7 +66,7 @@ class DailyOpsOverlayTest {
         val epochDay = 20_555L
         val profile =
             CareerProfile(
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 3,
                 bestStreak = 5,
                 lastStreakEpochDay = epochDay - 1L,
@@ -137,6 +137,7 @@ class DailyOpsOverlayTest {
         var streakClaimed = false
         var claimedContractId: String? = null
         var launchedDailyOp = false
+        var openedHangar = false
         var closed = false
 
         composeRule.setContent {
@@ -151,6 +152,7 @@ class DailyOpsOverlayTest {
                     onClaimStreak = { streakClaimed = true },
                     onClaimContract = { claimedContractId = it },
                     onLaunchDailyOp = { launchedDailyOp = true },
+                    onOpenHangar = { openedHangar = true },
                     onClose = { closed = true },
                 )
             }
@@ -163,10 +165,18 @@ class DailyOpsOverlayTest {
 
         // Header & status assertions
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
-        composeRule.onNodeWithText("1,250").assertIsDisplayed()
+        composeRule.onNodeWithTag("daily_ops_alloy_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
         composeRule.onNodeWithText("SEED #20261214").assertIsDisplayed()
 
         // 48dp minimum touch targets on all interactive controls
+        composeRule
+            .onNodeWithTag("daily_ops_open_hangar_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(openedHangar)
+
         composeRule
             .onNodeWithTag("daily_ops_close_button")
             .assertIsDisplayed()
@@ -205,7 +215,7 @@ class DailyOpsOverlayTest {
             CareerProfile(
                 highestScore = 148_500,
                 highestWave = 14,
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 3,
                 lastStreakEpochDay = epochDay - 1L,
                 lastStreakRewardClaimedEpochDay = epochDay - 1L,
@@ -272,10 +282,10 @@ class DailyOpsOverlayTest {
     }
 
     @Test
-    fun armoryOverlay_displaysCreditsAndMilestoneBadges() {
+    fun armoryOverlay_displaysAlloyAndMilestoneBadges() {
         val profile =
             CareerProfile(
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 7,
                 bestStreak = 7,
                 unlockedBadges = "${MilestoneBadge.STREAK_7_SILO.name},${MilestoneBadge.DAILY_OP_VICTOR.name}",
@@ -294,13 +304,13 @@ class DailyOpsOverlayTest {
         }
 
         composeRule.onNodeWithTag("armory_credits_bar").assertIsDisplayed()
-        composeRule.onNodeWithText("CREDITS: 1,250 CR").assertIsDisplayed()
+        composeRule.onNodeWithText("ALLOY: 1,250").assertIsDisplayed()
         composeRule.onNodeWithText("BADGES 2/3").assertIsDisplayed()
     }
 
     @Test
     fun gameOverOverlay_displaysDailyOpsDebriefSection() {
-        val profile = CareerProfile(commandCredits = 950)
+        val profile = CareerProfile(alloyBalance = 950)
         val opConfig =
             DailyOperationConfig(
                 epochDay = 20_555L,
@@ -347,6 +357,6 @@ class DailyOpsOverlayTest {
             .assertIsDisplayed()
         composeRule.onNodeWithTag("debrief_daily_ops_section").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LOGIN STREAK ADVANCED • DAY 4 ACTIVE").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("DAILY OP COMPLETE • +250 CR AWARDED").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("DAILY OP COMPLETE • +250 ALLOY AWARDED").performScrollTo().assertIsDisplayed()
     }
 }
