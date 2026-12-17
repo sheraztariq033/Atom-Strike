@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.FileOutputStream
 
@@ -41,16 +43,29 @@ class HangarOverlayTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun captureIfRequested(propertyName: String) {
-        val path = System.getProperty(propertyName)
+    private fun captureIfRequested(
+        propertyName: String,
+        envName: String? = null,
+    ) {
+        val path = (envName?.let { System.getenv(it) } ?: System.getProperty(propertyName))
         if (!path.isNullOrBlank()) {
             composeRule.waitForIdle()
             composeRule.runOnUiThread {
                 val root = composeRule.activity.window.decorView
+                val dialogDecor = ShadowDialog.getLatestDialog()?.window?.decorView
                 if (root.width > 0 && root.height > 0) {
                     val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(bitmap)
                     root.draw(canvas)
+                    if (dialogDecor != null && dialogDecor !== root && dialogDecor.width > 0 && dialogDecor.height > 0) {
+                        val left = (root.width - dialogDecor.width) / 2f
+                        val top = (root.height - dialogDecor.height) / 2f
+                        canvas.save()
+                        canvas.translate(left, top)
+                        dialogDecor.draw(canvas)
+                        canvas.restore()
+                    }
+                    File(path).parentFile?.mkdirs()
                     FileOutputStream(File(path)).use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
@@ -243,5 +258,112 @@ class HangarOverlayTest {
 
         composeRule.onNodeWithTag("debrief_alloy_earned").assertIsDisplayed()
         composeRule.onNodeWithText("+550 ALLOY").assertIsDisplayed()
+    }
+
+    @Test
+    fun hangarOverlay_showsUnifiedAlloyAndCoresPillsCloudOwnedSkinAndShopCta() {
+        var profile by mutableStateOf(
+            CareerProfile(
+                alloyBalance = 4250,
+                highestWave = 1,
+                totalKills = 10,
+                totalBossesDefeated = 0,
+                selectedShipName = DefenseShip.VANGUARD_SILO.name,
+                unlockedShipNames = DefenseShip.VANGUARD_SILO.name,
+                selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
+            ),
+        )
+        var previewedSkin by mutableStateOf(SiloSkin.EMERALD_VECTOR)
+        var shopOpened = false
+        var dailyOpsOpened = false
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                HangarOverlay(
+                    profile = profile,
+                    previewedShip = DefenseShip.VALKYRIE_GUNSHIP,
+                    previewedSkin = previewedSkin,
+                    atomCores = 3400,
+                    cloudOwnedSkins = setOf(SiloSkin.EMERALD_VECTOR.name, SiloSkin.ARCTIC_AEGIS.name),
+                    onPreviewShip = {},
+                    onUnlockShip = {},
+                    onEquipShip = {},
+                    onDeployShip = {},
+                    onPurchaseUpgrade = {},
+                    onPreviewSkin = { previewedSkin = it },
+                    onEquipSkin = { skin ->
+                        previewedSkin = skin
+                        profile = profile.copy(selectedSkinName = skin.name)
+                    },
+                    onOpenShop = { shopOpened = true },
+                    onOpenDailyOps = { dailyOpsOpened = true },
+                    onClose = {},
+                )
+            }
+        }
+
+        captureIfRequested("captureHangarUnifiedScreenshot", envName = "CAPTURE_HANGAR_UNIFIED")
+
+        // Unified Alloy + Atom Cores pills replace legacy Command Credits
+        composeRule.onNodeWithText("4,250 ALLOY").assertIsDisplayed()
+        composeRule.onNodeWithText("3,400 CORES").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("CREDITS:", substring = true).fetchSemanticsNodes().size)
+
+        // Daily Ops Alloy banner is clickable
+        composeRule
+            .onNodeWithTag("hangar_daily_ops_alloy_banner")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(dailyOpsOpened)
+
+        // Cloud-owned shop-exclusive skin equips immediately even with Wave 1 / 0 bosses
+        composeRule
+            .onNodeWithTag("paint_swatch_emerald_vector")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(SiloSkin.EMERALD_VECTOR.name, profile.selectedSkinName)
+
+        // Premium Shop CTA fires callback
+        composeRule
+            .onNodeWithTag("hangar_premium_shop_button")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(shopOpened)
+    }
+
+    @Test
+    fun cloudOwnedSkinIsUnlockedAndEquippableWithZeroMilestoneProgress() {
+        var equippedSkin: SiloSkin? = null
+        var previewedSkin by mutableStateOf(SiloSkin.SOLAR_TITAN)
+
+        composeRule.setContent {
+            AtomStrikeTheme {
+                HangarOverlay(
+                    profile = CareerProfile(), // Zero kills, wave 0, 0 bosses
+                    previewedShip = DefenseShip.VANGUARD_SILO,
+                    previewedSkin = previewedSkin,
+                    cloudOwnedSkins = setOf(SiloSkin.SOLAR_TITAN.name),
+                    onPreviewShip = {},
+                    onUnlockShip = {},
+                    onEquipShip = {},
+                    onDeployShip = {},
+                    onPurchaseUpgrade = {},
+                    onPreviewSkin = { previewedSkin = it },
+                    onEquipSkin = { equippedSkin = it },
+                    onClose = {},
+                )
+            }
+        }
+
+        // Cloud-owned skin must NOT show locked hint and must equip directly on click
+        composeRule.onNodeWithTag("paint_locked_hint").assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("paint_swatch_solar_titan")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(SiloSkin.SOLAR_TITAN, equippedSkin)
     }
 }

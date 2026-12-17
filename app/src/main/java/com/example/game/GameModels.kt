@@ -21,6 +21,7 @@ enum class GamePhase {
     PLAYING,
     PAUSED,
     UPGRADE_DRAFT,
+    CHAPTER_VICTORY,
     GAME_OVER,
 }
 
@@ -74,6 +75,66 @@ enum class DefeatSource(
         tacticalTip = EnemyArchetype.COLOSSUS.tacticalTip,
         archetype = EnemyArchetype.COLOSSUS,
     ),
+    JUGGERNAUT_EXCAVATOR(
+        displayName = EnemyArchetype.JUGGERNAUT_EXCAVATOR.label,
+        tacticalTip = EnemyArchetype.JUGGERNAUT_EXCAVATOR.tacticalTip,
+        archetype = EnemyArchetype.JUGGERNAUT_EXCAVATOR,
+    ),
+    GESTALT_SWARM_HIVE(
+        displayName = EnemyArchetype.GESTALT_SWARM_HIVE.label,
+        tacticalTip = EnemyArchetype.GESTALT_SWARM_HIVE.tacticalTip,
+        archetype = EnemyArchetype.GESTALT_SWARM_HIVE,
+    ),
+    CYBER_SERPENT(
+        displayName = EnemyArchetype.CYBER_SERPENT.label,
+        tacticalTip = EnemyArchetype.CYBER_SERPENT.tacticalTip,
+        archetype = EnemyArchetype.CYBER_SERPENT,
+    ),
+    GRAVITY_ARCHITECT(
+        displayName = EnemyArchetype.GRAVITY_ARCHITECT.label,
+        tacticalTip = EnemyArchetype.GRAVITY_ARCHITECT.tacticalTip,
+        archetype = EnemyArchetype.GRAVITY_ARCHITECT,
+    ),
+    PLASMA_FORGE_TITAN(
+        displayName = EnemyArchetype.PLASMA_FORGE_TITAN.label,
+        tacticalTip = EnemyArchetype.PLASMA_FORGE_TITAN.tacticalTip,
+        archetype = EnemyArchetype.PLASMA_FORGE_TITAN,
+    ),
+    MECHA_CENTAUR(
+        displayName = EnemyArchetype.MECHA_CENTAUR.label,
+        tacticalTip = EnemyArchetype.MECHA_CENTAUR.tacticalTip,
+        archetype = EnemyArchetype.MECHA_CENTAUR,
+    ),
+    VALKYRIE_DREADNOUGHT(
+        displayName = EnemyArchetype.VALKYRIE_DREADNOUGHT.label,
+        tacticalTip = EnemyArchetype.VALKYRIE_DREADNOUGHT.tacticalTip,
+        archetype = EnemyArchetype.VALKYRIE_DREADNOUGHT,
+    ),
+    TESLA_STORM_RIG(
+        displayName = EnemyArchetype.TESLA_STORM_RIG.label,
+        tacticalTip = EnemyArchetype.TESLA_STORM_RIG.tacticalTip,
+        archetype = EnemyArchetype.TESLA_STORM_RIG,
+    ),
+    CHRONO_WEAVER(
+        displayName = EnemyArchetype.CHRONO_WEAVER.label,
+        tacticalTip = EnemyArchetype.CHRONO_WEAVER.tacticalTip,
+        archetype = EnemyArchetype.CHRONO_WEAVER,
+    ),
+    SKY_FORTRESS_CARRIER(
+        displayName = EnemyArchetype.SKY_FORTRESS_CARRIER.label,
+        tacticalTip = EnemyArchetype.SKY_FORTRESS_CARRIER.tacticalTip,
+        archetype = EnemyArchetype.SKY_FORTRESS_CARRIER,
+    ),
+    MUTANT_STALKER_HOUND(
+        displayName = EnemyArchetype.MUTANT_STALKER_HOUND.label,
+        tacticalTip = EnemyArchetype.MUTANT_STALKER_HOUND.tacticalTip,
+        archetype = EnemyArchetype.MUTANT_STALKER_HOUND,
+    ),
+    RADIATION_LEVIATHAN(
+        displayName = EnemyArchetype.RADIATION_LEVIATHAN.label,
+        tacticalTip = EnemyArchetype.RADIATION_LEVIATHAN.tacticalTip,
+        archetype = EnemyArchetype.RADIATION_LEVIATHAN,
+    ),
     METEOR_STRIKE(
         displayName = "Meteor Strike",
         tacticalTip = "Intercept falling meteors mid-air with Rail-Lance or Thermobaric HE before they impact near the silo.",
@@ -93,6 +154,18 @@ enum class DefeatSource(
                 EnemyArchetype.VIPER -> VIPER
                 EnemyArchetype.MORTAR -> MORTAR
                 EnemyArchetype.COLOSSUS -> COLOSSUS
+                EnemyArchetype.JUGGERNAUT_EXCAVATOR -> JUGGERNAUT_EXCAVATOR
+                EnemyArchetype.GESTALT_SWARM_HIVE -> GESTALT_SWARM_HIVE
+                EnemyArchetype.CYBER_SERPENT -> CYBER_SERPENT
+                EnemyArchetype.GRAVITY_ARCHITECT -> GRAVITY_ARCHITECT
+                EnemyArchetype.PLASMA_FORGE_TITAN -> PLASMA_FORGE_TITAN
+                EnemyArchetype.MECHA_CENTAUR -> MECHA_CENTAUR
+                EnemyArchetype.VALKYRIE_DREADNOUGHT -> VALKYRIE_DREADNOUGHT
+                EnemyArchetype.TESLA_STORM_RIG -> TESLA_STORM_RIG
+                EnemyArchetype.CHRONO_WEAVER -> CHRONO_WEAVER
+                EnemyArchetype.SKY_FORTRESS_CARRIER -> SKY_FORTRESS_CARRIER
+                EnemyArchetype.MUTANT_STALKER_HOUND -> MUTANT_STALKER_HOUND
+                EnemyArchetype.RADIATION_LEVIATHAN -> RADIATION_LEVIATHAN
             }
     }
 }
@@ -168,9 +241,30 @@ data class OnboardingUiState(
     val worldCallout: ProjectedTacticalCallout? = null,
 )
 
+enum class DeniedFireReason {
+    NONE,
+    RELOADING,
+    OVERHEATED,
+}
+
 data class SuperweaponChargingNotice(
     val type: SuperweaponType,
     val percent: Int,
+)
+
+data class WavePreviewEnemyCount(
+    val archetype: EnemyArchetype,
+    val count: Int,
+)
+
+data class WavePreviewSummary(
+    val waveNumber: Int,
+    val enemyCounts: List<WavePreviewEnemyCount> = emptyList(),
+    val totalEnemyCount: Int = 0,
+    val hasAerial: Boolean = false,
+    val hasArmored: Boolean = false,
+    val isBossWave: Boolean = false,
+    val bossName: String? = null,
 )
 
 data class GameHudState(
@@ -210,6 +304,7 @@ data class GameHudState(
     val draftRerollsRemaining: Int = 0,
     val canRerollDraft: Boolean = false,
     val canUseRewardedReroll: Boolean = false,
+    val canUseBonusDraftReroll: Boolean = false,
     val canUseSecondWindRevive: Boolean = false,
     val debriefAtomCoresEarned: Int = 0,
     val runId: String = "",
@@ -233,16 +328,27 @@ data class GameHudState(
     val salvosFiredInRun: Int = 0,
     val bufferedFireActive: Boolean = false,
     val bufferedInputSeq: Int = 0,
+    val deniedFireSeq: Int = 0,
+    val deniedFireReason: DeniedFireReason = DeniedFireReason.NONE,
     val onboarding: OnboardingUiState? = null,
     val activeMutators: List<WaveMutator> = emptyList(),
     val nextWaveMutators: List<WaveMutator> = emptyList(),
+    val nextWavePreview: WavePreviewSummary? = null,
     val weatherPhase: WeatherPhase = WeatherPhase.CANYON_NOON,
     val weaponState: WeaponSystemState = WeaponSystemState(),
     val modularBase: ModularBaseState = ModularBaseState(),
     val storyChapterNumber: Int? = null,
     val storyChapterCodeName: String? = null,
+    val storyChapterTargetWaves: Int? = null,
+    val storyChapterRewardAlloy: Int = 0,
+    val storyChapterFirstClear: Boolean = false,
+    val nextStoryChapterNumber: Int? = null,
     val raidIntroProgress: Float = 0f,
     val raidIntroStageLabel: String? = null,
+    val strongholdTier: Int = 1,
+    val terraformingPercent: Int = 0,
+    val settlementTotalUpgrades: Int = 0,
+    val combatSpeedMultiplier: Float = 1.0f,
 )
 
 class EnemyUnit(
@@ -263,6 +369,7 @@ class EnemyUnit(
     var strafeSign: Float = 1f,
     var telegraphTimer: Float = 0f,
     val eliteTrait: EliteTrait? = null,
+    val isBoss: Boolean = archetype.isBoss,
 ) {
     val isElite: Boolean
         get() = eliteTrait != null
@@ -371,6 +478,20 @@ class CanyonProp(
     val kind: PropKind,
     val accentVariant: Int = 0,
 )
+
+internal inline fun MutableList<CanyonProp>.addTerrainProp(
+    x: Float,
+    z: Float,
+    sx: Float,
+    sy: Float,
+    sz: Float,
+    yaw: Float,
+    kind: PropKind,
+    variant: Int = 0,
+    heightAt: (Float, Float) -> Float,
+) {
+    add(CanyonProp(x, heightAt(x, z), z, sx, sy, sz, yaw, kind, variant))
+}
 
 class MeteorStrike(
     val id: Int,
