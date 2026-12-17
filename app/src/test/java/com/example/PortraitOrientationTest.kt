@@ -102,6 +102,7 @@ class PortraitOrientationTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, orientationForPhase(GamePhase.PLAYING))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.PAUSED))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.UPGRADE_DRAFT))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.CHAPTER_VICTORY))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, orientationForPhase(GamePhase.GAME_OVER))
     }
 
@@ -141,6 +142,13 @@ class PortraitOrientationTest {
         )
 
         phase = GamePhase.UPGRADE_DRAFT
+        composeRule.waitForIdle()
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
+            composeRule.activity.requestedOrientation,
+        )
+
+        phase = GamePhase.CHAPTER_VICTORY
         composeRule.waitForIdle()
         assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
@@ -202,6 +210,7 @@ class PortraitOrientationTest {
                 highestWave = 14,
                 highestScore = 148_250,
                 totalRuns = 12,
+                alloyBalance = 1_250,
                 selectedSkinName = SiloSkin.DESERT_VANGUARD.name,
                 selectedDifficultyName = DifficultyMode.STANDARD.name,
                 selectedMapName = BattleMap.LONDON.name,
@@ -222,6 +231,7 @@ class PortraitOrientationTest {
                         profile = profile,
                         selectedDifficulty = selectedDiff,
                         selectedMap = BattleMap.LONDON,
+                        atomCores = 45,
                         onSelectDifficulty = { selectedDiff = it },
                         onPlayNow = { playClicks++ },
                         onOpenMaps = { mapsClicks++ },
@@ -239,9 +249,8 @@ class PortraitOrientationTest {
         maybeCaptureScreenshot("portrait_title.png")
 
         composeRule.onNodeWithText("ATOM STRIKE").assertIsDisplayed()
-        composeRule.onNodeWithText("148,250").assertIsDisplayed()
-        composeRule.onNodeWithText("420").assertIsDisplayed()
-        composeRule.onNodeWithText("14").assertIsDisplayed()
+        composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
+        composeRule.onNodeWithText("45 CORES").assertIsDisplayed()
         composeRule.onNodeWithText("3D CITY").assertIsDisplayed()
         composeRule.onNodeWithText("LONDON · THAMES").assertIsDisplayed()
 
@@ -650,7 +659,7 @@ class PortraitOrientationTest {
         val epochDay = 20_555L
         val profile =
             CareerProfile(
-                commandCredits = 1_250,
+                alloyBalance = 1_250,
                 currentStreak = 3,
                 bestStreak = 5,
                 lastStreakEpochDay = epochDay - 1L,
@@ -743,7 +752,7 @@ class PortraitOrientationTest {
         maybeCaptureScreenshot("portrait_daily_ops.png")
 
         composeRule.onNodeWithText("DAILY OPS").assertIsDisplayed()
-        composeRule.onNodeWithTag("daily_ops_credits_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("daily_ops_alloy_pill").assertIsDisplayed()
         composeRule
             .onNodeWithTag("daily_ops_close_button")
             .assertIsDisplayed()
