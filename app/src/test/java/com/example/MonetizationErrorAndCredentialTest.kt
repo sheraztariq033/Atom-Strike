@@ -24,8 +24,13 @@ class MonetizationErrorAndCredentialTest {
     @Test
     fun releaseCredentialValidator_flagsPlaceholderGoogleServicesAndTestAdMobIds() {
         val repoGoogleServices =
-            File("google-services.json").takeIf { it.exists() }
-                ?: File("app/google-services.json")
+            listOf(
+                File("src/debug/google-services.json"),
+                File("app/src/debug/google-services.json"),
+                File("google-services.json"),
+                File("app/google-services.json"),
+            ).firstOrNull { it.exists() }
+                ?: File("app/src/debug/google-services.json")
         val rawJson = repoGoogleServices.readText()
         val testAdMob =
             mapOf(

@@ -6,23 +6,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
+import com.example.data.EnemyArchetype
 import com.example.data.HighScoreRecord
 import com.example.data.SiloSkin
 import com.example.data.SuperweaponType
@@ -31,17 +42,25 @@ import com.example.data.UpgradeDefinition
 import com.example.data.WarheadMode
 import com.example.game.GameHudState
 import com.example.game.GamePhase
+import com.example.monetization.CloudSyncStatus
+import com.example.monetization.MonetizationFeedback
+import com.example.monetization.MonetizationUiState
+import com.example.monetization.ShopTab
 import com.example.ui.CodexOverlay
 import com.example.ui.CombatHud
+import com.example.ui.EnemyGalleryContent
 import com.example.ui.GameOverOverlay
 import com.example.ui.LeaderboardOverlay
 import com.example.ui.LocalReducedMotion
 import com.example.ui.MapsOverlay
 import com.example.ui.PauseOverlay
+import com.example.ui.RaidIntroOverlay
+import com.example.ui.ShopOverlay
 import com.example.ui.TitleOverlay
 import com.example.ui.UpgradeDraftOverlay
 import com.example.ui.theme.AtomStrikeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -466,5 +485,284 @@ class ScalableUiFontScaleTest {
         assertMinTouchHeightByTag("leaderboard_filter_overdrive")
         composeRule.onNodeWithTag("leaderboard_filter_hardcore").performClick()
         assertEquals(DifficultyMode.HARDCORE, selectedDifficulty)
+    }
+
+    private fun assertMinTouchSizeByTag(
+        tag: String,
+        minDp: Dp = 48.dp,
+    ) {
+        val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected node '$tag' width (${bounds.width}) >= $minDp",
+            bounds.width >= minDp - 0.5.dp,
+        )
+        assertTrue(
+            "Expected node '$tag' height (${bounds.height}) >= $minDp",
+            bounds.height >= minDp - 0.5.dp,
+        )
+    }
+
+    @Test
+    fun mapsOverlay_districtControlsMeet48dpTouchTargetsAt1xAnd2x() {
+        var fontScale by mutableFloatStateOf(1.0f)
+        var activeSeed by mutableLongStateOf(0x84F2A9L)
+        var autoRandomize by mutableStateOf(true)
+        var rerollClicks = 0
+
+        composeRule.setContent {
+            LandscapeScaledHost(fontScale = fontScale) {
+                MapsOverlay(
+                    selectedMap = BattleMap.NEW_YORK,
+                    activeSeed = activeSeed,
+                    autoRandomize = autoRandomize,
+                    onSelectMap = {},
+                    onRerollDistrict = {
+                        rerollClicks++
+                        activeSeed = 0xA1B2C3L
+                    },
+                    onToggleAutoRandomize = { autoRandomize = it },
+                    onDeployNow = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        // 1.0x scale verification
+        assertMinTouchSizeByTag("maps_reroll_district_button")
+        assertMinTouchHeightByTag("maps_auto_randomize_toggle")
+        composeRule.onNodeWithTag("maps_auto_randomize_toggle").assertIsOn()
+
+        val seedBounds1x = composeRule.onNodeWithTag("maps_seed_code").getUnclippedBoundsInRoot()
+        val rerollBounds1x = composeRule.onNodeWithTag("maps_reroll_district_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected seed badge ($seedBounds1x) and reroll button ($rerollBounds1x) not to overlap at 1.0x",
+            seedBounds1x.right <= rerollBounds1x.left + 0.5.dp || seedBounds1x.bottom <= rerollBounds1x.top + 0.5.dp,
+        )
+
+        composeRule.onNodeWithTag("maps_reroll_district_button").performClick()
+        assertEquals(1, rerollClicks)
+        composeRule.onNodeWithTag("maps_auto_randomize_toggle").performClick()
+        assertFalse(autoRandomize)
+        composeRule.onNodeWithTag("maps_auto_randomize_toggle").assertIsOff()
+
+        // 2.0x scale verification
+        fontScale = 2.0f
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction()).performScrollToKey("maps_district_seed_expanded")
+        assertMinTouchSizeByTag("maps_reroll_district_button")
+        val seedBounds2x = composeRule.onNodeWithTag("maps_seed_code").getUnclippedBoundsInRoot()
+        val rerollBounds2x = composeRule.onNodeWithTag("maps_reroll_district_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected seed badge ($seedBounds2x) and reroll button ($rerollBounds2x) stacked without overlap at 2.0x",
+            seedBounds2x.bottom <= rerollBounds2x.top + 0.5.dp,
+        )
+        composeRule.onNodeWithTag("maps_reroll_district_button").performClick()
+        assertEquals(2, rerollClicks)
+
+        assertMinTouchHeightByTag("maps_auto_randomize_toggle")
+        composeRule.onNodeWithTag("maps_auto_randomize_toggle").performClick()
+        assertTrue(autoRandomize)
+        composeRule.onNodeWithTag("maps_auto_randomize_toggle").assertIsOn()
+    }
+
+    @Test
+    fun shopOverlay_controlsMeet48dpTouchTargetsAndScrollAt1xAnd2x() {
+        var fontScale by mutableFloatStateOf(1.0f)
+        var statusMessage by mutableStateOf<String?>("Cloud sync verified.")
+        var syncClicks = 0
+        var closeClicks = 0
+        var dismissedStatus = 0
+        val purchasedIds = mutableListOf<String>()
+
+        val baseState =
+            MonetizationUiState(
+                initialized = true,
+                isOnline = true,
+                isSignedIn = true,
+                uid = "pilot-1",
+                pilotDisplayName = "PILOT ACCOUNT",
+                syncStatus = CloudSyncStatus.CLOUD_SYNCED,
+                atomCores = 3400,
+                removeAdsOwned = false,
+                ownedSkins = emptySet(),
+            )
+
+        composeRule.setContent {
+            LandscapeScaledHost(fontScale = fontScale) {
+                ShopOverlay(
+                    state = baseState.copy(shopFeedback = statusMessage?.let { MonetizationFeedback(message = it) }),
+                    profile = CareerProfile(),
+                    onSignInOrSync = { syncClicks++ },
+                    onPurchaseProduct = { purchasedIds += it },
+                    onEquipSkin = {},
+                    onDismissStatus = {
+                        dismissedStatus++
+                        statusMessage = null
+                    },
+                    onClose = { closeClicks++ },
+                )
+            }
+        }
+
+        // Verify all interactive controls at 1.0x
+        assertMinTouchSizeByTag("shop_sign_in_sync_button")
+        assertMinTouchSizeByTag("shop_close_button")
+        assertMinTouchSizeByTag("shop_status_dismiss_button")
+        composeRule.onNodeWithTag("shop_hero_buy_button").performScrollTo()
+        assertMinTouchSizeByTag("shop_hero_buy_button")
+
+        ShopTab.entries.forEach { tab ->
+            val tabTag = "shop_tab_${tab.name.lowercase()}"
+            composeRule.onNodeWithTag(tabTag).performScrollTo()
+            assertMinTouchSizeByTag(tabTag)
+            composeRule.onNodeWithTag(tabTag).performClick()
+            baseState.catalog.items.filter { it.tab == tab }.forEach { item ->
+                val buyTag = "shop_buy_${item.id}"
+                composeRule.onNodeWithTag(buyTag).performScrollTo()
+                assertMinTouchSizeByTag(buyTag)
+            }
+        }
+
+        // Switch to 2.0x font scale and verify touch targets, scrolling, and clicks
+        fontScale = 2.0f
+        composeRule.waitForIdle()
+
+        assertMinTouchSizeByTag("shop_sign_in_sync_button")
+        assertMinTouchSizeByTag("shop_close_button")
+        composeRule.onNodeWithTag("shop_sign_in_sync_button").performClick()
+        assertEquals(1, syncClicks)
+
+        composeRule.onNodeWithTag("shop_status_dismiss_button").performScrollTo()
+        assertMinTouchSizeByTag("shop_status_dismiss_button")
+        composeRule.onNodeWithTag("shop_status_dismiss_button").performClick()
+        assertEquals(1, dismissedStatus)
+
+        composeRule.onNodeWithTag("shop_hero_buy_button").performScrollTo()
+        assertMinTouchSizeByTag("shop_hero_buy_button")
+        composeRule.onNodeWithTag("shop_hero_buy_button").performClick()
+
+        ShopTab.entries.forEach { tab ->
+            val tabTag = "shop_tab_${tab.name.lowercase()}"
+            composeRule.onNodeWithTag(tabTag).performScrollTo()
+            assertMinTouchSizeByTag(tabTag)
+            composeRule.onNodeWithTag(tabTag).performClick()
+            val items = baseState.catalog.items.filter { it.tab == tab }
+            items.forEach { item ->
+                val buyTag = "shop_buy_${item.id}"
+                composeRule.onNodeWithTag(buyTag).performScrollTo()
+                assertMinTouchSizeByTag(buyTag)
+            }
+            composeRule.onNodeWithTag("shop_buy_${items.first().id}").performScrollTo().performClick()
+        }
+
+        composeRule.onNodeWithTag("shop_close_button").performClick()
+        assertEquals(1, closeClicks)
+        assertEquals(4, purchasedIds.size)
+    }
+
+    @Test
+    fun raidIntroOverlay_letterboxBarsExpandAndSkipButtonMeets48dpAt1xAnd2x() {
+        var fontScale by mutableFloatStateOf(1.0f)
+        var skipClicks = 0
+
+        val hud =
+            GameHudState(
+                phase = GamePhase.RAID_INTRO,
+                selectedMap = BattleMap.NEO_MOSCOW,
+                raidIntroProgress = 0.45f,
+                raidIntroStageLabel = "BASE TRANSFORMATION · SYSTEMS ONLINE",
+                storyChapterNumber = 6,
+                storyChapterCodeName = "RED CITADEL FINAL STAND",
+            )
+
+        composeRule.setContent {
+            LandscapeScaledHost(fontScale = fontScale) {
+                RaidIntroOverlay(
+                    hud = hud,
+                    onSkip = { skipClicks++ },
+                )
+            }
+        }
+
+        // 1.0x checks
+        assertMinTouchSizeByTag("raid_intro_skip_button")
+        val topBar1x = composeRule.onNodeWithTag("raid_intro_top_bar").getUnclippedBoundsInRoot().height
+        val bottomBar1x = composeRule.onNodeWithTag("raid_intro_bottom_bar").getUnclippedBoundsInRoot().height
+        val stageText1x =
+            composeRule.onNodeWithText("BASE TRANSFORMATION · SYSTEMS ONLINE").getUnclippedBoundsInRoot().height
+        assertTrue("Expected top letterbox bar >= 48dp at 1.0x ($topBar1x)", topBar1x >= 47.5.dp)
+        assertTrue("Expected bottom letterbox bar >= 54dp at 1.0x ($bottomBar1x)", bottomBar1x >= 53.5.dp)
+        composeRule.onNodeWithTag("raid_intro_skip_button").performClick()
+        assertEquals(1, skipClicks)
+
+        // 2.0x checks
+        fontScale = 2.0f
+        composeRule.waitForIdle()
+
+        assertMinTouchSizeByTag("raid_intro_skip_button")
+        val topBar2x = composeRule.onNodeWithTag("raid_intro_top_bar").getUnclippedBoundsInRoot().height
+        val bottomBar2x = composeRule.onNodeWithTag("raid_intro_bottom_bar").getUnclippedBoundsInRoot().height
+        val stageText2x =
+            composeRule.onNodeWithText("BASE TRANSFORMATION · SYSTEMS ONLINE").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "Expected top letterbox bar to preserve or expand height at 2.0x ($topBar2x >= $topBar1x)",
+            topBar2x >= topBar1x,
+        )
+        assertTrue(
+            "Expected bottom letterbox bar to preserve or expand height at 2.0x ($bottomBar2x >= $bottomBar1x)",
+            bottomBar2x >= bottomBar1x,
+        )
+        assertTrue(
+            "Expected stage label text to preserve or expand height at 2.0x ($stageText2x >= $stageText1x)",
+            stageText2x >= stageText1x,
+        )
+        assertTrue(
+            "Expected bottom letterbox bar ($bottomBar2x) to comfortably contain scaled stage text ($stageText2x)",
+            bottomBar2x >= stageText2x + 10.dp,
+        )
+        composeRule.onNodeWithText("CHAPTER 6 • RED CITADEL FINAL STAND").assertIsDisplayed()
+        composeRule.onNodeWithText("BASE TRANSFORMATION · SYSTEMS ONLINE").assertIsDisplayed()
+        composeRule.onNodeWithTag("raid_intro_skip_button").performClick()
+        assertEquals(2, skipClicks)
+    }
+
+    @Test
+    fun enemyGalleryOverlay_badgesAndStatBarsScaleWithoutTruncationAt1xAnd2x() {
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            LandscapeScaledHost(fontScale = fontScale) {
+                EnemyGalleryContent()
+            }
+        }
+
+        // 1.0x checks
+        composeRule.onNodeWithTag("enemy_gallery_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("enemy_gallery_detail_card").assertIsDisplayed()
+        val initialEnemy = EnemyArchetype.CYBORG_TROOPER
+        composeRule.onNodeWithText(initialEnemy.movementStyle).assertIsDisplayed()
+        composeRule.onNodeWithText(initialEnemy.abilityBadge).assertIsDisplayed()
+        composeRule.onNodeWithText("ARMOR").assertIsDisplayed()
+        composeRule.onNodeWithText("THREAT").assertIsDisplayed()
+
+        // 2.0x checks
+        fontScale = 2.0f
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("enemy_gallery_tile_CYBORG_SHIELD_GUARD").performClick()
+        val guard = EnemyArchetype.CYBORG_SHIELD_GUARD
+        composeRule.onNodeWithText(guard.label.uppercase()).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(guard.abilityBadge).performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNode(hasText("CYBORG") and hasAnyAncestor(hasTestTag("enemy_gallery_detail_card")))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(guard.movementStyle).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("HP").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("SPD").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("ARMOR").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("DMG").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("THREAT").performScrollTo().assertIsDisplayed()
     }
 }

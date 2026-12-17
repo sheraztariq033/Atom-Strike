@@ -53,14 +53,14 @@ interface MonetizationGateway {
     suspend fun syncCloudEntitlements(): Boolean
 
     /**
-     * Queries Google Play Billing for previously purchased items, verifies them server-side,
-     * and syncs cloud entitlements into the local Room cache.
+     * Reconnects Play Billing if disconnected, reconciles active Play purchases (including
+     * acknowledged non-consumables and unconsumed consumables), and syncs cloud entitlements.
      */
     suspend fun restorePurchases(): Boolean
 
     /**
      * Launches a Play Billing v7 purchase flow for an IAP bundle/pack or spends Atom Cores
-     * server-side for a Silo Skin. Fails closed when offline.
+     * server-side for a Silo Skin. Fails closed when offline or signed out.
      */
     suspend fun purchaseProduct(
         activity: Activity?,
@@ -75,10 +75,11 @@ interface MonetizationGateway {
         productId: String,
         purchaseToken: String,
         orderId: String? = null,
+        isRestore: Boolean = false,
     ): PurchaseOutcome
 
     /**
-     * Shows a mediated rewarded ad with SSV metadata, or grants an instant claim
+     * Shows a mediated rewarded ad with AdMob SSV metadata, or verifies a server-side claim
      * when the player owns Remove Ads Pass. Fails closed with a retry message when offline.
      */
     suspend fun requestRewardedPlacement(
@@ -88,7 +89,38 @@ interface MonetizationGateway {
         baseDebriefCores: Int = 0,
     ): RewardOutcome
 
+    /**
+     * Credits base debrief Atom Cores for a completed run via the server-authoritative
+     * `claimRunDebriefCores` Cloud Function and persists the updated wallet to Room.
+     */
+    suspend fun claimRunDebriefCores(
+        runId: String,
+        wave: Int,
+        kills: Int,
+        bossesDefeated: Int,
+    ): ServerWalletMutationResult
+
+    /**
+     * Credits 2x debrief Atom Cores for Remove Ads Pass owners via the server-authoritative
+     * `claimRemoveAdsDoubleCores` Cloud Function and persists the updated wallet to Room.
+     */
+    suspend fun claimRemoveAdsDoubleCores(
+        runId: String,
+        baseDebriefCores: Int,
+    ): RewardOutcome
+
+    /**
+     * Atomically consumes one Starter Kit bonus draft reroll via the server-verified
+     * `consumeBonusDraftReroll` callable function. Fails closed when offline or unauthenticated.
+     */
+    suspend fun consumeBonusDraftReroll(
+        runId: String,
+        wave: Int,
+    ): BonusRerollOutcome
+
     fun clearFeedback(channel: MonetizationFeedbackChannel? = null)
+
+    fun clearStatusMessage() = clearFeedback(null)
 
     fun release()
 }
