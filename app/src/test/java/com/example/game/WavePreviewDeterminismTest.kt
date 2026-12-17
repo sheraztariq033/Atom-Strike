@@ -7,6 +7,7 @@ import com.example.data.BattleMap
 import com.example.data.DailyOpsGenerator
 import com.example.data.DifficultyMode
 import com.example.data.EnemyArchetype
+import com.example.data.SettlementCatalog
 import com.example.data.SiloSkin
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,6 +68,7 @@ class WavePreviewDeterminismTest {
         sim.startNewRun(playRaidIntro = false)
         sim.drainPendingCommands()
 
+        val expectedSectorBoss = SettlementCatalog.specFor(lastHud.selectedMap).overlordArchetype
         for (waveNum in 1..20) {
             val expectedPlan = sim.buildWaveSpawnPlan(waveNum)
             sim.startWaveForTest(waveNum)
@@ -80,13 +82,13 @@ class WavePreviewDeterminismTest {
 
             if (waveNum % 5 == 0) {
                 assertTrue(
-                    "Wave $waveNum must contain Colossus Dreadnought",
-                    actualPending.any { it.archetype == EnemyArchetype.COLOSSUS },
+                    "Wave $waveNum must contain sector boss ${expectedSectorBoss.label}",
+                    actualPending.any { it.isBoss && it.archetype == expectedSectorBoss },
                 )
             } else {
                 assertFalse(
-                    "Non-boss Wave $waveNum must not contain Colossus",
-                    actualPending.any { it.archetype == EnemyArchetype.COLOSSUS },
+                    "Non-boss Wave $waveNum must not contain boss entry",
+                    actualPending.any { it.isBoss },
                 )
             }
 
@@ -103,7 +105,7 @@ class WavePreviewDeterminismTest {
             )
             assertEquals(nextWave % 5 == 0, preview.isBossWave)
             assertEquals(
-                if (nextWave % 5 == 0) EnemyArchetype.COLOSSUS.label else null,
+                if (nextWave % 5 == 0) expectedSectorBoss.label else null,
                 preview.bossName,
             )
             assertEquals(nextPlan.any { it.archetype.isAerial }, preview.hasAerial)
@@ -138,13 +140,14 @@ class WavePreviewDeterminismTest {
         sim.startWaveForTest(4)
         sim.openUpgradeDraft()
 
+        val expectedSectorBoss = SettlementCatalog.specFor(lastHud.selectedMap).overlordArchetype
         assertEquals(GamePhase.UPGRADE_DRAFT, lastHud.phase)
         val preview = lastHud.nextWavePreview
         assertNotNull(preview)
         assertEquals(5, preview!!.waveNumber)
         assertTrue(preview.isBossWave)
-        assertEquals("Colossus Dreadnought", preview.bossName)
-        assertTrue(preview.enemyCounts.first().archetype == EnemyArchetype.COLOSSUS)
+        assertEquals(expectedSectorBoss.label, preview.bossName)
+        assertTrue(preview.enemyCounts.first().archetype == expectedSectorBoss)
 
         val expectedWave5Plan = sim.buildWaveSpawnPlan(5)
         sim.skipUpgradeDraft()

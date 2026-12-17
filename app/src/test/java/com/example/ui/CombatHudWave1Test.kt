@@ -55,7 +55,7 @@ class CombatHudWave1Test {
         }
 
         // Wave 1 start shows aim hint immediately
-        composeRule.onNodeWithText("TAP OR DRAG BATTLEFIELD TO LAUNCH").assertIsDisplayed()
+        composeRule.onNodeWithText("TAP, DRAG BATTLEFIELD, OR USE JOYSTICK TO LAUNCH").assertIsDisplayed()
 
         // Active meteor warning overrides Wave 1 aim hint
         composeRule.runOnIdle {
@@ -67,7 +67,7 @@ class CombatHudWave1Test {
         composeRule.runOnIdle {
             hudState = hudState.copy(orbitalLaserActive = true)
         }
-        composeRule.onNodeWithText("TAP, USE KEYS, OR ENABLE AUTO-SWEEP TO GUIDE ORBITAL BEAM").assertIsDisplayed()
+        composeRule.onNodeWithText("DRAG BATTLEFIELD, JOYSTICK, KEYS, OR AUTO-SWEEP TO GUIDE ORBITAL BEAM").assertIsDisplayed()
 
         // After clearing warnings and firing 2 salvos, Wave 1 hint dismisses
         composeRule.runOnIdle {
@@ -79,7 +79,7 @@ class CombatHudWave1Test {
                     waveBannerText = null,
                 )
         }
-        composeRule.onNodeWithText("TAP OR DRAG BATTLEFIELD TO LAUNCH").assertDoesNotExist()
+        composeRule.onNodeWithText("TAP, DRAG BATTLEFIELD, OR USE JOYSTICK TO LAUNCH").assertDoesNotExist()
     }
 
     @Test
@@ -167,7 +167,7 @@ class CombatHudWave1Test {
         composeRule.onNodeWithTag("superweapon_emp_pulse").performClick()
         assertEquals(listOf(SuperweaponType.EMP_PULSE), tappedTypes)
         composeRule.onNodeWithText("EMP CHARGING • 62%").assertIsDisplayed()
-        composeRule.onNodeWithText("TAP OR DRAG BATTLEFIELD TO LAUNCH").assertIsDisplayed()
+        composeRule.onNodeWithText("TAP, DRAG BATTLEFIELD, OR USE JOYSTICK TO LAUNCH").assertIsDisplayed()
 
         // Active orbital laser shows LIVE
         composeRule.runOnIdle {
