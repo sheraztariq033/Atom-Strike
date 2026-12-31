@@ -155,6 +155,41 @@ class Wave1OnboardingSimulationTest {
     }
 
     @Test
+    fun shatterTransitionToFuelDepotDoesNotAutoDetonateSpawnedDepot() {
+        simulation.setTutorialCompleted(false)
+        simulation.startNewRun()
+        simulation.drainPendingCommands()
+
+        // Advance from Step 1 (DRAG_FIRE) to Step 2 (CRYO_SHATTER)
+        simulation.onBattlefieldTouchDown(-12f, 0f, -34f)
+        simulation.onBattlefieldTouchMove(-9f, 0f, -34f)
+        simulation.drainPendingCommands()
+        repeat(20) { simulation.step(0.04f) }
+        simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
+        assertEquals(OnboardingStep.CRYO_SHATTER, simulation.onboardingStep)
+
+        // Let in-flight Step 1 HE missiles clear, clear all fuel depots so advanceOnboardingTo(FUEL_DEPOT)
+        // spawns the fallback depot at (4.5, -13.5), and place a frozen Ironclad right beside that spawn spot.
+        repeat(35) { simulation.step(0.04f) }
+        simulation.fuelDepots.clear()
+        val ironclad = simulation.enemies.first { it.archetype == EnemyArchetype.IRONCLAD }
+        ironclad.x = 3.5f
+        ironclad.z = -15.0f
+        ironclad.y = TerrainHeightfield.getHeight(ironclad.x, ironclad.z)
+        ironclad.freezeTimer = 5.0f
+
+        simulation.selectWarheadMode(WarheadMode.RAIL_LANCE)
+        simulation.onBattlefieldTouchDown(ironclad.x, ironclad.y, ironclad.z)
+        simulation.onBattlefieldTouchUp()
+        simulation.drainPendingCommands()
+        repeat(30) { simulation.step(0.04f) }
+
+        assertEquals(OnboardingStep.FUEL_DEPOT, simulation.onboardingStep)
+        assertTrue("Expected newly spawned onboarding FuelDepot to remain intact", simulation.fuelDepots.isNotEmpty())
+    }
+
+    @Test
     fun skipOnboardingDismissesImmediatelyAndPersistsCompletion() {
         simulation.setTutorialCompleted(false)
         simulation.startNewRun()

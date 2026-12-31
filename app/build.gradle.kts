@@ -259,7 +259,9 @@ val validateReleaseCredentials =
     tasks.register<ValidateReleaseCredentialsTask>("validateReleaseCredentials") {
         group = "verification"
         description = "Fails release builds if placeholder Firebase or Google test AdMob credentials remain."
-        val gs = layout.projectDirectory.file("google-services.json")
+        val releaseGs = layout.projectDirectory.file("src/release/google-services.json")
+        val defaultGs = layout.projectDirectory.file("google-services.json")
+        val gs = if (releaseGs.asFile.exists()) releaseGs else defaultGs
         if (gs.asFile.exists()) {
             googleServicesFile.set(gs)
         }
@@ -286,6 +288,7 @@ val verifyReleaseMonetizationConfig =
         val envFile = rootProject.file(".env")
         val envExampleFile = rootProject.file(".env.example")
         val releaseGoogleServicesFile = project.file("src/release/google-services.json")
+        val defaultGoogleServicesFile = project.file("google-services.json")
         val mergedManifestFile =
             layout.buildDirectory.file(
                 "intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml",
@@ -326,16 +329,23 @@ val verifyReleaseMonetizationConfig =
                 }
             }
 
-            if (!releaseGoogleServicesFile.exists()) {
+            val activeGoogleServicesFile =
+                when {
+                    releaseGoogleServicesFile.exists() -> releaseGoogleServicesFile
+                    defaultGoogleServicesFile.exists() -> defaultGoogleServicesFile
+                    else -> null
+                }
+            if (activeGoogleServicesFile == null) {
                 errors.add(
-                    "Missing ${releaseGoogleServicesFile.path}. Provide a production Firebase google-services.json for release builds.",
+                    "Missing ${releaseGoogleServicesFile.path} or ${defaultGoogleServicesFile.path}. " +
+                        "Provide a production Firebase google-services.json for release builds.",
                 )
             } else {
-                val googleServicesJson = releaseGoogleServicesFile.readText()
+                val googleServicesJson = activeGoogleServicesFile.readText()
                 for (marker in placeholderFirebaseMarkers) {
                     if (googleServicesJson.contains(marker, ignoreCase = true)) {
                         errors.add(
-                            "app/src/release/google-services.json contains placeholder Firebase value '$marker'.",
+                            "${activeGoogleServicesFile.path} contains placeholder Firebase value '$marker'.",
                         )
                     }
                 }

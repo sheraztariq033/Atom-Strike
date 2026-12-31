@@ -664,7 +664,10 @@ class HudOptimizationRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("hud_tactical_drawer").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_sfx_toggle").performClick()
+        composeRule.onNodeWithTag("hud_drawer_toggle").performClick()
         composeRule.onNodeWithTag("pause_button").performClick()
         composeRule.onNodeWithTag("warhead_thermobaric").performClick()
         composeRule.onNodeWithTag("warhead_cryo_shatter").performClick()
