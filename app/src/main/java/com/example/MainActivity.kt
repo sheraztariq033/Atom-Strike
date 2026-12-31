@@ -1211,15 +1211,29 @@ private fun PauseOverlayHost(
     )
 }
 
+/**
+ * Maps each [GamePhase] to its requested activity orientation.
+ *
+ * Non-combat phases ([GamePhase.TITLE], [GamePhase.PAUSED], [GamePhase.UPGRADE_DRAFT],
+ * [GamePhase.CHAPTER_VICTORY], [GamePhase.GAME_OVER]) honor the user's orientation preference via
+ * [ActivityInfo.SCREEN_ORIENTATION_FULL_USER] in compliance with WCAG 2.2 SC 1.3.4 (Orientation).
+ *
+ * Active combat phases ([GamePhase.RAID_INTRO], [GamePhase.PLAYING]) use
+ * [ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE] under the WCAG 2.2 SC 1.3.4 essential
+ * orientation exception for the 3D horizontal battlefield camera and dual-zone touch aim controls,
+ * without displaying a blocking reorientation prompt (avoiding Failure F100).
+ */
 internal fun orientationForPhase(phase: GamePhase): Int =
     when (phase) {
         GamePhase.TITLE,
-        GamePhase.RAID_INTRO,
-        GamePhase.PLAYING,
         GamePhase.PAUSED,
         GamePhase.UPGRADE_DRAFT,
         GamePhase.CHAPTER_VICTORY,
         GamePhase.GAME_OVER,
+        -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+
+        GamePhase.RAID_INTRO,
+        GamePhase.PLAYING,
         -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 

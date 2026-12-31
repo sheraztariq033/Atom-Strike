@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,10 +45,11 @@ import com.example.ui.theme.HudTextPrimary
 import com.example.ui.theme.HudTextSecondary
 
 /**
- * Atom Strike is locked to landscape orientation across all screens and phases.
+ * Returns true when the current display configuration is in portrait orientation.
+ * Non-combat menus adapt to both portrait and landscape orientations.
  */
 @Composable
-internal fun isPortraitLayout(): Boolean = false
+internal fun isPortraitLayout(): Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
 /**
  * Shared modal sheet container that spans full width in portrait while preserving

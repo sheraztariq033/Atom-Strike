@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -140,6 +141,7 @@ fun EnemyGalleryContent(
     onCompose: (() -> Unit)? = null,
 ) {
     onCompose?.invoke()
+    val isPortrait = isPortraitLayout()
     val reducedMotion = LocalReducedMotion.current
     val expandedFontScale = isExpandedFontScale()
     rememberEnemyGalleryPhaseProvider(reducedMotion)
@@ -304,27 +306,7 @@ fun EnemyGalleryContent(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // Mode Switcher Bar: 1,088+ Enemy Types vs 1,200 Enemy Upgrades/Evolution Tiers
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GalleryFilterChip(
-                    label = "HOSTILE ROSTER (${EnemyRosterCatalog.totalEnemyTypes})",
-                    selected = sectionMode == GallerySectionMode.ROSTER,
-                    accent = Color(0xFFFF4D6D),
-                    modifier = Modifier.testTag("enemy_gallery_tab_roster"),
-                    onClick = { sectionMode = GallerySectionMode.ROSTER },
-                )
-                GalleryFilterChip(
-                    label = "ENEMY UPGRADES (${EnemyEvolutionCatalog.totalEnemyUpgrades})",
-                    selected = sectionMode == GallerySectionMode.EVOLUTION,
-                    accent = Color(0xFFC084FC),
-                    modifier = Modifier.testTag("enemy_gallery_tab_evolution"),
-                    onClick = { sectionMode = GallerySectionMode.EVOLUTION },
-                )
-            }
+        val modeCountLabel: @Composable () -> Unit = {
             if (sectionMode == GallerySectionMode.ROSTER) {
                 Text(
                     text = "SHOWING ${filteredItems.size} / ${allItems.size}",
@@ -341,6 +323,45 @@ fun EnemyGalleryContent(
                 )
             }
         }
+        val modeChipsRow: @Composable () -> Unit = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                GalleryFilterChip(
+                    label = "HOSTILE ROSTER (${EnemyRosterCatalog.totalEnemyTypes})",
+                    selected = sectionMode == GallerySectionMode.ROSTER,
+                    accent = Color(0xFFFF4D6D),
+                    modifier = Modifier.testTag("enemy_gallery_tab_roster"),
+                    onClick = { sectionMode = GallerySectionMode.ROSTER },
+                )
+                GalleryFilterChip(
+                    label = "ENEMY UPGRADES (${EnemyEvolutionCatalog.totalEnemyUpgrades})",
+                    selected = sectionMode == GallerySectionMode.EVOLUTION,
+                    accent = Color(0xFFC084FC),
+                    modifier = Modifier.testTag("enemy_gallery_tab_evolution"),
+                    onClick = { sectionMode = GallerySectionMode.EVOLUTION },
+                )
+            }
+        }
+        if (isPortrait) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                modeChipsRow()
+                modeCountLabel()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                modeChipsRow()
+                modeCountLabel()
+            }
+        }
 
         if (sectionMode == GallerySectionMode.EVOLUTION) {
             EnemyEvolutionInspector(
@@ -353,28 +374,16 @@ fun EnemyGalleryContent(
             return@Column
         }
 
-        Row(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Left: Search + Category/Faction/Area/Tier Filter Strip + Zero-Lag LazyVerticalGrid
+        val rosterPane: @Composable (Modifier) -> Unit = { paneModifier ->
+            // Search + Category/Faction/Area/Tier Filter Strip + Zero-Lag LazyVerticalGrid
             Column(
-                modifier =
-                    Modifier
-                        .weight(0.54f)
-                        .fillMaxHeight(),
+                modifier = paneModifier,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                // Compact Search + Multi-axis Filter Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                val searchFieldBox: @Composable (Modifier) -> Unit = { searchModifier ->
                     Box(
                         modifier =
-                            Modifier
-                                .weight(1f)
+                            searchModifier
                                 .height(24.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color(0x990A1422))
@@ -405,6 +414,8 @@ fun EnemyGalleryContent(
                             modifier = Modifier.fillMaxWidth().testTag("enemy_gallery_search"),
                         )
                     }
+                }
+                val filterChips: @Composable () -> Unit = {
                     GalleryFilterChip(
                         label = selectedFaction?.shortLabel ?: "FACTION: ALL",
                         selected = selectedFaction != null,
@@ -451,6 +462,32 @@ fun EnemyGalleryContent(
                     )
                 }
 
+                // Compact Search + Multi-axis Filter Row
+                if (isPortrait) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        searchFieldBox(Modifier.fillMaxWidth())
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            filterChips()
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        searchFieldBox(Modifier.weight(1f))
+                        filterChips()
+                    }
+                }
+
                 // Category Chips Row
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -474,7 +511,16 @@ fun EnemyGalleryContent(
                 }
 
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(if (expandedFontScale) 2 else 4),
+                    columns =
+                        GridCells.Fixed(
+                            if (expandedFontScale) {
+                                2
+                            } else if (isPortrait) {
+                                3
+                            } else {
+                                4
+                            },
+                        ),
                     modifier = Modifier.fillMaxSize().testTag("enemy_gallery_grid"),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -485,6 +531,7 @@ fun EnemyGalleryContent(
                         Column(
                             modifier =
                                 Modifier
+                                    .defaultMinSize(minWidth = MinTouchTargetDp, minHeight = MinTouchTargetDp)
                                     .testTag("enemy_gallery_tile_${item.testTagKey}")
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(if (isSelected) accent.copy(alpha = 0.22f) else GalleryTileBg)
@@ -530,21 +577,22 @@ fun EnemyGalleryContent(
                     }
                 }
             }
+        }
 
-            // Right: Illustrated Tactical Dossier
-            val accent = Color(selected.accentHex)
+        val activeSelection = selected
+        val dossierPane: @Composable (Modifier) -> Unit = { paneModifier ->
+            // Illustrated Tactical Dossier
+            val accent = Color(activeSelection.accentHex)
             val roleClassLabel =
                 when {
-                    selected.isBoss -> stringResource(R.string.unit_role_boss)
-                    selected.isAerial -> stringResource(R.string.unit_role_aerial)
+                    activeSelection.isBoss -> stringResource(R.string.unit_role_boss)
+                    activeSelection.isAerial -> stringResource(R.string.unit_role_aerial)
                     else -> stringResource(R.string.unit_role_ground)
                 }
-            val portraitDesc = stringResource(R.string.codex_unit_portrait_cd, selected.label)
+            val portraitDesc = stringResource(R.string.codex_unit_portrait_cd, activeSelection.label)
             Column(
                 modifier =
-                    Modifier
-                        .weight(0.46f)
-                        .fillMaxHeight()
+                    paneModifier
                         .testTag("enemy_gallery_detail_card")
                         .clip(RoundedCornerShape(12.dp))
                         .background(GalleryDetailCardBg)
@@ -753,6 +801,24 @@ fun EnemyGalleryContent(
                         modifier = Modifier.testTag("enemy_gallery_tactical_tip_text"),
                     )
                 }
+            }
+        }
+
+        if (isPortrait) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rosterPane(Modifier.fillMaxWidth().weight(0.52f))
+                dossierPane(Modifier.fillMaxWidth().weight(0.48f))
+            }
+        } else {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rosterPane(Modifier.weight(0.54f).fillMaxHeight())
+                dossierPane(Modifier.weight(0.46f).fillMaxHeight())
             }
         }
     }

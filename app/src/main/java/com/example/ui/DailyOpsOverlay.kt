@@ -3,10 +3,11 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -86,6 +87,7 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DailyOpsOverlay(
     profile: CareerProfile,
@@ -142,6 +144,119 @@ fun DailyOpsOverlay(
             "STREAK CLAIMED • DAY ${completedStreakCount.coerceAtLeast(1)} COMPLETE"
         }
 
+    val headerTitleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
+        Row(
+            modifier = titleModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(4.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(OrdnanceAmber),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OverlayHeading(
+                        text = stringResource(R.string.daily_ops),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HudTextPrimary,
+                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(CarbonElevated)
+                                .border(1.dp, CarbonBorder, RoundedCornerShape(5.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "ATOM STRIKE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AegisCyan,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "OFFLINE COMMAND SCHEDULE • RESETS IN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HudTextSecondary,
+                    )
+                    Text(
+                        text = resetCountdownText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrdnanceAmber,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("daily_ops_reset_timer"),
+                    )
+                }
+            }
+        }
+    }
+
+    val alloyPill: @Composable () -> Unit = {
+        Surface(
+            color = ObsidianBackdrop.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .testTag("daily_ops_alloy_pill"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Toll,
+                    contentDescription = null,
+                    tint = OrdnanceAmber,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "${fmt.format(profile.alloyBalance)} ALLOY",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PrototypeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+    }
+
+    val closeButton: @Composable () -> Unit = {
+        Surface(
+            color = CarbonElevated,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, CarbonBorder),
+        ) {
+            IconButton(
+                onClick = onClose,
+                modifier =
+                    Modifier
+                        .size(MinTouchTargetDp)
+                        .testTag("daily_ops_close_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.daily_ops_close),
+                    tint = HudTextPrimary,
+                )
+            }
+        }
+    }
+
     TacticalModalDialog(
         paneTitle = stringResource(R.string.modal_pane_daily_ops),
         onDismissRequest = onClose,
@@ -149,7 +264,7 @@ fun DailyOpsOverlay(
         dismissOnBackPress = true,
         dismissOnClickOutside = true,
         scrimColor = ObsidianBackdrop.copy(alpha = 0.84f),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = if (isPortrait) 10.dp else 12.dp, vertical = 4.dp),
         testTag = "daily_ops_overlay",
     ) {
         Surface(
@@ -164,74 +279,27 @@ fun DailyOpsOverlay(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // ==================== HEADER BAR ====================
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(ObsidianBackdrop.copy(alpha = 0.65f))
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                if (isPortrait) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(ObsidianBackdrop.copy(alpha = 0.65f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .width(4.dp)
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(OrdnanceAmber),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.daily_ops),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = HudTextPrimary,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(CarbonElevated)
-                                            .border(1.dp, CarbonBorder, RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = "ATOM STRIKE",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = AegisCyan,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "OFFLINE COMMAND SCHEDULE • RESETS IN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextSecondary,
-                                )
-                                Text(
-                                    text = resetCountdownText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OrdnanceAmber,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.testTag("daily_ops_reset_timer"),
-                                )
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            headerTitleBlock(Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            closeButton()
                         }
+                        alloyPill()
                     }
-
+                } else {
                     val readyLabel =
                         when (readyRewardsCount) {
                             0 -> "ALL REWARDS CLAIMED"
@@ -240,10 +308,20 @@ fun DailyOpsOverlay(
                         }
 
                     Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(ObsidianBackdrop.copy(alpha = 0.65f))
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (!isPortrait) {
+                        headerTitleBlock(Modifier)
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -264,37 +342,9 @@ fun DailyOpsOverlay(
                                     maxLines = 1,
                                 )
                             }
-                        }
 
-                        Surface(
-                            color = ObsidianBackdrop.copy(alpha = 0.88f),
-                            shape = RoundedCornerShape(24.dp),
-                            border = BorderStroke(1.dp, OrdnanceAmber.copy(alpha = 0.55f)),
-                        ) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                        .testTag("daily_ops_alloy_pill"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Toll,
-                                    contentDescription = null,
-                                    tint = OrdnanceAmber,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "${fmt.format(profile.alloyBalance)} ALLOY",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = PrototypeGold,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                            }
-                        }
+                            alloyPill()
 
-                        if (!isPortrait) {
                             OutlinedButton(
                                 onClick = onOpenHangar,
                                 modifier =
@@ -323,26 +373,8 @@ fun DailyOpsOverlay(
                                     maxLines = 1,
                                 )
                             }
-                        }
 
-                        Surface(
-                            color = CarbonElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, CarbonBorder),
-                        ) {
-                            IconButton(
-                                onClick = onClose,
-                                modifier =
-                                    Modifier
-                                        .size(48.dp)
-                                        .testTag("daily_ops_close_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.daily_ops_close),
-                                    tint = HudTextPrimary,
-                                )
-                            }
+                            closeButton()
                         }
                     }
                 }
@@ -438,8 +470,8 @@ fun DailyOpsOverlay(
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(horizontal = 12.dp, vertical = if (isPortrait) 10.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isPortrait) 10.dp else 6.dp),
                 ) {
                     // ==================== 7-DAY LOGIN STREAK STRIP ====================
                     Surface(
@@ -452,14 +484,10 @@ fun DailyOpsOverlay(
                         border = BorderStroke(1.dp, CarbonBorder),
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = if (isPortrait) 8.dp else 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isPortrait) 6.dp else 4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            val streakHeaderTitle: @Composable () -> Unit = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -477,6 +505,8 @@ fun DailyOpsOverlay(
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
+                            }
+                            val streakStatusLabel: @Composable () -> Unit = {
                                 Text(
                                     text = streakStatusText,
                                     style = MaterialTheme.typography.labelSmall,
@@ -487,19 +517,40 @@ fun DailyOpsOverlay(
                             }
 
                             if (isPortrait) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    streakHeaderTitle()
+                                    streakStatusLabel()
+                                }
+                            } else {
                                 Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    streakDays.forEach { dayState ->
-                                        StreakDayCard(
-                                            state = dayState,
-                                            onClaim = onClaimStreak,
-                                            modifier = Modifier.width(96.dp),
-                                        )
+                                    streakHeaderTitle()
+                                    streakStatusLabel()
+                                }
+                            }
+
+                            if (isPortrait) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    streakDays.chunked(4).forEach { rowDays ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            rowDays.forEach { dayState ->
+                                                StreakDayCard(
+                                                    state = dayState,
+                                                    onClaim = onClaimStreak,
+                                                    isPortrait = true,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -525,33 +576,60 @@ fun DailyOpsOverlay(
                             modifier = sectionModifier.testTag("daily_ops_contracts_section"),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
+                            if (isPortrait) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "DAILY CONTRACTS",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = HudTextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = "($completedContractsCount/${contracts.size.coerceAtLeast(3)} COMPLETE)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = SupplyEmerald,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
                                     Text(
-                                        text = "DAILY CONTRACTS",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = HudTextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "($completedContractsCount/${contracts.size.coerceAtLeast(3)} COMPLETE)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = SupplyEmerald,
-                                        fontWeight = FontWeight.Bold,
+                                        text = "AUTO-TRACKED IN COMBAT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HudTextMuted,
                                     )
                                 }
-                                Text(
-                                    text = "AUTO-TRACKED IN COMBAT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = HudTextMuted,
-                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "DAILY CONTRACTS",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = HudTextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = "($completedContractsCount/${contracts.size.coerceAtLeast(3)} COMPLETE)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = SupplyEmerald,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    Text(
+                                        text = "AUTO-TRACKED IN COMBAT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HudTextMuted,
+                                    )
+                                }
                             }
 
                             contracts.forEach { contract ->
@@ -571,7 +649,7 @@ fun DailyOpsOverlay(
                             border = BorderStroke(1.dp, CarbonBorder),
                         ) {
                             Column(
-                                modifier = Modifier.padding(8.dp),
+                                modifier = Modifier.padding(if (isPortrait) 10.dp else 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Row(
@@ -603,7 +681,7 @@ fun DailyOpsOverlay(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .height(62.dp)
+                                            .height(if (isPortrait) 76.dp else 62.dp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .border(1.dp, CarbonBorder, RoundedCornerShape(8.dp)),
                                 ) {
@@ -659,10 +737,10 @@ fun DailyOpsOverlay(
                                 }
 
                                 // Fixed Loadout Tags
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     OperationTagChip(
                                         text = opMap.displayName.uppercase(Locale.US),
@@ -714,6 +792,7 @@ fun DailyOpsOverlay(
                                             color = HudTextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
                                         Text(
                                             text = "+${resolvedOperation.scoreBonusPercent}% Score Bonus",
@@ -731,7 +810,7 @@ fun DailyOpsOverlay(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
+                                            .heightIn(min = MinTouchTargetDp)
                                             .testTag("daily_ops_launch_button"),
                                     shape = RoundedCornerShape(10.dp),
                                     colors =
@@ -785,6 +864,7 @@ fun DailyOpsOverlay(
 private fun StreakDayCard(
     state: StreakDayState,
     onClaim: () -> Unit,
+    isPortrait: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isReady = state.status == StreakDayStatus.READY_TO_CLAIM
@@ -821,7 +901,12 @@ private fun StreakDayCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = if (isReady) "TODAY • +${state.rewardAlloy} ALLOY" else "DAY ${state.dayNumber}",
+                text =
+                    when {
+                        isReady && isPortrait -> "+${state.rewardAlloy} ALLOY"
+                        isReady -> "TODAY • +${state.rewardAlloy} ALLOY"
+                        else -> "DAY ${state.dayNumber}"
+                    },
                 style = MaterialTheme.typography.labelSmall,
                 color =
                     when {
