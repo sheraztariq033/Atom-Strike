@@ -296,55 +296,22 @@ fun TitleOverlay(
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
-                            if (expandedFontScale) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    EquippedShipPill(
-                                        shipName = equippedShip.displayName,
-                                        expandedFontScale = true,
-                                        onOpenArmory = onOpenArmory,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    DailyOpsStatusPill(
-                                        displayStreakDay = displayStreakDay,
-                                        completedContracts = completedContracts,
-                                        contractTotal = contractTotal,
-                                        claimableContracts = claimableContracts,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        allDailyClaimed = allDailyClaimed,
-                                        expandedFontScale = true,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    EquippedShipPill(
-                                        shipName = equippedShip.displayName,
-                                        expandedFontScale = false,
-                                        onOpenArmory = onOpenArmory,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    DailyOpsStatusPill(
-                                        displayStreakDay = displayStreakDay,
-                                        completedContracts = completedContracts,
-                                        contractTotal = contractTotal,
-                                        claimableContracts = claimableContracts,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        allDailyClaimed = allDailyClaimed,
-                                        expandedFontScale = false,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
+                            LobbyStatusPills(
+                                shipName = equippedShip.displayName,
+                                displayStreakDay = displayStreakDay,
+                                completedContracts = completedContracts,
+                                contractTotal = contractTotal,
+                                claimableContracts = claimableContracts,
+                                hasClaimableDailyReward = hasClaimableDailyReward,
+                                allDailyClaimed = allDailyClaimed,
+                                expandedFontScale = expandedFontScale,
+                                useFlowLayout = expandedFontScale,
+                                fillChildWidth = expandedFontScale,
+                                weightChildren = !expandedFontScale,
+                                onOpenArmory = onOpenArmory,
+                                onOpenDailyOps = onOpenDailyOps,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -457,84 +424,27 @@ fun TitleOverlay(
                             }
 
                             // Row 2: Equipped Ship & Daily Ops status pills (left) + Quick settings toggles (right)
-                            if (compactDock) {
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        EquippedShipPill(
-                                            shipName = equippedShip.displayName,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenArmory = onOpenArmory,
-                                        )
-                                        DailyOpsStatusPill(
-                                            displayStreakDay = displayStreakDay,
-                                            completedContracts = completedContracts,
-                                            contractTotal = contractTotal,
-                                            claimableContracts = claimableContracts,
-                                            hasClaimableDailyReward = hasClaimableDailyReward,
-                                            allDailyClaimed = allDailyClaimed,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenDailyOps = onOpenDailyOps,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    QuickSettingsToggles(
-                                        profile = profile,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onToggleSfx = onToggleSfx,
-                                        onToggleHaptics = onToggleHaptics,
-                                        onToggleReducedMotion = onToggleReducedMotion,
-                                        onOpenSettings = onOpenSettings,
-                                        settingsFocusRequester = settingsButtonFocus,
-                                    )
-                                }
-                            } else {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(end = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        EquippedShipPill(
-                                            shipName = equippedShip.displayName,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenArmory = onOpenArmory,
-                                        )
-                                        DailyOpsStatusPill(
-                                            displayStreakDay = displayStreakDay,
-                                            completedContracts = completedContracts,
-                                            contractTotal = contractTotal,
-                                            claimableContracts = claimableContracts,
-                                            hasClaimableDailyReward = hasClaimableDailyReward,
-                                            allDailyClaimed = allDailyClaimed,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenDailyOps = onOpenDailyOps,
-                                        )
-                                    }
-                                    QuickSettingsToggles(
-                                        profile = profile,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onToggleSfx = onToggleSfx,
-                                        onToggleHaptics = onToggleHaptics,
-                                        onToggleReducedMotion = onToggleReducedMotion,
-                                        onOpenSettings = onOpenSettings,
-                                        settingsFocusRequester = settingsButtonFocus,
-                                    )
-                                }
-                            }
+                            LandscapeHeaderStatusRow(
+                                compactDock = compactDock,
+                                shipName = equippedShip.displayName,
+                                displayStreakDay = displayStreakDay,
+                                completedContracts = completedContracts,
+                                contractTotal = contractTotal,
+                                claimableContracts = claimableContracts,
+                                hasClaimableDailyReward = hasClaimableDailyReward,
+                                allDailyClaimed = allDailyClaimed,
+                                expandedFontScale = expandedFontScale,
+                                profile = profile,
+                                reducedMotionEnabled = reducedMotionEnabled,
+                                onOpenArmory = onOpenArmory,
+                                onOpenDailyOps = onOpenDailyOps,
+                                onToggleSfx = onToggleSfx,
+                                onToggleHaptics = onToggleHaptics,
+                                onToggleReducedMotion = onToggleReducedMotion,
+                                onOpenSettings = onOpenSettings,
+                                settingsFocusRequester = settingsButtonFocus,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(if (compactDock) 0.dp else 12.dp))
@@ -698,6 +608,138 @@ fun TitleOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LobbyStatusPills(
+    shipName: String,
+    displayStreakDay: Int,
+    completedContracts: Int,
+    contractTotal: Int,
+    claimableContracts: Int,
+    hasClaimableDailyReward: Boolean,
+    allDailyClaimed: Boolean,
+    expandedFontScale: Boolean,
+    useFlowLayout: Boolean,
+    fillChildWidth: Boolean,
+    weightChildren: Boolean,
+    onOpenArmory: () -> Unit,
+    onOpenDailyOps: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillsContent: @Composable (Modifier) -> Unit = { childModifier ->
+        EquippedShipPill(
+            shipName = shipName,
+            expandedFontScale = expandedFontScale,
+            onOpenArmory = onOpenArmory,
+            modifier = childModifier,
+        )
+        DailyOpsStatusPill(
+            displayStreakDay = displayStreakDay,
+            completedContracts = completedContracts,
+            contractTotal = contractTotal,
+            claimableContracts = claimableContracts,
+            hasClaimableDailyReward = hasClaimableDailyReward,
+            allDailyClaimed = allDailyClaimed,
+            expandedFontScale = expandedFontScale,
+            onOpenDailyOps = onOpenDailyOps,
+            modifier = childModifier,
+        )
+    }
+
+    if (useFlowLayout) {
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            pillsContent(if (fillChildWidth) Modifier.fillMaxWidth() else Modifier)
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            pillsContent(if (weightChildren) Modifier.weight(1f) else Modifier)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LandscapeHeaderStatusRow(
+    compactDock: Boolean,
+    shipName: String,
+    displayStreakDay: Int,
+    completedContracts: Int,
+    contractTotal: Int,
+    claimableContracts: Int,
+    hasClaimableDailyReward: Boolean,
+    allDailyClaimed: Boolean,
+    expandedFontScale: Boolean,
+    profile: CareerProfile,
+    reducedMotionEnabled: Boolean,
+    onOpenArmory: () -> Unit,
+    onOpenDailyOps: () -> Unit,
+    onToggleSfx: () -> Unit,
+    onToggleHaptics: () -> Unit,
+    onToggleReducedMotion: () -> Unit,
+    onOpenSettings: () -> Unit,
+    settingsFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val statusPills: @Composable (Modifier) -> Unit = { pillsModifier ->
+        LobbyStatusPills(
+            shipName = shipName,
+            displayStreakDay = displayStreakDay,
+            completedContracts = completedContracts,
+            contractTotal = contractTotal,
+            claimableContracts = claimableContracts,
+            hasClaimableDailyReward = hasClaimableDailyReward,
+            allDailyClaimed = allDailyClaimed,
+            expandedFontScale = expandedFontScale,
+            useFlowLayout = false,
+            fillChildWidth = false,
+            weightChildren = false,
+            onOpenArmory = onOpenArmory,
+            onOpenDailyOps = onOpenDailyOps,
+            modifier = pillsModifier,
+        )
+    }
+    val toggles: @Composable () -> Unit = {
+        QuickSettingsToggles(
+            profile = profile,
+            reducedMotionEnabled = reducedMotionEnabled,
+            onToggleSfx = onToggleSfx,
+            onToggleHaptics = onToggleHaptics,
+            onToggleReducedMotion = onToggleReducedMotion,
+            onOpenSettings = onOpenSettings,
+            settingsFocusRequester = settingsFocusRequester,
+        )
+    }
+
+    if (compactDock) {
+        Row(
+            modifier = modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            statusPills(Modifier)
+            Spacer(modifier = Modifier.width(8.dp))
+            toggles()
+        }
+    } else {
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            statusPills(Modifier.padding(end = 8.dp))
+            toggles()
         }
     }
 }
