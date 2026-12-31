@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -67,22 +68,37 @@ class TitleOverlayDailyBountyTest {
             }
         }
 
-        composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("title_alloy_pill").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_cores_pill").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_equipped_ship_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_rpg_resource_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("title_equipped_ship_pill").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_pill").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("title_daily_ops_claim_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("leaderboard_button").performScrollTo()
+        composeRule.onNodeWithTag("scores_milestone_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("8/16", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule
+            .onNodeWithTag("title_alloy_pill")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule
+            .onNodeWithTag("title_cores_pill")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
         composeRule
             .onNodeWithTag("title_daily_ops_pill")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        composeRule.onNodeWithTag("title_daily_ops_claim_badge", useUnmergedTree = true).assertIsDisplayed()
 
         assertEquals(1, dailyOpsClicks)
         assertEquals(1, armoryClicks)
         assertEquals(1, shopClicks)
-        composeRule.onNodeWithTag("scores_milestone_badge", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("8/16", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -120,7 +136,8 @@ class TitleOverlayDailyBountyTest {
             }
         }
 
-        composeRule.onNodeWithTag("title_daily_ops_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_daily_ops_pill").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("title_daily_ops_claimed_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("STREAK D5", useUnmergedTree = true).assertIsDisplayed()
     }

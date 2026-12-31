@@ -37,9 +37,11 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MobileOff
 import androidx.compose.material.icons.filled.MotionPhotosAuto
@@ -59,7 +61,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +78,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -163,6 +169,7 @@ fun TitleOverlay(
     val completedStoryCount = remember(profile) { profile.completedStoryChapters().size }
     val totalStoryChapters = StoryCampaignCatalog.chapters.size
     val mapsButtonFocus = remember { FocusRequester() }
+    val menuDrawerButtonFocus = remember { FocusRequester() }
     val dailyOpsButtonFocus = remember { FocusRequester() }
     val armoryButtonFocus = remember { FocusRequester() }
     val shopButtonFocus = remember { FocusRequester() }
@@ -176,17 +183,19 @@ fun TitleOverlay(
     val leaderboardLabel = stringResource(R.string.leaderboard)
     val milestoneBadgeText = "${milestoneSummary.unlockedCount}/${milestoneSummary.totalCount}"
 
+    var menuDrawerOpen by remember { mutableStateOf(false) }
+
     LaunchedEffect(restoreFocusModal) {
         val target =
             when (restoreFocusModal) {
-                ActiveModal.MAPS -> mapsButtonFocus
+                ActiveModal.MAPS -> if (menuDrawerOpen) mapsButtonFocus else menuDrawerButtonFocus
                 ActiveModal.EARTH_GLOBE -> playNowButtonFocus
                 ActiveModal.SETTLEMENT_UPGRADES -> playNowButtonFocus
                 ActiveModal.ARMORY -> armoryButtonFocus
-                ActiveModal.CODEX -> codexButtonFocus
-                ActiveModal.LEADERBOARD -> leaderboardButtonFocus
-                ActiveModal.SETTINGS -> settingsButtonFocus
-                ActiveModal.DAILY_OPS -> dailyOpsButtonFocus
+                ActiveModal.CODEX -> if (menuDrawerOpen) codexButtonFocus else menuDrawerButtonFocus
+                ActiveModal.LEADERBOARD -> if (menuDrawerOpen) leaderboardButtonFocus else menuDrawerButtonFocus
+                ActiveModal.SETTINGS -> if (menuDrawerOpen) settingsButtonFocus else menuDrawerButtonFocus
+                ActiveModal.DAILY_OPS -> if (menuDrawerOpen) dailyOpsButtonFocus else menuDrawerButtonFocus
                 ActiveModal.SHOP -> shopButtonFocus
                 ActiveModal.NONE -> playNowButtonFocus
                 null -> null
@@ -199,17 +208,16 @@ fun TitleOverlay(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Minimal edge vignettes (PUBG-style lobby) keeping the central 3D modular base unobstructed
+        // Ultra-subtle edge gradients only at very top & bottom so >=85% of the live 3D showcase stays crisp
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(74.dp)
+                    .height(48.dp)
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
-                            0.0f to ObsidianBackdrop.copy(alpha = 0.78f),
-                            0.65f to ObsidianBackdrop.copy(alpha = 0.34f),
+                            0.0f to ObsidianBackdrop.copy(alpha = 0.44f),
                             1.0f to Color.Transparent,
                         ),
                     ),
@@ -218,485 +226,347 @@ fun TitleOverlay(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
+                    .height(64.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.35f to ObsidianBackdrop.copy(alpha = 0.56f),
-                            1.0f to ObsidianBackdrop.copy(alpha = 0.90f),
+                            1.0f to ObsidianBackdrop.copy(alpha = 0.56f),
                         ),
                     ),
         )
 
-        BoxWithConstraints(
+        // Open center passes single-finger touch drags directly through to AtomStrikeGlView for live 3D orbit!
+        Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            val compactDock = !isPortrait && !expandedFontScale && maxWidth < 700.dp
-            val compactLandscapeNav = compactDock || (!isPortrait && !expandedFontScale && maxWidth < 960.dp)
-            val narrowDock = maxWidth < 460.dp
-            val verticalPad =
-                when {
-                    isPortrait -> 12.dp
-                    compactDock -> 1.dp
-                    else -> 10.dp
-                }
-            val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
+            // 1. TOP-LEFT: Minimal translucent title mark
             Column(
                 modifier =
                     Modifier
+                        .align(Alignment.TopStart)
+                        .testTag("title_minimal_brand"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name).uppercase(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = HudTextPrimary.copy(alpha = 0.92f),
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "${selectedMap.sectorCode} · ${selectedMap.displayName.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = mapAccent.copy(alpha = 0.85f),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+
+            // 2. BOTTOM-LEFT: At most 4 tiny low-opacity (~0.42 alpha) edge-anchored icon buttons
+            Row(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .testTag("title_edge_icon_strip"),
+                horizontalArrangement = Arrangement.spacedBy(if (isPortrait) 4.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MinimalLobbyEdgeIconButton(
+                    icon = Icons.Filled.Public,
+                    contentDescription = "GLOBE",
+                    accent = SupplyEmerald,
+                    tag = "earth_globe_button",
+                    onClick = onOpenEarthGlobe,
+                )
+                MinimalLobbyEdgeIconButton(
+                    icon = Icons.Filled.Shield,
+                    contentDescription = stringResource(R.string.armory),
+                    accent = AegisCyan,
+                    tag = "armory_button",
+                    modifier = Modifier.focusRequester(armoryButtonFocus),
+                    onClick = onOpenArmory,
+                )
+                MinimalLobbyEdgeIconButton(
+                    icon = Icons.Filled.Storefront,
+                    contentDescription = stringResource(R.string.shop),
+                    accent = PrototypeGold,
+                    tag = "shop_button",
+                    modifier = Modifier.focusRequester(shopButtonFocus),
+                    onClick = onOpenShop,
+                )
+                MinimalLobbyEdgeIconButton(
+                    icon = if (menuDrawerOpen) Icons.Filled.Close else Icons.Filled.Menu,
+                    contentDescription = "MENU",
+                    accent = if (hasClaimableDailyReward) PrototypeGold else OrdnanceAmber,
+                    showBadgeDot = hasClaimableDailyReward,
+                    tag = "title_menu_drawer_button",
+                    modifier = Modifier.focusRequester(menuDrawerButtonFocus),
+                    onClick = { menuDrawerOpen = !menuDrawerOpen },
+                )
+            }
+
+            // 3. BOTTOM-RIGHT: Single crisp primary CTA (+ compact RESUME if checkpoint exists)
+            Row(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .testTag("title_primary_cta_group"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PrimaryLaunchActions(
+                    savedCheckpoint = savedCheckpoint,
+                    stacked = false,
+                    playNowButtonFocus = playNowButtonFocus,
+                    onResumeRun = onResumeRun,
+                    onPlayNow = onPlayNow,
+                    playNowMinWidth = if (isPortrait) 96.dp else 138.dp,
+                    playNowMaxWidth = if (isPortrait) 128.dp else 200.dp,
+                    minHeight = MinTouchTargetDp,
+                    spacing = 8.dp,
+                    resumeContentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    newRunContentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    playNowContentPadding = PaddingValues(horizontal = if (isPortrait) 10.dp else 20.dp, vertical = 10.dp),
+                )
+            }
+        }
+
+        // 4. COLLAPSIBLE COMMAND DRAWER (houses all secondary controls on demand)
+        if (menuDrawerOpen) {
+            Box(
+                modifier =
+                    Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = verticalPad),
+                        .background(ObsidianBackdrop.copy(alpha = 0.45f))
+                        .clickable { menuDrawerOpen = false }
+                        .testTag("title_menu_drawer_scrim"),
+            )
+            Surface(
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(12.dp)
+                        .widthIn(min = 280.dp, max = if (expandedFontScale) 420.dp else 360.dp)
+                        .fillMaxHeight()
+                        .testTag("title_menu_drawer"),
+                color = ObsidianBackdrop.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, AegisCyan.copy(alpha = 0.45f)),
             ) {
                 Column(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = minContentHeight),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (isPortrait) {
-                        // ==================== TOP HEADER (RPG LOBBY BAR - PORTRAIT) ====================
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                BrandTitleLockup(
-                                    selectedMap = selectedMap,
-                                    mapAccent = mapAccent,
-                                )
-                                QuickSettingsToggles(
-                                    profile = profile,
-                                    reducedMotionEnabled = reducedMotionEnabled,
-                                    onToggleSfx = onToggleSfx,
-                                    onToggleHaptics = onToggleHaptics,
-                                    onToggleReducedMotion = onToggleReducedMotion,
-                                    onOpenSettings = onOpenSettings,
-                                    settingsFocusRequester = settingsButtonFocus,
-                                )
-                            }
-
-                            LobbyResourceBar(
-                                alloyBalance = profile.alloyBalance,
-                                atomCores = atomCores,
-                                fmt = fmt,
-                                expandedFontScale = expandedFontScale,
-                                fillWidth = true,
-                                onOpenArmory = onOpenArmory,
-                                onOpenShop = onOpenShop,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-
-                            if (expandedFontScale) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    EquippedShipPill(
-                                        shipName = equippedShip.displayName,
-                                        expandedFontScale = true,
-                                        onOpenArmory = onOpenArmory,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    DailyOpsStatusPill(
-                                        displayStreakDay = displayStreakDay,
-                                        completedContracts = completedContracts,
-                                        contractTotal = contractTotal,
-                                        claimableContracts = claimableContracts,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        allDailyClaimed = allDailyClaimed,
-                                        expandedFontScale = true,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    EquippedShipPill(
-                                        shipName = equippedShip.displayName,
-                                        expandedFontScale = false,
-                                        onOpenArmory = onOpenArmory,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    DailyOpsStatusPill(
-                                        displayStreakDay = displayStreakDay,
-                                        completedContracts = completedContracts,
-                                        contractTotal = contractTotal,
-                                        claimableContracts = claimableContracts,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        allDailyClaimed = allDailyClaimed,
-                                        expandedFontScale = false,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // ==================== BOTTOM COMMAND DECK (PORTRAIT) ====================
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (savedCheckpoint != null) {
-                                SavedRunSummaryPill(
-                                    savedCheckpoint = savedCheckpoint,
-                                    fmt = fmt,
-                                    expandedFontScale = expandedFontScale,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-
-                            ActiveCityBannerCard(
-                                selectedMap = selectedMap,
-                                mapAccent = mapAccent,
-                                isPortrait = true,
-                                onOpenMaps = onOpenMaps,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 66.dp)
-                                        .focusRequester(mapsButtonFocus),
-                            )
-
-                            DifficultySelector(
-                                selectedDifficulty = selectedDifficulty,
-                                expandedFontScale = expandedFontScale,
-                                difficultyLabel = difficultyLabel,
-                                onSelectDifficulty = onSelectDifficulty,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-
-                            // Navigation Dock Row (wraps cleanly at expanded font scale)
-                            TitleNavigationDock(
-                                layout = if (expandedFontScale) TitleDockLayout.FLOW else TitleDockLayout.TWO_ROW_GRID,
-                                compact = false,
-                                hasClaimableDailyReward = hasClaimableDailyReward,
-                                completedStoryCount = completedStoryCount,
-                                totalStoryChapters = totalStoryChapters,
-                                milestoneBadgeText = milestoneBadgeText,
-                                leaderboardLabel = leaderboardLabel,
-                                dailyOpsButtonFocus = dailyOpsButtonFocus,
-                                armoryButtonFocus = armoryButtonFocus,
-                                shopButtonFocus = shopButtonFocus,
-                                codexButtonFocus = codexButtonFocus,
-                                leaderboardButtonFocus = leaderboardButtonFocus,
-                                onOpenEarthGlobe = onOpenEarthGlobe,
-                                onOpenStory = onOpenStory,
-                                onOpenDailyOps = onOpenDailyOps,
-                                onOpenArmory = onOpenArmory,
-                                onOpenShop = onOpenShop,
-                                onOpenCodex = onOpenCodex,
-                                onOpenLeaderboard = onOpenLeaderboard,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-
-                            // Full-width primary CTA / Split Resume Group
-                            PrimaryLaunchActions(
-                                savedCheckpoint = savedCheckpoint,
-                                stacked = expandedFontScale,
-                                playNowButtonFocus = playNowButtonFocus,
-                                onResumeRun = onResumeRun,
-                                onPlayNow = onPlayNow,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 52.dp,
-                                spacing = if (expandedFontScale) 10.dp else 8.dp,
-                                resumeContentPadding =
-                                    PaddingValues(
-                                        horizontal = if (expandedFontScale) 16.dp else 12.dp,
-                                        vertical = 12.dp,
-                                    ),
-                                newRunContentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                playNowContentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                            )
-                        }
-                    } else {
-                        // ==================== TOP BAR (RPG LOBBY BAR - LANDSCAPE) ====================
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 6.dp),
-                        ) {
-                            // Row 1: Brand lockup (left) + RPG currency status bar (right)
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(if (compactDock) 4.dp else 6.dp),
-                            ) {
-                                Box(modifier = Modifier.padding(end = 8.dp)) {
-                                    BrandTitleLockup(
-                                        selectedMap = selectedMap,
-                                        mapAccent = mapAccent,
-                                    )
-                                }
-
-                                LobbyResourceBar(
-                                    alloyBalance = profile.alloyBalance,
-                                    atomCores = atomCores,
-                                    fmt = fmt,
-                                    expandedFontScale = expandedFontScale,
-                                    fillWidth = false,
-                                    onOpenArmory = onOpenArmory,
-                                    onOpenShop = onOpenShop,
-                                )
-                            }
-
-                            // Row 2: Equipped Ship & Daily Ops status pills (left) + Quick settings toggles (right)
-                            if (compactDock) {
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        EquippedShipPill(
-                                            shipName = equippedShip.displayName,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenArmory = onOpenArmory,
-                                        )
-                                        DailyOpsStatusPill(
-                                            displayStreakDay = displayStreakDay,
-                                            completedContracts = completedContracts,
-                                            contractTotal = contractTotal,
-                                            claimableContracts = claimableContracts,
-                                            hasClaimableDailyReward = hasClaimableDailyReward,
-                                            allDailyClaimed = allDailyClaimed,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenDailyOps = onOpenDailyOps,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    QuickSettingsToggles(
-                                        profile = profile,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onToggleSfx = onToggleSfx,
-                                        onToggleHaptics = onToggleHaptics,
-                                        onToggleReducedMotion = onToggleReducedMotion,
-                                        onOpenSettings = onOpenSettings,
-                                        settingsFocusRequester = settingsButtonFocus,
-                                    )
-                                }
-                            } else {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(end = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        EquippedShipPill(
-                                            shipName = equippedShip.displayName,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenArmory = onOpenArmory,
-                                        )
-                                        DailyOpsStatusPill(
-                                            displayStreakDay = displayStreakDay,
-                                            completedContracts = completedContracts,
-                                            contractTotal = contractTotal,
-                                            claimableContracts = claimableContracts,
-                                            hasClaimableDailyReward = hasClaimableDailyReward,
-                                            allDailyClaimed = allDailyClaimed,
-                                            expandedFontScale = expandedFontScale,
-                                            onOpenDailyOps = onOpenDailyOps,
-                                        )
-                                    }
-                                    QuickSettingsToggles(
-                                        profile = profile,
-                                        reducedMotionEnabled = reducedMotionEnabled,
-                                        onToggleSfx = onToggleSfx,
-                                        onToggleHaptics = onToggleHaptics,
-                                        onToggleReducedMotion = onToggleReducedMotion,
-                                        onOpenSettings = onOpenSettings,
-                                        settingsFocusRequester = settingsButtonFocus,
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(if (compactDock) 0.dp else 12.dp))
-
-                        // ==================== BOTTOM COMMAND DECK (LANDSCAPE) ====================
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(if (compactDock) 2.dp else 8.dp),
-                        ) {
-                            if (savedCheckpoint != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                ) {
-                                    SavedRunSummaryPill(
-                                        savedCheckpoint = savedCheckpoint,
-                                        fmt = fmt,
-                                        expandedFontScale = expandedFontScale,
-                                    )
-                                }
-                            }
-
-                            // Row 1: Active City Card + Difficulty Selector
-                            if (expandedFontScale) {
-                                ActiveCityBannerCard(
-                                    selectedMap = selectedMap,
-                                    mapAccent = mapAccent,
-                                    isPortrait = false,
-                                    onOpenMaps = onOpenMaps,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(mapsButtonFocus),
-                                )
-                                DifficultySelector(
-                                    selectedDifficulty = selectedDifficulty,
-                                    expandedFontScale = true,
-                                    difficultyLabel = difficultyLabel,
-                                    onSelectDifficulty = onSelectDifficulty,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ActiveCityBannerCard(
-                                        selectedMap = selectedMap,
-                                        mapAccent = mapAccent,
-                                        isPortrait = false,
-                                        onOpenMaps = onOpenMaps,
-                                        modifier =
-                                            Modifier
-                                                .weight(1.22f)
-                                                .focusRequester(mapsButtonFocus),
-                                    )
-                                    DifficultySelector(
-                                        selectedDifficulty = selectedDifficulty,
-                                        expandedFontScale = false,
-                                        difficultyLabel = difficultyLabel,
-                                        onSelectDifficulty = onSelectDifficulty,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-
-                            // Row 2: Dock Navigation Buttons + Prominent PLAY NOW CTA
-                            if (expandedFontScale || narrowDock) {
-                                TitleNavigationDock(
-                                    layout = TitleDockLayout.FLOW,
-                                    compact = false,
-                                    hasClaimableDailyReward = hasClaimableDailyReward,
-                                    completedStoryCount = completedStoryCount,
-                                    totalStoryChapters = totalStoryChapters,
-                                    milestoneBadgeText = milestoneBadgeText,
-                                    leaderboardLabel = leaderboardLabel,
-                                    dailyOpsButtonFocus = dailyOpsButtonFocus,
-                                    armoryButtonFocus = armoryButtonFocus,
-                                    shopButtonFocus = shopButtonFocus,
-                                    codexButtonFocus = codexButtonFocus,
-                                    leaderboardButtonFocus = leaderboardButtonFocus,
-                                    onOpenEarthGlobe = onOpenEarthGlobe,
-                                    onOpenStory = onOpenStory,
-                                    onOpenDailyOps = onOpenDailyOps,
-                                    onOpenArmory = onOpenArmory,
-                                    onOpenShop = onOpenShop,
-                                    onOpenCodex = onOpenCodex,
-                                    onOpenLeaderboard = onOpenLeaderboard,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                PrimaryLaunchActions(
-                                    savedCheckpoint = savedCheckpoint,
-                                    stacked = true,
-                                    playNowButtonFocus = playNowButtonFocus,
-                                    onResumeRun = onResumeRun,
-                                    onPlayNow = onPlayNow,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    spacing = 8.dp,
-                                    resumeContentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    newRunContentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                    playNowContentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                                )
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(if (compactDock) 6.dp else 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TitleNavigationDock(
-                                        layout = TitleDockLayout.SINGLE_ROW,
-                                        compact = compactLandscapeNav,
-                                        hasClaimableDailyReward = hasClaimableDailyReward,
-                                        completedStoryCount = completedStoryCount,
-                                        totalStoryChapters = totalStoryChapters,
-                                        milestoneBadgeText = milestoneBadgeText,
-                                        leaderboardLabel = "SCORES",
-                                        dailyOpsButtonFocus = dailyOpsButtonFocus,
-                                        armoryButtonFocus = armoryButtonFocus,
-                                        shopButtonFocus = shopButtonFocus,
-                                        codexButtonFocus = codexButtonFocus,
-                                        leaderboardButtonFocus = leaderboardButtonFocus,
-                                        onOpenEarthGlobe = onOpenEarthGlobe,
-                                        onOpenStory = onOpenStory,
-                                        onOpenDailyOps = onOpenDailyOps,
-                                        onOpenArmory = onOpenArmory,
-                                        onOpenShop = onOpenShop,
-                                        onOpenCodex = onOpenCodex,
-                                        onOpenLeaderboard = onOpenLeaderboard,
-                                        modifier = Modifier.weight(if (savedCheckpoint != null) 1.32f else 1f),
-                                    )
-                                    PrimaryLaunchActions(
-                                        savedCheckpoint = savedCheckpoint,
-                                        stacked = false,
-                                        playNowButtonFocus = playNowButtonFocus,
-                                        onResumeRun = onResumeRun,
-                                        onPlayNow = onPlayNow,
-                                        modifier = if (savedCheckpoint != null) Modifier.weight(1f) else Modifier,
-                                        playNowMinWidth = if (compactLandscapeNav) 130.dp else 148.dp,
-                                        playNowMaxWidth = 220.dp,
-                                        spacing = if (compactDock) 6.dp else 8.dp,
-                                        resumeContentPadding =
-                                            PaddingValues(
-                                                horizontal = if (compactDock) 10.dp else 12.dp,
-                                                vertical = 10.dp,
-                                            ),
-                                        newRunContentPadding =
-                                            PaddingValues(
-                                                horizontal = if (compactDock) 10.dp else 14.dp,
-                                                vertical = 10.dp,
-                                            ),
-                                        playNowContentPadding =
-                                            PaddingValues(
-                                                horizontal = if (compactDock) 12.dp else 20.dp,
-                                                vertical = 10.dp,
-                                            ),
-                                    )
-                                }
-                            }
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "COMMAND MENU",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HudTextPrimary,
+                            fontWeight = FontWeight.Black,
+                        )
+                        GlassIconButton(
+                            icon = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = HudTextPrimary,
+                            onClick = { menuDrawerOpen = false },
+                            testTag = "title_menu_drawer_close",
+                        )
                     }
+
+                    LobbyResourceBar(
+                        alloyBalance = profile.alloyBalance,
+                        atomCores = atomCores,
+                        fmt = fmt,
+                        expandedFontScale = expandedFontScale,
+                        fillWidth = true,
+                        onOpenArmory = {
+                            menuDrawerOpen = false
+                            onOpenArmory()
+                        },
+                        onOpenShop = {
+                            menuDrawerOpen = false
+                            onOpenShop()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    EquippedShipPill(
+                        shipName = equippedShip.displayName,
+                        expandedFontScale = expandedFontScale,
+                        onOpenArmory = {
+                            menuDrawerOpen = false
+                            onOpenArmory()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    ActiveCityBannerCard(
+                        selectedMap = selectedMap,
+                        mapAccent = mapAccent,
+                        isPortrait = true,
+                        onOpenMaps = {
+                            menuDrawerOpen = false
+                            onOpenMaps()
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusRequester(mapsButtonFocus),
+                    )
+
+                    DifficultySelector(
+                        selectedDifficulty = selectedDifficulty,
+                        expandedFontScale = expandedFontScale,
+                        difficultyLabel = difficultyLabel,
+                        onSelectDifficulty = onSelectDifficulty,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    DailyOpsStatusPill(
+                        displayStreakDay = displayStreakDay,
+                        completedContracts = completedContracts,
+                        contractTotal = contractTotal,
+                        claimableContracts = claimableContracts,
+                        hasClaimableDailyReward = hasClaimableDailyReward,
+                        allDailyClaimed = allDailyClaimed,
+                        expandedFontScale = expandedFontScale,
+                        onOpenDailyOps = {
+                            menuDrawerOpen = false
+                            onOpenDailyOps()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (savedCheckpoint != null) {
+                        SavedRunSummaryPill(
+                            savedCheckpoint = savedCheckpoint,
+                            fmt = fmt,
+                            expandedFontScale = expandedFontScale,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DockActionButton(
+                            label = "STORY",
+                            icon = Icons.Filled.Public,
+                            accent = PrototypeGold,
+                            highlighted = completedStoryCount < totalStoryChapters,
+                            compact = false,
+                            tag = "story_button",
+                            badgeText = "$completedStoryCount/$totalStoryChapters",
+                            onClick = {
+                                menuDrawerOpen = false
+                                onOpenStory()
+                            },
+                        )
+                        DockActionButton(
+                            label = stringResource(R.string.pause_codex_button),
+                            icon = Icons.Filled.MenuBook,
+                            accent = AegisCyan,
+                            highlighted = false,
+                            compact = false,
+                            tag = "codex_button",
+                            modifier = Modifier.focusRequester(codexButtonFocus),
+                            onClick = {
+                                menuDrawerOpen = false
+                                onOpenCodex()
+                            },
+                        )
+                        DockActionButton(
+                            label = leaderboardLabel,
+                            icon = Icons.Filled.EmojiEvents,
+                            accent = OrdnanceAmber,
+                            highlighted = false,
+                            compact = false,
+                            tag = "leaderboard_button",
+                            badgeText = milestoneBadgeText,
+                            badgeTag = "scores_milestone_badge",
+                            modifier = Modifier.focusRequester(leaderboardButtonFocus),
+                            onClick = {
+                                menuDrawerOpen = false
+                                onOpenLeaderboard()
+                            },
+                        )
+                    }
+
+                    QuickSettingsToggles(
+                        profile = profile,
+                        reducedMotionEnabled = reducedMotionEnabled,
+                        onToggleSfx = onToggleSfx,
+                        onToggleHaptics = onToggleHaptics,
+                        onToggleReducedMotion = onToggleReducedMotion,
+                        onOpenSettings = {
+                            menuDrawerOpen = false
+                            onOpenSettings()
+                        },
+                        settingsFocusRequester = settingsButtonFocus,
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalLobbyEdgeIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    accent: Color,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showBadgeDot: Boolean = false,
+) {
+    Surface(
+        modifier =
+            modifier
+                .size(MinTouchTargetDp)
+                .clip(RoundedCornerShape(10.dp))
+                .semantics { this.contentDescription = contentDescription }
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag(tag),
+        color = ObsidianBackdrop.copy(alpha = 0.42f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent.copy(alpha = 0.90f),
+                modifier = Modifier.size(22.dp),
+            )
+            if (showBadgeDot) {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(PrototypeGold),
+                )
             }
         }
     }
@@ -998,7 +868,7 @@ private fun PrimaryLaunchActions(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                resumeButton(Modifier.weight(1f))
+                resumeButton(Modifier)
                 newRunButton(Modifier)
             }
         }

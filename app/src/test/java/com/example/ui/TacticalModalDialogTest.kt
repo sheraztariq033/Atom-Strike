@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -263,7 +264,7 @@ class TacticalModalDialogTest {
 
         val combatHudControlTags =
             listOf(
-                "hud_sfx_toggle",
+                "hud_drawer_toggle",
                 "pause_button",
                 "superweapon_emp_pulse",
                 "superweapon_orbital_laser",
@@ -534,15 +535,16 @@ class TacticalModalDialogTest {
             }
         }
 
-        // Open MapsOverlay from TitleOverlay
+        // Open MapsOverlay from TitleOverlay collapsible command drawer
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
         composeRule.onNodeWithTag("title_map_banner").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("maps_modal").assertIsFocused()
 
-        // Close MapsOverlay via Escape -> focus returns to title_map_banner
+        // Close MapsOverlay via Escape -> focus returns to title_menu_drawer_button
         composeRule.onNodeWithTag("maps_modal").performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("title_map_banner").assertIsFocused()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsFocused()
     }
 
     @Test
@@ -812,13 +814,14 @@ class TacticalModalDialogTest {
             }
         }
 
-        // Open DailyOpsOverlay and dismiss via Escape -> focus returns to daily_ops_button
-        composeRule.onNodeWithTag("daily_ops_button").performClick()
+        // Open DailyOpsOverlay from collapsible drawer and dismiss via Escape -> focus returns to title_menu_drawer_button
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule.onNodeWithTag("title_daily_ops_pill").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("daily_ops_overlay").assertIsFocused()
         composeRule.onNodeWithTag("daily_ops_overlay").performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("daily_ops_button").assertIsFocused()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsFocused()
 
         // Open ShopOverlay and dismiss via Escape -> focus returns to shop_button
         composeRule.onNodeWithTag("shop_button").performClick()

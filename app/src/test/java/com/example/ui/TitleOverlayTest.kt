@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
@@ -84,16 +85,36 @@ class TitleOverlayTest {
             }
         }
 
-        // Single map selector in Row 1, no duplicate maps_button in Row 2
-        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("CHANGE ▸").assertIsDisplayed()
+        // Minimal edge actions + collapsible command drawer without duplicate maps_button
         composeRule.onNodeWithTag("maps_button").assertDoesNotExist()
-
-        // Three equal-width dock navigation buttons + PLAY NOW CTA + Settings gear button
         composeRule.onNodeWithTag("armory_button").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("codex_button").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_settings_button").assertIsDisplayed().performClick()
+
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_map_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CHANGE ▸").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_map_banner").performClick()
+
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule
+            .onNodeWithTag("codex_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule
+            .onNodeWithTag("leaderboard_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule
+            .onNodeWithTag("title_settings_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
         composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().performClick()
 
         assertTrue(openedMaps)

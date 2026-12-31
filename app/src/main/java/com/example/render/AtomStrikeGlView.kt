@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import android.view.View
 import com.example.R
+import com.example.game.GamePhase
 import com.example.game.GameSimulation
 
 @SuppressLint("ViewConstructor")
@@ -21,6 +22,8 @@ class AtomStrikeGlView(
     private var lastOrbitMidX: Float = 0f
     private var lastOrbitMidY: Float = 0f
     private var lastPinchSpan: Float = 0f
+    private var lastSingleX: Float = 0f
+    private var lastSingleY: Float = 0f
 
     init {
         setEGLContextClientVersion(3)
@@ -48,7 +51,11 @@ class AtomStrikeGlView(
                 orbitActive = false
                 val index = event.actionIndex
                 activePointerId = event.getPointerId(index)
-                simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
+                lastSingleX = event.getX(index)
+                lastSingleY = event.getY(index)
+                if (simulation.phase != GamePhase.TITLE) {
+                    simulation.onBattlefieldScreenTouchDown(lastSingleX, lastSingleY)
+                }
                 return true
             }
 
@@ -56,7 +63,11 @@ class AtomStrikeGlView(
                 val index = event.actionIndex
                 if (activePointerId == MotionEvent.INVALID_POINTER_ID) {
                     activePointerId = event.getPointerId(index)
-                    simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
+                    lastSingleX = event.getX(index)
+                    lastSingleY = event.getY(index)
+                    if (simulation.phase != GamePhase.TITLE) {
+                        simulation.onBattlefieldScreenTouchDown(lastSingleX, lastSingleY)
+                    }
                 } else {
                     if (event.pointerCount == 2) {
                         lastOrbitMidX = (event.getX(0) + event.getX(1)) * 0.5f
@@ -65,7 +76,9 @@ class AtomStrikeGlView(
                         val dy = event.getY(1) - event.getY(0)
                         lastPinchSpan = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
                     }
-                    simulation.onBattlefieldScreenSecondaryTap(event.getX(index), event.getY(index))
+                    if (simulation.phase != GamePhase.TITLE) {
+                        simulation.onBattlefieldScreenSecondaryTap(event.getX(index), event.getY(index))
+                    }
                 }
                 return true
             }
@@ -97,7 +110,15 @@ class AtomStrikeGlView(
                 if (!orbitActive && activePointerId != MotionEvent.INVALID_POINTER_ID) {
                     val index = event.findPointerIndex(activePointerId)
                     if (index >= 0) {
-                        simulation.onBattlefieldScreenTouchMove(event.getX(index), event.getY(index))
+                        val x = event.getX(index)
+                        val y = event.getY(index)
+                        if (simulation.phase == GamePhase.TITLE) {
+                            renderer.orbitCamera.applyOrbitDrag(x - lastSingleX, y - lastSingleY)
+                        } else {
+                            simulation.onBattlefieldScreenTouchMove(x, y)
+                        }
+                        lastSingleX = x
+                        lastSingleY = y
                     }
                 }
                 return true

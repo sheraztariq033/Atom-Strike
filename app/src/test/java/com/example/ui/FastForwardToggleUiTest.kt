@@ -150,6 +150,13 @@ class FastForwardToggleUiTest {
             )
         }
 
+        val drawerToggle = composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pause = composeRule.onNodeWithTag("pause_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertNoHorizontalOverlap(drawerToggle, pause, "hud_drawer_toggle", "pause_button")
+
+        composeRule.onNodeWithTag("hud_drawer_toggle").performClick()
+        composeRule.waitForIdle()
+
         val speedNode = composeRule.onNodeWithTag("hud_speed_toggle")
         speedNode
             .assertIsDisplayed()
@@ -161,13 +168,14 @@ class FastForwardToggleUiTest {
         val weather = composeRule.onNodeWithTag("hud_weather_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
         val speed = speedNode.getUnclippedBoundsInRoot()
         val sfx = composeRule.onNodeWithTag("hud_sfx_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val pause = composeRule.onNodeWithTag("pause_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         assertTrue("hud_speed_toggle width (${speed.width}) should be >= 48.dp", speed.width >= 47.5.dp)
         assertTrue("hud_speed_toggle height (${speed.height}) should be >= 48.dp", speed.height >= 47.5.dp)
-        assertNoHorizontalOverlap(weather, speed, "hud_weather_badge", "hud_speed_toggle")
         assertNoHorizontalOverlap(speed, sfx, "hud_speed_toggle", "hud_sfx_toggle")
-        assertNoHorizontalOverlap(sfx, pause, "hud_sfx_toggle", "pause_button")
+        assertTrue(
+            "hud_weather_badge top (${weather.top}) should not overlap speed bottom (${speed.bottom})",
+            weather.top >= speed.bottom - 0.5.dp,
+        )
         maybeSaveScreenshot("combat_hud_fast_forward_1x.png")
 
         speedNode.performClick()
@@ -194,17 +202,25 @@ class FastForwardToggleUiTest {
             )
         }
 
+        val drawerToggle = composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pause = composeRule.onNodeWithTag("pause_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertNoHorizontalOverlap(drawerToggle, pause, "hud_drawer_toggle", "pause_button")
+        assertTrue("pause_button right (${pause.right}) should stay inside 380.dp", pause.right <= 380.5.dp)
+
+        composeRule.onNodeWithTag("hud_drawer_toggle").performClick()
+        composeRule.waitForIdle()
+
         val weather = composeRule.onNodeWithTag("hud_weather_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
         val speed = composeRule.onNodeWithTag("hud_speed_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
         val sfx = composeRule.onNodeWithTag("hud_sfx_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val pause = composeRule.onNodeWithTag("pause_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         assertTrue("hud_speed_toggle width (${speed.width}) should be >= 48.dp", speed.width >= 47.5.dp)
         assertTrue("hud_speed_toggle height (${speed.height}) should be >= 48.dp", speed.height >= 47.5.dp)
-        assertNoHorizontalOverlap(weather, speed, "hud_weather_badge", "hud_speed_toggle")
         assertNoHorizontalOverlap(speed, sfx, "hud_speed_toggle", "hud_sfx_toggle")
-        assertNoHorizontalOverlap(sfx, pause, "hud_sfx_toggle", "pause_button")
-        assertTrue("pause_button right (${pause.right}) should stay inside 380.dp", pause.right <= 380.5.dp)
+        assertTrue(
+            "hud_weather_badge top (${weather.top}) should not overlap speed bottom (${speed.bottom})",
+            weather.top >= speed.bottom - 0.5.dp,
+        )
     }
 
     @Test

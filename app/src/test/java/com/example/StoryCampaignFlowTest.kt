@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.example.audio.ProceduralSoundEngine
 import com.example.data.BattleMap
@@ -353,8 +354,13 @@ class StoryCampaignFlowTest {
             }
         }
 
-        composeRule.onNodeWithTag("story_button").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("story_button").assertTextContains("3/6", substring = true)
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag("story_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("3/6", substring = true)
+            .performClick()
         assertTrue(openedStory)
         maybeSaveScreenshot("story_lobby_landscape.png")
     }
@@ -431,7 +437,7 @@ class StoryCampaignFlowTest {
             }
         }
 
-        composeRule.onNodeWithTag("hud_wave_label").assertIsDisplayed().assertTextContains("CH 2 · WAVE 2/3")
+        composeRule.onNodeWithTag("hud_wave_label").assertIsDisplayed().assertTextContains("CH 2 · W2/3")
     }
 
     private fun maybeSaveScreenshot(

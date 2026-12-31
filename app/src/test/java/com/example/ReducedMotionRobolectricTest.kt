@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -189,8 +190,10 @@ class ReducedMotionRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
         composeRule
             .onNodeWithTag("title_reduced_motion_toggle")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertContentDescriptionEquals("Reduced Motion")
             .performClick()

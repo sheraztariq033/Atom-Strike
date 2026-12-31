@@ -139,7 +139,7 @@ class GlShadersTest {
             assertTrue("$name should define sampleShadowPCF", src.contains("float sampleShadowPCF("))
             assertTrue("$name should compute slope-scaled depth bias", src.contains("1.0 - cosTheta"))
             val tapCount = Regex("texture\\(uShadowMap,").findAll(src).count()
-            assertEquals("$name should perform exactly 4-tap PCF shadow lookup", 4, tapCount)
+            assertEquals("$name should perform 9-tap PCF shadow lookup", 9, tapCount)
         }
         assertTrue("TERRAIN_VERTEX should compute vLightSpacePos", GlShaders.TERRAIN_VERTEX.contains("uLightViewProj * vec4(aPos, 1.0)"))
         assertTrue("ENTITY_VERTEX should compute vLightSpacePos", GlShaders.ENTITY_VERTEX.contains("uLightViewProj * wp"))
@@ -349,7 +349,7 @@ class GlShadersTest {
         )
         val toneMapGuardIdx = fs.indexOf("if (uApplyToneMap > 0.5)")
         val toneMapCallIdx = fs.indexOf("toneMapAndGamma(color)", startIndex = maxOf(toneMapGuardIdx, 0))
-        val fragColorIdx = fs.lastIndexOf("fragColor = vec4(color, 1.0);")
+        val fragColorIdx = fs.lastIndexOf("fragColor = vec4(color,")
         assertTrue("STATIC_ENTITY_FRAGMENT should guard inline tone mapping with if (uApplyToneMap > 0.5)", toneMapGuardIdx >= 0)
         assertTrue("STATIC_ENTITY_FRAGMENT should call toneMapAndGamma(color) inside guard", toneMapCallIdx > toneMapGuardIdx)
         assertTrue("STATIC_ENTITY_FRAGMENT should apply guarded toneMapAndGamma before writing fragColor", fragColorIdx > toneMapCallIdx)

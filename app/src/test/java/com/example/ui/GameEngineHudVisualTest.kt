@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DifficultyMode
@@ -128,14 +129,24 @@ class GameEngineHudVisualTest {
         }
 
         composeRule.onNodeWithTag("hud_vitals_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_shield_radial_gauge").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_hull_radial_gauge").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_tactical_radar").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_orbit_azimuth_strip").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_diegetic_heat_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_shield_meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_hull_meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_wave_label").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_warhead_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("pause_button").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_hitmarker").assertIsDisplayed()
 
         maybeCaptureLandscapeScreenshot("hud_combat_landscape.png")
+
+        // Expanding the collapsible top-right tactical drawer exposes radar, orbit azimuth, speed, SFX, and weather
+        composeRule.onNodeWithTag("hud_drawer_toggle").performClick()
+        composeRule.onNodeWithTag("hud_tactical_drawer").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_tactical_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_orbit_azimuth_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_speed_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_sfx_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_weather_badge").assertIsDisplayed()
     }
 
     @Test
@@ -171,8 +182,20 @@ class GameEngineHudVisualTest {
             }
         }
 
+        // Minimal edge-anchored lobby leaves >=85% center showcase unobstructed
+        composeRule.onNodeWithTag("title_minimal_brand").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_edge_icon_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("earth_globe_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("armory_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_primary_cta_group").assertIsDisplayed()
+        maybeCaptureLandscapeScreenshot("title_lobby_landscape.png")
+
+        // Secondary controls live cleanly inside the collapsible MENU drawer
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule.onNodeWithTag("title_menu_drawer").assertIsDisplayed()
         composeRule.onNodeWithTag("title_rpg_resource_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed()
-        maybeCaptureLandscapeScreenshot("title_lobby_landscape.png")
     }
 }

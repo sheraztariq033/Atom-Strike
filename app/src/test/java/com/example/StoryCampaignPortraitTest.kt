@@ -78,12 +78,13 @@ class StoryCampaignPortraitTest {
             }
         }
 
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
         composeRule
             .onNodeWithTag("story_button")
             .performScrollTo()
             .assertIsDisplayed()
+            .assertTextContains("1/6", substring = true)
             .performClick()
-        composeRule.onNodeWithTag("story_button").assertTextContains("1/6", substring = true)
         assertTrue(openedStory)
         maybeSaveScreenshot("story_lobby_portrait.png")
     }
