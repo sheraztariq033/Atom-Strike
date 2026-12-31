@@ -3,6 +3,8 @@ package com.example.render
 import com.example.game.AtmosphereParams
 import com.example.game.DebrisParticle
 import com.example.game.MissileProjectile
+import com.example.game.SpeedRailRibbon
+import com.example.game.VfxLayerKind
 import com.example.game.WarheadKind
 import java.nio.FloatBuffer
 import kotlin.math.abs
@@ -51,7 +53,7 @@ object VfxBatchBuilder {
         outBuffer.clear()
         var count = 0
 
-        // 1. Fire trails, sparks & debris particles
+        // 1. Layered VFX: contact sparks, expanding smoke trails, and fire/debris particles
         val particleCount = particles.size
         for (i in 0 until particleCount) {
             val p = particles[i]
@@ -61,18 +63,56 @@ object VfxBatchBuilder {
                 } else {
                     0f
                 }
-            val s = p.size * (0.45f + 0.55f * fade)
-            outBuffer.put(p.x)
-            outBuffer.put(p.y)
-            outBuffer.put(p.z)
-            outBuffer.put(s)
-            outBuffer.put(s)
-            outBuffer.put(s)
-            outBuffer.put(p.r)
-            outBuffer.put(p.g)
-            outBuffer.put(p.b)
-            outBuffer.put(fade * 0.85f)
-            outBuffer.put(0.7f)
+            when (p.layerKind) {
+                VfxLayerKind.CONTACT_SPARK -> {
+                    val speed = sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)
+                    val stretch = (1f + speed * 0.14f).coerceIn(1f, 3.6f)
+                    val base = p.size * (0.35f + 0.65f * fade)
+                    outBuffer.put(p.x)
+                    outBuffer.put(p.y)
+                    outBuffer.put(p.z)
+                    outBuffer.put(base * 0.55f)
+                    outBuffer.put(base * stretch)
+                    outBuffer.put(base * 0.55f)
+                    outBuffer.put(p.r)
+                    outBuffer.put(p.g)
+                    outBuffer.put(p.b)
+                    outBuffer.put(fade * 0.95f)
+                    outBuffer.put(1.0f)
+                }
+
+                VfxLayerKind.SMOKE_TRAIL -> {
+                    // Smoke puffs expand gently as they rise and dissipate
+                    val expand = 0.72f + (1f - fade) * 1.45f
+                    val s = p.size * expand
+                    outBuffer.put(p.x)
+                    outBuffer.put(p.y)
+                    outBuffer.put(p.z)
+                    outBuffer.put(s)
+                    outBuffer.put(s * 0.88f)
+                    outBuffer.put(s)
+                    outBuffer.put(p.r)
+                    outBuffer.put(p.g)
+                    outBuffer.put(p.b)
+                    outBuffer.put(fade * 0.36f)
+                    outBuffer.put(0.05f)
+                }
+
+                VfxLayerKind.GENERIC -> {
+                    val s = p.size * (0.45f + 0.55f * fade)
+                    outBuffer.put(p.x)
+                    outBuffer.put(p.y)
+                    outBuffer.put(p.z)
+                    outBuffer.put(s)
+                    outBuffer.put(s)
+                    outBuffer.put(s)
+                    outBuffer.put(p.r)
+                    outBuffer.put(p.g)
+                    outBuffer.put(p.b)
+                    outBuffer.put(fade * 0.85f)
+                    outBuffer.put(0.7f)
+                }
+            }
             count++
         }
 
@@ -249,6 +289,88 @@ object VfxBatchBuilder {
         }
         outBuffer.flip()
         return missileCount
+    }
+
+    /**
+     * Packs camera-facing subtle speed rail ribbons (fast impacts, dashes, rail-lance streaks)
+     * into [outBuffer] using the same ribbon vertex layout as [packMissileRibbons].
+     *
+     * @return number of speed rails packed.
+     */
+    fun packSpeedRailRibbons(
+        rails: List<SpeedRailRibbon>,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        outBuffer: FloatBuffer,
+    ): Int {
+        outBuffer.clear()
+        val railCount = rails.size
+        for (rIdx in 0 until railCount) {
+            val rail = rails[rIdx]
+            val fade =
+                if (rail.duration > 0f) {
+                    (1f - rail.elapsed / rail.duration).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+            val dx = rail.endX - rail.startX
+            val dy = rail.endY - rail.startY
+            val dz = rail.endZ - rail.startZ
+            val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+            val tx = dx / len
+            val ty = dy / len
+            val tz = dz / len
+
+            for (i in 0..RIBBON_SEGMENTS) {
+                val frac = i.toFloat() / RIBBON_SEGMENTS
+                val px = rail.startX + dx * frac
+                val py = rail.startY + dy * frac
+                val pz = rail.startZ + dz * frac
+
+                val vx = camX - px
+                val vy = camY - py
+                val vz = camZ - pz
+                var sx = ty * vz - tz * vy
+                var sy = tz * vx - tx * vz
+                var sz = tx * vy - ty * vx
+                var sLen = sqrt(sx * sx + sy * sy + sz * sz)
+                if (sLen < 0.0001f) {
+                    sx = 1f
+                    sy = 0f
+                    sz = 0f
+                    sLen = 1f
+                }
+                sx /= sLen
+                sy /= sLen
+                sz /= sLen
+
+                // Tapered subtle speed streak: thinnest at tail, sharpest near leading tip
+                val taper = (0.18f + 0.82f * frac) * (1f - 0.35f * (1f - fade))
+                val halfWidth = 0.5f * rail.width * taper
+                val alpha = rail.maxAlpha * fade * (0.15f + 0.85f * frac * frac)
+
+                outBuffer.put(px - sx * halfWidth)
+                outBuffer.put(py - sy * halfWidth)
+                outBuffer.put(pz - sz * halfWidth)
+                outBuffer.put(rail.r)
+                outBuffer.put(rail.g)
+                outBuffer.put(rail.b)
+                outBuffer.put(alpha)
+                outBuffer.put(-1f)
+
+                outBuffer.put(px + sx * halfWidth)
+                outBuffer.put(py + sy * halfWidth)
+                outBuffer.put(pz + sz * halfWidth)
+                outBuffer.put(rail.r)
+                outBuffer.put(rail.g)
+                outBuffer.put(rail.b)
+                outBuffer.put(alpha)
+                outBuffer.put(1f)
+            }
+        }
+        outBuffer.flip()
+        return railCount
     }
 
     /**

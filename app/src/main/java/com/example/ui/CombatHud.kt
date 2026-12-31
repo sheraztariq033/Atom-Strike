@@ -202,7 +202,7 @@ fun CombatHud(
                 Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             val expandedFontScale = isExpandedFontScale()
             val vitalsWidth = (maxWidth * 0.32f).coerceIn(164.dp, 214.dp)
@@ -840,20 +840,45 @@ fun CombatHud(
                 }
             }
 
-            // === LIVE TACTICAL MINIMAP RADAR (RIGHT-EDGE LANDSCAPE ANCHOR) ===
+            // === LIVE TACTICAL MINIMAP RADAR & DIEGETIC ORBIT AZIMUTH (RIGHT-EDGE LANDSCAPE ANCHOR) ===
             if (!ultraNarrowTopBar && maxHeight >= 300.dp) {
-                TacticalMinimapRadar(
-                    blips = hud.radarBlips,
-                    reticleX = hud.reticleX,
-                    reticleZ = hud.reticleZ,
-                    reticleActive = hud.reticleActive,
-                    freezeSweep = freezePulses,
-                    size = if (maxWidth >= 740.dp) 82.dp else 68.dp,
+                val radarSize = if (maxWidth >= 740.dp) 80.dp else 66.dp
+                Column(
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 56.dp),
-                )
+                            .padding(top = 54.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TacticalMinimapRadar(
+                        blips = hud.radarBlips,
+                        reticleX = hud.reticleX,
+                        reticleZ = hud.reticleZ,
+                        reticleActive = hud.reticleActive,
+                        freezeSweep = freezePulses,
+                        size = radarSize,
+                    )
+                    val yawRounded = hud.orbitYawDeg.roundToInt()
+                    val headingLabel = if (yawRounded == 0) "CAM 0°" else "ORBIT ${if (yawRounded > 0) "+" else ""}$yawRounded°"
+                    ChamferedHudFrame(
+                        modifier = Modifier.testTag("hud_orbit_azimuth_strip"),
+                        accentColor = AegisCyan,
+                        chamferSize = 4.dp,
+                        bracketLength = 5.dp,
+                        borderAlpha = 0.38f,
+                        fillAlphaScale = 0.82f,
+                    ) {
+                        Text(
+                            text = headingLabel,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                            color = HudTextSecondary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
 
             if (ultraNarrowTopBar) {

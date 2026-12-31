@@ -73,18 +73,71 @@ object GlShaders {
             float cosTheta = max(dot(N, L), 0.0);
             float bias = max(0.0045 * (1.0 - cosTheta), 0.0012);
             float depth = proj.z - bias;
+            // 4-tap rotated soft PCF penumbra kernel with smooth shadow edge fade
             float lit = 0.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-0.75, -0.25) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.75,  0.25) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-0.25,  0.75) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.25, -0.75) * uShadowTexelSize).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2(-1.15, -0.40) * uShadowTexelSize).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 1.15,  0.40) * uShadowTexelSize).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2(-0.40,  1.15) * uShadowTexelSize).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.40, -1.15) * uShadowTexelSize).r) ? 0.0 : 1.0;
             float edge = min(min(proj.x, 1.0 - proj.x), min(proj.y, 1.0 - proj.y));
             float fade = smoothstep(0.0, 0.08, edge);
-            return mix(1.0, lit * 0.25, fade);
+            return mix(1.0, smoothstep(0.0, 1.0, lit * 0.25), fade);
         }
     """
 
     private const val GLSL_ENTITY_PBR_HELPERS = """
+        float pbrHash21(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float pbrValueNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            float a = pbrHash21(i);
+            float b = pbrHash21(i + vec2(1.0, 0.0));
+            float c = pbrHash21(i + vec2(0.0, 1.0));
+            float d = pbrHash21(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float pbrFbm(vec2 p) {
+            float v = 0.0;
+            v += 0.62 * pbrValueNoise(p);
+            v += 0.38 * pbrValueNoise(p * 2.07 + vec2(13.1, 7.7));
+            return v;
+        }
+
+        // Procedural HDRI IBL environment sampling (zenith/horizon gradient + Mie sun specular lobe + ground bounce)
+        vec3 sampleHdriEnvironment(vec3 R, float roughness, vec3 skyCol, vec3 groundCol, vec3 sunDir, vec3 sunCol) {
+            float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 horizon = mix(groundCol * 0.75 + skyCol * 0.55, skyCol * 1.35, smoothstep(0.35, 0.65, up));
+            vec3 env = mix(groundCol, mix(horizon, skyCol * 1.55, pow(up, 0.75)), smoothstep(0.18, 0.85, up));
+            float sunAlign = max(dot(normalize(R), normalize(sunDir)), 0.0);
+            float specExp = mix(48.0, 4.0, roughness * roughness);
+            float sunLobe = pow(sunAlign, specExp) * mix(1.45, 0.18, roughness);
+            return env + sunCol * sunLobe;
+        }
+
+        // Subsurface scattering (SSS) wrap diffuse + backlit translucency for organic/cyborg surfaces
+        vec3 computeSubsurfaceScattering(vec3 N, vec3 V, vec3 L, vec3 baseColor, vec3 lightColor, float sssWeight) {
+            vec3 backDir = normalize(L + N * 0.42);
+            float backScatter = pow(clamp(dot(V, -backDir), 0.0, 1.0), 3.0);
+            float wrapDiff = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0) * (1.0 - max(dot(N, L), 0.0));
+            vec3 sssTint = mix(vec3(0.95, 0.32, 0.18), baseColor * vec3(1.15, 0.62, 0.45), 0.45);
+            return sssTint * lightColor * (backScatter * 0.55 + wrapDiff * 0.28) * sssWeight;
+        }
+
+        // Grazing-angle Fresnel rim light for crisp AAA silhouette separation
+        vec3 computeRimLight(vec3 N, vec3 V, vec3 L, vec3 skyCol, vec3 sunCol, float roughness) {
+            float fresnel = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.2);
+            float sunSide = 0.45 + 0.55 * clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+            vec3 rimCol = mix(skyCol * 1.35, sunCol * 1.15, 0.52);
+            return rimCol * fresnel * sunSide * (1.05 - roughness * 0.55) * 0.48;
+        }
+
         float geometrySchlickGGX(float NdotV, float roughness) {
             float r = roughness + 1.0;
             float k = (r * r) / 8.0;
@@ -126,12 +179,17 @@ object GlShaders {
     """
 
     private const val GLSL_ENTITY_HEMI_REFLECTION = """
-            // Hemisphere environment reflection + metallic/glass sky bounce
+            // Procedural micro-cavity AO + HDRI IBL reflection + Fresnel rim lighting + organic SSS
+            float procNoise = pbrFbm(vWorldPos.xz * 1.35 + vWorldPos.yy * 0.9);
+            float cavityAo = clamp(0.74 + 0.26 * (N.y * 0.5 + 0.5) - (1.0 - procNoise) * 0.14, 0.52, 1.0);
             vec3 R = reflect(-V, N);
-            vec3 envRefl = mix(uAmbientGround, uAmbientSky * 1.45, R.y * 0.5 + 0.5);
+            vec3 envRefl = sampleHdriEnvironment(R, roughness, uAmbientSky, uAmbientGround, L, uSunColor);
             vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
             vec3 fresnelEnv = fresnelSchlick(NdotV, F0);
-            color += baseColor * (1.0 - metallic) * hemi + envRefl * fresnelEnv * (1.1 - roughness * 0.65) * envReflectBoost;
+            color += baseColor * (1.0 - metallic) * hemi * cavityAo + envRefl * fresnelEnv * (1.15 - roughness * 0.65) * cavityAo * envReflectBoost;
+            color += computeRimLight(N, V, L, uAmbientSky, uSunColor, roughness);
+            float sssWeight = clamp((1.0 - metallic) * 0.62, 0.0, 0.62);
+            color += computeSubsurfaceScattering(N, V, L, baseColor, uSunColor * uSunIntensity, sssWeight) * (0.45 + 0.55 * shadow);
     """
 
     private const val GLSL_ENTITY_FOG = """
@@ -238,20 +296,41 @@ $localDirOut
         uniform float uApplyToneMap;
         out vec4 fragColor;
 $GLSL_TONEMAP_GAMMA
+        float skyHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float skyNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), u.x),
+                mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
         void main() {
             float h = clamp(vUv.y, 0.0, 1.0);
-            float curve = pow(h, 0.58);
+            // Physical Rayleigh-inspired zenith-to-horizon HDRI sky dome gradient
+            float curve = pow(h, 0.56);
             vec3 sky = mix(uSkyHorizon, uSkyZenith, curve);
+
+            // Procedural high-altitude HDRI cloud strata lit by the sun
+            vec2 cloudUv = vec2(vUv.x * 5.2 + uTime * 0.012, h * 3.8);
+            float cloudFbm = 0.60 * skyNoise(cloudUv) + 0.40 * skyNoise(cloudUv * 2.15 + vec2(4.2, 1.9));
+            float cloudMask = smoothstep(0.46, 0.78, cloudFbm) * smoothstep(0.08, 0.36, h) * (1.0 - smoothstep(0.75, 0.98, h));
+            vec3 cloudLit = mix(uSkyHorizon * 1.15, uSunColor * 1.35, 0.45);
+            sky = mix(sky, cloudLit, cloudMask * (0.28 + uDustIntensity * 0.20));
 
             // Subtle atmospheric dust strata bands near horizon
             float band = sin(vUv.x * 9.0 + uTime * 0.18) * 0.5 + 0.5;
             float haze = exp(-h * 4.2) * (0.28 + uDustIntensity * 0.48) * (0.85 + 0.15 * band);
             sky = mix(sky, uSkyHorizon * 1.18, clamp(haze, 0.0, 0.85));
 
-            // Solar / lunar atmospheric scatter halo
+            // Mie solar / lunar atmospheric scatter halo + crisp HDRI sun disc
             vec2 d = (vUv - uSunScreenPos) * vec2(1.78, 1.0);
             float dist = length(d);
-            float halo = exp(-dist * 3.8) * 0.55 + exp(-dist * 18.0) * 1.1;
+            float halo = exp(-dist * 3.6) * 0.58 + exp(-dist * 16.0) * 1.25 + smoothstep(0.036, 0.012, dist) * 2.1;
             sky += uSunColor * halo;
 
             if (uApplyToneMap > 0.5) {
@@ -298,11 +377,25 @@ $GLSL_SHADOW_UNIFORMS
 $GLSL_PBR_LIGHTING_UNIFORMS
         uniform int uNumCraters;
         uniform vec4 uCraters[14];
+        uniform float uFloorWetness;
 
         out vec4 fragColor;
 $GLSL_PBR_MATH
 $GLSL_SHADOW_PCF
 $GLSL_TONEMAP_GAMMA
+        float terrainHash21(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float terrainNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(terrainHash21(i), terrainHash21(i + vec2(1.0, 0.0)), u.x),
+                mix(terrainHash21(i + vec2(0.0, 1.0)), terrainHash21(i + vec2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
         void main() {
             vec3 Ngeom = normalize(vNormal);
 
@@ -375,10 +468,27 @@ $GLSL_TONEMAP_GAMMA
             float shadow = sampleShadowPCF(vLightSpacePos, Ngeom, L);
             vec3 direct = (albedo / PI + vec3(spec)) * uSunColor * uSunIntensity * NdotL * shadow;
 
-            // Crevice / canyon elevation AO + hemisphere sky-ground ambient
-            float ao = clamp(0.68 + 0.32 * smoothstep(-0.5, 4.5, vWorldPos.y), 0.55, 1.0);
+            // Crevice / canyon elevation AO + procedural micro-cavity AO + hemisphere sky-ground ambient
+            float procGrain = 0.62 * terrainNoise(vWorldPos.xz * 0.35) + 0.38 * terrainNoise(vWorldPos.xz * 0.95);
+            float ao = clamp((0.68 + 0.32 * smoothstep(-0.5, 4.5, vWorldPos.y)) * (0.86 + 0.14 * procGrain), 0.50, 1.0);
             vec3 hemi = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
             vec3 color = direct + albedo * hemi * ao;
+
+            // Planar reflections on wet / metallic concrete pad and weather-dampened floor zones
+            float puddleNoise = terrainNoise(vWorldPos.xz * 0.22 + vec2(3.1, 7.4));
+            float flatFloor = smoothstep(0.82, 0.98, Ngeom.y);
+            float wetZone = clamp(max(padMask * 0.82, smoothstep(0.56 - uFloorWetness * 0.28, 0.78, puddleNoise) * uFloorWetness) * flatFloor, 0.0, 0.92);
+            if (wetZone > 0.02) {
+                vec3 Nflat = normalize(mix(N, vec3(0.0, 1.0, 0.0), wetZone * 0.75));
+                vec3 Rplanar = reflect(-V, Nflat);
+                float ndvFloor = max(dot(Nflat, V), 0.0);
+                float fresnelPlanar = 0.04 + 0.96 * pow(1.0 - ndvFloor, 4.0);
+                vec3 skyRefl = mix(uAmbientGround * 0.65, uAmbientSky * 1.65, clamp(Rplanar.y * 0.5 + 0.5, 0.0, 1.0));
+                float sunRefl = pow(max(dot(Rplanar, L), 0.0), 42.0) * 1.35 * shadow;
+                vec3 planarMirror = skyRefl + uSunColor * sunRefl;
+                // Slightly darken wet surface albedo and blend crisp planar mirror reflection
+                color = mix(color, color * 0.72 + planarMirror * fresnelPlanar * 1.15, wetZone * 0.68);
+            }
 
             // Real-time dynamic point lights (missiles, explosions, orbital laser, shield glow)
 ${buildPointLightLoop(GLSL_TERRAIN_POINT_LIGHT_BRDF)}
@@ -636,14 +746,60 @@ $GLSL_ENTITY_FOG
         uniform sampler2D uSceneTex;
         uniform sampler2D uBloomTex;
         uniform float uBloomStrength;
+        uniform vec2 uSunScreenPos;
+        uniform float uVolumetricStrength;
+        uniform vec2 uMotionBlurVec;
 
         out vec4 fragColor;
 $GLSL_TONEMAP_GAMMA
+        // Cohesive cinematic color grade (subtle teal-shadow / warm-highlight split tone + edge vignette)
+        vec3 applyCinematicColorGrade(vec3 c, vec2 uv) {
+            float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            vec3 shadowTint = vec3(0.95, 0.99, 1.05);
+            vec3 highlightTint = vec3(1.04, 1.01, 0.96);
+            c *= mix(shadowTint, highlightTint, smoothstep(0.18, 0.78, luma));
+            // Subtle filmic S-curve contrast without crushing darks
+            c = mix(c, c * c * (3.0 - 2.0 * c), 0.14);
+            // Gentle edge vignette preserving center focal contrast
+            vec2 vigCoord = uv - vec2(0.5);
+            float vig = 1.0 - dot(vigCoord, vigCoord) * 0.34;
+            return clamp(c * vig, 0.0, 1.0);
+        }
+
         void main() {
+            // Camera / velocity-based directional motion blur
             vec3 hdr = texture(uSceneTex, vUv).rgb;
+            if (dot(uMotionBlurVec, uMotionBlurVec) > 1e-7) {
+                vec3 accum = hdr * 0.34;
+                accum += texture(uSceneTex, clamp(vUv + uMotionBlurVec * 0.45, 0.0, 1.0)).rgb * 0.22;
+                accum += texture(uSceneTex, clamp(vUv - uMotionBlurVec * 0.45, 0.0, 1.0)).rgb * 0.22;
+                accum += texture(uSceneTex, clamp(vUv + uMotionBlurVec * 0.95, 0.0, 1.0)).rgb * 0.11;
+                accum += texture(uSceneTex, clamp(vUv - uMotionBlurVec * 0.95, 0.0, 1.0)).rgb * 0.11;
+                hdr = accum;
+            }
+
             vec3 bloom = texture(uBloomTex, vUv).rgb;
-            vec3 color = hdr + bloom * uBloomStrength;
+
+            // Screen-space volumetric light shafts (radial god rays toward sun screen position)
+            vec3 volumetric = vec3(0.0);
+            if (uVolumetricStrength > 0.001) {
+                vec2 rayStep = (uSunScreenPos - vUv) * 0.13;
+                vec2 sampleUv = vUv;
+                float decay = 1.0;
+                for (int i = 0; i < 5; i++) {
+                    sampleUv += rayStep;
+                    vec3 s = texture(uBloomTex, clamp(sampleUv, 0.0, 1.0)).rgb;
+                    volumetric += s * decay;
+                    decay *= 0.72;
+                }
+                float sunDist = length((vUv - uSunScreenPos) * vec2(1.78, 1.0));
+                float shaftMask = exp(-sunDist * 1.45);
+                volumetric *= (0.18 * uVolumetricStrength * shaftMask);
+            }
+
+            vec3 color = hdr + bloom * uBloomStrength + volumetric;
             color = toneMapAndGamma(color);
+            color = applyCinematicColorGrade(color, vUv);
             fragColor = vec4(color, 1.0);
         }
     """

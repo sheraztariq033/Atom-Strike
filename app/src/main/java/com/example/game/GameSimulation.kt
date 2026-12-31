@@ -506,6 +506,32 @@ class GameSimulation(
     val shockwaves = mutableListOf<ShockwaveRing>()
     val particles = mutableListOf<DebrisParticle>()
     val debrisFragments = mutableListOf<PhysicsDebrisFragment>()
+    val speedRails = mutableListOf<SpeedRailRibbon>()
+    val strongholdBanners: List<ClothChainState> =
+        listOf(
+            ClothChainState.createChain(
+                anchorX = TerrainHeightfield.SILO_X - 3.6f,
+                anchorY = 4.6f,
+                anchorZ = TerrainHeightfield.SILO_Z + 1.2f,
+                nodeCount = 5,
+                segmentLength = 0.46f,
+                width = 0.78f,
+                colorR = 0.14f,
+                colorG = 0.76f,
+                colorB = 0.92f,
+            ),
+            ClothChainState.createChain(
+                anchorX = TerrainHeightfield.SILO_X + 3.6f,
+                anchorY = 4.6f,
+                anchorZ = TerrainHeightfield.SILO_Z + 1.2f,
+                nodeCount = 5,
+                segmentLength = 0.46f,
+                width = 0.78f,
+                colorR = 0.96f,
+                colorG = 0.62f,
+                colorB = 0.16f,
+            ),
+        )
     val tracers = mutableListOf<BeamTracer>()
     val craters = mutableListOf<ScorchCrater>()
     val shieldRipples = mutableListOf<ShieldRipple>()
@@ -513,6 +539,9 @@ class GameSimulation(
     private val floatingTexts = mutableListOf<FloatingTextEvent>()
     private var hitmarkerTimer: Float = 0f
     private var hitmarkerCrit: Boolean = false
+
+    @Volatile
+    var orbitYawDeg: Float = 0f
 
     // GPU-instanced weather particle system (up to 320 biome/weather-driven particles)
     val weatherParticles = WeatherParticleSystem()
@@ -3957,6 +3986,26 @@ class GameSimulation(
                 affectedByGravity = false,
             ),
         )
+        // Layered volumetric smoke trail puff behind ordnance
+        if (particles.size < 245 && Random.nextFloat() < 0.65f) {
+            particles.add(
+                DebrisParticle(
+                    x = m.x - m.dirX * 0.45f,
+                    y = m.y - m.dirY * 0.45f,
+                    z = m.z - m.dirZ * 0.45f,
+                    vx = (Random.nextFloat() - 0.5f) * 0.7f,
+                    vy = 0.65f + Random.nextFloat() * 0.55f,
+                    vz = (Random.nextFloat() - 0.5f) * 0.7f,
+                    size = if (isNuke) 0.72f else 0.36f,
+                    r = 0.44f,
+                    g = 0.46f,
+                    b = 0.50f,
+                    lifetime = if (isNuke) 1.05f else 0.62f,
+                    affectedByGravity = false,
+                    layerKind = VfxLayerKind.SMOKE_TRAIL,
+                ),
+            )
+        }
     }
 
     private fun detonateMissile(
@@ -4553,6 +4602,71 @@ class GameSimulation(
                 e.rollDeg += (slope.rollDeg - e.rollDeg) * blend
             }
 
+            // CMU motion-capture locomotion, strict foot-planting IK, follow-through, and cloth cape
+            if (dt > 0f) {
+                val rig = e.ensureMocapRig()
+                val moveVx = e.vx + if (dist > e.archetype.attackRange) (dx / dist) * speed else 0f
+                val moveVz = e.vz + if (dist > e.archetype.attackRange) (dz / dist) * speed else 0f
+                val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+                val heavyFootfall =
+                    MocapRigEngine.stepMocapRig(
+                        rig = rig,
+                        worldX = e.x,
+                        worldY = e.y,
+                        worldZ = e.z,
+                        yawRad = e.yaw,
+                        vx = moveVx,
+                        vz = moveVz,
+                        dt = dt,
+                        wind = wind,
+                    )
+                if (heavyFootfall && particles.size < 240) {
+                    val foot = if (rig.leftFoot.justPlantedThisStep) rig.leftFoot else rig.rightFoot
+                    spawnContactSparks(foot.pinnedX, foot.pinnedY + 0.08f, foot.pinnedZ, count = 3, speed = 4.2f)
+                }
+                // Damaged mech smoke trails (hp < 45%)
+                if (e.hp < e.maxHp * 0.45f && particles.size < 240 && Random.nextFloat() < dt * 3.5f) {
+                    particles.add(
+                        DebrisParticle(
+                            x = e.x + (Random.nextFloat() - 0.5f) * 0.55f,
+                            y = e.y + 1.4f,
+                            z = e.z + (Random.nextFloat() - 0.5f) * 0.55f,
+                            vx = wind.x * 0.25f + (Random.nextFloat() - 0.5f) * 0.4f,
+                            vy = 1.4f + Random.nextFloat() * 0.7f,
+                            vz = wind.z * 0.25f + (Random.nextFloat() - 0.5f) * 0.4f,
+                            size = 0.42f,
+                            r = 0.24f,
+                            g = 0.25f,
+                            b = 0.28f,
+                            lifetime = 0.95f,
+                            affectedByGravity = false,
+                            layerKind = VfxLayerKind.SMOKE_TRAIL,
+                        ),
+                    )
+                }
+                // Subtle speed rail on fast knockback / dash velocity
+                val horizSpeedSq = moveVx * moveVx + moveVz * moveVz
+                if (horizSpeedSq > 32f && speedRails.size < 24 && Random.nextFloat() < dt * 10f) {
+                    val invLen = 1f / sqrt(horizSpeedSq)
+                    speedRails.add(
+                        SpeedRailRibbon(
+                            startX = e.x - moveVx * invLen * 2.2f,
+                            startY = e.y + 1.1f,
+                            startZ = e.z - moveVz * invLen * 2.2f,
+                            endX = e.x,
+                            endY = e.y + 1.1f,
+                            endZ = e.z,
+                            r = 0.72f,
+                            g = 0.90f,
+                            b = 1.0f,
+                            width = 0.16f,
+                            maxAlpha = 0.34f,
+                            duration = 0.20f,
+                        ),
+                    )
+                }
+            }
+
             if (dist <= e.archetype.attackRange + 1.2f) {
                 e.attackCooldown -= dt * slowMult
                 if (e.isBoss && e.attackCooldown in 0.01f..0.75f) {
@@ -4974,6 +5088,80 @@ class GameSimulation(
         explosions.add(ExplosionVfx(x, y, z, radius, 0.74f, r, g, b))
         shockwaves.add(ShockwaveRing(x, y + 0.2f, z, radius * 1.95f, 0.54f, r, g, b))
         spawnExplosionDebris(x, y, z, 16, radius * 2.3f)
+        spawnContactSparks(x, y + 0.25f, z, count = 10, speed = (radius * 2.6f).coerceIn(6f, 18f), r = 1.0f, g = 0.84f, b = 0.42f)
+        // Subtle radial speed rails on high-energy impacts
+        val railCount = 3
+        repeat(railCount) { idx ->
+            if (speedRails.size >= 28) speedRails.removeAt(0)
+            val ang = (idx * 2.094f) + Random.nextFloat() * 0.9f
+            val len = (radius * 1.35f).coerceIn(2.2f, 6.5f)
+            speedRails.add(
+                SpeedRailRibbon(
+                    startX = x,
+                    startY = y + 0.45f,
+                    startZ = z,
+                    endX = x + cos(ang) * len,
+                    endY = y + 0.85f + Random.nextFloat() * 1.6f,
+                    endZ = z + sin(ang) * len,
+                    r = (r * 0.6f + 0.4f).coerceIn(0f, 1f),
+                    g = (g * 0.6f + 0.4f).coerceIn(0f, 1f),
+                    b = (b * 0.6f + 0.4f).coerceIn(0f, 1f),
+                    width = 0.18f,
+                    maxAlpha = 0.38f,
+                    duration = 0.22f,
+                ),
+            )
+        }
+        // Trigger secondary follow-through impact recoil on nearby enemies
+        val recoilRadiusSq = (radius * 2.4f) * (radius * 2.4f)
+        for (i in enemies.indices) {
+            val enemy = enemies[i]
+            val dx = enemy.x - x
+            val dz = enemy.z - z
+            if (dx * dx + dz * dz <= recoilRadiusSq) {
+                enemy.mocapRig?.let { rig ->
+                    MocapRigEngine.applyImpactRecoil(
+                        ft = rig.followThrough,
+                        impulsePitchVel = -55f,
+                        impulseRollVel = if (dx >= 0f) 32f else -32f,
+                    )
+                }
+            }
+        }
+    }
+
+    fun spawnContactSparks(
+        x: Float,
+        y: Float,
+        z: Float,
+        count: Int = 8,
+        speed: Float = 9.5f,
+        r: Float = 1.0f,
+        g: Float = 0.78f,
+        b: Float = 0.34f,
+    ) {
+        repeat(count) {
+            if (particles.size >= 250) return
+            val ang = Random.nextFloat() * 6.283f
+            val spd = (0.45f + Random.nextFloat() * 0.75f) * speed
+            particles.add(
+                DebrisParticle(
+                    x = x,
+                    y = y,
+                    z = z,
+                    vx = cos(ang) * spd,
+                    vy = (0.4f + Random.nextFloat() * 0.7f) * speed,
+                    vz = sin(ang) * spd,
+                    size = 0.11f + Random.nextFloat() * 0.08f,
+                    r = r,
+                    g = g,
+                    b = b,
+                    lifetime = 0.22f + Random.nextFloat() * 0.26f,
+                    affectedByGravity = true,
+                    layerKind = VfxLayerKind.CONTACT_SPARK,
+                ),
+            )
+        }
     }
 
     private fun spawnExplosionDebris(
@@ -5093,15 +5281,41 @@ class GameSimulation(
                 continue
             }
             if (p.affectedByGravity) p.vy -= 22f * dt
+            if (p.layerKind == VfxLayerKind.SMOKE_TRAIL) {
+                val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+                p.vx += wind.x * 0.18f * dt
+                p.vz += wind.z * 0.18f * dt
+            }
             p.x += p.vx * dt
             p.y += p.vy * dt
             p.z += p.vz * dt
+            if (p.layerKind == VfxLayerKind.CONTACT_SPARK && p.vy < 0f) {
+                val groundY = TerrainHeightfield.getHeight(p.x, p.z)
+                if (p.y < groundY + 0.05f) {
+                    p.y = groundY + 0.05f
+                    p.vy = -p.vy * 0.42f
+                    p.vx *= 0.72f
+                    p.vz *= 0.72f
+                }
+            }
         }
 
         if (dt > 0f) {
+            val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+            // Step Verlet stronghold tactical cloth banners under weather crosswind
+            for (i in strongholdBanners.indices) {
+                val side = if (i == 0) -3.6f else 3.6f
+                MocapRigEngine.stepClothChain(
+                    cloth = strongholdBanners[i],
+                    anchorX = TerrainHeightfield.SILO_X + side,
+                    anchorY = 4.6f,
+                    anchorZ = TerrainHeightfield.SILO_Z + 1.2f,
+                    wind = wind,
+                    dt = dt,
+                )
+            }
             // Step 3D rigid-body debris fragments with gravity, wind, bounce restitution, and ground friction
             if (debrisFragments.isNotEmpty()) {
-                val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
                 val fragIt = debrisFragments.iterator()
                 while (fragIt.hasNext()) {
                     val frag = fragIt.next()
@@ -5143,6 +5357,7 @@ class GameSimulation(
 
         advanceAndExpire(tracers, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
         advanceAndExpire(reticles, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
+        advanceAndExpire(speedRails, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
         advanceAndExpire(floatingTexts, dt, { it.elapsed }, { it, v -> it.elapsed = v }, { it.duration })
 
         for (c in craters) c.heat = (c.heat - dt * 0.14f).coerceAtLeast(0f)
@@ -5827,6 +6042,7 @@ class GameSimulation(
                     },
                 hitmarkerAlpha = (hitmarkerTimer / 0.28f).coerceIn(0f, 1f),
                 hitmarkerCrit = hitmarkerCrit,
+                orbitYawDeg = orbitYawDeg,
             )
         val activeListener = listener
         activeListener?.onHudSnapshot(snapshot)

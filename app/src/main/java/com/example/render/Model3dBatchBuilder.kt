@@ -4,6 +4,7 @@ import com.example.data.DefenseShip
 import com.example.data.EnemyArchetype
 import com.example.data.SettlementCombatBonuses
 import com.example.data.SiloSkin
+import com.example.game.ClothChainState
 import com.example.game.EnemyUnit
 import com.example.game.MissileProjectile
 import com.example.game.ModularBaseState
@@ -147,6 +148,7 @@ class Model3dBatchBuilder(
         missiles: List<MissileProjectile>,
         debrisFragments: List<PhysicsDebrisFragment>,
         settlementBonuses: SettlementCombatBonuses = SettlementCombatBonuses(),
+        clothChains: List<ClothChainState> = emptyList(),
     ) {
         reset()
         collectStronghold(
@@ -167,6 +169,9 @@ class Model3dBatchBuilder(
         }
         for (i in debrisFragments.indices) {
             collectDebrisFragment(debrisFragments[i])
+        }
+        for (i in clothChains.indices) {
+            collectClothChain(clothChains[i])
         }
         finish()
     }
@@ -322,19 +327,30 @@ class Model3dBatchBuilder(
         val (baseScale, yOffset, ar, ag, ab) = styleForArchetype(e.archetype)
         val scale = baseScale * eliteScale
 
-        // Dynamic articulated animation offsets layered on top of physics terrain-slope alignment
+        // CMU mocap articulated pose + secondary follow-through layered on top of physics terrain-slope alignment
+        val rig = e.mocapRig
         val bob =
             when {
                 e.archetype.isAerial -> sin(worldTime * 3.1f + e.id) * 0.22f
+                rig != null -> rig.pelvisBounceY * eliteScale
                 else -> abs(sin(e.animPhase)) * 0.14f * eliteScale
             }
+        val swayOffset = if (!e.archetype.isAerial && rig != null) rig.pelvisSwayX * eliteScale else 0f
+        val rightX = cos(e.yaw)
+        val rightZ = -sin(e.yaw)
+        val spineCounterYaw = if (rig != null) rig.spineCounterYawDeg + rig.followThrough.headLagYawDeg * 0.35f else 0f
+        val followPitch = if (rig != null) rig.spineLeanPitchDeg + rig.followThrough.torsoLagPitchDeg else 0f
+        val followRoll = if (rig != null) rig.followThrough.torsoLagRollDeg else 0f
         val bankRoll =
             if (e.archetype.isAerial) {
-                sin(worldTime * 2.2f + e.id) * 20f
+                sin(worldTime * 2.2f + e.id) * 20f + followRoll * 0.4f
             } else {
-                e.rollDeg
+                e.rollDeg + followRoll
             }
-        val pitch = if (e.archetype.isAerial) -6f else e.pitchDeg
+        val pitch = if (e.archetype.isAerial) -6f + followPitch * 0.4f else e.pitchDeg + followPitch
+
+        // Emit articulated Verlet cloth cape / cloak segments if attached to this unit
+        rig?.clothCape?.let { collectClothChain(it) }
 
         if (e.archetype == EnemyArchetype.CYBER_SERPENT || e.archetype == EnemyArchetype.RADIATION_LEVIATHAN) {
             // Articulated multi-segment biomechanical serpent chain
@@ -354,18 +370,69 @@ class Model3dBatchBuilder(
             return
         }
 
+        // Organic/cyborg units use slightly lower metallic value to engage PBR subsurface scattering (SSS)
+        val isOrganicOrCyborg =
+            e.archetype == EnemyArchetype.CYBORG_TROOPER ||
+                e.archetype == EnemyArchetype.CYBORG_BERSERKER ||
+                e.archetype == EnemyArchetype.CYBORG_SHIELD_GUARD ||
+                e.archetype == EnemyArchetype.MUTANT_STALKER_HOUND ||
+                e.archetype == EnemyArchetype.RADIATION_LEVIATHAN
+        val metallic = if (isOrganicOrCyborg) 0.28f else 0.86f
+        val roughness = if (isOrganicOrCyborg) 0.44f else 0.28f
+
         setTransform(
-            e.x,
+            e.x + rightX * swayOffset,
             e.y + yOffset * eliteScale + bob,
-            e.z,
-            yawDeg,
+            e.z + rightZ * swayOffset,
+            yawDeg + spineCounterYaw,
             scale,
             scale,
             scale,
             pitchDeg = pitch,
             rollDeg = bankRoll,
         )
-        emit(asset, ar, ag, ab, emR, emG, emB, 0.86f, 0.28f, 0.94f)
+        emit(asset, ar, ag, ab, emR, emG, emB, metallic, roughness, 0.94f)
+    }
+
+    private fun collectClothChain(cloth: ClothChainState) {
+        val nodes = cloth.nodes
+        if (nodes.size < 2) return
+        for (i in 0 until nodes.size - 1) {
+            val a = nodes[i]
+            val b = nodes[i + 1]
+            val mx = (a.x + b.x) * 0.5f
+            val my = (a.y + b.y) * 0.5f
+            val mz = (a.z + b.z) * 0.5f
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val dz = b.z - a.z
+            val segLen = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.05f)
+            val yawDeg = atan2(dx, dz) * RAD_TO_DEG
+            val pitchDeg = (90f - asin((dy / segLen).coerceIn(-1f, 1f)) * RAD_TO_DEG)
+            val taper = 1f - (i.toFloat() / nodes.size.toFloat()) * 0.25f
+            setTransform(
+                mx,
+                my,
+                mz,
+                yawDeg,
+                cloth.width * taper,
+                segLen * 1.15f,
+                0.08f,
+                pitchDeg = pitchDeg,
+            )
+            emit(
+                ModelAssetId.DEBRIS_FRAGMENT,
+                cloth.colorR,
+                cloth.colorG,
+                cloth.colorB,
+                cloth.colorR * 0.08f,
+                cloth.colorG * 0.08f,
+                cloth.colorB * 0.08f,
+                0.06f,
+                0.78f,
+                0.25f,
+            )
+        }
     }
 
     private fun collectMissile(m: MissileProjectile) {

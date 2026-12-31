@@ -110,6 +110,7 @@ class AtomStrikeRenderer(
     private var uTerrainShadowTexelSize = -1
     private var uTerrainNumCraters = -1
     private var uTerrainCraters = -1
+    private var uTerrainFloorWetness = -1
 
     private var entityLights: LightUniforms? = null
     private var uEntityModel = -1
@@ -150,6 +151,9 @@ class AtomStrikeRenderer(
     private var uCompSceneTex = -1
     private var uCompBloomTex = -1
     private var uCompBloomStrength = -1
+    private var uCompSunScreenPos = -1
+    private var uCompVolumetricStrength = -1
+    private var uCompMotionBlurVec = -1
 
     private var uWeatherViewProj = -1
     private var uWeatherCamRight = -1
@@ -354,6 +358,8 @@ class AtomStrikeRenderer(
 
     @Volatile
     var armoryShowcaseActive: Boolean = false
+
+    val orbitCamera = OrbitCameraController()
 
     private val projectorCallback: (Float, Float, Float, FloatArray) -> Boolean = ::projectWorldToScreen
     private val raycasterCallback: (Float, Float, FloatArray) -> Boolean = ::screenToTerrain
@@ -660,6 +666,9 @@ class AtomStrikeRenderer(
                     uCompSceneTex = GLES30.glGetUniformLocation(compositeProg, "uSceneTex")
                     uCompBloomTex = GLES30.glGetUniformLocation(compositeProg, "uBloomTex")
                     uCompBloomStrength = GLES30.glGetUniformLocation(compositeProg, "uBloomStrength")
+                    uCompSunScreenPos = GLES30.glGetUniformLocation(compositeProg, "uSunScreenPos")
+                    uCompVolumetricStrength = GLES30.glGetUniformLocation(compositeProg, "uVolumetricStrength")
+                    uCompMotionBlurVec = GLES30.glGetUniformLocation(compositeProg, "uMotionBlurVec")
                 }
 
                 weatherProg = GlShaders.createProgram(GlShaders.WEATHER_PARTICLE_VERTEX, GlShaders.WEATHER_PARTICLE_FRAGMENT)
@@ -743,6 +752,7 @@ class AtomStrikeRenderer(
         uTerrainShadowTexelSize = GLES30.glGetUniformLocation(terrainProg, "uShadowTexelSize")
         uTerrainNumCraters = GLES30.glGetUniformLocation(terrainProg, "uNumCraters")
         uTerrainCraters = GLES30.glGetUniformLocation(terrainProg, "uCraters")
+        uTerrainFloorWetness = GLES30.glGetUniformLocation(terrainProg, "uFloorWetness")
     }
 
     override fun onSurfaceChanged(
@@ -1038,8 +1048,11 @@ class AtomStrikeRenderer(
         val reducedMotion = simulation.reducedMotionEnabled
         val isShowcase = simulation.phase == GamePhase.TITLE
         val isRaidIntro = simulation.phase == GamePhase.RAID_INTRO
+        orbitCamera.step(dt, reducedMotion)
+        simulation.orbitYawDeg = orbitCamera.currentYawOffsetDeg
         if (isShowcase) {
-            val pose = computeShowcaseCamera(t, armoryShowcaseActive, reducedMotion)
+            val basePose = computeShowcaseCamera(t, armoryShowcaseActive, reducedMotion)
+            val pose = orbitCamera.applyToPose(basePose)
             camEyeX = pose.eyeX
             camEyeY = pose.eyeY
             camEyeZ = pose.eyeZ
@@ -1055,12 +1068,22 @@ class AtomStrikeRenderer(
             camTargetY = pose.targetY
             camTargetZ = pose.targetZ
         } else {
-            camEyeX = 0f
-            camEyeY = 16.0f
-            camEyeZ = 26.6f
-            camTargetX = 0f
-            camTargetY = 0.7f
-            camTargetZ = -6.8f
+            val baseCombat =
+                CameraPose(
+                    eyeX = 0f,
+                    eyeY = 16.0f,
+                    eyeZ = 26.6f,
+                    targetX = 0f,
+                    targetY = 0.7f,
+                    targetZ = -6.8f,
+                )
+            val pose = orbitCamera.applyToPose(baseCombat)
+            camEyeX = pose.eyeX
+            camEyeY = pose.eyeY
+            camEyeZ = pose.eyeZ
+            camTargetX = pose.targetX
+            camTargetY = pose.targetY
+            camTargetZ = pose.targetZ
         }
 
         val lerpK = (dt * 4.5f).coerceIn(0f, 1f)
@@ -1262,6 +1285,13 @@ class AtomStrikeRenderer(
         if (numCraters > 0) {
             GLES30.glUniform4fv(uTerrainCraters, numCraters, craterUniforms, 0)
         }
+        val floorWetness =
+            when {
+                simulation.selectedMap.isCity -> 0.78f
+                simulation.weatherPhase.name.contains("RAIN") || simulation.weatherPhase.name.contains("STORM") -> 0.92f
+                else -> 0.36f
+            }
+        GLES30.glUniform1f(uTerrainFloorWetness, floorWetness)
 
         terrainMesh?.draw()
     }
@@ -1702,6 +1732,7 @@ class AtomStrikeRenderer(
                 missiles = simulation.missiles,
                 debrisFragments = simulation.debrisFragments,
                 settlementBonuses = simulation.settlementBonuses,
+                clothChains = simulation.strongholdBanners,
             )
             for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
                 val bucket = model3dBatch.bucketAt(i)
@@ -3737,8 +3768,9 @@ class AtomStrikeRenderer(
     private fun drawVfxPass() {
         if (vfxProg == 0 && vfxRibbonProg == 0 && vfxInstancedProg == 0) return
         withBlendPass(GLES30.GL_ONE) {
-            // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS (1 batched draw call)
+            // 1. ICONIC LUMINOUS 3D PARABOLIC BALLISTIC MISSILE ARC RIBBONS + SUBTLE SPEED RAILS
             drawBatchedMissileRibbons()
+            drawBatchedSpeedRailRibbons()
 
             if (vfxProg != 0) {
                 GLES30.glUseProgram(vfxProg)
@@ -4169,6 +4201,14 @@ class AtomStrikeRenderer(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
         GLES30.glUniform1i(uCompBloomTex, 1)
         GLES30.glUniform1f(uCompBloomStrength, 0.42f)
+        GLES30.glUniform2f(uCompSunScreenPos, 0.72f, 0.80f)
+        val volStrength = (0.48f + simulation.atmosphere.dustIntensity * 0.42f).coerceIn(0.25f, 0.95f)
+        GLES30.glUniform1f(uCompVolumetricStrength, volStrength)
+        val disableBlur = simulation.reducedMotionEnabled || simulation.reducedFlashAndShake
+        val shakeBlur = if (disableBlur) 0f else (simulation.cameraShake * 0.0045f).coerceIn(0f, 0.009f)
+        val blurX = if (disableBlur) 0f else (orbitCamera.motionBlurVelX + shakeBlur).coerceIn(-0.018f, 0.018f)
+        val blurY = if (disableBlur) 0f else orbitCamera.motionBlurVelY.coerceIn(-0.018f, 0.018f)
+        GLES30.glUniform2f(uCompMotionBlurVec, blurX, blurY)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
         GLES30.glBindVertexArray(0)
@@ -4219,6 +4259,54 @@ class AtomStrikeRenderer(
         GLES30.glDrawElements(
             GLES30.GL_TRIANGLES,
             packedMissiles * VfxBatchBuilder.RIBBON_INDICES_PER_MISSILE,
+            GLES30.GL_UNSIGNED_INT,
+            0,
+        )
+        GLES30.glBindVertexArray(0)
+    }
+
+    /** Packs active subtle impact/dash speed rail ribbons into the shared ribbon VBO and draws in 1 call. */
+    private fun drawBatchedSpeedRailRibbons() {
+        if (vfxRibbonProg == 0 || ribbonVao == 0 || ribbonVbo == 0) return
+        val railCount = simulation.speedRails.size
+        if (railCount <= 0) return
+
+        val resized = ensureMissileRibbonCapacity(railCount)
+        val packedRails =
+            VfxBatchBuilder.packSpeedRailRibbons(
+                rails = simulation.speedRails,
+                camX = currentCamX,
+                camY = currentCamY,
+                camZ = currentCamZ,
+                outBuffer = ribbonVertexBuffer,
+            )
+        if (packedRails <= 0) return
+
+        val uploadBytes =
+            packedRails *
+                VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES
+        GLES30.glBindVertexArray(ribbonVao)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, ribbonVbo)
+        if (resized) {
+            GLES30.glBufferData(
+                GLES30.GL_ARRAY_BUFFER,
+                ribbonVboMissileCapacity *
+                    VfxBatchBuilder.RIBBON_VERTICES_PER_MISSILE *
+                    VfxBatchBuilder.RIBBON_VERTEX_STRIDE_BYTES,
+                null,
+                GLES30.GL_STREAM_DRAW,
+            )
+            uploadMissileRibbonIndices(ribbonVboMissileCapacity)
+        }
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, uploadBytes, ribbonVertexBuffer)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        GLES30.glUseProgram(vfxRibbonProg)
+        GLES30.glUniformMatrix4fv(uVfxRibbonViewProj, 1, false, viewProjMatrix, 0)
+        GLES30.glDrawElements(
+            GLES30.GL_TRIANGLES,
+            packedRails * VfxBatchBuilder.RIBBON_INDICES_PER_MISSILE,
             GLES30.GL_UNSIGNED_INT,
             0,
         )

@@ -49,11 +49,11 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val GunmetalTop = Color(0xEC16202E)
-private val GunmetalBottom = Color(0xF20A101A)
-private val SpecularEdge = Color(0x55D8EEFF)
-private val RadarBgOuter = Color(0xE608111B)
-private val RadarBgInner = Color(0xF00D1B29)
+private val GunmetalTop = Color(0x780F1A28)
+private val GunmetalBottom = Color(0x8C08101A)
+private val SpecularEdge = Color(0x48D8EEFF)
+private val RadarBgOuter = Color(0x6E08111B)
+private val RadarBgInner = Color(0x840D1B29)
 
 /**
  * AAA game-engine beveled/chamfered metallic HUD frame with 45-degree cut corners,
@@ -66,7 +66,8 @@ fun ChamferedHudFrame(
     accentColor: Color = AegisCyan,
     chamferSize: Dp = 8.dp,
     bracketLength: Dp = 10.dp,
-    borderAlpha: Float = 0.52f,
+    borderAlpha: Float = 0.44f,
+    fillAlphaScale: Float = 1f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -91,10 +92,17 @@ fun ChamferedHudFrame(
                         close()
                     }
 
-                // Brushed metallic dark gunmetal fill
+                // Low-opacity translucent smoked glass fill preserving center focal contrast
+                val alphaScale = fillAlphaScale.coerceIn(0.25f, 1.4f)
                 drawPath(
                     path = framePath,
-                    brush = Brush.verticalGradient(listOf(GunmetalTop, GunmetalBottom)),
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(
+                                GunmetalTop.copy(alpha = (GunmetalTop.alpha * alphaScale).coerceIn(0f, 0.92f)),
+                                GunmetalBottom.copy(alpha = (GunmetalBottom.alpha * alphaScale).coerceIn(0f, 0.95f)),
+                            ),
+                        ),
                 )
 
                 // Subtle top specular bevel highlight

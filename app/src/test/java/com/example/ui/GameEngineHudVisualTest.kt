@@ -99,6 +99,7 @@ class GameEngineHudVisualTest {
                     ),
                 hitmarkerAlpha = 0.92f,
                 hitmarkerCrit = true,
+                orbitYawDeg = 18f,
             )
 
         composeRule.setContent {
@@ -130,6 +131,7 @@ class GameEngineHudVisualTest {
         composeRule.onNodeWithTag("hud_shield_radial_gauge").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_hull_radial_gauge").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_tactical_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_orbit_azimuth_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_diegetic_heat_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_hitmarker").assertIsDisplayed()
 
