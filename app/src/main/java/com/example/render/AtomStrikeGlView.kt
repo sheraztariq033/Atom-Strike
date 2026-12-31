@@ -17,6 +17,10 @@ class AtomStrikeGlView(
     val renderer: AtomStrikeRenderer
 
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var orbitActive: Boolean = false
+    private var lastOrbitMidX: Float = 0f
+    private var lastOrbitMidY: Float = 0f
+    private var lastPinchSpan: Float = 0f
 
     init {
         setEGLContextClientVersion(3)
@@ -41,6 +45,7 @@ class AtomStrikeGlView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                orbitActive = false
                 val index = event.actionIndex
                 activePointerId = event.getPointerId(index)
                 simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
@@ -53,13 +58,43 @@ class AtomStrikeGlView(
                     activePointerId = event.getPointerId(index)
                     simulation.onBattlefieldScreenTouchDown(event.getX(index), event.getY(index))
                 } else {
+                    if (event.pointerCount == 2) {
+                        lastOrbitMidX = (event.getX(0) + event.getX(1)) * 0.5f
+                        lastOrbitMidY = (event.getY(0) + event.getY(1)) * 0.5f
+                        val dx = event.getX(1) - event.getX(0)
+                        val dy = event.getY(1) - event.getY(0)
+                        lastPinchSpan = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                    }
                     simulation.onBattlefieldScreenSecondaryTap(event.getX(index), event.getY(index))
                 }
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
+                if (event.pointerCount >= 2) {
+                    val midX = (event.getX(0) + event.getX(1)) * 0.5f
+                    val midY = (event.getY(0) + event.getY(1)) * 0.5f
+                    val dx = event.getX(1) - event.getX(0)
+                    val dy = event.getY(1) - event.getY(0)
+                    val span = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                    val moveX = midX - lastOrbitMidX
+                    val moveY = midY - lastOrbitMidY
+                    val spanDelta = kotlin.math.abs(span - lastPinchSpan)
+                    if (!orbitActive && (moveX * moveX + moveY * moveY > 144f || spanDelta > 18f)) {
+                        orbitActive = true
+                    }
+                    if (orbitActive) {
+                        renderer.orbitCamera.applyOrbitDrag(moveX, moveY)
+                        if (lastPinchSpan > 20f && span > 20f) {
+                            renderer.orbitCamera.applyPinchZoom(span / lastPinchSpan)
+                        }
+                    }
+                    lastOrbitMidX = midX
+                    lastOrbitMidY = midY
+                    lastPinchSpan = span
+                    return true
+                }
+                if (!orbitActive && activePointerId != MotionEvent.INVALID_POINTER_ID) {
                     val index = event.findPointerIndex(activePointerId)
                     if (index >= 0) {
                         simulation.onBattlefieldScreenTouchMove(event.getX(index), event.getY(index))
@@ -69,6 +104,9 @@ class AtomStrikeGlView(
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
+                if (event.pointerCount <= 2) {
+                    orbitActive = false
+                }
                 val actionIndex = event.actionIndex
                 val liftedPointerId = event.getPointerId(actionIndex)
                 if (liftedPointerId == activePointerId) {
@@ -85,6 +123,7 @@ class AtomStrikeGlView(
             }
 
             MotionEvent.ACTION_UP -> {
+                orbitActive = false
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 simulation.onBattlefieldTouchUp()
                 performClick()
@@ -92,6 +131,7 @@ class AtomStrikeGlView(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                orbitActive = false
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 simulation.onBattlefieldTouchUp()
                 return true

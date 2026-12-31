@@ -349,6 +349,18 @@ data class GameHudState(
     val terraformingPercent: Int = 0,
     val settlementTotalUpgrades: Int = 0,
     val combatSpeedMultiplier: Float = 1.0f,
+    val radarBlips: List<RadarBlip> = emptyList(),
+    val hitmarkerAlpha: Float = 0f,
+    val hitmarkerCrit: Boolean = false,
+    val orbitYawDeg: Float = 0f,
+)
+
+data class RadarBlip(
+    val normX: Float,
+    val normZ: Float,
+    val isBoss: Boolean = false,
+    val isAerial: Boolean = false,
+    val isElite: Boolean = false,
 )
 
 class EnemyUnit(
@@ -370,9 +382,48 @@ class EnemyUnit(
     var telegraphTimer: Float = 0f,
     val eliteTrait: EliteTrait? = null,
     val isBoss: Boolean = archetype.isBoss,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var pitchDeg: Float = 0f,
+    var rollDeg: Float = 0f,
+    var knockbackMass: Float =
+        if (archetype.isBoss) {
+            8.5f
+        } else if (archetype.isAerial) {
+            1.4f
+        } else {
+            2.2f
+        },
+    var mocapRig: MocapRigState? = null,
 ) {
     val isElite: Boolean
         get() = eliteTrait != null
+
+    fun ensureMocapRig(): MocapRigState {
+        val existing = mocapRig
+        if (existing != null) return existing
+        val profile = MocapRigProfile.forArchetype(archetype)
+        val cape =
+            if (profile.hasClothCape) {
+                ClothChainState.createChain(
+                    anchorX = x,
+                    anchorY = y + 1.65f,
+                    anchorZ = z,
+                    nodeCount = 5,
+                    segmentLength = 0.36f,
+                    width = 0.65f,
+                    colorR = if (isElite) 0.92f else 0.72f,
+                    colorG = if (isElite) 0.56f else 0.16f,
+                    colorB = if (isElite) 0.14f else 0.22f,
+                )
+            } else {
+                null
+            }
+        val created = MocapRigState(profile = profile, gaitCycle = animPhase, clothCape = cape)
+        mocapRig = created
+        return created
+    }
 }
 
 enum class WarheadKind {
@@ -403,6 +454,10 @@ class MissileProjectile(
     var dirX: Float = 0f,
     var dirY: Float = 1f,
     var dirZ: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var useBallisticPhysics: Boolean = false,
 )
 
 class EnemyShot(
@@ -533,6 +588,12 @@ class ShockwaveRing(
     var elapsed: Float = 0f,
 )
 
+enum class VfxLayerKind {
+    GENERIC,
+    CONTACT_SPARK,
+    SMOKE_TRAIL,
+}
+
 class DebrisParticle(
     var x: Float,
     var y: Float,
@@ -547,6 +608,27 @@ class DebrisParticle(
     val lifetime: Float,
     var elapsed: Float = 0f,
     val affectedByGravity: Boolean = true,
+    val layerKind: VfxLayerKind = VfxLayerKind.GENERIC,
+)
+
+/**
+ * Subtle translucent speed rail / motion streak spawned on fast impacts, rail-lance shots,
+ * knockback launches, and rapid unit dashes.
+ */
+class SpeedRailRibbon(
+    val startX: Float,
+    val startY: Float,
+    val startZ: Float,
+    val endX: Float,
+    val endY: Float,
+    val endZ: Float,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val width: Float = 0.22f,
+    val maxAlpha: Float = 0.42f,
+    val duration: Float = 0.24f,
+    var elapsed: Float = 0f,
 )
 
 class BeamTracer(

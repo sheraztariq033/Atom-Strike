@@ -621,4 +621,53 @@ class DynamicEntityBatchBuilderTest {
                 "avgPackTimeUs=${String.format("%.2f", avgMicros)}",
         )
     }
+
+    @Test
+    fun collectFrame_includeSiloFalse_omitsPrimitiveSiloWhileKeepingOtherEntities() {
+        val builder = DynamicEntityBatchBuilder()
+        val skin = SiloSkin.entries.first()
+        val depot = FuelDepot(id = 1, x = 8f, y = 0f, z = -14f, pulsePhase = 0.5f)
+
+        builder.collectFrame(
+            selectedShip = DefenseShip.VALKYRIE_GUNSHIP,
+            selectedSkin = skin,
+            modularBaseState = ModularBaseState(),
+            siloRecoil = 0f,
+            leftTurretYaw = 0f,
+            rightTurretYaw = 0f,
+            worldTime = 1f,
+            reducedMotionEnabled = false,
+            enemies = emptyList(),
+            fuelDepots = listOf(depot),
+            supplyPods = emptyList(),
+            missiles = emptyList(),
+            meteors = emptyList(),
+            includeSilo = true,
+        )
+        val countWithSilo = builder.totalInstanceCount()
+
+        builder.collectFrame(
+            selectedShip = DefenseShip.VALKYRIE_GUNSHIP,
+            selectedSkin = skin,
+            modularBaseState = ModularBaseState(),
+            siloRecoil = 0f,
+            leftTurretYaw = 0f,
+            rightTurretYaw = 0f,
+            worldTime = 1f,
+            reducedMotionEnabled = false,
+            enemies = emptyList(),
+            fuelDepots = listOf(depot),
+            supplyPods = emptyList(),
+            missiles = emptyList(),
+            meteors = emptyList(),
+            includeSilo = false,
+        )
+        val countWithoutSilo = builder.totalInstanceCount()
+
+        assertTrue("Expected non-empty depot instances when includeSilo = false", countWithoutSilo > 0)
+        assertTrue(
+            "Expected includeSilo = false ($countWithoutSilo) to omit silo instances compared to includeSilo = true ($countWithSilo)",
+            countWithoutSilo < countWithSilo,
+        )
+    }
 }

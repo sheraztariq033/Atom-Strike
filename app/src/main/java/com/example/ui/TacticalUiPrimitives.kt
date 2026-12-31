@@ -120,11 +120,12 @@ internal fun GlassIconButton(
     stateDescription: String? = null,
     focusRequester: FocusRequester? = null,
 ) {
-    Surface(
+    ChamferedHudFrame(
         modifier = modifier,
-        color = CarbonGlass,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, borderColor),
+        accentColor = if (borderColor == CarbonBorder) AegisCyan else borderColor,
+        chamferSize = 7.dp,
+        bracketLength = 7.dp,
+        borderAlpha = 0.60f,
     ) {
         IconButton(
             onClick = onClick,
