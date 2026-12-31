@@ -511,25 +511,25 @@ class GameSimulation(
         listOf(
             ClothChainState.createChain(
                 anchorX = TerrainHeightfield.SILO_X - 3.6f,
-                anchorY = 4.6f,
+                anchorY = 5.4f,
                 anchorZ = TerrainHeightfield.SILO_Z + 1.2f,
-                nodeCount = 5,
-                segmentLength = 0.46f,
-                width = 0.78f,
+                nodeCount = 6,
+                segmentLength = 0.62f,
+                width = 1.25f,
                 colorR = 0.14f,
-                colorG = 0.76f,
-                colorB = 0.92f,
+                colorG = 0.84f,
+                colorB = 1.0f,
             ),
             ClothChainState.createChain(
                 anchorX = TerrainHeightfield.SILO_X + 3.6f,
-                anchorY = 4.6f,
+                anchorY = 5.4f,
                 anchorZ = TerrainHeightfield.SILO_Z + 1.2f,
-                nodeCount = 5,
-                segmentLength = 0.46f,
-                width = 0.78f,
-                colorR = 0.96f,
-                colorG = 0.62f,
-                colorB = 0.16f,
+                nodeCount = 6,
+                segmentLength = 0.62f,
+                width = 1.25f,
+                colorR = 1.0f,
+                colorG = 0.64f,
+                colorB = 0.14f,
             ),
         )
     val tracers = mutableListOf<BeamTracer>()
@@ -3094,6 +3094,89 @@ class GameSimulation(
     private fun stepTitleAttract(dt: Float) {
         leftTurretYaw = sin(worldTime * 0.55f) * 0.7f
         rightTurretYaw = cos(worldTime * 0.48f) * 0.7f
+
+        // Ensure live 3D Lobby showcase has articulated CMU mocap units patrolling the stronghold courtyard
+        if (enemies.isEmpty()) {
+            val showcaseDefs =
+                listOf(
+                    Triple(EnemyArchetype.CYBORG_TROOPER, -5.8f, 3.2f),
+                    Triple(EnemyArchetype.CYBORG_BERSERKER, 5.4f, 1.5f),
+                    Triple(EnemyArchetype.IRONCLAD, -1.6f, -3.5f),
+                )
+            for ((idx, def) in showcaseDefs.withIndex()) {
+                val (arch, sx, sz) = def
+                val sy = TerrainHeightfield.getHeight(sx, sz)
+                val profile = MocapRigProfile.forArchetype(arch)
+                val cape =
+                    if (profile.hasClothCape) {
+                        ClothChainState.createChain(
+                            anchorX = sx,
+                            anchorY = sy + 1.85f,
+                            anchorZ = sz,
+                            nodeCount = 5,
+                            segmentLength = 0.56f,
+                            width = 1.08f,
+                            colorR = if (idx == 0) 0.16f else 0.92f,
+                            colorG = if (idx == 0) 0.76f else 0.22f,
+                            colorB = if (idx == 0) 0.96f else 0.24f,
+                        )
+                    } else {
+                        null
+                    }
+                enemies.add(
+                    EnemyUnit(
+                        id = -(idx + 1),
+                        archetype = arch,
+                        x = sx,
+                        y = sy,
+                        z = sz,
+                        hp = 9999f,
+                        maxHp = 9999f,
+                        yaw = idx * 2.1f,
+                        mocapRig = MocapRigState(profile = profile, gaitCycle = idx * 1.9f, clothCape = cape),
+                    ),
+                )
+            }
+        }
+
+        // Patrol showcase units smoothly around the courtyard so foot planting, articulated limbs, and capes shine
+        val wind = PhysicsEngine3D.windForWeather(weatherPhase, worldTime)
+        for (i in enemies.indices) {
+            val u = enemies[i]
+            if (u.id >= 0) continue
+            val orbitSpeed = if (u.archetype == EnemyArchetype.CYBORG_BERSERKER) 0.42f else 0.28f
+            val radiusX = 5.5f + i * 2.1f
+            val radiusZ = 4.2f + i * 1.6f
+            val ang = worldTime * orbitSpeed + i * 2.094f
+            val nextX = sin(ang) * radiusX
+            val nextZ = 2.8f + cos(ang) * radiusZ
+            val vx = if (dt > 0.001f) (nextX - u.x) / dt else 0f
+            val vz = if (dt > 0.001f) (nextZ - u.z) / dt else 0f
+            u.x = nextX
+            u.z = nextZ
+            u.y = TerrainHeightfield.getHeight(u.x, u.z)
+            u.yaw = atan2(vx, vz)
+            u.animPhase += dt * 4.5f
+            u.mocapRig?.let { rig ->
+                val heavyStep =
+                    MocapRigEngine.stepMocapRig(
+                        rig = rig,
+                        worldX = u.x,
+                        worldY = u.y,
+                        worldZ = u.z,
+                        yawRad = u.yaw,
+                        vx = vx,
+                        vz = vz,
+                        dt = dt,
+                        wind = wind,
+                    )
+                if (heavyStep) {
+                    val foot = if (rig.leftFoot.justPlantedThisStep) rig.leftFoot else rig.rightFoot
+                    spawnContactSparks(foot.pinnedX, foot.pinnedY + 0.08f, foot.pinnedZ, count = 6, speed = 5.8f)
+                }
+            }
+        }
+
         attractDemoTimer -= dt
         if (attractDemoTimer <= 0f) {
             attractDemoTimer = Random.nextFloat() * 2.1f + 1.8f
@@ -5120,10 +5203,11 @@ class GameSimulation(
             val dz = enemy.z - z
             if (dx * dx + dz * dz <= recoilRadiusSq) {
                 enemy.mocapRig?.let { rig ->
+                    MocapRigEngine.triggerClip(rig, MocapClipId.HIT_STAGGER)
                     MocapRigEngine.applyImpactRecoil(
                         ft = rig.followThrough,
-                        impulsePitchVel = -55f,
-                        impulseRollVel = if (dx >= 0f) 32f else -32f,
+                        impulsePitchVel = -68f,
+                        impulseRollVel = if (dx >= 0f) 40f else -40f,
                     )
                 }
             }
@@ -5134,29 +5218,29 @@ class GameSimulation(
         x: Float,
         y: Float,
         z: Float,
-        count: Int = 8,
-        speed: Float = 9.5f,
+        count: Int = 10,
+        speed: Float = 11.5f,
         r: Float = 1.0f,
-        g: Float = 0.78f,
-        b: Float = 0.34f,
+        g: Float = 0.84f,
+        b: Float = 0.36f,
     ) {
         repeat(count) {
             if (particles.size >= 250) return
             val ang = Random.nextFloat() * 6.283f
-            val spd = (0.45f + Random.nextFloat() * 0.75f) * speed
+            val spd = (0.50f + Random.nextFloat() * 0.85f) * speed
             particles.add(
                 DebrisParticle(
                     x = x,
                     y = y,
                     z = z,
                     vx = cos(ang) * spd,
-                    vy = (0.4f + Random.nextFloat() * 0.7f) * speed,
+                    vy = (0.45f + Random.nextFloat() * 0.80f) * speed,
                     vz = sin(ang) * spd,
-                    size = 0.11f + Random.nextFloat() * 0.08f,
+                    size = 0.16f + Random.nextFloat() * 0.11f,
                     r = r,
                     g = g,
                     b = b,
-                    lifetime = 0.22f + Random.nextFloat() * 0.26f,
+                    lifetime = 0.28f + Random.nextFloat() * 0.28f,
                     affectedByGravity = true,
                     layerKind = VfxLayerKind.CONTACT_SPARK,
                 ),
@@ -5308,7 +5392,7 @@ class GameSimulation(
                 MocapRigEngine.stepClothChain(
                     cloth = strongholdBanners[i],
                     anchorX = TerrainHeightfield.SILO_X + side,
-                    anchorY = 4.6f,
+                    anchorY = 5.4f,
                     anchorZ = TerrainHeightfield.SILO_Z + 1.2f,
                     wind = wind,
                     dt = dt,

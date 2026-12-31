@@ -66,35 +66,35 @@ object VfxBatchBuilder {
             when (p.layerKind) {
                 VfxLayerKind.CONTACT_SPARK -> {
                     val speed = sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)
-                    val stretch = (1f + speed * 0.14f).coerceIn(1f, 3.6f)
-                    val base = p.size * (0.35f + 0.65f * fade)
+                    val stretch = (1.35f + speed * 0.22f).coerceIn(1.35f, 5.2f)
+                    val base = p.size * (0.55f + 0.75f * fade)
                     outBuffer.put(p.x)
                     outBuffer.put(p.y)
                     outBuffer.put(p.z)
-                    outBuffer.put(base * 0.55f)
+                    outBuffer.put(base * 0.65f)
                     outBuffer.put(base * stretch)
-                    outBuffer.put(base * 0.55f)
+                    outBuffer.put(base * 0.65f)
                     outBuffer.put(p.r)
                     outBuffer.put(p.g)
                     outBuffer.put(p.b)
-                    outBuffer.put(fade * 0.95f)
+                    outBuffer.put((fade * 1.1f).coerceIn(0f, 1f))
                     outBuffer.put(1.0f)
                 }
 
                 VfxLayerKind.SMOKE_TRAIL -> {
-                    // Smoke puffs expand gently as they rise and dissipate
-                    val expand = 0.72f + (1f - fade) * 1.45f
+                    // Volumetric smoke plumes expand visibly as they rise and dissipate
+                    val expand = 0.92f + (1f - fade) * 1.85f
                     val s = p.size * expand
                     outBuffer.put(p.x)
                     outBuffer.put(p.y)
                     outBuffer.put(p.z)
                     outBuffer.put(s)
-                    outBuffer.put(s * 0.88f)
+                    outBuffer.put(s * 0.92f)
                     outBuffer.put(s)
                     outBuffer.put(p.r)
                     outBuffer.put(p.g)
                     outBuffer.put(p.b)
-                    outBuffer.put(fade * 0.36f)
+                    outBuffer.put(fade * 0.58f)
                     outBuffer.put(0.05f)
                 }
 
@@ -345,10 +345,10 @@ object VfxBatchBuilder {
                 sy /= sLen
                 sz /= sLen
 
-                // Tapered subtle speed streak: thinnest at tail, sharpest near leading tip
-                val taper = (0.18f + 0.82f * frac) * (1f - 0.35f * (1f - fade))
-                val halfWidth = 0.5f * rail.width * taper
-                val alpha = rail.maxAlpha * fade * (0.15f + 0.85f * frac * frac)
+                // Bold kinetic speed rail streak: sleek tail tapering into a bright luminous leading edge
+                val taper = (0.24f + 0.96f * frac) * (1f - 0.25f * (1f - fade))
+                val halfWidth = 0.72f * rail.width * taper
+                val alpha = (rail.maxAlpha * 1.45f).coerceAtMost(0.95f) * fade * (0.22f + 0.78f * frac * frac)
 
                 outBuffer.put(px - sx * halfWidth)
                 outBuffer.put(py - sy * halfWidth)

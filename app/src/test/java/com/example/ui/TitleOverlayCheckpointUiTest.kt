@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
 import com.example.data.DefenseShip
@@ -142,13 +143,6 @@ class TitleOverlayCheckpointUiTest {
 
         composeRule.onNodeWithTag("play_now_button").assertDoesNotExist()
         composeRule
-            .onNodeWithTag("saved_run_pill")
-            .assertIsDisplayed()
-            .assertTextContains("STORY CH. 2", substring = true)
-            .assertTextContains("VALKYRIE GUNSHIP", substring = true)
-            .assertTextContains("WAVE 7", substring = true)
-            .assertTextContains("14,250", substring = true)
-        composeRule
             .onNodeWithTag("resume_run_button")
             .assertIsDisplayed()
             .assertTextContains("RESUME WAVE 7", substring = true)
@@ -157,6 +151,16 @@ class TitleOverlayCheckpointUiTest {
             .onNodeWithTag("new_run_button")
             .assertIsDisplayed()
             .performClick()
+
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag("saved_run_pill")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("STORY CH. 2", substring = true)
+            .assertTextContains("VALKYRIE GUNSHIP", substring = true)
+            .assertTextContains("WAVE 7", substring = true)
+            .assertTextContains("14,250", substring = true)
 
         assertEquals(1, resumeClicks)
         assertEquals(1, newRunClicks)

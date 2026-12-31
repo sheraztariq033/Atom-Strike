@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -207,20 +208,52 @@ class PortraitOrientationTest {
         maybeCaptureScreenshot("portrait_title.png")
 
         composeRule.onNodeWithText("ATOM STRIKE").assertIsDisplayed()
+        composeRule.onNodeWithTag("armory_button").assertIsDisplayed().performClick()
+
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("1,250 ALLOY").assertIsDisplayed()
         composeRule.onNodeWithText("45 CORES").assertIsDisplayed()
         composeRule.onNodeWithText("3D CITY").assertIsDisplayed()
         composeRule.onNodeWithText("LONDON · THAMES").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("title_sfx_toggle").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_haptics_toggle").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_reduced_motion_toggle").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag("title_sfx_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule
+            .onNodeWithTag("title_haptics_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule
+            .onNodeWithTag("title_reduced_motion_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
 
-        composeRule.onNodeWithText("HARDCORE").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("HANGAR").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("INTEL").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithText("HARDCORE")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule
+            .onNodeWithTag("title_map_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule
+            .onNodeWithTag("codex_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+        composeRule
+            .onNodeWithTag("leaderboard_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         composeRule
             .onNodeWithText("PLAY NOW")
             .assertIsDisplayed()

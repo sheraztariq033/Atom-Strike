@@ -142,6 +142,7 @@ class AtomStrikeRenderer(
     private var uEntityInstShadowMap = -1
     private var uEntityInstShadowEnabled = -1
     private var uEntityInstShadowTexelSize = -1
+    private var uEntityInstReflectionAlpha = -1
 
     private var uBrightSceneTex = -1
     private var uBrightThreshold = -1
@@ -171,6 +172,7 @@ class AtomStrikeRenderer(
     private var uStaticEntityShadowMap = -1
     private var uStaticEntityShadowEnabled = -1
     private var uStaticEntityShadowTexelSize = -1
+    private var uStaticEntityReflectionAlpha = -1
 
     private var uShieldModel = -1
     private var uShieldViewProj = -1
@@ -324,6 +326,8 @@ class AtomStrikeRenderer(
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val viewProjMatrix = FloatArray(16)
+    private val reflectionFlipMatrix = FloatArray(16)
+    private val reflectionViewProjMatrix = FloatArray(16)
     private val unshakenViewMatrix = FloatArray(16)
     private val unshakenViewProjMatrix = FloatArray(16)
     private val invViewProjMatrix = FloatArray(16)
@@ -603,6 +607,7 @@ class AtomStrikeRenderer(
                     uStaticEntityShadowMap = GLES30.glGetUniformLocation(staticEntityProg, "uShadowMap")
                     uStaticEntityShadowEnabled = GLES30.glGetUniformLocation(staticEntityProg, "uShadowEnabled")
                     uStaticEntityShadowTexelSize = GLES30.glGetUniformLocation(staticEntityProg, "uShadowTexelSize")
+                    uStaticEntityReflectionAlpha = GLES30.glGetUniformLocation(staticEntityProg, "uReflectionAlpha")
                 } else {
                     notifyCoreShaderFailure("staticEntity")
                 }
@@ -617,6 +622,7 @@ class AtomStrikeRenderer(
                     uEntityInstShadowMap = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowMap")
                     uEntityInstShadowEnabled = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowEnabled")
                     uEntityInstShadowTexelSize = GLES30.glGetUniformLocation(entityInstancedProg, "uShadowTexelSize")
+                    uEntityInstReflectionAlpha = GLES30.glGetUniformLocation(entityInstancedProg, "uReflectionAlpha")
                 } else {
                     Log.w(TAG, "Instanced entity shader unavailable; falling back to unbatched drawMeshPbr path")
                 }
@@ -874,6 +880,7 @@ class AtomStrikeRenderer(
 
         drawSky(applyInlineToneMap)
         drawTerrain(applyInlineToneMap)
+        drawPlanarReflectionsPass(applyInlineToneMap)
         drawContactShadows()
         drawEntitiesPass(applyInlineToneMap)
         drawShieldDome()
@@ -1048,7 +1055,7 @@ class AtomStrikeRenderer(
         val reducedMotion = simulation.reducedMotionEnabled
         val isShowcase = simulation.phase == GamePhase.TITLE
         val isRaidIntro = simulation.phase == GamePhase.RAID_INTRO
-        orbitCamera.step(dt, reducedMotion)
+        orbitCamera.step(dt, reducedMotion, autoOrbit = isShowcase)
         simulation.orbitYawDeg = orbitCamera.currentYawOffsetDeg
         if (isShowcase) {
             val basePose = computeShowcaseCamera(t, armoryShowcaseActive, reducedMotion)
@@ -1287,13 +1294,48 @@ class AtomStrikeRenderer(
         }
         val floorWetness =
             when {
-                simulation.selectedMap.isCity -> 0.78f
-                simulation.weatherPhase.name.contains("RAIN") || simulation.weatherPhase.name.contains("STORM") -> 0.92f
-                else -> 0.36f
+                simulation.weatherPhase.name.contains("RAIN") || simulation.weatherPhase.name.contains("STORM") -> 0.96f
+                simulation.selectedMap.isCity -> 0.88f
+                else -> 0.72f
             }
         GLES30.glUniform1f(uTerrainFloorWetness, floorWetness)
 
         terrainMesh?.draw()
+    }
+
+    /**
+     * Real planar floor reflection pass: mirrors dynamic 3D entities, articulated mocap units,
+     * capes, stronghold, and banners across y = 0 onto the wet/metallic arena floor.
+     */
+    private fun drawPlanarReflectionsPass(applyToneMap: Boolean) {
+        if (!isDynamicEntityInstancingAvailable()) return
+        val invShadow = 1f / ShadowMapMath.SHADOW_MAP_SIZE.toFloat()
+        Matrix.setIdentityM(reflectionFlipMatrix, 0)
+        Matrix.scaleM(reflectionFlipMatrix, 0, 1f, -1f, 1f)
+        Matrix.multiplyMM(reflectionViewProjMatrix, 0, viewProjMatrix, 0, reflectionFlipMatrix, 0)
+
+        val reflStrength =
+            when {
+                simulation.weatherPhase.name.contains("RAIN") || simulation.weatherPhase.name.contains("STORM") -> 0.48f
+                simulation.selectedMap.isCity -> 0.44f
+                else -> 0.34f
+            }
+
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glDepthMask(false)
+        GLES30.glDepthFunc(GLES30.GL_GEQUAL)
+        GLES30.glCullFace(GLES30.GL_FRONT)
+        drawDynamicEntitiesMainInstanced(
+            invShadow = invShadow,
+            applyToneMap = applyToneMap,
+            customViewProj = reflectionViewProjMatrix,
+            reflectionAlpha = reflStrength,
+        )
+        GLES30.glCullFace(GLES30.GL_BACK)
+        GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+        GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_BLEND)
     }
 
     internal fun releaseMapMeshes() {
@@ -1459,6 +1501,7 @@ class AtomStrikeRenderer(
 
             GLES30.glUniform1i(uStaticEntityArmorTex, 0)
             GLES30.glUniform1i(uStaticEntityArmorSurfaceTex, 1)
+            GLES30.glUniform1f(uStaticEntityReflectionAlpha, 1.0f)
 
             staticCliffMesh?.let { mesh ->
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -1815,6 +1858,8 @@ class AtomStrikeRenderer(
     private fun drawDynamicEntitiesMainInstanced(
         invShadow: Float,
         applyToneMap: Boolean,
+        customViewProj: FloatArray = viewProjMatrix,
+        reflectionAlpha: Float = 1.0f,
     ) {
         val lights = entityInstancedLights ?: return
         if (entityInstancedProg == 0) return
@@ -1833,7 +1878,7 @@ class AtomStrikeRenderer(
 
             if (!programBound) {
                 GLES30.glUseProgram(entityInstancedProg)
-                GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, viewProjMatrix, 0)
+                GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, customViewProj, 0)
                 GLES30.glUniformMatrix4fv(uEntityInstLightViewProj, 1, false, lightViewProjMatrix, 0)
                 bindLightingUniforms(lights, applyToneMap)
 
@@ -1844,6 +1889,7 @@ class AtomStrikeRenderer(
                 GLES30.glUniform2f(uEntityInstShadowTexelSize, invShadow, invShadow)
                 GLES30.glUniform1i(uEntityInstArmorTex, 0)
                 GLES30.glUniform1i(uEntityInstArmorSurfaceTex, 1)
+                GLES30.glUniform1f(uEntityInstReflectionAlpha, reflectionAlpha)
                 programBound = true
             }
 
@@ -1890,7 +1936,7 @@ class AtomStrikeRenderer(
 
                 if (!programBound) {
                     GLES30.glUseProgram(entityInstancedProg)
-                    GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, viewProjMatrix, 0)
+                    GLES30.glUniformMatrix4fv(uEntityInstViewProj, 1, false, customViewProj, 0)
                     GLES30.glUniformMatrix4fv(uEntityInstLightViewProj, 1, false, lightViewProjMatrix, 0)
                     bindLightingUniforms(lights, applyToneMap)
 
@@ -1901,6 +1947,7 @@ class AtomStrikeRenderer(
                     GLES30.glUniform2f(uEntityInstShadowTexelSize, invShadow, invShadow)
                     GLES30.glUniform1i(uEntityInstArmorTex, 0)
                     GLES30.glUniform1i(uEntityInstArmorSurfaceTex, 1)
+                    GLES30.glUniform1f(uEntityInstReflectionAlpha, reflectionAlpha)
                     programBound = true
                 }
 
@@ -4154,8 +4201,8 @@ class AtomStrikeRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hdrColorTex)
         GLES30.glUniform1i(uBrightSceneTex, 0)
-        GLES30.glUniform1f(uBrightThreshold, 1.08f)
-        GLES30.glUniform1f(uBrightKnee, 0.45f)
+        GLES30.glUniform1f(uBrightThreshold, 0.84f)
+        GLES30.glUniform1f(uBrightKnee, 0.50f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
         // Pass 2: Horizontal separable Gaussian blur (bloomTexA -> bloomFboB)
@@ -4200,14 +4247,14 @@ class AtomStrikeRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
         GLES30.glUniform1i(uCompBloomTex, 1)
-        GLES30.glUniform1f(uCompBloomStrength, 0.42f)
+        GLES30.glUniform1f(uCompBloomStrength, 0.52f)
         GLES30.glUniform2f(uCompSunScreenPos, 0.72f, 0.80f)
-        val volStrength = (0.48f + simulation.atmosphere.dustIntensity * 0.42f).coerceIn(0.25f, 0.95f)
+        val volStrength = (0.72f + simulation.atmosphere.dustIntensity * 0.48f).coerceIn(0.45f, 1.15f)
         GLES30.glUniform1f(uCompVolumetricStrength, volStrength)
         val disableBlur = simulation.reducedMotionEnabled || simulation.reducedFlashAndShake
-        val shakeBlur = if (disableBlur) 0f else (simulation.cameraShake * 0.0045f).coerceIn(0f, 0.009f)
-        val blurX = if (disableBlur) 0f else (orbitCamera.motionBlurVelX + shakeBlur).coerceIn(-0.018f, 0.018f)
-        val blurY = if (disableBlur) 0f else orbitCamera.motionBlurVelY.coerceIn(-0.018f, 0.018f)
+        val shakeBlur = if (disableBlur) 0f else (simulation.cameraShake * 0.006f).coerceIn(0f, 0.012f)
+        val blurX = if (disableBlur) 0f else (orbitCamera.motionBlurVelX + shakeBlur).coerceIn(-0.024f, 0.024f)
+        val blurY = if (disableBlur) 0f else orbitCamera.motionBlurVelY.coerceIn(-0.024f, 0.024f)
         GLES30.glUniform2f(uCompMotionBlurVec, blurX, blurY)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 

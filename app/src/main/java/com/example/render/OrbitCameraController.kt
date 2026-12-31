@@ -33,6 +33,9 @@ class OrbitCameraController {
     var motionBlurVelY: Float = 0f
         private set
 
+    private var autoOrbitIdleTimer: Float = 2.0f
+    private var autoOrbitPhase: Float = 0f
+
     val isOrbited: Boolean
         get() =
             kotlin.math.abs(currentYawOffsetDeg) > 1.0f ||
@@ -46,6 +49,7 @@ class OrbitCameraController {
         deltaX: Float,
         deltaY: Float,
     ) {
+        autoOrbitIdleTimer = 0f
         targetYawOffsetDeg = (targetYawOffsetDeg + deltaX * YAW_SENSITIVITY_DEG_PER_PX).coerceIn(MIN_YAW_DEG, MAX_YAW_DEG)
         targetPitchOffsetDeg = (targetPitchOffsetDeg + deltaY * PITCH_SENSITIVITY_DEG_PER_PX).coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
     }
@@ -55,6 +59,7 @@ class OrbitCameraController {
      */
     fun applyPinchZoom(scaleFactor: Float) {
         if (scaleFactor <= 0.01f) return
+        autoOrbitIdleTimer = 0f
         targetZoomScale = (targetZoomScale / scaleFactor).coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
     }
 
@@ -69,15 +74,26 @@ class OrbitCameraController {
 
     /**
      * Steps damped spherical interpolation and computes camera-velocity motion blur vector.
+     * When [autoOrbit] is true (Lobby showcase) and [reducedMotion] is false, smoothly drifts
+     * around the stronghold unless the user is actively dragging.
      */
     fun step(
         dt: Float,
         reducedMotion: Boolean = false,
+        autoOrbit: Boolean = false,
     ) {
         if (dt <= 0f) {
             motionBlurVelX = 0f
             motionBlurVelY = 0f
             return
+        }
+        if (autoOrbit && !reducedMotion) {
+            autoOrbitIdleTimer += dt
+            if (autoOrbitIdleTimer > 1.8f) {
+                autoOrbitPhase += dt * 0.24f
+                val driftTarget = sin(autoOrbitPhase) * 26f
+                targetYawOffsetDeg += (driftTarget - targetYawOffsetDeg) * (dt * 0.85f).coerceIn(0f, 1f)
+            }
         }
         val prevYaw = currentYawOffsetDeg
         val prevPitch = currentPitchOffsetDeg
@@ -93,8 +109,8 @@ class OrbitCameraController {
             val safeDt = dt.coerceAtLeast(0.004f)
             val yawRate = (currentYawOffsetDeg - prevYaw) / safeDt
             val pitchRate = (currentPitchOffsetDeg - prevPitch) / safeDt
-            motionBlurVelX = (yawRate * 0.00018f).coerceIn(-MAX_BLUR_UV, MAX_BLUR_UV)
-            motionBlurVelY = (pitchRate * 0.00014f).coerceIn(-MAX_BLUR_UV, MAX_BLUR_UV)
+            motionBlurVelX = (yawRate * 0.00038f).coerceIn(-MAX_BLUR_UV, MAX_BLUR_UV)
+            motionBlurVelY = (pitchRate * 0.00028f).coerceIn(-MAX_BLUR_UV, MAX_BLUR_UV)
         }
     }
 
@@ -141,7 +157,7 @@ class OrbitCameraController {
         private const val YAW_SENSITIVITY_DEG_PER_PX = 0.16f
         private const val PITCH_SENSITIVITY_DEG_PER_PX = 0.11f
         private const val ORBIT_DAMPING = 9.5f
-        private const val MAX_BLUR_UV = 0.018f
+        private const val MAX_BLUR_UV = 0.024f
         private const val DEG_TO_RAD = (PI / 180.0).toFloat()
         private const val MIN_ELEVATION_RAD = (14.0 * PI / 180.0).toFloat()
         private const val MAX_ELEVATION_RAD = (64.0 * PI / 180.0).toFloat()

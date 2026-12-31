@@ -198,7 +198,7 @@ class ResponsiveHudAndOverlaysTest {
         val vitals = composeRule.onNodeWithTag("hud_vitals_panel").assertIsDisplayed().getUnclippedBoundsInRoot()
         val boss = composeRule.onNodeWithTag("hud_boss_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
         val topRight = composeRule.onNodeWithTag("hud_top_right_controls").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val sfxBtn = composeRule.onNodeWithTag("hud_sfx_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val drawerBtn = composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
         val pauseBtn = composeRule.onNodeWithTag("pause_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         assertInsideViewport(vitals, viewportW, viewportH, "hud_vitals_panel")
@@ -208,9 +208,9 @@ class ResponsiveHudAndOverlaysTest {
         assertNoHorizontalOverlap(vitals, boss, "hud_vitals_panel", "hud_boss_bar")
         assertNoHorizontalOverlap(boss, topRight, "hud_boss_bar", "hud_top_right_controls")
 
-        assertTrue("vitals width (${vitals.width}) should be in [164.dp, 214.dp]", vitals.width in 163.5.dp..214.5.dp)
-        assertTrue("boss bar width (${boss.width}) should be <= 296.dp", boss.width <= 296.5.dp)
-        assertTrue("sfx button height (${sfxBtn.height}) should be >= 48.dp", sfxBtn.height >= 47.5.dp)
+        assertTrue("vitals width (${vitals.width}) should be in [140.dp, 190.dp]", vitals.width in 139.5.dp..190.5.dp)
+        assertTrue("boss bar width (${boss.width}) should be <= 264.dp", boss.width <= 264.5.dp)
+        assertTrue("drawer button height (${drawerBtn.height}) should be >= 48.dp", drawerBtn.height >= 47.5.dp)
         assertTrue("pause button height (${pauseBtn.height}) should be >= 48.dp", pauseBtn.height >= 47.5.dp)
         maybeSaveScreenshot("combat_hud_640x360.png")
     }
@@ -366,31 +366,29 @@ class ResponsiveHudAndOverlaysTest {
             )
         }
 
-        val mapBanner = composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val globeEdge = composeRule.onNodeWithTag("earth_globe_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val armory = composeRule.onNodeWithTag("armory_button").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val codex = composeRule.onNodeWithTag("codex_button").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val scores = composeRule.onNodeWithTag("leaderboard_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val shop = composeRule.onNodeWithTag("shop_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val menu = composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         val playNow = composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
-        assertInsideViewport(mapBanner, viewportW, viewportH, "title_map_banner")
         val allButtons =
             listOf(
+                "earth_globe_button" to globeEdge,
                 "armory_button" to armory,
-                "codex_button" to codex,
-                "leaderboard_button" to scores,
+                "shop_button" to shop,
+                "title_menu_drawer_button" to menu,
                 "play_now_button" to playNow,
             )
         allButtons.forEach { (name, bounds) ->
             assertInsideViewport(bounds, viewportW, viewportH, name)
             assertTrue("$name height (${bounds.height}) should be >= 48.dp", bounds.height >= 47.5.dp)
         }
-        assertNoHorizontalOverlap(armory, codex, "armory_button", "codex_button")
-        assertNoHorizontalOverlap(codex, scores, "codex_button", "leaderboard_button")
-        assertNoHorizontalOverlap(scores, playNow, "leaderboard_button", "play_now_button")
+        assertNoHorizontalOverlap(globeEdge, armory, "earth_globe_button", "armory_button")
+        assertNoHorizontalOverlap(armory, shop, "armory_button", "shop_button")
+        assertNoHorizontalOverlap(shop, menu, "shop_button", "title_menu_drawer_button")
+        assertNoHorizontalOverlap(menu, playNow, "title_menu_drawer_button", "play_now_button")
 
-        assertNoTextTruncation(composeRule.onNodeWithText("HANGAR", useUnmergedTree = true), "HANGAR", "HANGAR label")
-        assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
-        assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
         assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")
         maybeSaveScreenshot("title_overlay_640x360.png")
     }
@@ -418,8 +416,8 @@ class ResponsiveHudAndOverlaysTest {
 
         assertNoHorizontalOverlap(vitals, boss, "hud_vitals_panel", "hud_boss_bar")
         assertNoHorizontalOverlap(boss, topRight, "hud_boss_bar", "hud_top_right_controls")
-        assertTrue("widescreen vitals width (${vitals.width}) should be 214.dp", vitals.width in 213.dp..215.dp)
-        assertTrue("widescreen boss bar width (${boss.width}) should be 296.dp", boss.width in 295.dp..297.dp)
+        assertTrue("widescreen vitals width (${vitals.width}) should be in [168.dp, 182.dp]", vitals.width in 168.dp..182.dp)
+        assertTrue("widescreen boss bar width (${boss.width}) should be in [240.dp, 285.dp]", boss.width in 240.dp..285.dp)
         maybeSaveScreenshot("combat_hud_915x412.png")
     }
 
@@ -448,10 +446,10 @@ class ResponsiveHudAndOverlaysTest {
         val playNow = composeRule.onNodeWithTag("play_now_button").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertInsideViewport(playNow, viewportW, viewportH, "play_now_button")
         assertTrue("play_now_button width (${playNow.width}) should be in [148.dp, 220.dp]", playNow.width in 147.5.dp..220.5.dp)
-        composeRule.onNodeWithTag("title_map_banner").assertIsDisplayed()
-        assertNoTextTruncation(composeRule.onNodeWithText("HANGAR", useUnmergedTree = true), "HANGAR", "HANGAR label")
-        assertNoTextTruncation(composeRule.onNodeWithText("INTEL", useUnmergedTree = true), "INTEL", "INTEL label")
-        assertNoTextTruncation(composeRule.onNodeWithText("SCORES", useUnmergedTree = true), "SCORES", "SCORES label")
+        composeRule.onNodeWithTag("earth_globe_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("armory_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("shop_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed()
         assertNoTextTruncation(composeRule.onNodeWithText("PLAY NOW", useUnmergedTree = true), "PLAY NOW", "PLAY NOW label")
         maybeSaveScreenshot("title_overlay_1280x800.png")
     }

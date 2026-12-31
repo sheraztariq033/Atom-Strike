@@ -266,19 +266,15 @@ class DailyOpsOverlayTest {
             captureWindowToFile(screenshotPath)
         }
 
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
         composeRule
             .onNodeWithTag("title_daily_ops_pill")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
-        composeRule
-            .onNodeWithTag("daily_ops_button")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-
-        assertEquals(2, openedDailyOpsCount)
+        assertEquals(1, openedDailyOpsCount)
     }
 
     @Test

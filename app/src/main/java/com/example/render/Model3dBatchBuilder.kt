@@ -7,6 +7,8 @@ import com.example.data.SiloSkin
 import com.example.game.ClothChainState
 import com.example.game.EnemyUnit
 import com.example.game.MissileProjectile
+import com.example.game.MocapRigProfile
+import com.example.game.MocapRigState
 import com.example.game.ModularBaseState
 import com.example.game.PhysicsDebrisFragment
 import com.example.game.TerrainHeightfield
@@ -370,15 +372,38 @@ class Model3dBatchBuilder(
             return
         }
 
-        // Organic/cyborg units use slightly lower metallic value to engage PBR subsurface scattering (SSS)
+        // Organic/cyborg units use low metallic to engage dramatic PBR subsurface scattering (SSS)
         val isOrganicOrCyborg =
             e.archetype == EnemyArchetype.CYBORG_TROOPER ||
                 e.archetype == EnemyArchetype.CYBORG_BERSERKER ||
                 e.archetype == EnemyArchetype.CYBORG_SHIELD_GUARD ||
                 e.archetype == EnemyArchetype.MUTANT_STALKER_HOUND ||
                 e.archetype == EnemyArchetype.RADIATION_LEVIATHAN
-        val metallic = if (isOrganicOrCyborg) 0.28f else 0.86f
-        val roughness = if (isOrganicOrCyborg) 0.44f else 0.28f
+        val metallic = if (isOrganicOrCyborg) 0.16f else 0.86f
+        val roughness = if (isOrganicOrCyborg) 0.42f else 0.26f
+
+        // Render articulated multi-limb 3D hierarchy for bipedal humanoid/cyborg and mech rigs
+        if (rig != null && !e.archetype.isAerial && rig.profile != MocapRigProfile.CMU_QUADRUPED_ARACHNID) {
+            collectArticulatedBipedLimbs(
+                e = e,
+                rig = rig,
+                asset = asset,
+                scale = scale,
+                eliteScale = eliteScale,
+                yawDeg = yawDeg,
+                pitch = pitch,
+                bankRoll = bankRoll,
+                ar = ar,
+                ag = ag,
+                ab = ab,
+                emR = emR,
+                emG = emG,
+                emB = emB,
+                metallic = metallic,
+                roughness = roughness,
+            )
+            return
+        }
 
         setTransform(
             e.x + rightX * swayOffset,
@@ -392,6 +417,283 @@ class Model3dBatchBuilder(
             rollDeg = bankRoll,
         )
         emit(asset, ar, ag, ab, emR, emG, emB, metallic, roughness, 0.94f)
+    }
+
+    /**
+     * Emits a true articulated 3D limb hierarchy (pelvis -> spine/chest -> head,
+     * left/right upper & lower arms, left/right thighs, calves, and strictly planted feet)
+     * driven by CMU mocap keyframe curves + 2-bone leg IK + secondary follow-through.
+     */
+    private fun collectArticulatedBipedLimbs(
+        e: EnemyUnit,
+        rig: MocapRigState,
+        asset: ModelAssetId,
+        scale: Float,
+        eliteScale: Float,
+        yawDeg: Float,
+        pitch: Float,
+        bankRoll: Float,
+        ar: Float,
+        ag: Float,
+        ab: Float,
+        emR: Float,
+        emG: Float,
+        emB: Float,
+        metallic: Float,
+        roughness: Float,
+    ) {
+        val pose = rig.jointPose
+        val p = rig.profile
+        val s = (scale / 2.65f).coerceIn(0.75f, 2.6f)
+        val fwdX = sin(e.yaw)
+        val fwdZ = cos(e.yaw)
+        val rightX = cos(e.yaw)
+        val rightZ = -sin(e.yaw)
+
+        val legHeight = (p.thighLength + p.shinLength) * 0.88f * s
+        val pelvisX = e.x + rightX * (pose.pelvisSwayX * s)
+        val pelvisY = e.y + legHeight + pose.pelvisOffsetY * s
+        val pelvisZ = e.z + rightZ * (pose.pelvisSwayX * s)
+
+        // 1. Pelvis / Hip Core
+        setTransform(
+            pelvisX,
+            pelvisY,
+            pelvisZ,
+            yawDeg,
+            0.85f * s,
+            0.42f * s,
+            0.65f * s,
+            pitchDeg = pitch + pose.pelvisPitchDeg * 0.5f,
+            rollDeg = bankRoll,
+        )
+        emit(
+            ModelAssetId.STRONGHOLD_BASTION,
+            ar * 0.78f,
+            ag * 0.80f,
+            ab * 0.85f,
+            emR * 0.4f,
+            emG * 0.4f,
+            emB * 0.4f,
+            metallic,
+            roughness,
+            0.85f,
+        )
+
+        // 2. Spine & Articulated Upper Torso / Chest (counter-rotating with CMU spine yaw + follow-through)
+        val chestYaw = yawDeg + pose.spineYawDeg
+        val chestPitch = pitch + pose.spinePitchDeg + pose.chestPitchDeg * 0.6f
+        val chestX = pelvisX + fwdX * (sin(chestPitch * DEG_TO_RAD) * 0.35f * s)
+        val chestY = pelvisY + 0.78f * s
+        val chestZ = pelvisZ + fwdZ * (sin(chestPitch * DEG_TO_RAD) * 0.35f * s)
+        setTransform(
+            chestX,
+            chestY,
+            chestZ,
+            chestYaw,
+            scale * 0.62f,
+            scale * 0.58f,
+            scale * 0.56f,
+            pitchDeg = chestPitch,
+            rollDeg = bankRoll,
+        )
+        emit(asset, ar, ag, ab, emR, emG, emB, metallic, roughness, 0.94f)
+
+        // 3. Articulated Head / Visor with independent yaw stabilization
+        val headX = chestX + fwdX * (0.12f * s)
+        val headY = chestY + 0.78f * s
+        val headZ = chestZ + fwdZ * (0.12f * s)
+        setTransform(
+            headX,
+            headY,
+            headZ,
+            chestYaw + pose.headYawDeg,
+            0.52f * s,
+            0.48f * s,
+            0.56f * s,
+            pitchDeg = pose.headPitchDeg,
+            rollDeg = bankRoll * 0.4f,
+        )
+        emit(
+            ModelAssetId.STRONGHOLD_TURRET,
+            ar * 1.12f,
+            ag * 1.12f,
+            ab * 1.16f,
+            emR + 0.35f,
+            emG + 0.42f,
+            emB + 0.55f,
+            metallic,
+            roughness * 0.75f,
+            0.75f,
+        )
+
+        // 4. Articulated Left & Right Upper Arms + Forearms
+        val chestRad = chestYaw * DEG_TO_RAD
+        val cRightX = cos(chestRad)
+        val cRightZ = -sin(chestRad)
+        val cFwdX = sin(chestRad)
+        val cFwdZ = cos(chestRad)
+        val shoulderLat = 0.72f * s
+        val upperArmLen = 0.56f * s
+        val forearmLen = 0.52f * s
+        for (side in -1..1 step 2) {
+            val sideF = side.toFloat()
+            val armPitch = if (side < 0) pose.leftUpperArmPitchDeg else pose.rightUpperArmPitchDeg
+            val elbowFlex = if (side < 0) pose.leftForearmFlexDeg else pose.rightForearmFlexDeg
+            val shX = chestX + cRightX * (shoulderLat * sideF)
+            val shY = chestY + 0.28f * s
+            val shZ = chestZ + cRightZ * (shoulderLat * sideF)
+
+            val armRad = armPitch * DEG_TO_RAD
+            val elbowX = shX + cFwdX * (sin(armRad) * upperArmLen)
+            val elbowY = shY - cos(armRad) * upperArmLen
+            val elbowZ = shZ + cFwdZ * (sin(armRad) * upperArmLen)
+
+            // Upper arm
+            setTransform(
+                (shX + elbowX) * 0.5f,
+                (shY + elbowY) * 0.5f,
+                (shZ + elbowZ) * 0.5f,
+                chestYaw,
+                0.26f * s,
+                upperArmLen * 1.08f,
+                0.26f * s,
+                pitchDeg = armPitch,
+            )
+            emit(
+                ModelAssetId.MISSILE_WARHEAD,
+                ar * 0.92f,
+                ag * 0.92f,
+                ab * 0.95f,
+                emR * 0.45f,
+                emG * 0.45f,
+                emB * 0.45f,
+                metallic,
+                roughness,
+                0.85f,
+            )
+
+            // Forearm / Weapon Limb
+            val forePitch = armPitch + elbowFlex
+            val foreRad = forePitch * DEG_TO_RAD
+            val handX = elbowX + cFwdX * (sin(foreRad) * forearmLen)
+            val handY = elbowY - cos(foreRad) * forearmLen
+            val handZ = elbowZ + cFwdZ * (sin(foreRad) * forearmLen)
+            setTransform(
+                (elbowX + handX) * 0.5f,
+                (elbowY + handY) * 0.5f,
+                (elbowZ + handZ) * 0.5f,
+                chestYaw,
+                0.22f * s,
+                forearmLen * 1.12f,
+                0.24f * s,
+                pitchDeg = forePitch,
+            )
+            emit(ModelAssetId.MISSILE_WARHEAD, ar * 1.08f, ag * 1.02f, ab * 1.02f, emR * 0.7f, emG * 0.6f, emB * 0.5f, 0.84f, 0.25f, 0.80f)
+        }
+
+        // 5. Articulated Left & Right Thighs, Calves, and Strictly Grounded Feet (2-bone IK + Foot Plant)
+        val hipLat = p.hipLateralOffset * s
+        val thighLen = p.thighLength * s
+        val shinLen = p.shinLength * s
+        for (side in -1..1 step 2) {
+            val sideF = side.toFloat()
+            val foot = if (side < 0) rig.leftFoot else rig.rightFoot
+            val thighPitch = if (side < 0) pose.leftThighPitchDeg else pose.rightThighPitchDeg
+            val kneeFlex = if (side < 0) pose.leftKneeFlexDeg else pose.rightKneeFlexDeg
+            val anklePitch = if (side < 0) pose.leftAnklePitchDeg else pose.rightAnklePitchDeg
+
+            val hipX = pelvisX + rightX * (hipLat * sideF)
+            val hipY = pelvisY - 0.14f * s
+            val hipZ = pelvisZ + rightZ * (hipLat * sideF)
+
+            val thighRad = thighPitch * DEG_TO_RAD
+            val kneeX = hipX + fwdX * (sin(thighRad) * thighLen)
+            val kneeY = hipY - cos(thighRad) * thighLen
+            val kneeZ = hipZ + fwdZ * (sin(thighRad) * thighLen)
+
+            val footX = if (foot.initialized) foot.currentX else kneeX + fwdX * (sin((thighPitch - kneeFlex) * DEG_TO_RAD) * shinLen)
+            val footY =
+                if (foot.initialized) {
+                    foot.currentY + 0.10f * s
+                } else {
+                    (kneeY - cos((thighPitch - kneeFlex) * DEG_TO_RAD) * shinLen).coerceAtLeast(e.y + 0.10f * s)
+                }
+            val footZ = if (foot.initialized) foot.currentZ else kneeZ + fwdZ * (sin((thighPitch - kneeFlex) * DEG_TO_RAD) * shinLen)
+
+            // Thigh segment
+            setTransform(
+                (hipX + kneeX) * 0.5f,
+                (hipY + kneeY) * 0.5f,
+                (hipZ + kneeZ) * 0.5f,
+                yawDeg,
+                0.30f * s,
+                thighLen * 1.08f,
+                0.32f * s,
+                pitchDeg = thighPitch,
+            )
+            emit(
+                ModelAssetId.MISSILE_WARHEAD,
+                ar * 0.86f,
+                ag * 0.88f,
+                ab * 0.92f,
+                emR * 0.35f,
+                emG * 0.35f,
+                emB * 0.35f,
+                metallic,
+                roughness,
+                0.88f,
+            )
+
+            // Calf / Shin segment
+            val shinPitch = thighPitch - kneeFlex
+            setTransform(
+                (kneeX + footX) * 0.5f,
+                (kneeY + footY) * 0.5f,
+                (kneeZ + footZ) * 0.5f,
+                yawDeg,
+                0.26f * s,
+                shinLen * 1.10f,
+                0.28f * s,
+                pitchDeg = shinPitch,
+            )
+            emit(
+                ModelAssetId.MISSILE_WARHEAD,
+                ar * 0.78f,
+                ag * 0.82f,
+                ab * 0.88f,
+                emR * 0.35f,
+                emG * 0.35f,
+                emB * 0.35f,
+                0.82f,
+                0.30f,
+                0.88f,
+            )
+
+            // Grounded Foot / Hydraulic Footpad
+            setTransform(
+                footX + fwdX * (0.14f * s),
+                footY,
+                footZ + fwdZ * (0.14f * s),
+                yawDeg,
+                0.38f * s,
+                0.18f * s,
+                0.58f * s,
+                pitchDeg = anklePitch * 0.4f,
+            )
+            emit(
+                ModelAssetId.STRONGHOLD_BASTION,
+                ar * 0.72f,
+                ag * 0.75f,
+                ab * 0.80f,
+                emR * 0.5f,
+                emG * 0.5f,
+                emB * 0.5f,
+                0.88f,
+                0.26f,
+                0.90f,
+            )
+        }
     }
 
     private fun collectClothChain(cloth: ClothChainState) {
@@ -409,15 +711,15 @@ class Model3dBatchBuilder(
             val segLen = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.05f)
             val yawDeg = atan2(dx, dz) * RAD_TO_DEG
             val pitchDeg = (90f - asin((dy / segLen).coerceIn(-1f, 1f)) * RAD_TO_DEG)
-            val taper = 1f - (i.toFloat() / nodes.size.toFloat()) * 0.25f
+            val taper = 1f - (i.toFloat() / nodes.size.toFloat()) * 0.18f
             setTransform(
                 mx,
                 my,
                 mz,
                 yawDeg,
-                cloth.width * taper,
-                segLen * 1.15f,
-                0.08f,
+                cloth.width * 1.35f * taper,
+                segLen * 1.28f,
+                0.10f,
                 pitchDeg = pitchDeg,
             )
             emit(
@@ -425,12 +727,12 @@ class Model3dBatchBuilder(
                 cloth.colorR,
                 cloth.colorG,
                 cloth.colorB,
-                cloth.colorR * 0.08f,
-                cloth.colorG * 0.08f,
-                cloth.colorB * 0.08f,
-                0.06f,
-                0.78f,
-                0.25f,
+                cloth.colorR * 0.22f,
+                cloth.colorG * 0.22f,
+                cloth.colorB * 0.22f,
+                0.04f,
+                0.68f,
+                0.20f,
             )
         }
     }
@@ -538,6 +840,7 @@ class Model3dBatchBuilder(
         const val INITIAL_BUCKET_CAPACITY = 64
         val MODEL_COUNT: Int = ModelAssetId.entries.size
         private const val RAD_TO_DEG = (180.0 / PI).toFloat()
+        private const val DEG_TO_RAD = (PI / 180.0).toFloat()
 
         fun modelForArchetype(archetype: EnemyArchetype): ModelAssetId =
             when (archetype) {

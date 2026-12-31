@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.data.BattleMap
 import com.example.data.CareerProfile
@@ -42,7 +43,7 @@ import org.robolectric.annotation.Config
 import java.text.NumberFormat
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w800dp-h400dp-land")
 class TacticalUiPrimitivesTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -230,13 +231,23 @@ class TacticalUiPrimitivesTest {
             }
         }
 
-        composeRule.onNodeWithTag("title_sfx_toggle").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("title_haptics_toggle").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag("title_sfx_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule
+            .onNodeWithTag("title_haptics_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertEquals(1, titleSfxClicks)
         assertEquals(1, titleHapticsClicks)
 
         composeRule.runOnIdle { showHud = true }
 
+        composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("hud_sfx_toggle").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("pause_button").assertIsDisplayed().performClick()
         assertEquals(1, hudSfxClicks)

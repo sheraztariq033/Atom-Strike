@@ -49,11 +49,11 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val GunmetalTop = Color(0x780F1A28)
-private val GunmetalBottom = Color(0x8C08101A)
-private val SpecularEdge = Color(0x48D8EEFF)
-private val RadarBgOuter = Color(0x6E08111B)
-private val RadarBgInner = Color(0x840D1B29)
+private val GunmetalTop = Color(0x640F1A28)
+private val GunmetalBottom = Color(0x7208101A)
+private val SpecularEdge = Color(0x3CD8EEFF)
+private val RadarBgOuter = Color(0x6408111B)
+private val RadarBgInner = Color(0x740D1B29)
 
 /**
  * AAA game-engine beveled/chamfered metallic HUD frame with 45-degree cut corners,

@@ -23,8 +23,12 @@ class AaaRealismPipelineTest {
             assertTrue("$name must include HDRI IBL sampling", src.contains("sampleHdriEnvironment("))
             assertTrue("$name must include Fresnel rim lighting", src.contains("computeRimLight("))
             assertTrue("$name must include subsurface scattering (SSS)", src.contains("computeSubsurfaceScattering("))
-            assertTrue("$name must include soft PCF shadow filter", src.contains("smoothstep(0.0, 1.0, lit * 0.25)"))
+            assertTrue("$name must include 9-tap soft PCF shadow filter", src.contains("lit / 9.0"))
         }
+        assertTrue(
+            "STATIC_ENTITY_FRAGMENT must declare uReflectionAlpha for planar floor reflections",
+            GlShaders.STATIC_ENTITY_FRAGMENT.contains("uniform float uReflectionAlpha;"),
+        )
 
         // 2. HDRI Sky dome with procedural clouds and sun corona
         assertTrue("SKY_FRAGMENT must include procedural cloud noise", GlShaders.SKY_FRAGMENT.contains("skyNoise("))

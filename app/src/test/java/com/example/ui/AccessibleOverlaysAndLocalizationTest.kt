@@ -137,8 +137,11 @@ class AccessibleOverlaysAndLocalizationTest {
 
         captureScreenshotIfRequested("captureTitleScreenshot")
 
+        composeRule.onNodeWithTag("title_menu_drawer_button").assertIsDisplayed().performClick()
+
         composeRule
             .onNodeWithTag("title_sfx_toggle")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -149,6 +152,7 @@ class AccessibleOverlaysAndLocalizationTest {
 
         composeRule
             .onNodeWithTag("title_haptics_toggle")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -163,6 +167,7 @@ class AccessibleOverlaysAndLocalizationTest {
         // RadioButton semantics on difficulty tiles
         composeRule
             .onNodeWithTag("difficulty_standard")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -171,6 +176,7 @@ class AccessibleOverlaysAndLocalizationTest {
 
         composeRule
             .onNodeWithTag("difficulty_hardcore")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -182,6 +188,7 @@ class AccessibleOverlaysAndLocalizationTest {
 
         composeRule
             .onNodeWithTag("difficulty_overdrive")
+            .performScrollTo()
             .assertIsDisplayed()
             .assert(hasRole(Role.RadioButton))
             .assertIsNotSelected()

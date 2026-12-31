@@ -103,9 +103,13 @@ class OverlaySemanticsTest {
         // Heading
         composeRule.onNodeWithText("ATOM STRIKE").assert(isHeading())
 
+        // Open collapsible command drawer for toggles, difficulty, and map banner
+        composeRule.onNodeWithTag("title_menu_drawer_button").performClick()
+
         // Toggles: Role.Switch, ToggleableState, StateDescription, ContentDescription
         composeRule
             .onNodeWithTag("title_sfx_toggle")
+            .performScrollTo()
             .assert(hasRole(Role.Switch))
             .assertIsOn()
             .assert(hasStateDescription("On"))
@@ -115,6 +119,7 @@ class OverlaySemanticsTest {
 
         composeRule
             .onNodeWithTag("title_haptics_toggle")
+            .performScrollTo()
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -124,6 +129,7 @@ class OverlaySemanticsTest {
 
         composeRule
             .onNodeWithTag("title_reduced_motion_toggle")
+            .performScrollTo()
             .assert(hasRole(Role.Switch))
             .assertIsOff()
             .assert(hasStateDescription("Off"))
@@ -131,32 +137,36 @@ class OverlaySemanticsTest {
             .performClick()
         assertTrue(reducedMotionToggled)
 
-        // Action card: Role.Button + onClickLabel
-        composeRule
-            .onNodeWithTag("title_map_banner")
-            .assert(hasRole(Role.Button))
-            .assert(hasOnClickLabel("Change battle map"))
-            .performClick()
-        assertTrue(mapsOpened)
-
         // Difficulty radio group
         composeRule
             .onNodeWithTag("difficulty_standard")
+            .performScrollTo()
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
         composeRule
             .onNodeWithTag("difficulty_hardcore")
+            .performScrollTo()
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsSelected()
         composeRule
             .onNodeWithTag("difficulty_overdrive")
+            .performScrollTo()
             .assert(hasRole(Role.RadioButton))
             .assert(isInSelectableGroup())
             .assertIsNotSelected()
             .performClick()
         assertEquals(DifficultyMode.OVERDRIVE, selectedDiff)
+
+        // Action card: Role.Button + onClickLabel (closes drawer on click)
+        composeRule
+            .onNodeWithTag("title_map_banner")
+            .performScrollTo()
+            .assert(hasRole(Role.Button))
+            .assert(hasOnClickLabel("Change battle map"))
+            .performClick()
+        assertTrue(mapsOpened)
     }
 
     @Test
@@ -200,6 +210,10 @@ class OverlaySemanticsTest {
                 )
             }
         }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // Open tactical drawer to access HUD SFX toggle
+        composeRule.onNodeWithTag("hud_drawer_toggle").performClick()
         composeRule.mainClock.advanceTimeByFrame()
 
         // HUD SFX toggle

@@ -107,15 +107,15 @@ class CombatHudWave1Test {
             }
         }
 
-        composeRule.onNodeWithTag("warhead_role_text").assertIsDisplayed()
-        composeRule.onNodeWithText("HE • Wide blast for swarms").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_warhead_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("warhead_thermobaric").assertIsDisplayed()
         composeRule.onNodeWithTag("warhead_switch_pill").assertDoesNotExist()
 
-        // Switch to CRYO on Wave 1 -> updates role text and shows confirmation pill
+        // Switch to CRYO on Wave 1 -> shows confirmation pill
         composeRule.onNodeWithTag("warhead_cryo_shatter").performClick()
         composeRule.onNodeWithTag("warhead_switch_pill").assertIsDisplayed()
 
-        // Switch to RAIL on Wave 1 -> updates role text
+        // Switch to RAIL on Wave 1 -> shows confirmation pill
         composeRule.onNodeWithTag("warhead_rail_lance").performClick()
         composeRule.onNodeWithTag("warhead_switch_pill").assertIsDisplayed()
     }
