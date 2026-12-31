@@ -4179,9 +4179,14 @@ class GameSimulation(
         podRadius: Float = enemyRadius,
         depotRadius: Float = enemyRadius,
     ) {
+        val stepBeforeImpact = onboardingStep
         damageEnemiesInRadius(cx, cy, cz, enemyRadius, maxDamage, kind)
         checkSupplyPodsInRadius(cx, cz, podRadius)
-        checkFuelDepotsInRadius(cx, cz, depotRadius)
+        // Do not detonate fuel depots (including an onboarding depot just spawned by
+        // advanceOnboardingTo(FUEL_DEPOT)) in the same impact that completed CRYO_SHATTER.
+        if (stepBeforeImpact != OnboardingStep.CRYO_SHATTER || onboardingStep != OnboardingStep.FUEL_DEPOT) {
+            checkFuelDepotsInRadius(cx, cz, depotRadius)
+        }
     }
 
     private fun damageEnemiesInRadius(
