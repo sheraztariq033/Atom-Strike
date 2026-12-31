@@ -12,7 +12,9 @@ const {
   hashPurchaseToken,
   PRODUCT_CATALOG,
   SKIN_CORE_PRICES,
+  TACTICAL_PACK_CATALOG,
   AD_REWARD_CATALOG,
+  ATOM_CORE_ITEM_CATALOG,
   computeServerDebriefCores,
   isValidFirestoreDocId,
   normalizeSsvQuery,
@@ -1932,10 +1934,16 @@ test("handlePlayRtdnNotification ignores payloads with foreign, missing, or whit
 });
 
 test("catalogs are frozen null-prototype objects", () => {
-  assert.equal(Object.getPrototypeOf(PRODUCT_CATALOG), null);
-  assert.equal(Object.getPrototypeOf(SKIN_CORE_PRICES), null);
-  assert.equal(Object.isFrozen(PRODUCT_CATALOG), true);
-  assert.equal(Object.isFrozen(SKIN_CORE_PRICES), true);
+  for (const catalog of [
+    PRODUCT_CATALOG,
+    SKIN_CORE_PRICES,
+    TACTICAL_PACK_CATALOG,
+    AD_REWARD_CATALOG,
+    ATOM_CORE_ITEM_CATALOG,
+  ]) {
+    assert.equal(Object.getPrototypeOf(catalog), null);
+    assert.equal(Object.isFrozen(catalog), true);
+  }
 });
 
 test("spendAtomCoresForSkin rejects prototype property names and non-string keys without mutating wallet", async () => {
@@ -2062,6 +2070,52 @@ test("handlePlayRtdnNotification ignores prototype productId on receipt without 
   assert.equal(res.action, "REVOKED");
   assert.equal(Number.isFinite(res.wallet.atomCores), true);
   assert.equal(res.wallet.atomCores, 1000);
+});
+
+test("spendAtomCores and spendAtomCoresForItem reject prototype property names and non-string keys", async () => {
+  const store = createInMemoryFirestoreEmulator();
+  let spendCalls = 0;
+  const guardedStore = {
+    ...store,
+    async spendCoresForSkin(args) {
+      spendCalls += 1;
+      return store.spendCoresForSkin(args);
+    },
+    async spendCoresForPack(args) {
+      spendCalls += 1;
+      return store.spendCoresForPack(args);
+    },
+    async spendCoresForItem(args) {
+      spendCalls += 1;
+      return store.spendCoresForItem(args);
+    },
+  };
+
+  const invalidKeys = [
+    "toString",
+    "constructor",
+    "valueOf",
+    "__proto__",
+    null,
+    undefined,
+    123,
+    [],
+    {},
+    Object.create(null),
+  ];
+
+  for (const itemId of invalidKeys) {
+    const res1 = await spendAtomCores({ uid: "pilot-proto-item", itemId, store: guardedStore });
+    assert.equal(res1.verified, false);
+    assert.equal(res1.code, "INVALID_ITEM");
+
+    const res2 = await spendAtomCoresForItem({ uid: "pilot-proto-item", itemId, store: guardedStore });
+    assert.equal(res2.verified, false);
+    assert.equal(res2.code, "INVALID_ITEM");
+  }
+
+  assert.equal(spendCalls, 0);
+  assert.deepEqual(store.getWallet("pilot-proto-item"), { atomCores: 0, bonusDraftRerolls: 0 });
 });
 
 function createSignedAdmobSsvFixtureFromParams({
