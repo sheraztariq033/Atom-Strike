@@ -78,6 +78,9 @@ class GameSimulationCombatTest {
 
     /** Clears active entities and keeps one distant immortal enemy so the wave stays active. */
     private fun clearFieldWithAnchorEnemy() {
+        val pendingSpawnsField = GameSimulation::class.java.getDeclaredField("pendingSpawns")
+        pendingSpawnsField.isAccessible = true
+        (pendingSpawnsField.get(simulation) as ArrayDeque<*>).clear()
         simulation.enemies.clear()
         simulation.missiles.clear()
         simulation.enemyShots.clear()
