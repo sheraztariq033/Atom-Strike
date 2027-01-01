@@ -36,6 +36,7 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -326,8 +327,6 @@ class AtomStrikeRenderer(
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val viewProjMatrix = FloatArray(16)
-    private val reflectionFlipMatrix = FloatArray(16)
-    private val reflectionViewProjMatrix = FloatArray(16)
     private val unshakenViewMatrix = FloatArray(16)
     private val unshakenViewProjMatrix = FloatArray(16)
     private val invViewProjMatrix = FloatArray(16)
@@ -352,6 +351,8 @@ class AtomStrikeRenderer(
     private var currentLookX = -2.2f
     private var currentLookY = 2.0f
     private var currentLookZ = 11f
+    private var lastCameraPhase: GamePhase = GamePhase.TITLE
+    private var hasDemoCameraPose: Boolean = false
 
     // Reusable uniform buffers
     private val lightPosRad = FloatArray(8 * 4)
@@ -880,7 +881,6 @@ class AtomStrikeRenderer(
 
         drawSky(applyInlineToneMap)
         drawTerrain(applyInlineToneMap)
-        drawPlanarReflectionsPass(applyInlineToneMap)
         drawContactShadows()
         drawEntitiesPass(applyInlineToneMap)
         drawShieldDome()
@@ -1053,8 +1053,46 @@ class AtomStrikeRenderer(
     internal fun updateCamera(dt: Float) {
         val t = simulation.worldTime
         val reducedMotion = simulation.reducedMotionEnabled
-        val isShowcase = simulation.phase == GamePhase.TITLE
-        val isRaidIntro = simulation.phase == GamePhase.RAID_INTRO
+        val currentPhase = simulation.phase
+        val isShowcase = currentPhase == GamePhase.TITLE
+        val isRaidIntro = currentPhase == GamePhase.RAID_INTRO
+
+        val baseCombat =
+            CameraPose(
+                eyeX = 0f,
+                eyeY = 16.0f,
+                eyeZ = 26.6f,
+                targetX = 0f,
+                targetY = 0.7f,
+                targetZ = -6.8f,
+            )
+
+        // Seamless demo-to-gameplay camera & facing continuity: when leaving the live 3D Lobby demo,
+        // lock orbitCamera onto the exact horizontal facing & elevation the demo is currently viewing
+        // so active gameplay begins from that exact orientation with zero snap-back.
+        if (lastCameraPhase == GamePhase.TITLE && !isShowcase && hasDemoCameraPose) {
+            val demoDx = currentCamX - currentLookX
+            val demoDy = currentCamY - currentLookY
+            val demoDz = currentCamZ - currentLookZ
+            val demoHoriz = sqrt(demoDx * demoDx + demoDz * demoDz).coerceAtLeast(0.001f)
+            val demoYawDeg = (atan2(demoDx, demoDz) * 180.0 / PI).toFloat()
+            val demoPitchDeg = (atan2(demoDy, demoHoriz) * 180.0 / PI).toFloat()
+
+            val baseDx = baseCombat.eyeX - baseCombat.targetX
+            val baseDy = baseCombat.eyeY - baseCombat.targetY
+            val baseDz = baseCombat.eyeZ - baseCombat.targetZ
+            val baseHoriz = sqrt(baseDx * baseDx + baseDz * baseDz).coerceAtLeast(0.001f)
+            val baseYawDeg = (atan2(baseDx, baseDz) * 180.0 / PI).toFloat()
+            val basePitchDeg = (atan2(baseDy, baseHoriz) * 180.0 / PI).toFloat()
+
+            orbitCamera.adoptOrientation(
+                yawOffsetDeg = demoYawDeg - baseYawDeg,
+                pitchOffsetDeg = demoPitchDeg - basePitchDeg,
+                zoomScale = orbitCamera.currentZoomScale,
+            )
+        }
+        lastCameraPhase = currentPhase
+
         orbitCamera.step(dt, reducedMotion, autoOrbit = isShowcase)
         simulation.orbitYawDeg = orbitCamera.currentYawOffsetDeg
         if (isShowcase) {
@@ -1066,8 +1104,15 @@ class AtomStrikeRenderer(
             camTargetX = pose.targetX
             camTargetY = pose.targetY
             camTargetZ = pose.targetZ
+            hasDemoCameraPose = true
         } else if (isRaidIntro) {
-            val pose = computeRaidIntroCamera(simulation.raidIntroElapsed, simulation.raidIntroDuration)
+            val baseIntro = computeRaidIntroCamera(simulation.raidIntroElapsed, simulation.raidIntroDuration)
+            val pose =
+                if (simulation.raidIntroElapsed >= 2.2f) {
+                    orbitCamera.applyToPose(baseIntro)
+                } else {
+                    baseIntro
+                }
             camEyeX = pose.eyeX
             camEyeY = pose.eyeY
             camEyeZ = pose.eyeZ
@@ -1075,15 +1120,6 @@ class AtomStrikeRenderer(
             camTargetY = pose.targetY
             camTargetZ = pose.targetZ
         } else {
-            val baseCombat =
-                CameraPose(
-                    eyeX = 0f,
-                    eyeY = 16.0f,
-                    eyeZ = 26.6f,
-                    targetX = 0f,
-                    targetY = 0.7f,
-                    targetZ = -6.8f,
-                )
             val pose = orbitCamera.applyToPose(baseCombat)
             camEyeX = pose.eyeX
             camEyeY = pose.eyeY
@@ -1303,41 +1339,6 @@ class AtomStrikeRenderer(
         terrainMesh?.draw()
     }
 
-    /**
-     * Real planar floor reflection pass: mirrors dynamic 3D entities, articulated mocap units,
-     * capes, stronghold, and banners across y = 0 onto the wet/metallic arena floor.
-     */
-    private fun drawPlanarReflectionsPass(applyToneMap: Boolean) {
-        if (!isDynamicEntityInstancingAvailable()) return
-        val invShadow = 1f / ShadowMapMath.SHADOW_MAP_SIZE.toFloat()
-        Matrix.setIdentityM(reflectionFlipMatrix, 0)
-        Matrix.scaleM(reflectionFlipMatrix, 0, 1f, -1f, 1f)
-        Matrix.multiplyMM(reflectionViewProjMatrix, 0, viewProjMatrix, 0, reflectionFlipMatrix, 0)
-
-        val reflStrength =
-            when {
-                simulation.weatherPhase.name.contains("RAIN") || simulation.weatherPhase.name.contains("STORM") -> 0.48f
-                simulation.selectedMap.isCity -> 0.44f
-                else -> 0.34f
-            }
-
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-        GLES30.glDepthMask(false)
-        GLES30.glDepthFunc(GLES30.GL_GEQUAL)
-        GLES30.glCullFace(GLES30.GL_FRONT)
-        drawDynamicEntitiesMainInstanced(
-            invShadow = invShadow,
-            applyToneMap = applyToneMap,
-            customViewProj = reflectionViewProjMatrix,
-            reflectionAlpha = reflStrength,
-        )
-        GLES30.glCullFace(GLES30.GL_BACK)
-        GLES30.glDepthFunc(GLES30.GL_LEQUAL)
-        GLES30.glDepthMask(true)
-        GLES30.glDisable(GLES30.GL_BLEND)
-    }
-
     internal fun releaseMapMeshes() {
         terrainMesh?.release()
         terrainMesh = null
@@ -1392,11 +1393,12 @@ class AtomStrikeRenderer(
     }
 
     /**
-     * Soft dark radial contact discs: when directional shadow mapping is active, kept only as faint
-     * ground cues under high-altitude aerial units; falls back to full contact shadows if shadow FBO failed.
+     * Soft dark radial contact discs: used strictly as a fallback when the GPU driver rejects
+     * the directional depth shadow map FBO, preventing duplicate stacked shadows when shadow mapping is active.
      */
     private fun drawContactShadows() {
-        if (shadowProg == 0 && (shadowMapReady || staticShadowProg == 0)) return
+        if (shadowMapReady) return
+        if (shadowProg == 0 && staticShadowProg == 0) return
         withBlendPass(GLES30.GL_ONE_MINUS_SRC_ALPHA) {
             fun drawShadowAt(
                 x: Float,
@@ -1409,23 +1411,6 @@ class AtomStrikeRenderer(
                 GLES30.glUniformMatrix4fv(uShadowModel, 1, false, modelMatrix, 0)
                 GLES30.glUniform1f(uShadowOpacity, opacity)
                 shadowDiscMesh.draw()
-            }
-
-            if (shadowMapReady) {
-                if (shadowProg == 0) return@withBlendPass
-                // Keep faint contact discs only under high-altitude aerial units (0 TerrainHeightfield.getHeight calls)
-                var boundShadowProg = false
-                for (e in simulation.enemies) {
-                    if (e.archetype.isAerial) {
-                        if (!boundShadowProg) {
-                            GLES30.glUseProgram(shadowProg)
-                            GLES30.glUniformMatrix4fv(uShadowViewProj, 1, false, viewProjMatrix, 0)
-                            boundShadowProg = true
-                        }
-                        drawShadowAt(e.x, e.groundY, e.z, 1.9f, 0.24f)
-                    }
-                }
-                return@withBlendPass
             }
 
             // Fallback path when GPU driver rejects depth shadow FBO:
@@ -1809,6 +1794,12 @@ class AtomStrikeRenderer(
             val bucket = dynamicEntityBatch.bucketAt(i)
             val count = bucket.instanceCount
             if (count <= 0) continue
+            // Exclude flaming meteors (MECH + BOULDER) from casting dark shadows
+            if (bucket.textureGroup == DynamicEntityBatchBuilder.TextureGroup.MECH &&
+                bucket.meshKind == DynamicEntityBatchBuilder.MeshKind.BOULDER
+            ) {
+                continue
+            }
             val vao = dynamicEntityInstVaos[i]
             if (vao == 0) continue
 
@@ -1833,7 +1824,7 @@ class AtomStrikeRenderer(
             for (i in 0 until Model3dBatchBuilder.MODEL_COUNT) {
                 val bucket = model3dBatch.bucketAt(i)
                 val count = bucket.instanceCount
-                if (count <= 0) continue
+                if (count <= 0 || !bucket.castsShadow) continue
                 val vao = model3dInstVaos[i]
                 if (vao == 0) continue
                 if (!programBound) {
@@ -2050,14 +2041,16 @@ class AtomStrikeRenderer(
         for (e in simulation.enemies) drawEnemy(e)
         for (depot in simulation.fuelDepots) drawFuelDepot(depot.x, depot.y, depot.z, depot.pulsePhase)
         for (pod in simulation.supplyPods) drawSupplyPod(pod.x, pod.y, pod.z, pod.landed, pod.pulsePhase)
-        for (m in simulation.missiles) drawMissile(m)
+        if (!shadowDepthPass) {
+            for (m in simulation.missiles) drawMissile(m)
 
-        for (met in simulation.meteors) {
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, met.x, met.y, met.z)
-            Matrix.rotateM(modelMatrix, 0, simulation.worldTime * 180f, 1f, 0.7f, 0.4f)
-            Matrix.scaleM(modelMatrix, 0, 1.05f, 0.88f, 1.15f)
-            drawMeshPbr(boulderMesh, 0.25f, 0.12f, 0.08f, 2.4f, 0.72f, 0.14f, 0.2f, 0.75f, 0.4f)
+            for (met in simulation.meteors) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, met.x, met.y, met.z)
+                Matrix.rotateM(modelMatrix, 0, simulation.worldTime * 180f, 1f, 0.7f, 0.4f)
+                Matrix.scaleM(modelMatrix, 0, 1.05f, 0.88f, 1.15f)
+                drawMeshPbr(boulderMesh, 0.25f, 0.12f, 0.08f, 2.4f, 0.72f, 0.14f, 0.2f, 0.75f, 0.4f)
+            }
         }
     }
 

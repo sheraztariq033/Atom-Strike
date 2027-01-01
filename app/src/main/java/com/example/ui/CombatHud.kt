@@ -151,7 +151,7 @@ fun CombatHud(
     onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
-    joystickControlEnabled: Boolean = false,
+    joystickControlEnabled: Boolean = true,
     reducedFlashAndShake: Boolean = false,
     onToggleFastForward: () -> Unit = {},
     isPaused: Boolean = hud.phase == GamePhase.PAUSED,
@@ -1024,15 +1024,12 @@ fun CombatHud(
                             else -> CarbonBorder
                         }
                     if (joystickControlEnabled) {
-                        AimJoystickControl(
+                        AimJoystickPad(
                             accentColor = activeAccent,
                             isOverheated = weapon.isOverheated,
                             isReloading = weapon.isReloading,
                             onAimChanged = onJoystickAim,
-                            onFireTap = onFireAtCurrentAim,
                             orbitalLaserActive = hud.orbitalLaserActive,
-                            deniedFirePulse = deniedFirePulseActive,
-                            reducedMotion = suppressDeniedFlash,
                         )
                     }
 
@@ -1255,41 +1252,57 @@ fun CombatHud(
                     }
                 }
 
-                // === BOTTOM-RIGHT: 3 Compact Low-Opacity Superweapon Triggers ===
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (expandedFontScale) 6.dp else 7.dp),
-                    verticalAlignment = Alignment.Bottom,
+                // === BOTTOM-RIGHT: Right-Side FIRE Button + 3 Compact Low-Opacity Superweapon Triggers ===
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SuperweaponPad(
-                        type = SuperweaponType.EMP_PULSE,
-                        charge = hud.empCharge,
-                        icon = Icons.Filled.Bolt,
-                        accentColor = AegisCyan,
-                        isActive = false,
-                        highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.EMP_PULSE,
-                        freezePulses = freezePulses,
-                        onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) },
-                    )
-                    SuperweaponPad(
-                        type = SuperweaponType.ORBITAL_LASER,
-                        charge = hud.laserCharge,
-                        icon = Icons.Filled.Flare,
-                        accentColor = SupplyEmerald,
-                        isActive = hud.orbitalLaserActive,
-                        highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.ORBITAL_LASER,
-                        freezePulses = freezePulses,
-                        onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) },
-                    )
-                    SuperweaponPad(
-                        type = SuperweaponType.ATOM_STRIKE,
-                        charge = hud.nukeCharge,
-                        icon = Icons.Filled.Whatshot,
-                        accentColor = WarheadOrange,
-                        isActive = false,
-                        highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.ATOM_STRIKE,
-                        freezePulses = freezePulses,
-                        onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) },
-                    )
+                    if (joystickControlEnabled) {
+                        TacticalFireButton(
+                            accentColor = activeAccent,
+                            isOverheated = hud.weaponState.isOverheated,
+                            isReloading = hud.weaponState.isReloading,
+                            onFireTap = onFireAtCurrentAim,
+                            orbitalLaserActive = hud.orbitalLaserActive,
+                            deniedFirePulse = deniedFirePulseActive,
+                            reducedMotion = suppressDeniedFlash,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(if (expandedFontScale) 6.dp else 7.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        SuperweaponPad(
+                            type = SuperweaponType.EMP_PULSE,
+                            charge = hud.empCharge,
+                            icon = Icons.Filled.Bolt,
+                            accentColor = AegisCyan,
+                            isActive = false,
+                            highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.EMP_PULSE,
+                            freezePulses = freezePulses,
+                            onActivate = { onFireSuperweapon(SuperweaponType.EMP_PULSE) },
+                        )
+                        SuperweaponPad(
+                            type = SuperweaponType.ORBITAL_LASER,
+                            charge = hud.laserCharge,
+                            icon = Icons.Filled.Flare,
+                            accentColor = SupplyEmerald,
+                            isActive = hud.orbitalLaserActive,
+                            highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.ORBITAL_LASER,
+                            freezePulses = freezePulses,
+                            onActivate = { onFireSuperweapon(SuperweaponType.ORBITAL_LASER) },
+                        )
+                        SuperweaponPad(
+                            type = SuperweaponType.ATOM_STRIKE,
+                            charge = hud.nukeCharge,
+                            icon = Icons.Filled.Whatshot,
+                            accentColor = WarheadOrange,
+                            isActive = false,
+                            highlighted = hud.onboarding?.highlightedSuperweapon == SuperweaponType.ATOM_STRIKE,
+                            freezePulses = freezePulses,
+                            onActivate = { onFireSuperweapon(SuperweaponType.ATOM_STRIKE) },
+                        )
+                    }
                 }
             }
         }

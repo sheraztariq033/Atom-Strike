@@ -357,7 +357,7 @@ internal fun AtomStrikeScreen(
                                 dailyContracts = dailyContracts,
                                 todayEpochDay = todayEpochDay,
                                 onSelectDifficulty = viewModel::selectDifficulty,
-                                onPlayNow = { viewModel.requestStartGame(playRaidIntro = true) },
+                                onPlayNow = { viewModel.requestStartGame(playRaidIntro = false) },
                                 onResumeRun = viewModel::resumeSavedRun,
                                 onOpenDailyOps = viewModel::openDailyOps,
                                 onOpenEarthGlobe = viewModel::openEarthGlobe,
@@ -539,7 +539,7 @@ internal fun AtomStrikeScreen(
                         onJoystickAim = viewModel::setJoystickAim,
                         onFireAtCurrentAim = viewModel::fireAtCurrentAim,
                         onReloadWeapon = viewModel::reloadWeapon,
-                        joystickControlEnabled = profile.joystickControlEnabled,
+                        joystickControlEnabled = true,
                         reducedFlashAndShake = profile.reducedFlashAndShake,
                     )
                     if (route.phase == GamePhase.PAUSED) {
@@ -940,7 +940,7 @@ private fun CombatHudHost(
     onJoystickAim: (normX: Float, normY: Float, firing: Boolean) -> Unit = { _, _, _ -> },
     onFireAtCurrentAim: () -> Unit = {},
     onReloadWeapon: () -> Unit = {},
-    joystickControlEnabled: Boolean = false,
+    joystickControlEnabled: Boolean = true,
     reducedFlashAndShake: Boolean = false,
 ) {
     val hud by hudStateFlow.collectAsStateWithLifecycle()

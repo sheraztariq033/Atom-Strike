@@ -136,6 +136,14 @@ class GameEngineHudVisualTest {
         composeRule.onNodeWithTag("hud_drawer_toggle").assertIsDisplayed()
         composeRule.onNodeWithTag("pause_button").assertIsDisplayed()
         composeRule.onNodeWithTag("hud_hitmarker").assertIsDisplayed()
+        composeRule.onNodeWithTag("aim_joystick_pad").assertIsDisplayed()
+        composeRule.onNodeWithTag("aim_fire_button").assertIsDisplayed()
+        val joyBounds = composeRule.onNodeWithTag("aim_joystick_pad").fetchSemanticsNode().boundsInRoot
+        val fireBounds = composeRule.onNodeWithTag("aim_fire_button").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Virtual joystick must be anchored on the left and Fire button on the right",
+            joyBounds.right < fireBounds.left,
+        )
 
         maybeCaptureLandscapeScreenshot("hud_combat_landscape.png")
 
