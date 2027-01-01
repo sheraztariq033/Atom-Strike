@@ -7,8 +7,6 @@ import com.example.data.SiloSkin
 import com.example.game.ClothChainState
 import com.example.game.EnemyUnit
 import com.example.game.MissileProjectile
-import com.example.game.MocapRigProfile
-import com.example.game.MocapRigState
 import com.example.game.ModularBaseState
 import com.example.game.PhysicsDebrisFragment
 import com.example.game.TerrainHeightfield
@@ -38,6 +36,7 @@ class Model3dBatchBuilder(
     class ModelBucket(
         val assetId: ModelAssetId,
         val useMechTexture: Boolean,
+        val castsShadow: Boolean,
         initialCapacity: Int,
     ) {
         var capacity: Int = initialCapacity.coerceAtLeast(1)
@@ -107,7 +106,11 @@ class Model3dBatchBuilder(
         Array(MODEL_COUNT) { idx ->
             val asset = ModelAssetId.entries[idx]
             val useMechTex = asset.name.startsWith("ENEMY_")
-            ModelBucket(asset, useMechTex, initialBucketCapacity)
+            // Fire/projectiles (missiles) and transient shrapnel/sparks (debris) must never cast shadows
+            val castsShadow =
+                asset != ModelAssetId.MISSILE_WARHEAD &&
+                    asset != ModelAssetId.DEBRIS_FRAGMENT
+            ModelBucket(asset, useMechTex, castsShadow, initialBucketCapacity)
         }
 
     private val modelMatrix = FloatArray(16)
@@ -303,31 +306,36 @@ class Model3dBatchBuilder(
         val trait = e.eliteTrait
         val eliteScale = if (trait != null && !e.isBoss) 1.20f else 1.0f
 
+        val asset = modelForArchetype(e.archetype)
+        val style = styleForArchetype(e.archetype)
+        val baseScale = style.scale
+        val yOffset = style.yOffset
+        val ar = style.r
+        val ag = style.g
+        val ab = style.b
+        val scale = baseScale * eliteScale
+
         val emR =
             when {
                 frozen -> 0.12f + flash * 1.2f
                 stunned -> 0.22f
                 trait != null -> trait.tintR * 0.70f + flash * 1.4f
-                else -> flash * 1.85f
+                else -> style.emR + flash * 1.85f
             }
         val emG =
             when {
                 frozen -> 0.82f + flash * 0.8f
                 stunned -> 0.90f
                 trait != null -> trait.tintG * 0.70f + flash * 0.8f
-                else -> flash * 0.95f
+                else -> style.emG + flash * 0.95f
             }
         val emB =
             when {
                 frozen -> 1.50f
                 stunned -> 1.30f
                 trait != null -> trait.tintB * 0.70f + flash * 0.4f
-                else -> flash * 0.45f
+                else -> style.emB + flash * 0.45f
             }
-
-        val asset = modelForArchetype(e.archetype)
-        val (baseScale, yOffset, ar, ag, ab) = styleForArchetype(e.archetype)
-        val scale = baseScale * eliteScale
 
         // CMU mocap articulated pose + secondary follow-through layered on top of physics terrain-slope alignment
         val rig = e.mocapRig
@@ -345,14 +353,11 @@ class Model3dBatchBuilder(
         val followRoll = if (rig != null) rig.followThrough.torsoLagRollDeg else 0f
         val bankRoll =
             if (e.archetype.isAerial) {
-                sin(worldTime * 2.2f + e.id) * 20f + followRoll * 0.4f
+                sin(worldTime * 2.2f + e.id) * 18f + followRoll * 0.4f
             } else {
                 e.rollDeg + followRoll
             }
         val pitch = if (e.archetype.isAerial) -6f + followPitch * 0.4f else e.pitchDeg + followPitch
-
-        // Emit articulated Verlet cloth cape / cloak segments if attached to this unit
-        rig?.clothCape?.let { collectClothChain(it) }
 
         if (e.archetype == EnemyArchetype.CYBER_SERPENT || e.archetype == EnemyArchetype.RADIATION_LEVIATHAN) {
             // Articulated multi-segment biomechanical serpent chain
@@ -367,333 +372,30 @@ class Model3dBatchBuilder(
                 val sz = e.z - c * backDist - s * sway
                 val sy = TerrainHeightfield.getHeight(sx, sz) + yOffset * (1f - seg * 0.08f) + bob * 0.5f
                 setTransform(sx, sy, sz, yawDeg + sway * 16f, segScale, segScale * 0.92f, segScale * 1.15f, pitch, bankRoll)
-                emit(asset, ar, ag, ab, emR, emG, emB, 0.82f, 0.30f, 0.92f)
+                emit(asset, ar, ag, ab, emR, emG, emB, style.metallic, style.roughness, 0.92f)
             }
             return
         }
 
-        // Organic/cyborg units use low metallic to engage dramatic PBR subsurface scattering (SSS)
-        val isOrganicOrCyborg =
-            e.archetype == EnemyArchetype.CYBORG_TROOPER ||
-                e.archetype == EnemyArchetype.CYBORG_BERSERKER ||
-                e.archetype == EnemyArchetype.CYBORG_SHIELD_GUARD ||
-                e.archetype == EnemyArchetype.MUTANT_STALKER_HOUND ||
-                e.archetype == EnemyArchetype.RADIATION_LEVIATHAN
-        val metallic = if (isOrganicOrCyborg) 0.16f else 0.86f
-        val roughness = if (isOrganicOrCyborg) 0.42f else 0.26f
-
-        // Render articulated multi-limb 3D hierarchy for bipedal humanoid/cyborg and mech rigs
-        if (rig != null && !e.archetype.isAerial && rig.profile != MocapRigProfile.CMU_QUADRUPED_ARACHNID) {
-            collectArticulatedBipedLimbs(
-                e = e,
-                rig = rig,
-                asset = asset,
-                scale = scale,
-                eliteScale = eliteScale,
-                yawDeg = yawDeg,
-                pitch = pitch,
-                bankRoll = bankRoll,
-                ar = ar,
-                ag = ag,
-                ab = ab,
-                emR = emR,
-                emG = emG,
-                emB = emB,
-                metallic = metallic,
-                roughness = roughness,
-            )
-            return
-        }
-
+        // Render each enemy as its cohesive sculpted 3D model so it has crisp proportions and casts 1 clean shadow
+        val extraYaw =
+            if (e.archetype == EnemyArchetype.GRAVITY_ARCHITECT) {
+                worldTime * 38f
+            } else {
+                spineCounterYaw
+            }
         setTransform(
             e.x + rightX * swayOffset,
             e.y + yOffset * eliteScale + bob,
             e.z + rightZ * swayOffset,
-            yawDeg + spineCounterYaw,
+            yawDeg + extraYaw,
             scale,
             scale,
             scale,
             pitchDeg = pitch,
             rollDeg = bankRoll,
         )
-        emit(asset, ar, ag, ab, emR, emG, emB, metallic, roughness, 0.94f)
-    }
-
-    /**
-     * Emits a true articulated 3D limb hierarchy (pelvis -> spine/chest -> head,
-     * left/right upper & lower arms, left/right thighs, calves, and strictly planted feet)
-     * driven by CMU mocap keyframe curves + 2-bone leg IK + secondary follow-through.
-     */
-    private fun collectArticulatedBipedLimbs(
-        e: EnemyUnit,
-        rig: MocapRigState,
-        asset: ModelAssetId,
-        scale: Float,
-        eliteScale: Float,
-        yawDeg: Float,
-        pitch: Float,
-        bankRoll: Float,
-        ar: Float,
-        ag: Float,
-        ab: Float,
-        emR: Float,
-        emG: Float,
-        emB: Float,
-        metallic: Float,
-        roughness: Float,
-    ) {
-        val pose = rig.jointPose
-        val p = rig.profile
-        val s = (scale / 2.65f).coerceIn(0.75f, 2.6f)
-        val fwdX = sin(e.yaw)
-        val fwdZ = cos(e.yaw)
-        val rightX = cos(e.yaw)
-        val rightZ = -sin(e.yaw)
-
-        val legHeight = (p.thighLength + p.shinLength) * 0.88f * s
-        val pelvisX = e.x + rightX * (pose.pelvisSwayX * s)
-        val pelvisY = e.y + legHeight + pose.pelvisOffsetY * s
-        val pelvisZ = e.z + rightZ * (pose.pelvisSwayX * s)
-
-        // 1. Pelvis / Hip Core
-        setTransform(
-            pelvisX,
-            pelvisY,
-            pelvisZ,
-            yawDeg,
-            0.85f * s,
-            0.42f * s,
-            0.65f * s,
-            pitchDeg = pitch + pose.pelvisPitchDeg * 0.5f,
-            rollDeg = bankRoll,
-        )
-        emit(
-            ModelAssetId.STRONGHOLD_BASTION,
-            ar * 0.78f,
-            ag * 0.80f,
-            ab * 0.85f,
-            emR * 0.4f,
-            emG * 0.4f,
-            emB * 0.4f,
-            metallic,
-            roughness,
-            0.85f,
-        )
-
-        // 2. Spine & Articulated Upper Torso / Chest (counter-rotating with CMU spine yaw + follow-through)
-        val chestYaw = yawDeg + pose.spineYawDeg
-        val chestPitch = pitch + pose.spinePitchDeg + pose.chestPitchDeg * 0.6f
-        val chestX = pelvisX + fwdX * (sin(chestPitch * DEG_TO_RAD) * 0.35f * s)
-        val chestY = pelvisY + 0.78f * s
-        val chestZ = pelvisZ + fwdZ * (sin(chestPitch * DEG_TO_RAD) * 0.35f * s)
-        setTransform(
-            chestX,
-            chestY,
-            chestZ,
-            chestYaw,
-            scale * 0.62f,
-            scale * 0.58f,
-            scale * 0.56f,
-            pitchDeg = chestPitch,
-            rollDeg = bankRoll,
-        )
-        emit(asset, ar, ag, ab, emR, emG, emB, metallic, roughness, 0.94f)
-
-        // 3. Articulated Head / Visor with independent yaw stabilization
-        val headX = chestX + fwdX * (0.12f * s)
-        val headY = chestY + 0.78f * s
-        val headZ = chestZ + fwdZ * (0.12f * s)
-        setTransform(
-            headX,
-            headY,
-            headZ,
-            chestYaw + pose.headYawDeg,
-            0.52f * s,
-            0.48f * s,
-            0.56f * s,
-            pitchDeg = pose.headPitchDeg,
-            rollDeg = bankRoll * 0.4f,
-        )
-        emit(
-            ModelAssetId.STRONGHOLD_TURRET,
-            ar * 1.12f,
-            ag * 1.12f,
-            ab * 1.16f,
-            emR + 0.35f,
-            emG + 0.42f,
-            emB + 0.55f,
-            metallic,
-            roughness * 0.75f,
-            0.75f,
-        )
-
-        // 4. Articulated Left & Right Upper Arms + Forearms
-        val chestRad = chestYaw * DEG_TO_RAD
-        val cRightX = cos(chestRad)
-        val cRightZ = -sin(chestRad)
-        val cFwdX = sin(chestRad)
-        val cFwdZ = cos(chestRad)
-        val shoulderLat = 0.72f * s
-        val upperArmLen = 0.56f * s
-        val forearmLen = 0.52f * s
-        for (side in -1..1 step 2) {
-            val sideF = side.toFloat()
-            val armPitch = if (side < 0) pose.leftUpperArmPitchDeg else pose.rightUpperArmPitchDeg
-            val elbowFlex = if (side < 0) pose.leftForearmFlexDeg else pose.rightForearmFlexDeg
-            val shX = chestX + cRightX * (shoulderLat * sideF)
-            val shY = chestY + 0.28f * s
-            val shZ = chestZ + cRightZ * (shoulderLat * sideF)
-
-            val armRad = armPitch * DEG_TO_RAD
-            val elbowX = shX + cFwdX * (sin(armRad) * upperArmLen)
-            val elbowY = shY - cos(armRad) * upperArmLen
-            val elbowZ = shZ + cFwdZ * (sin(armRad) * upperArmLen)
-
-            // Upper arm
-            setTransform(
-                (shX + elbowX) * 0.5f,
-                (shY + elbowY) * 0.5f,
-                (shZ + elbowZ) * 0.5f,
-                chestYaw,
-                0.26f * s,
-                upperArmLen * 1.08f,
-                0.26f * s,
-                pitchDeg = armPitch,
-            )
-            emit(
-                ModelAssetId.MISSILE_WARHEAD,
-                ar * 0.92f,
-                ag * 0.92f,
-                ab * 0.95f,
-                emR * 0.45f,
-                emG * 0.45f,
-                emB * 0.45f,
-                metallic,
-                roughness,
-                0.85f,
-            )
-
-            // Forearm / Weapon Limb
-            val forePitch = armPitch + elbowFlex
-            val foreRad = forePitch * DEG_TO_RAD
-            val handX = elbowX + cFwdX * (sin(foreRad) * forearmLen)
-            val handY = elbowY - cos(foreRad) * forearmLen
-            val handZ = elbowZ + cFwdZ * (sin(foreRad) * forearmLen)
-            setTransform(
-                (elbowX + handX) * 0.5f,
-                (elbowY + handY) * 0.5f,
-                (elbowZ + handZ) * 0.5f,
-                chestYaw,
-                0.22f * s,
-                forearmLen * 1.12f,
-                0.24f * s,
-                pitchDeg = forePitch,
-            )
-            emit(ModelAssetId.MISSILE_WARHEAD, ar * 1.08f, ag * 1.02f, ab * 1.02f, emR * 0.7f, emG * 0.6f, emB * 0.5f, 0.84f, 0.25f, 0.80f)
-        }
-
-        // 5. Articulated Left & Right Thighs, Calves, and Strictly Grounded Feet (2-bone IK + Foot Plant)
-        val hipLat = p.hipLateralOffset * s
-        val thighLen = p.thighLength * s
-        val shinLen = p.shinLength * s
-        for (side in -1..1 step 2) {
-            val sideF = side.toFloat()
-            val foot = if (side < 0) rig.leftFoot else rig.rightFoot
-            val thighPitch = if (side < 0) pose.leftThighPitchDeg else pose.rightThighPitchDeg
-            val kneeFlex = if (side < 0) pose.leftKneeFlexDeg else pose.rightKneeFlexDeg
-            val anklePitch = if (side < 0) pose.leftAnklePitchDeg else pose.rightAnklePitchDeg
-
-            val hipX = pelvisX + rightX * (hipLat * sideF)
-            val hipY = pelvisY - 0.14f * s
-            val hipZ = pelvisZ + rightZ * (hipLat * sideF)
-
-            val thighRad = thighPitch * DEG_TO_RAD
-            val kneeX = hipX + fwdX * (sin(thighRad) * thighLen)
-            val kneeY = hipY - cos(thighRad) * thighLen
-            val kneeZ = hipZ + fwdZ * (sin(thighRad) * thighLen)
-
-            val footX = if (foot.initialized) foot.currentX else kneeX + fwdX * (sin((thighPitch - kneeFlex) * DEG_TO_RAD) * shinLen)
-            val footY =
-                if (foot.initialized) {
-                    foot.currentY + 0.10f * s
-                } else {
-                    (kneeY - cos((thighPitch - kneeFlex) * DEG_TO_RAD) * shinLen).coerceAtLeast(e.y + 0.10f * s)
-                }
-            val footZ = if (foot.initialized) foot.currentZ else kneeZ + fwdZ * (sin((thighPitch - kneeFlex) * DEG_TO_RAD) * shinLen)
-
-            // Thigh segment
-            setTransform(
-                (hipX + kneeX) * 0.5f,
-                (hipY + kneeY) * 0.5f,
-                (hipZ + kneeZ) * 0.5f,
-                yawDeg,
-                0.30f * s,
-                thighLen * 1.08f,
-                0.32f * s,
-                pitchDeg = thighPitch,
-            )
-            emit(
-                ModelAssetId.MISSILE_WARHEAD,
-                ar * 0.86f,
-                ag * 0.88f,
-                ab * 0.92f,
-                emR * 0.35f,
-                emG * 0.35f,
-                emB * 0.35f,
-                metallic,
-                roughness,
-                0.88f,
-            )
-
-            // Calf / Shin segment
-            val shinPitch = thighPitch - kneeFlex
-            setTransform(
-                (kneeX + footX) * 0.5f,
-                (kneeY + footY) * 0.5f,
-                (kneeZ + footZ) * 0.5f,
-                yawDeg,
-                0.26f * s,
-                shinLen * 1.10f,
-                0.28f * s,
-                pitchDeg = shinPitch,
-            )
-            emit(
-                ModelAssetId.MISSILE_WARHEAD,
-                ar * 0.78f,
-                ag * 0.82f,
-                ab * 0.88f,
-                emR * 0.35f,
-                emG * 0.35f,
-                emB * 0.35f,
-                0.82f,
-                0.30f,
-                0.88f,
-            )
-
-            // Grounded Foot / Hydraulic Footpad
-            setTransform(
-                footX + fwdX * (0.14f * s),
-                footY,
-                footZ + fwdZ * (0.14f * s),
-                yawDeg,
-                0.38f * s,
-                0.18f * s,
-                0.58f * s,
-                pitchDeg = anklePitch * 0.4f,
-            )
-            emit(
-                ModelAssetId.STRONGHOLD_BASTION,
-                ar * 0.72f,
-                ag * 0.75f,
-                ab * 0.80f,
-                emR * 0.5f,
-                emG * 0.5f,
-                emB * 0.5f,
-                0.88f,
-                0.26f,
-                0.90f,
-            )
-        }
+        emit(asset, ar, ag, ab, emR, emG, emB, style.metallic, style.roughness, 0.94f)
     }
 
     private fun collectClothChain(cloth: ClothChainState) {
@@ -822,6 +524,11 @@ class Model3dBatchBuilder(
         val r: Float,
         val g: Float,
         val b: Float,
+        val emR: Float = 0.04f,
+        val emG: Float = 0.06f,
+        val emB: Float = 0.08f,
+        val metallic: Float = 0.84f,
+        val roughness: Float = 0.28f,
     )
 
     private data class MissileStyle(
@@ -840,70 +547,137 @@ class Model3dBatchBuilder(
         const val INITIAL_BUCKET_CAPACITY = 64
         val MODEL_COUNT: Int = ModelAssetId.entries.size
         private const val RAD_TO_DEG = (180.0 / PI).toFloat()
-        private const val DEG_TO_RAD = (PI / 180.0).toFloat()
 
         fun modelForArchetype(archetype: EnemyArchetype): ModelAssetId =
             when (archetype) {
                 EnemyArchetype.ARACHNID -> ModelAssetId.ENEMY_ARACHNID
 
-                EnemyArchetype.IRONCLAD -> ModelAssetId.ENEMY_IRONCLAD
+                EnemyArchetype.IRONCLAD,
+                EnemyArchetype.MECHA_CENTAUR,
+                -> ModelAssetId.ENEMY_IRONCLAD
 
-                EnemyArchetype.VIPER -> ModelAssetId.ENEMY_VIPER
+                EnemyArchetype.VIPER,
+                EnemyArchetype.VALKYRIE_DREADNOUGHT,
+                -> ModelAssetId.ENEMY_VIPER
 
                 EnemyArchetype.MORTAR -> ModelAssetId.ENEMY_MORTAR
 
-                EnemyArchetype.COLOSSUS -> ModelAssetId.ENEMY_COLOSSUS
+                EnemyArchetype.COLOSSUS,
+                EnemyArchetype.PLASMA_FORGE_TITAN,
+                -> ModelAssetId.ENEMY_COLOSSUS
 
                 EnemyArchetype.CYBORG_TROOPER,
                 EnemyArchetype.CYBORG_BERSERKER,
-                EnemyArchetype.CYBORG_SHIELD_GUARD,
                 -> ModelAssetId.ENEMY_CYBORG_MECH
+
+                EnemyArchetype.CYBORG_SHIELD_GUARD -> ModelAssetId.ENEMY_SIEGE_WALKER
 
                 EnemyArchetype.HOVER_DRONE,
                 EnemyArchetype.CHRONO_WEAVER,
-                EnemyArchetype.GRAVITY_ARCHITECT,
                 -> ModelAssetId.ENEMY_HOVER_DRONE
+
+                EnemyArchetype.GRAVITY_ARCHITECT -> ModelAssetId.ENEMY_GRAVITY_ARCHITECT
 
                 EnemyArchetype.CYBER_SERPENT,
                 EnemyArchetype.RADIATION_LEVIATHAN,
-                EnemyArchetype.MUTANT_STALKER_HOUND,
                 -> ModelAssetId.ENEMY_SERPENT_SEGMENT
 
-                EnemyArchetype.SKY_FORTRESS_CARRIER,
-                EnemyArchetype.VALKYRIE_DREADNOUGHT,
-                EnemyArchetype.GESTALT_SWARM_HIVE,
-                -> ModelAssetId.ENEMY_SKY_CARRIER
+                EnemyArchetype.MUTANT_STALKER_HOUND -> ModelAssetId.ENEMY_MUTANT_HOUND
 
-                EnemyArchetype.JUGGERNAUT_EXCAVATOR,
-                EnemyArchetype.PLASMA_FORGE_TITAN,
-                EnemyArchetype.MECHA_CENTAUR,
-                EnemyArchetype.TESLA_STORM_RIG,
-                -> ModelAssetId.ENEMY_SIEGE_WALKER
+                EnemyArchetype.SKY_FORTRESS_CARRIER -> ModelAssetId.ENEMY_SKY_CARRIER
+
+                EnemyArchetype.GESTALT_SWARM_HIVE -> ModelAssetId.ENEMY_SWARM_HIVE
+
+                EnemyArchetype.JUGGERNAUT_EXCAVATOR -> ModelAssetId.ENEMY_JUGGERNAUT_DRILL
+
+                EnemyArchetype.TESLA_STORM_RIG -> ModelAssetId.ENEMY_TESLA_RIG
             }
 
         private fun styleForArchetype(archetype: EnemyArchetype): EnemyStyle =
             when (archetype) {
-                EnemyArchetype.ARACHNID -> EnemyStyle(2.35f, 0.85f, 0.30f, 0.33f, 0.38f)
-                EnemyArchetype.IRONCLAD -> EnemyStyle(3.15f, 1.55f, 0.36f, 0.38f, 0.44f)
-                EnemyArchetype.VIPER -> EnemyStyle(3.20f, 0.0f, 0.24f, 0.30f, 0.42f)
-                EnemyArchetype.MORTAR -> EnemyStyle(3.00f, 0.95f, 0.42f, 0.36f, 0.28f)
-                EnemyArchetype.COLOSSUS -> EnemyStyle(6.20f, 3.15f, 0.44f, 0.22f, 0.24f)
-                EnemyArchetype.CYBORG_TROOPER -> EnemyStyle(2.45f, 1.25f, 0.22f, 0.34f, 0.44f)
-                EnemyArchetype.CYBORG_BERSERKER -> EnemyStyle(2.60f, 1.30f, 0.48f, 0.20f, 0.22f)
-                EnemyArchetype.CYBORG_SHIELD_GUARD -> EnemyStyle(2.85f, 1.40f, 0.24f, 0.40f, 0.48f)
-                EnemyArchetype.HOVER_DRONE -> EnemyStyle(2.40f, 0.0f, 0.28f, 0.34f, 0.46f)
-                EnemyArchetype.CHRONO_WEAVER -> EnemyStyle(3.10f, 0.0f, 0.38f, 0.26f, 0.56f)
-                EnemyArchetype.GRAVITY_ARCHITECT -> EnemyStyle(3.60f, 0.0f, 0.26f, 0.24f, 0.48f)
-                EnemyArchetype.CYBER_SERPENT -> EnemyStyle(2.25f, 0.72f, 0.24f, 0.42f, 0.34f)
-                EnemyArchetype.RADIATION_LEVIATHAN -> EnemyStyle(3.40f, 1.10f, 0.30f, 0.52f, 0.24f)
-                EnemyArchetype.MUTANT_STALKER_HOUND -> EnemyStyle(2.10f, 0.65f, 0.42f, 0.28f, 0.24f)
-                EnemyArchetype.SKY_FORTRESS_CARRIER -> EnemyStyle(5.80f, 0.0f, 0.34f, 0.36f, 0.44f)
-                EnemyArchetype.VALKYRIE_DREADNOUGHT -> EnemyStyle(4.40f, 0.0f, 0.42f, 0.28f, 0.38f)
-                EnemyArchetype.GESTALT_SWARM_HIVE -> EnemyStyle(4.20f, 0.0f, 0.34f, 0.42f, 0.28f)
-                EnemyArchetype.JUGGERNAUT_EXCAVATOR -> EnemyStyle(4.40f, 1.75f, 0.48f, 0.34f, 0.20f)
-                EnemyArchetype.PLASMA_FORGE_TITAN -> EnemyStyle(5.20f, 2.25f, 0.52f, 0.24f, 0.18f)
-                EnemyArchetype.MECHA_CENTAUR -> EnemyStyle(3.40f, 1.45f, 0.36f, 0.34f, 0.42f)
-                EnemyArchetype.TESLA_STORM_RIG -> EnemyStyle(3.75f, 1.55f, 0.22f, 0.36f, 0.52f)
+                EnemyArchetype.ARACHNID -> {
+                    EnemyStyle(2.55f, 0.72f, 0.34f, 0.38f, 0.44f, 0.14f, 0.04f, 0.04f, 0.84f, 0.28f)
+                }
+
+                EnemyArchetype.IRONCLAD -> {
+                    EnemyStyle(3.25f, 1.38f, 0.40f, 0.42f, 0.48f, 0.10f, 0.16f, 0.22f, 0.88f, 0.24f)
+                }
+
+                EnemyArchetype.VIPER -> {
+                    EnemyStyle(3.30f, 0.0f, 0.28f, 0.34f, 0.46f, 0.08f, 0.18f, 0.30f, 0.86f, 0.22f)
+                }
+
+                EnemyArchetype.MORTAR -> {
+                    EnemyStyle(3.15f, 1.15f, 0.48f, 0.40f, 0.30f, 0.18f, 0.10f, 0.04f, 0.82f, 0.32f)
+                }
+
+                EnemyArchetype.COLOSSUS -> {
+                    EnemyStyle(6.30f, 3.15f, 0.50f, 0.24f, 0.26f, 0.28f, 0.08f, 0.05f, 0.88f, 0.24f)
+                }
+
+                EnemyArchetype.CYBORG_TROOPER -> {
+                    EnemyStyle(2.70f, 1.35f, 0.28f, 0.40f, 0.52f, 0.06f, 0.20f, 0.32f, 0.22f, 0.38f)
+                }
+
+                EnemyArchetype.CYBORG_BERSERKER -> {
+                    EnemyStyle(2.90f, 1.45f, 0.54f, 0.22f, 0.24f, 0.30f, 0.08f, 0.06f, 0.20f, 0.40f)
+                }
+
+                EnemyArchetype.CYBORG_SHIELD_GUARD -> {
+                    EnemyStyle(3.20f, 1.52f, 0.28f, 0.46f, 0.56f, 0.08f, 0.26f, 0.38f, 0.78f, 0.26f)
+                }
+
+                EnemyArchetype.HOVER_DRONE -> {
+                    EnemyStyle(2.60f, 0.0f, 0.32f, 0.40f, 0.52f, 0.08f, 0.22f, 0.34f, 0.86f, 0.22f)
+                }
+
+                EnemyArchetype.CHRONO_WEAVER -> {
+                    EnemyStyle(3.20f, 0.0f, 0.42f, 0.30f, 0.62f, 0.20f, 0.10f, 0.38f, 0.82f, 0.22f)
+                }
+
+                EnemyArchetype.GRAVITY_ARCHITECT -> {
+                    EnemyStyle(3.90f, 0.0f, 0.34f, 0.28f, 0.56f, 0.26f, 0.12f, 0.46f, 0.88f, 0.18f)
+                }
+
+                EnemyArchetype.CYBER_SERPENT -> {
+                    EnemyStyle(2.45f, 0.82f, 0.28f, 0.48f, 0.38f, 0.08f, 0.32f, 0.16f, 0.32f, 0.34f)
+                }
+
+                EnemyArchetype.RADIATION_LEVIATHAN -> {
+                    EnemyStyle(3.55f, 1.15f, 0.34f, 0.58f, 0.26f, 0.14f, 0.42f, 0.10f, 0.18f, 0.42f)
+                }
+
+                EnemyArchetype.MUTANT_STALKER_HOUND -> {
+                    EnemyStyle(2.55f, 0.88f, 0.42f, 0.52f, 0.26f, 0.14f, 0.36f, 0.08f, 0.14f, 0.46f)
+                }
+
+                EnemyArchetype.SKY_FORTRESS_CARRIER -> {
+                    EnemyStyle(6.00f, 0.0f, 0.38f, 0.42f, 0.50f, 0.08f, 0.18f, 0.30f, 0.88f, 0.24f)
+                }
+
+                EnemyArchetype.VALKYRIE_DREADNOUGHT -> {
+                    EnemyStyle(4.60f, 0.0f, 0.46f, 0.30f, 0.42f, 0.24f, 0.08f, 0.24f, 0.88f, 0.20f)
+                }
+
+                EnemyArchetype.GESTALT_SWARM_HIVE -> {
+                    EnemyStyle(4.40f, 0.0f, 0.36f, 0.50f, 0.30f, 0.12f, 0.38f, 0.12f, 0.28f, 0.36f)
+                }
+
+                EnemyArchetype.JUGGERNAUT_EXCAVATOR -> {
+                    EnemyStyle(4.50f, 2.05f, 0.58f, 0.40f, 0.20f, 0.26f, 0.14f, 0.04f, 0.84f, 0.30f)
+                }
+
+                EnemyArchetype.PLASMA_FORGE_TITAN -> {
+                    EnemyStyle(5.40f, 2.65f, 0.56f, 0.28f, 0.20f, 0.36f, 0.14f, 0.04f, 0.86f, 0.24f)
+                }
+
+                EnemyArchetype.MECHA_CENTAUR -> {
+                    EnemyStyle(3.50f, 1.50f, 0.40f, 0.38f, 0.48f, 0.14f, 0.18f, 0.26f, 0.86f, 0.26f)
+                }
+
+                EnemyArchetype.TESLA_STORM_RIG -> {
+                    EnemyStyle(3.95f, 1.65f, 0.28f, 0.42f, 0.58f, 0.12f, 0.26f, 0.46f, 0.88f, 0.20f)
+                }
             }
 
         private fun allocateDirectFloatBuffer(floatCapacity: Int): FloatBuffer =

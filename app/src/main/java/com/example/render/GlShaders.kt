@@ -71,19 +71,20 @@ object GlShaders {
                 return 1.0;
             }
             float cosTheta = max(dot(N, L), 0.0);
-            float bias = max(0.0042 * (1.0 - cosTheta), 0.0011);
+            float bias = max(0.0038 * (1.0 - cosTheta), 0.0012);
             float depth = proj.z - bias;
-            // 9-tap rotated soft PCF penumbra kernel for visibly smooth grounding shadows
+            // Tight 3x3 9-tap soft PCF kernel (0.75-texel step) for one clean, cohesive shadow with zero ghosting
+            vec2 stepUv = uShadowTexelSize * 0.75;
             float lit = 0.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2(-1.0, -1.0) * stepUv).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.0, -1.0) * stepUv).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 1.0, -1.0) * stepUv).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2(-1.0,  0.0) * stepUv).r) ? 0.0 : 1.0;
             lit += (depth > texture(uShadowMap, proj.xy).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-1.35, -0.45) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 1.35,  0.45) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-0.45,  1.35) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.45, -1.35) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-2.20,  1.25) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 2.20, -1.25) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2( 1.25,  2.20) * uShadowTexelSize).r) ? 0.0 : 1.0;
-            lit += (depth > texture(uShadowMap, proj.xy + vec2(-1.25, -2.20) * uShadowTexelSize).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 1.0,  0.0) * stepUv).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2(-1.0,  1.0) * stepUv).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 0.0,  1.0) * stepUv).r) ? 0.0 : 1.0;
+            lit += (depth > texture(uShadowMap, proj.xy + vec2( 1.0,  1.0) * stepUv).r) ? 0.0 : 1.0;
             float edge = min(min(proj.x, 1.0 - proj.x), min(proj.y, 1.0 - proj.y));
             float fade = smoothstep(0.0, 0.08, edge);
             return mix(1.0, smoothstep(0.0, 1.0, lit / 9.0), fade);

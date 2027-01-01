@@ -73,6 +73,35 @@ class OrbitCameraController {
     }
 
     /**
+     * Immediately adopts an exact orbit orientation (e.g., when seamlessly handing off from the
+     * live 3D lobby demo camera into active gameplay) without snapping back or inducing blur.
+     */
+    fun adoptOrientation(
+        yawOffsetDeg: Float,
+        pitchOffsetDeg: Float = currentPitchOffsetDeg,
+        zoomScale: Float = currentZoomScale,
+    ) {
+        val clampedYaw = normalizeAngleDeg(yawOffsetDeg).coerceIn(MIN_YAW_DEG, MAX_YAW_DEG)
+        val clampedPitch = pitchOffsetDeg.coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
+        val clampedZoom = zoomScale.coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
+        targetYawOffsetDeg = clampedYaw
+        currentYawOffsetDeg = clampedYaw
+        targetPitchOffsetDeg = clampedPitch
+        currentPitchOffsetDeg = clampedPitch
+        targetZoomScale = clampedZoom
+        currentZoomScale = clampedZoom
+        motionBlurVelX = 0f
+        motionBlurVelY = 0f
+    }
+
+    private fun normalizeAngleDeg(deg: Float): Float {
+        var a = deg % 360f
+        if (a > 180f) a -= 360f
+        if (a < -180f) a += 360f
+        return a
+    }
+
+    /**
      * Steps damped spherical interpolation and computes camera-velocity motion blur vector.
      * When [autoOrbit] is true (Lobby showcase) and [reducedMotion] is false, smoothly drifts
      * around the stronghold unless the user is actively dragging.
@@ -148,8 +177,8 @@ class OrbitCameraController {
     }
 
     companion object {
-        const val MIN_YAW_DEG = -42f
-        const val MAX_YAW_DEG = 42f
+        const val MIN_YAW_DEG = -180f
+        const val MAX_YAW_DEG = 180f
         const val MIN_PITCH_DEG = -14f
         const val MAX_PITCH_DEG = 20f
         const val MIN_ZOOM_SCALE = 0.72f

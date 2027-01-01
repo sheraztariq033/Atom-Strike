@@ -29,6 +29,7 @@ import com.example.data.WarheadMode
 import com.example.data.WaveMutator
 import com.example.data.WeatherPhase
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -1829,10 +1830,17 @@ class GameSimulation(
         joystickActive = mag > 0.06f || firing
         joystickFiring = firing
         if (mag > 0.06f) {
-            // Map joystick deflection onto the playable battlefield grid in front of the silo
-            val targetX = (cx * 17.5f).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
-            // normY: -1 = push up (farther downrange z = -34), +1 = pull down (closer z = -4)
-            val targetZ = (-16f + cy * 15f).coerceIn(-35f, -3.5f)
+            // Rotate joystick vector by active camera orbit yaw so pushing up always aims
+            // forward in the exact direction the camera is currently facing
+            val yawRad = (orbitYawDeg * PI / 180.0).toFloat()
+            val cosY = cos(yawRad)
+            val sinY = sin(yawRad)
+            val rotX = (cx * cosY - cy * sinY).coerceIn(-1f, 1f)
+            val rotY = (cx * sinY + cy * cosY).coerceIn(-1f, 1f)
+            // Map rotated joystick deflection onto the playable battlefield grid in front of the silo
+            val targetX = (rotX * 17.5f).coerceIn(TerrainHeightfield.PLAYABLE_MIN_X, TerrainHeightfield.PLAYABLE_MAX_X)
+            // rotY: -1 = push up (farther downrange z = -34), +1 = pull down (closer z = -4)
+            val targetZ = (-16f + rotY * 15f).coerceIn(-35f, -3.5f)
             aimWorldX = targetX
             aimWorldZ = targetZ
             aimWorldY = TerrainHeightfield.getHeight(targetX, targetZ)
